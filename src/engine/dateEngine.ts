@@ -20,17 +20,46 @@ import { recalculateDynamicMarketValue, syncPlayerGkAttributes } from './valuati
 import { processDailySmartphoneEvents, recordMatchSmartphoneUpdate } from './smartphoneEngine';
 import { processDailyTransferRumorsAndWaves, upsertTransferRumorAndPost } from './socialRumorEngine';
 import { EUROPEAN_GROUP_A_SLOT_COUNTS } from '../data/europeanCompetitionClubs2026';
-import { normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
+import { normalizeCompatiblePlaystyle, deriveRecoveryStateLabel } from '../data/realPlayersDatabase';
+import {
+  buildMatchEntitiesForNationalFixture,
+  evaluateNationalTeamOffers,
+  generateNationalSnsComments,
+  processCompletedInternationalWindows
+} from './nationalTeamEngine';
+import { processDailyNationalCompetitions } from './nationalTournamentsEngine';
+import { refreshOpponentAnalysisForUpcomingFixtures } from './opponentAnalysisEngine';
 
 // Get competition category for isolated disciplinary suspensions
 export function getCompetitionCategory(competition: string): CompetitionCategory {
   if (competition === 'pre-season' || competition === 'preseason') return 'preseason';
+  if (
+    competition.startsWith('nt_') ||
+    [
+      'world_cup',
+      'world_cup_qualifiers',
+      'euro',
+      'euro_qualifiers',
+      'nations_league',
+      'asian_cup',
+      'asian_cup_qualifiers',
+      'afcon',
+      'afcon_qualifiers',
+      'copa_america',
+      'gold_cup',
+      'gold_cup_qualifiers',
+      'ofc_nations_cup',
+      'international_friendly',
+    ].includes(competition)
+  ) {
+    return 'national_team';
+  }
   if (competition === 'ucl') return 'ucl';
   if (competition === 'uel') return 'uel';
   if (competition === 'uecl') return 'uecl';
   if (
     competition.includes('cup') ||
-    ['copa-del-rey', 'coppa-italia', 'dfb-pokal', 'coupe-de-france', 'super-cup', 'levain-cup', 'emperors-cup'].includes(competition)
+    ['copa-del-rey', 'coppa-italia', 'dfb-pokal', 'coupe-de-france', 'super-cup', 'levain-cup', 'emperors-cup', 'turkey-cup', 'taca-de-portugal', 'knvb-beker', 'belgian-cup'].includes(competition)
   ) {
     return 'domestic_cup';
   }
@@ -63,17 +92,20 @@ export function calculateDailyFatigueRecovery(
     hasMatchToday: boolean;
     trainingFocus: GameWorldState['trainingFocus'];
     currentDate: string;
+    recoveryRateSetting?: 'slow' | 'normal' | 'fast';
   }
 ): number {
-  const { hasMatchToday, trainingFocus, currentDate } = options;
+  const { hasMatchToday, trainingFocus, currentDate, recoveryRateSetting } = options;
   const stamina = player.stamina ?? Math.round((player.physical || 75) * 0.92 + 6);
   const physical = player.physical || 75;
   const age = player.age || 25;
+  const settingMult =
+    recoveryRateSetting === 'slow' ? 0.78 : recoveryRateSetting === 'fast' ? 1.28 : 1.0;
 
   if (hasMatchToday) {
     // Matchday light activation only
-    const matchdayRec = 1.5 + (stamina - 75) * 0.03 + (age <= 25 ? 0.5 : age >= 33 ? -0.5 : 0);
-    return Math.max(1, Math.min(4, Math.round(matchdayRec)));
+    const matchdayRec = (1.5 + (stamina - 75) * 0.03 + (age <= 25 ? 0.5 : age >= 33 ? -0.5 : 0)) * settingMult;
+    return Math.max(1, Math.min(5, Math.round(matchdayRec)));
   }
 
   let baseRecovery = trainingFocus === 'コンディション回復'
@@ -112,7 +144,9 @@ export function calculateDailyFatigueRecovery(
     baseRecovery *= 0.84;
   }
 
-  return Math.max(2, Math.min(22, Math.round(baseRecovery)));
+  baseRecovery *= settingMult;
+
+  return Math.max(2, Math.min(26, Math.round(baseRecovery)));
 }
 
 // Accurate age calculation based on birth date string and current game date (Requirement 9)
@@ -248,6 +282,210 @@ export function applyMatchResultToWorld(
 ): GameWorldState {
   const homeScore = fixture.homeScore ?? 0;
   const awayScore = fixture.awayScore ?? 0;
+  const isNationalMatch = Boolean(fixture.isNationalTeamMatch || fixture.competitionType === 'international');
+
+  if (isNationalMatch) {
+    const existingNt = (state.nationalFixtures || []).find(f => f.id === fixture.id);
+    if (
+      existingNt &&
+      existingNt.status === 'finished' &&
+      existingNt.isResultApplied &&
+      existingNt.homeScore === homeScore &&
+      existingNt.awayScore === awayScore
+    ) {
+      return state;
+    }
+
+    const outcome = determineMatchOutcome({
+      homeClubId: fixture.homeClubId,
+      awayClubId: fixture.awayClubId,
+      homeScore,
+      awayScore,
+      penaltyShootout: fixture.penaltyShootout
+    });
+
+    const finalFixture: MatchFixture = {
+      ...fixture,
+      status: 'finished',
+      homeScore,
+      awayScore,
+      winnerClubId: outcome.winnerClubId,
+      resultType: outcome.resultType,
+      isResultApplied: true
+    };
+
+    const nextNationalFixtures = [...(state.nationalFixtures || [])];
+    const ntIdx = nextNationalFixtures.findIndex(f => f.id === fixture.id);
+    if (ntIdx !== -1) nextNationalFixtures[ntIdx] = finalFixture;
+    else nextNationalFixtures.push(finalFixture);
+
+    // Copy updated real players ONLY (never leak transient nt_ai_* players into state.players)
+    const nextPlayers = { ...state.players };
+    if (updatedPlayers) {
+      Object.entries(updatedPlayers).forEach(([pid, pObj]) => {
+        if (nextPlayers[pid] && !pid.startsWith('nt_ai_')) {
+          nextPlayers[pid] = pObj;
+        }
+      });
+    }
+
+    const hCode = finalFixture.homeNationCode || finalFixture.homeClubId.replace(/^nt_/, '');
+    const aCode = finalFixture.awayNationCode || finalFixture.awayClubId.replace(/^nt_/, '');
+    // FIFA World Rankings are updated strictly in batch at the end of international match windows,
+    // never prematurely on isolated single matches.
+    const nextRankings = state.fifaRankings || [];
+
+    let nextNm = state.nationalManager ? { ...state.nationalManager } : null;
+    const nextInterviews = [...(state.nationalInterviews || [])];
+    if (nextNm && (hCode === nextNm.activeNationCode || aCode === nextNm.activeNationCode)) {
+      const isHome = hCode === nextNm.activeNationCode;
+      const myGoals = isHome ? homeScore : awayScore;
+      const oppGoals = isHome ? awayScore : homeScore;
+      nextNm.matchesManaged += 1;
+      nextNm.goalsFor += myGoals;
+      nextNm.goalsAgainst += oppGoals;
+      if (myGoals > oppGoals || outcome.winnerClubId === `nt_${nextNm.activeNationCode}`) {
+        nextNm.wins += 1;
+        nextNm.boardConfidence = Math.min(100, nextNm.boardConfidence + 3);
+      } else if (myGoals === oppGoals) {
+        nextNm.draws += 1;
+      } else {
+        nextNm.losses += 1;
+        nextNm.boardConfidence = Math.max(10, nextNm.boardConfidence - (oppGoals - myGoals >= 2 ? 6 : 3));
+        if (oppGoals - myGoals >= 2) {
+          nextInterviews.unshift({
+            id: `nt_iv_defeat_${finalFixture.id}`,
+            date: finalFixture.date || state.currentDate,
+            nationCode: nextNm.activeNationCode,
+            topic: 'post_match_defeat',
+            mediaSource: `${nextNm.nationName}全国スポーツ紙`,
+            question: `${finalFixture.homeClubName} vs ${finalFixture.awayClubName}（${homeScore}-${awayScore}）の敗戦後、厳しい声も上がっています。監督としての総括と修正点をお聞かせください。`,
+            choices: [
+              {
+                id: 'take_responsibility',
+                label: '監督である自分の責任であり、次戦で修正する',
+                quote: 'この敗戦の責任はすべて監督の私にあります。敗因を直視し、次戦に向けてチームを立て直します。',
+                moraleDelta: 4,
+                confidenceDelta: 2,
+                effectSummary: '誠実な姿勢で選手団の士気を維持'
+              },
+              {
+                id: 'highlight_positives',
+                label: '若い選手の良いチャレンジもあり次につながる収穫があった',
+                quote: '結果は受け止めますが、随所に次につながる前向きなチャレンジが見られました。',
+                moraleDelta: 3,
+                confidenceDelta: 0,
+                effectSummary: '前向きなメッセージをファンへ発信'
+              }
+            ],
+            status: 'pending'
+          });
+        }
+      }
+    }
+
+    // Sync score back into nationalCompetitions match slot if part of WC / Continental Cup
+    let nextComps = state.nationalCompetitions;
+    if (finalFixture.nationalCompetitionId && nextComps) {
+      const clonedWc = { ...nextComps.worldCups };
+      const clonedCc = { ...nextComps.continentalCups };
+      const targetComp =
+        Object.values(clonedWc).find(c => c.id === finalFixture.nationalCompetitionId) ||
+        Object.values(clonedCc).find(c => c.id === finalFixture.nationalCompetitionId);
+      if (targetComp) {
+        const compCopy = {
+          ...targetComp,
+          groups: targetComp.groups.map(g => ({ ...g, standings: g.standings.map(s => ({ ...s })) })),
+          matches: targetComp.matches.map(m => {
+            if (m.fixtureId === finalFixture.id || `nt_comp_${m.id}` === finalFixture.id) {
+              if (m.stage === 'group_stage') {
+                for (const g of compCopy.groups) {
+                  const hr = g.standings.find(r => r.nationCode === m.homeNationCode);
+                  const ar = g.standings.find(r => r.nationCode === m.awayNationCode);
+                  if (hr && ar) {
+                    hr.played += 1;
+                    ar.played += 1;
+                    hr.goalsFor += homeScore;
+                    hr.goalsAgainst += awayScore;
+                    ar.goalsFor += awayScore;
+                    ar.goalsAgainst += homeScore;
+                    hr.goalDiff = hr.goalsFor - hr.goalsAgainst;
+                    ar.goalDiff = ar.goalsFor - ar.goalsAgainst;
+                    if (homeScore > awayScore) { hr.won += 1; hr.points += 3; ar.lost += 1; }
+                    else if (awayScore > homeScore) { ar.won += 1; ar.points += 3; hr.lost += 1; }
+                    else { hr.drawn += 1; ar.drawn += 1; hr.points += 1; ar.points += 1; }
+                    g.standings.sort((x, y) => y.points - x.points || y.goalDiff - x.goalDiff || y.goalsFor - x.goalsFor);
+                  }
+                }
+              }
+              return {
+                ...m,
+                homeScore,
+                awayScore,
+                winnerNationCode: outcome.winnerClubId?.replace(/^nt_/, ''),
+                penaltyHome: finalFixture.penaltyShootout?.homeScore,
+                penaltyAway: finalFixture.penaltyShootout?.awayScore,
+                status: 'finished' as const
+              };
+            }
+            return m;
+          })
+        };
+        if (compCopy.type === 'world_cup') clonedWc[compCopy.year] = compCopy;
+        else clonedCc[compCopy.id] = compCopy;
+        nextComps = { ...nextComps, worldCups: clonedWc, continentalCups: clonedCc };
+      }
+    }
+
+    const ntHeadline = `【${finalFixture.competitionName}】${finalFixture.homeClubName} ${homeScore}-${awayScore} ${finalFixture.awayClubName}`;
+    const sp = state.smartphone;
+    const ntComments = generateNationalSnsComments(
+      ntHeadline,
+      nextNm?.nationName || finalFixture.homeClubName || hCode,
+      state.manager.name,
+      finalFixture.date || state.currentDate,
+      `nt_match_${finalFixture.id}`
+    );
+
+    return {
+      ...state,
+      players: nextPlayers,
+      nationalFixtures: nextNationalFixtures,
+      fifaRankings: nextRankings,
+      nationalManager: nextNm,
+      nationalCompetitions: nextComps,
+      nationalInterviews: nextInterviews.slice(0, 15),
+      news: [
+        {
+          id: `news_nt_match_${finalFixture.id}`,
+          date: finalFixture.date || state.currentDate,
+          headline: ntHeadline,
+          body: `${finalFixture.competitionName}が行われ、${finalFixture.homeClubName} vs ${finalFixture.awayClubName}は ${homeScore}-${awayScore} で決着しました。`,
+          category: 'board',
+          importance: 'high'
+        },
+        ...state.news
+      ],
+      smartphone: sp
+        ? {
+            ...sp,
+            newsFeed: [
+              {
+                id: `sp_news_nt_match_${finalFixture.id}`,
+                date: finalFixture.date || state.currentDate,
+                title: ntHeadline,
+                summary: `${finalFixture.homeClubName || hCode} ${homeScore}-${awayScore} ${finalFixture.awayClubName || aCode} の試合結果とサポーターの反応。`,
+                category: 'match' as const,
+                isRead: false,
+                comments: ntComments
+              },
+              ...sp.newsFeed
+            ].slice(0, 60)
+          }
+        : sp
+    };
+  }
+
   const existingFixture = state.fixtures.find(f => f.id === fixture.id);
 
   // Requirement 3 & 7 (Idempotency): If the exact same fixture result has already been applied,
@@ -297,35 +535,37 @@ export function applyMatchResultToWorld(
     standings = rebuildStandingsFromMatchResults(fixtures, state.clubs, standings);
   }
 
-  // 3. Update player season stats from events (Requirement 2: プレシーズン個人成績混入防止)
+  // 3. Update player season stats from events (Requirement 2: プレシーズン・代表個人成績混入防止)
   const isPreseasonMatch = finalFixture.competition === 'pre-season' || finalFixture.competitionType === 'preseason';
   const players = { ...(updatedPlayers || state.players) };
-  if (finalFixture.events) {
+  if (finalFixture.events && !isNationalMatch) {
     finalFixture.events.forEach(e => {
       if (e.playerId && players[e.playerId]) {
-        const pObj = players[e.playerId];
+        const pObj = { ...players[e.playerId] };
         if (isPreseasonMatch) {
-          if (!pObj.preseasonStats) {
-            pObj.preseasonStats = { appearances: 0, starts: 0, minutes: 0, goals: 0, assists: 0, cleanSheets: 0, yellowCards: 0, redCards: 0, avgRating: 0, saves: 0, goalsConceded: 0 };
-          }
+          pObj.preseasonStats = pObj.preseasonStats
+            ? { ...pObj.preseasonStats }
+            : { appearances: 0, starts: 0, minutes: 0, goals: 0, assists: 0, cleanSheets: 0, yellowCards: 0, redCards: 0, avgRating: 0, saves: 0, goalsConceded: 0 };
           if (e.type === 'yellow_card') {
             pObj.preseasonStats.yellowCards += 1;
           } else if (e.type === 'red_card' || e.type === 'second_yellow') {
             pObj.preseasonStats.redCards += 1;
           }
         } else {
+          pObj.stats = { ...pObj.stats };
           if (e.type === 'yellow_card') {
             pObj.stats.yellowCards += 1;
           } else if (e.type === 'red_card' || e.type === 'second_yellow') {
             pObj.stats.redCards += 1;
           }
         }
+        players[e.playerId] = pObj;
       }
     });
   }
 
-  // 3.5 Decrement suspensions for official competitive matches with COMPETITION ISOLATION (Requirement 7)
-  if (finalFixture.competition !== 'pre-season' && finalFixture.competitionType !== 'preseason') {
+  // 3.5 Decrement suspensions ONLY on completed official competitive matches in the matching competition (idempotent via processedMatchIds)
+  if (!isPreseasonMatch && !isNationalMatch) {
     const newlyCardedPlayerIds = new Set(
       (finalFixture.events || [])
         .filter(e => e.type === 'red_card' || e.type === 'second_yellow')
@@ -334,24 +574,73 @@ export function applyMatchResultToWorld(
     const participatingTeamIds = [finalFixture.homeClubId, finalFixture.awayClubId];
     const matchCategory = getCompetitionCategory(finalFixture.competition);
 
-    Object.values(players).forEach(p => {
-      if (participatingTeamIds.includes(p.clubId) && p.suspension?.isSuspended && !newlyCardedPlayerIds.has(p.id)) {
-        const suspCat = p.suspension.competitionCategory;
-        // Competition isolation: only decrement if this fixture's competition category matches
-        if (!suspCat || suspCat === matchCategory) {
-          if (p.suspension.matchesRemaining > 0) {
-            p.suspension.matchesRemaining -= 1;
+    Object.entries(players).forEach(([pid, origPlayer]) => {
+      if (!origPlayer || !participatingTeamIds.includes(origPlayer.clubId)) return;
+      if (!origPlayer.suspension || newlyCardedPlayerIds.has(pid)) return;
+      const processedIds = origPlayer.suspension.processedMatchIds || [];
+      if (processedIds.includes(finalFixture.id)) return;
+
+      const susp = {
+        ...origPlayer.suspension,
+        competitionSuspensions: origPlayer.suspension.competitionSuspensions
+          ? { ...origPlayer.suspension.competitionSuspensions }
+          : undefined,
+        processedMatchIds: [...processedIds],
+      };
+
+      let servedThisMatch = false;
+
+      if (susp.competitionSuspensions && susp.competitionSuspensions[matchCategory] !== undefined) {
+        const curScoped = susp.competitionSuspensions[matchCategory] || 0;
+        if (curScoped > 0) {
+          susp.competitionSuspensions[matchCategory] = Math.max(0, curScoped - 1);
+          servedThisMatch = true;
+        }
+      } else if (susp.isSuspended && (!susp.competitionCategory || susp.competitionCategory === matchCategory)) {
+        if (susp.matchesRemaining > 0) {
+          susp.matchesRemaining = Math.max(0, susp.matchesRemaining - 1);
+          servedThisMatch = true;
+        }
+      }
+
+      if (servedThisMatch) {
+        susp.processedMatchIds.push(finalFixture.id);
+        if (susp.processedMatchIds.length > 40) {
+          susp.processedMatchIds = susp.processedMatchIds.slice(-40);
+        }
+
+        // Recompute remaining count cleanly across scoped competitions or fallback matchesRemaining
+        if (susp.competitionSuspensions) {
+          const activeCats = Object.entries(susp.competitionSuspensions).filter(
+            ([cat, rem]) => cat !== 'preseason' && (rem || 0) > 0,
+          );
+          if (activeCats.length > 0) {
+            susp.matchesRemaining = Math.max(...activeCats.map(([, rem]) => rem || 0));
+            susp.competitionCategory = activeCats[0][0] as CompetitionCategory;
+            susp.isSuspended = true;
+          } else {
+            susp.matchesRemaining = 0;
+            susp.isSuspended = false;
+            susp.reason = undefined;
+            susp.competitionCategory = undefined;
           }
-          if (p.suspension.matchesRemaining <= 0) {
-            p.suspension.isSuspended = false;
-            p.suspension.matchesRemaining = 0;
-            p.suspension.reason = undefined;
-            p.suspension.competitionCategory = undefined;
-            if (p.squadStatus === 'OUT_OF_SQUAD') {
-              p.squadStatus = 'RESERVE';
-            }
+        } else {
+          if (susp.matchesRemaining <= 0) {
+            susp.matchesRemaining = 0;
+            susp.isSuspended = false;
+            susp.reason = undefined;
+            susp.competitionCategory = undefined;
           }
         }
+
+        const updatedP: Player = {
+          ...origPlayer,
+          suspension: susp,
+        };
+        if (!susp.isSuspended && updatedP.squadStatus === 'OUT_OF_SQUAD') {
+          updatedP.squadStatus = 'RESERVE';
+        }
+        players[pid] = updatedP;
       }
     });
   }
@@ -677,16 +966,20 @@ export function advanceOneDay(
       p.age = calculateAge(p.birthDate, nextDate);
     }
 
-    // Individualized multi-day fatigue recovery based on stamina, physical, age, rest days, congestion & trainingFocus
+    // Individualized multi-day fatigue recovery based on stamina, physical, age, rest days, congestion, trainingFocus & career recovery setting
     if (p.fatigue > 0) {
       const hasMatchToday = todayFixtures.some(f => f.homeClubId === p.clubId || f.awayClubId === p.clubId);
       const restFactor = calculateDailyFatigueRecovery(p, {
         hasMatchToday,
         trainingFocus: state.trainingFocus,
-        currentDate: nextDate
+        currentDate: nextDate,
+        recoveryRateSetting: state.settings?.career?.fatigueRecoveryRate
       });
-      p.fatigue = Math.max(0, p.fatigue - restFactor);
+      p.fatigue = Math.max(0, Math.round(p.fatigue - restFactor));
     }
+    p.accumulatedFatigue = p.fatigue;
+    p.currentMatchStamina = Math.max(0, Math.min(100, Math.round(100 - p.fatigue)));
+    p.recoveryState = deriveRecoveryStateLabel(p.fatigue);
 
     // Condition subtle daily fluctuation
     if (Math.random() < 0.15) {
@@ -1092,17 +1385,68 @@ export function advanceOneDay(
     }
   }
 
+  // National Team Career daily checks: offers (~5 months), World Cup draw 7m prior, Continental Cups & AI NT matches
+  state = evaluateNationalTeamOffers(state);
+  state = processDailyNationalCompetitions(state, nextDate);
+  state = processCompletedInternationalWindows(state, nextDate);
+
+  const fatigueRateSetting = state.settings?.career?.fatigueAccumulationRate;
+  const fatigueRateMultiplier =
+    fatigueRateSetting === 'low' ? 0.78 : fatigueRateSetting === 'high' ? 1.25 : 1.0;
+
+  // Check if User has a National Team Match today
+  const activeNtCode = state.nationalManager?.status === 'active' ? state.nationalManager.activeNationCode : undefined;
+  const userNationalFixture = activeNtCode
+    ? (state.nationalFixtures || []).find(
+        f => f.date === nextDate && f.status === 'upcoming' && (f.homeNationCode === activeNtCode || f.awayNationCode === activeNtCode)
+      )
+    : undefined;
+
+  let userSimulatedFixture: MatchFixture | undefined;
+
+  if (userNationalFixture) {
+    if (!autoSimulateUserMatch) {
+      state = refreshOpponentAnalysisForUpcomingFixtures(state);
+      const oppName = userNationalFixture.homeNationCode === activeNtCode
+        ? userNationalFixture.awayClubName
+        : userNationalFixture.homeClubName;
+      return {
+        updatedState: state,
+        stoppedReason: `【代表戦 MATCH DAY】本日 ${oppName} との国際試合が予定されています！`,
+        hasUserMatchToday: true,
+        userMatchFixture: userNationalFixture
+      };
+    } else {
+      const ntEntities = buildMatchEntitiesForNationalFixture(state, userNationalFixture);
+      const simRes = simulateFullMatch(
+        userNationalFixture,
+        ntEntities.homeClub,
+        ntEntities.awayClub,
+        ntEntities.homeTactics,
+        ntEntities.awayTactics,
+        ntEntities.mergedPlayers,
+        undefined,
+        {
+          fatigueRateMultiplier,
+          skipAutoSubsForClubId: state.autoSubstitutionEnabled === false ? `nt_${activeNtCode}` : undefined
+        }
+      );
+      state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers);
+      userSimulatedFixture = simRes.fixture;
+    }
+  }
+
   // -------------------------------------------------------------
   // 【1 & 3. 試合シミュレーション：ユーザー戦・AI戦の完全処理】
   // -------------------------------------------------------------
   const activeTodayFixtures = state.fixtures.filter(f => f.date === nextDate);
   const userFixture = activeTodayFixtures.find(f => (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId) && f.status === 'upcoming');
-  let userSimulatedFixture: MatchFixture | undefined;
 
-  // Handle User Match
+  // Handle User Club Match
   if (userFixture) {
     if (!autoSimulateUserMatch) {
-      // Manual match day stop
+      // Manual match day stop: always refresh Pre-Match Opponent Analysis report
+      state = refreshOpponentAnalysisForUpcomingFixtures(state);
       const oppClubId = userFixture.homeClubId === state.userClubId ? userFixture.awayClubId : userFixture.homeClubId;
       
       // Type 2 High School player conflict check
@@ -1129,7 +1473,11 @@ export function advanceOneDay(
         const isUserHome = userFixture.homeClubId === state.userClubId;
         const homeTac = isUserHome ? state.tactics : getDefaultTacticsForClub(homeClub, state.players);
         const awayTac = !isUserHome ? state.tactics : getDefaultTacticsForClub(awayClub, state.players);
-        const simRes = simulateFullMatch(userFixture, homeClub, awayClub, homeTac, awayTac, state.players);
+        const userAutoSub = state.settings?.match?.defaultAutoSub ?? state.autoSubstitutionEnabled ?? true;
+        const simRes = simulateFullMatch(userFixture, homeClub, awayClub, homeTac, awayTac, state.players, undefined, {
+          fatigueRateMultiplier,
+          skipAutoSubsForClubId: userAutoSub ? undefined : (state.userClubId || undefined)
+        });
         state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers);
         userSimulatedFixture = simRes.fixture;
       }
@@ -1144,7 +1492,9 @@ export function advanceOneDay(
     if (homeClub && awayClub) {
       const homeTac = getDefaultTacticsForClub(homeClub, state.players);
       const awayTac = getDefaultTacticsForClub(awayClub, state.players);
-      const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, state.players);
+      const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, state.players, undefined, {
+        fatigueRateMultiplier
+      });
       state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers);
     }
   });
@@ -1224,7 +1574,7 @@ export function advanceOneDay(
     });
   }
 
-    if (userSimulatedFixture) {
+    if (userSimulatedFixture && !userSimulatedFixture.isNationalTeamMatch) {
       state = recordMatchSmartphoneUpdate(state, userSimulatedFixture);
     }
 
@@ -2611,13 +2961,19 @@ export function simulatePendingAIFixturesForDate(
     f => f.date <= date && f.status === 'upcoming' && !f.isUserMatch
   );
 
+  const fatigueRateSetting = currentState.settings?.career?.fatigueAccumulationRate;
+  const fatigueRateMultiplier =
+    fatigueRateSetting === 'low' ? 0.78 : fatigueRateSetting === 'high' ? 1.25 : 1.0;
+
   fixturesToSimulate.forEach(f => {
     const homeClub = currentState.clubs[f.homeClubId];
     const awayClub = currentState.clubs[f.awayClubId];
     if (homeClub && awayClub) {
       const homeTac = getDefaultTacticsForClub(homeClub, currentState.players);
       const awayTac = getDefaultTacticsForClub(awayClub, currentState.players);
-      const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, currentState.players);
+      const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, currentState.players, undefined, {
+        fatigueRateMultiplier
+      });
       currentState = applyMatchResultToWorld(currentState, simRes.fixture, simRes.updatedPlayers);
     }
   });

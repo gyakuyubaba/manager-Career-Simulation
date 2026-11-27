@@ -193,10 +193,6 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
     { name: '酒井 匠', position: 'CB', age: 28, nationality: '日本', ovr: 66, shirtNumber: 25, preferredFoot: '右', playstyle: 'ハードタックラー' },
     { name: '濱田 水輝', position: 'CB', age: 36, nationality: '日本', ovr: 68, shirtNumber: 4, preferredFoot: '右', playstyle: 'ハードタックラー' }
   ],
-  'yokohama-fc': [
-    { name: '山根 永遠', position: 'RM', age: 27, nationality: '日本', ovr: 70, shirtNumber: 14, preferredFoot: '右', playstyle: 'クロッサー' },
-    { name: '伊藤 槙人', position: 'CB', age: 34, nationality: '日本', ovr: 69, shirtNumber: 16, preferredFoot: '右', playstyle: 'ハードタックラー' }
-  ],
   'shonan-bellmare': [
     { name: '松本 果成', position: 'CB', age: 19, nationality: '日本', ovr: 66, shirtNumber: 41, preferredFoot: '右', playstyle: 'ボール運べるCB' },
     { name: 'キム・ミンテ', position: 'CB', age: 32, nationality: '韓国', ovr: 72, shirtNumber: 47, preferredFoot: '右', playstyle: 'ハードタックラー' }
@@ -216,7 +212,20 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
     { name: '大森 博', position: 'CB', age: 24, nationality: '日本', ovr: 65, shirtNumber: 25, preferredFoot: '右', playstyle: 'ハードタックラー' }
   ],
   'fc-machida-zelvia': [
-    { name: '中山 雄太', position: 'CB', age: 29, nationality: '日本', ovr: 75, shirtNumber: 19, preferredFoot: '左', playstyle: 'ボール運べるCB' }
+    { name: '中山 雄太', position: 'CB', age: 29, nationality: '日本', ovr: 75, shirtNumber: 19, preferredFoot: '左', playstyle: 'ボール運べるCB' },
+    { name: 'コッホ アキ', position: 'GK', age: 19, nationality: '日本', ovr: 63, shirtNumber: 66, preferredFoot: '右', playstyle: 'ショットストッパー' }
+  ],
+  'kashiwa-reysol': [
+    { name: '佐藤 桜久', position: 'CB', age: 19, nationality: '日本', ovr: 64, shirtNumber: 45, preferredFoot: '右', playstyle: 'ハードタックラー' }
+  ],
+  'yokohama-fc': [
+    { name: '山根 永遠', position: 'RM', age: 27, nationality: '日本', ovr: 70, shirtNumber: 14, preferredFoot: '右', playstyle: 'クロッサー' },
+    { name: '伊藤 槙人', position: 'CB', age: 34, nationality: '日本', ovr: 69, shirtNumber: 16, preferredFoot: '右', playstyle: 'ハードタックラー' },
+    { name: '林 賢吾', position: 'CB', age: 21, nationality: '日本', ovr: 65, shirtNumber: 15, preferredFoot: '右', playstyle: 'ハードタックラー' }
+  ],
+  'tochigi-sc': [
+    { name: '田端 琉聖', position: 'CB', age: 20, nationality: '日本', ovr: 63, shirtNumber: 24, preferredFoot: '右', playstyle: 'ハードタックラー' },
+    { name: '田畑 知起', position: 'CB', age: 22, nationality: '日本', ovr: 64, shirtNumber: 26, preferredFoot: '右', playstyle: 'カバーリングマスター' }
   ],
   'sc-sagamihara': [
     { name: 'バウマン', position: 'GK', age: 30, nationality: 'スイス', ovr: 66, shirtNumber: 46, preferredFoot: '右', playstyle: 'ショットストッパー' },
@@ -235,11 +244,14 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
   // === England ===
   'arsenal': [
     { name: 'Eberechi Eze', position: 'CAM', age: 28, nationality: 'イングランド', ovr: 83, shirtNumber: 10, preferredFoot: '右', playstyle: 'ドリブラー' },
-    { name: 'Myles Lewis-Skelly', position: 'LB', age: 19, nationality: 'イングランド', ovr: 77, shirtNumber: 49, preferredFoot: '左', playstyle: 'インバーテッドSB' }
+    { name: 'Myles Lewis-Skelly', position: 'LB', age: 19, nationality: 'イングランド', ovr: 77, shirtNumber: 49, preferredFoot: '左', playstyle: 'インバーテッドSB' },
+    { name: 'Max Dowman', position: 'CAM', age: 16, nationality: 'イングランド', ovr: 69, potential: 88, shirtNumber: 56, preferredFoot: '左', playstyle: 'チャンスメイカー', altPositions: ['RW'] }
   ],
   'liverpool': [
     { name: 'Freddie Woodman', position: 'GK', age: 29, nationality: 'イングランド', ovr: 73, shirtNumber: 28, preferredFoot: '右', playstyle: 'ショットストッパー' },
-    { name: 'Rio Ngumoha', position: 'LW', age: 18, nationality: 'イングランド', ovr: 70, shirtNumber: 73, preferredFoot: '右', playstyle: 'ドリブラー' }
+    { name: 'Rio Ngumoha', position: 'LW', age: 18, nationality: 'イングランド', ovr: 70, shirtNumber: 73, preferredFoot: '右', playstyle: 'ドリブラー' },
+    { name: 'Trey Nyoni', position: 'CM', age: 19, nationality: 'イングランド', ovr: 71, potential: 85, shirtNumber: 42, preferredFoot: '右', playstyle: 'ボックストゥボックス' },
+    { name: 'Harvey Davies', position: 'GK', age: 23, nationality: 'イングランド', ovr: 67, shirtNumber: 95, preferredFoot: '右', playstyle: 'ショットストッパー' }
   ],
   'man_city': [
     { name: 'Jahmai Simpson-Pusey', position: 'CB', age: 20, nationality: 'イングランド', ovr: 72, shirtNumber: 66, preferredFoot: '右', playstyle: 'ボール運べるCB' },
@@ -268,7 +280,14 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
   'newcastle': [
     { name: 'Sean Neave', position: 'ST', age: 19, nationality: 'イングランド', ovr: 68, shirtNumber: 62, preferredFoot: '右', playstyle: 'ポーチャー' },
     { name: 'Alfie Harrison', position: 'CM', age: 20, nationality: 'イングランド', ovr: 68, shirtNumber: 64, preferredFoot: '右', playstyle: 'チャンスメイカー' },
-    { name: 'Leo Shahar', position: 'RB', age: 19, nationality: 'イングランド', ovr: 67, shirtNumber: 58, preferredFoot: '右', playstyle: 'オーバーラップSB' }
+    { name: 'Leo Shahar', position: 'RB', age: 19, nationality: 'イングランド', ovr: 67, shirtNumber: 58, preferredFoot: '右', playstyle: 'オーバーラップSB' },
+    { name: 'Miodrag Pivaš', position: 'CB', age: 21, nationality: 'セルビア', ovr: 69, shirtNumber: 48, preferredFoot: '右', playstyle: 'ハードタックラー' },
+    { name: 'Mason Miley', position: 'CM', age: 19, nationality: 'イングランド', ovr: 67, shirtNumber: 76, preferredFoot: '右', playstyle: 'ボックストゥボックス' }
+  ],
+  'crystal_palace': [
+    { name: 'Jaydee Canvot', position: 'CB', age: 20, nationality: 'フランス', ovr: 74, potential: 84, shirtNumber: 6, preferredFoot: '右', playstyle: 'ボール運べるCB' },
+    { name: 'Zavier Gozo', position: 'RW', age: 19, nationality: 'アメリカ', ovr: 70, potential: 81, shirtNumber: 38, preferredFoot: '右', playstyle: 'ドリブラー' },
+    { name: 'Kaden Rodney', position: 'CDM', age: 21, nationality: 'イングランド', ovr: 68, potential: 78, shirtNumber: 39, preferredFoot: '右', playstyle: 'アンカーマン' }
   ],
   'everton': [
     { name: 'Merlin Röhl', position: 'CM', age: 24, nationality: 'ドイツ', ovr: 76, shirtNumber: 18, preferredFoot: '右', playstyle: 'ボックストゥボックス', isLoaned: true }
@@ -290,7 +309,10 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
     { name: 'Romelle Donovan', position: 'RW', age: 19, nationality: 'イングランド', ovr: 70, shirtNumber: 45, preferredFoot: '左', playstyle: 'ドリブラー' }
   ],
   'brighton': [
-    { name: 'Harry Howell', position: 'CAM', age: 18, nationality: 'イングランド', ovr: 69, shirtNumber: 53, preferredFoot: '左', playstyle: 'チャンスメイカー' }
+    { name: 'Harry Howell', position: 'CAM', age: 18, nationality: 'イングランド', ovr: 69, shirtNumber: 53, preferredFoot: '左', playstyle: 'チャンスメイカー' },
+    { name: 'Jaouen Hadjam', position: 'LB', age: 23, nationality: 'アルジェリア', ovr: 74, shirtNumber: 29, preferredFoot: '左', playstyle: 'オーバーラップSB' },
+    { name: 'Kofi Shaw', position: 'CAM', age: 20, nationality: 'イングランド', ovr: 68, potential: 80, shirtNumber: 54, preferredFoot: '右', playstyle: 'チャンスメイカー' },
+    { name: 'Noël Atom', position: 'CB', age: 21, nationality: 'ドイツ', ovr: 68, potential: 79, shirtNumber: 55, preferredFoot: '左', playstyle: 'ハードタックラー' }
   ],
   'west_ham': [
     { name: 'Airidas Golambeckis', position: 'CB', age: 19, nationality: 'イングランド', ovr: 68, shirtNumber: 62, preferredFoot: '右', playstyle: 'ハードタックラー' }
@@ -383,7 +405,17 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
   ],
   'rb_leipzig': [
     { name: 'Jonathan Norbye', position: 'CB', age: 19, nationality: 'ノルウェー', ovr: 70, shirtNumber: 41, preferredFoot: '右', playstyle: 'ハードタックラー' },
-    { name: 'Samba Konaté', position: 'ST', age: 18, nationality: 'フランス', ovr: 69, shirtNumber: 48, preferredFoot: '右', playstyle: 'ラインブレイカー' }
+    { name: 'Samba Konaté', position: 'ST', age: 18, nationality: 'フランス', ovr: 69, shirtNumber: 48, preferredFoot: '右', playstyle: 'ラインブレイカー' },
+    { name: 'Brajan Gruda', position: 'RW', age: 22, nationality: 'ドイツ', ovr: 77, potential: 85, shirtNumber: 18, preferredFoot: '左', playstyle: 'ドリブラー', isLoaned: true },
+    { name: 'Abdoul Koné', position: 'CB', age: 21, nationality: 'フランス', ovr: 71, shirtNumber: 29, preferredFoot: '右', playstyle: 'ハードタックラー' }
+  ],
+  'frankfurt': [
+    { name: 'Oscar Højlund', position: 'CM', age: 21, nationality: 'デンマーク', ovr: 74, shirtNumber: 6, preferredFoot: '右', playstyle: 'ボックストゥボックス' },
+    { name: 'Love Arrhov', position: 'CM', age: 18, nationality: 'スウェーデン', ovr: 69, potential: 82, shirtNumber: 36, preferredFoot: '右', playstyle: 'チャンスメイカー' },
+    { name: 'Noel Aseko', position: 'CDM', age: 20, nationality: 'ドイツ', ovr: 70, potential: 81, shirtNumber: 37, preferredFoot: '右', playstyle: 'ボールウィナー' }
+  ],
+  'wolfsburg': [
+    { name: 'Jakub Zieliński', position: 'GK', age: 18, nationality: 'ポーランド', ovr: 66, potential: 80, shirtNumber: 30, preferredFoot: '右', playstyle: 'ショットストッパー' }
   ],
   'stuttgart': [
     { name: 'Anrie Chase', position: 'CB', age: 22, nationality: '日本', ovr: 74, shirtNumber: 45, preferredFoot: '右', playstyle: 'ハードタックラー' }
@@ -412,6 +444,7 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
     { name: 'Vanja Vlahović', position: 'ST', age: 22, nationality: 'セルビア', ovr: 72, shirtNumber: 90, preferredFoot: '右', playstyle: 'ポーチャー' }
   ],
   'lazio': [
+    { name: 'Edoardo Motta', position: 'GK', age: 21, nationality: 'イタリア', ovr: 68, shirtNumber: 40, preferredFoot: '右', playstyle: 'ショットストッパー' },
     { name: 'Reda Belahyane', position: 'CDM', age: 22, nationality: 'モロッコ', ovr: 73, shirtNumber: 21, preferredFoot: '右', playstyle: 'レジスタ' }
   ],
   'juventus': [
@@ -487,6 +520,10 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
   ],
   'rennes': [
     { name: 'Brice Samba', position: 'GK', age: 32, nationality: 'フランス', ovr: 79, shirtNumber: 30, preferredFoot: '左', playstyle: 'ショットストッパー' }
+  ],
+  'strasbourg': [
+    { name: 'Mateo Del Blanco', position: 'LB', age: 22, nationality: 'アルゼンチン', ovr: 72, shirtNumber: 23, preferredFoot: '左', playstyle: 'オーバーラップSB' },
+    { name: 'Demba Diop', position: 'CM', age: 20, nationality: 'セネガル', ovr: 71, shirtNumber: 28, preferredFoot: '右', playstyle: 'ボックストゥボックス' }
   ],
 
   // === Turkey, Portugal, Netherlands, Belgium ===
@@ -567,10 +604,10 @@ export function applyVerified2026_27RosterUpdates(
   const movePlayer = (
     id: string,
     targetClubId: string,
-    updates?: Partial<Pick<Player, 'name' | 'shirtNumber' | 'isLoaned' | 'loanFromClubId' | 'parentClubId' | 'ovr' | 'potential' | 'age' | 'position' | 'playstyle' | 'nationality' | 'gk' | 'defending' | 'pace' | 'birthDate' | 'altPositions' | 'secondaryPositions' | 'positionProficiency' | 'isType2Registered' | 'isType2' | 'type2HighSchool' | 'isSpecialDesignated' | 'specialDesignatedUniversity'>>
+    updates?: Partial<Pick<Player, 'name' | 'shirtNumber' | 'isLoaned' | 'loanFromClubId' | 'parentClubId' | 'ovr' | 'potential' | 'age' | 'position' | 'playstyle' | 'nationality' | 'gk' | 'defending' | 'pace' | 'birthDate' | 'altPositions' | 'secondaryPositions' | 'positionProficiency' | 'isType2Registered' | 'isType2' | 'type2HighSchool' | 'isSpecialDesignated' | 'specialDesignatedUniversity' | 'contractYears'>>
   ) => {
     const p = registry[id];
-    if (!p || !clubsMap.has(targetClubId)) return;
+    if (!p || (targetClubId !== 'free_agent' && !clubsMap.has(targetClubId))) return;
     const merged: Player = {
       ...p,
       ...updates,
@@ -579,22 +616,39 @@ export function applyVerified2026_27RosterUpdates(
       isVerified: true,
       verificationStatus: 'verified'
     };
+    if (targetClubId === 'free_agent') {
+      merged.contractYears = 0;
+      merged.isLoaned = false;
+      merged.loanFromClubId = undefined;
+      merged.parentClubId = undefined;
+    }
     if (updates?.altPositions || updates?.position) {
       merged.positionProficiency = calculatePlayerPositionProficiency(merged);
     }
     registry[id] = merged;
   };
 
+  let lazyTokenSet: Set<string> | null = null;
+  const getOrBuildTokenSet = (): Set<string> => {
+    if (lazyTokenSet) return lazyTokenSet;
+    const set = new Set<string>();
+    for (const existing of Object.values(registry)) {
+      for (const t of extractNameMatchTokens(existing.name)) {
+        set.add(t);
+      }
+    }
+    lazyTokenSet = set;
+    return set;
+  };
+
   const addVerifiedIfAbsent = (clubId: string, seed: ReserveSeed, tag: string) => {
     const club = clubsMap.get(clubId);
     if (!club) return;
 
+    const tokenSet = getOrBuildTokenSet();
     const candidateTokens = extractNameMatchTokens(seed.name);
-    for (const existing of Object.values(registry)) {
-      const existingTokens = extractNameMatchTokens(existing.name);
-      if (candidateTokens.some(t => existingTokens.includes(t))) {
-        return; // Already present in registry; never clone
-      }
+    if (candidateTokens.some(t => tokenSet.has(t))) {
+      return; // Already present in registry; never clone
     }
 
     const safeSlug = normalizePlayerNameKey(seed.name).slice(0, 12) || 'p';
@@ -664,6 +718,11 @@ export function applyVerified2026_27RosterUpdates(
       player.isLoaned = true;
     }
     registry[pId] = player;
+    if (lazyTokenSet) {
+      for (const t of candidateTokens) {
+        lazyTokenSet.add(t);
+      }
+    }
   };
 
   // ============================================================================
@@ -1129,6 +1188,68 @@ export function applyVerified2026_27RosterUpdates(
   movePlayer('JP_J1_000437', 'tokyo-verdy', { shirtNumber: 22 });
   movePlayer('gil_vicente_new26_14_kanyafujim', 'tokyo-verdy', { shirtNumber: 10, ovr: 74, name: '藤本 寛也 (Kanya Fujimoto)' });
 
+  // --- Verified 2026/27 Nov Follow-Up Transfers & Departures (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Turkey, J1) ---
+  // Premier League verified 2026/27 moves/departures
+  removePlayer('ars_martinelli'); // Gabriel Martinelli -> Al-Hilal (Saudi Pro League)
+  removePlayer('ars_partey'); // Thomas Partey -> Al-Shabab (Saudi Pro League)
+  removePlayer('ars_jorginho'); // Jorginho -> Flamengo (Brazil)
+  movePlayer('ars_zinchenko', 'free_agent', { ovr: 80 }); // Oleksandr Zinchenko -> Free agent post-Ajax
+  movePlayer('ars_sterling', 'feyenoord', { shirtNumber: 30, ovr: 80 }); // Raheem Sterling -> Feyenoord
+  movePlayer('valencia_eur26_4_cristhianm', 'arsenal', { shirtNumber: 3, ovr: 81 }); // Cristhian Mosquera -> Arsenal
+
+  movePlayer('liv_robertson', 'tottenham', { shirtNumber: 26, ovr: 84 }); // Andy Robertson -> Tottenham Hotspur
+  movePlayer('liv_salah', 'trabzonspor', { shirtNumber: 11, ovr: 87 }); // Mohamed Salah -> Trabzonspor
+  movePlayer('liv_elliott', 'valencia', { shirtNumber: 19, ovr: 81, isLoaned: true, loanFromClubId: 'liverpool', parentClubId: 'liverpool' }); // Harvey Elliott -> Valencia (loan)
+
+  movePlayer('crystal_palace_seed_4_marcguhi', 'man_city', { shirtNumber: 6, ovr: 84 }); // Marc Guéhi -> Man City
+  movePlayer('everton_10_ilimanndia', 'man_city', { shirtNumber: 7, ovr: 81 }); // Iliman Ndiaye -> Man City
+  movePlayer('lille_fra26_9_ayyoubboua', 'man_city', { shirtNumber: 21, ovr: 76 }); // Ayyoub Bouaddi -> Man City
+
+  movePlayer('bha_baleba', 'man_united', { shirtNumber: 20, ovr: 82 }); // Carlos Baleba -> Man United
+  movePlayer('strasbourg_fra26_13_andreysant', 'man_united', { shirtNumber: 16, ovr: 79 }); // Andrey Santos -> Man United
+
+  movePlayer('crystal_palace_seed_8_maxencelac', 'chelsea', { shirtNumber: 5, ovr: 80 }); // Maxence Lacroix -> Chelsea
+  movePlayer('aja_henderson', 'chelsea', { shirtNumber: 14, ovr: 78 }); // Jordan Henderson -> Chelsea
+
+  movePlayer('rb_leipzig_8_xavisimons', 'tottenham', { shirtNumber: 10, ovr: 85 }); // Xavi Simons -> Tottenham Hotspur
+  movePlayer('frankfurt_eur26_13_omarmarmou', 'tottenham', { shirtNumber: 19, ovr: 84 }); // Omar Marmoush -> Tottenham Hotspur
+  movePlayer('bha_vanhecke', 'tottenham', { shirtNumber: 6, ovr: 81 }); // Jan Paul van Hecke -> Tottenham Hotspur
+  movePlayer('atletico_madrid_7_conorgalla', 'tottenham', { shirtNumber: 23, ovr: 82 }); // Conor Gallagher -> Tottenham Hotspur
+
+  // European verified 2026/27 moves/departures
+  movePlayer('rma_modric', 'milan', { shirtNumber: 14, ovr: 84 }); // Luka Modrić -> AC Milan
+  removePlayer('bay_muller'); // Thomas Müller -> Vancouver Whitecaps (MLS)
+  movePlayer('bayern_ger26_3_raphalguer', 'free_agent', { ovr: 80 }); // Raphaël Guerreiro -> Free agent
+  movePlayer('newcastle_9_anthonygor', 'barcelona', { shirtNumber: 17, ovr: 84 }); // Anthony Gordon -> Barcelona
+  movePlayer('dortmund_10_karimadeye', 'barcelona', { shirtNumber: 27, ovr: 82 }); // Karim Adeyemi -> Barcelona
+  movePlayer('psg_fra26_9_gonaloramo', 'milan', { shirtNumber: 9, ovr: 83 }); // Gonçalo Ramos -> AC Milan
+  movePlayer('juventus_11_duanvlahov', 'free_agent', { ovr: 85 }); // Dušan Vlahović -> Free agent
+  movePlayer('wolfsburg_ger26_1_kamilgraba', 'juventus', { shirtNumber: 28, ovr: 80 }); // Kamil Grabara -> Juventus
+  movePlayer('lazio_eur26_1_ivanproved', 'inter', { shirtNumber: 12, ovr: 81 }); // Ivan Provedel -> Inter Milan
+
+  // J1 League 2026/27 verified moves & retirements
+  removePlayer('JP_000026'); // トルガイ・アルスラン (Retired)
+  removePlayer('JP_J1_000044_H'); // 茶島 雄介 (Retired)
+  movePlayer('JP_J1_000041_H', 'kyoto-sanga', { shirtNumber: 16 }); // 志知 孝明 -> 京都サンガF.C.
+  movePlayer('JP_000302', 'shimizu-s-pulse', { shirtNumber: 19 }); // ジャーメイン 良 -> 清水エスパルス
+  movePlayer('JP_J1_000330', 'shimizu-s-pulse', { shirtNumber: 17 }); // 木下 康介 -> 清水エスパルス
+  movePlayer('JP_000107', 'fc-machida-zelvia', { shirtNumber: 24 }); // 松尾 佑介 -> FC町田ゼルビア
+  removePlayer('JP_J1_000311_U'); // 関根 貴大 -> Sydney FC (Australia)
+  movePlayer('JP_J1_000315_U', 'fc-imabari', { shirtNumber: 7 }); // 安部 裕葵 -> FC今治
+  movePlayer('JP_J1_000309_U', 'fc-tokyo', { shirtNumber: 4 }); // 石原 広教 -> FC東京
+  movePlayer('JP_J1_000057', 'urawa-reds', { shirtNumber: 31 }); // 福井 光輝 -> 浦和レッズ
+  movePlayer('JP_OIT_02', 'urawa-reds', { shirtNumber: 22 }); // 新井 栄聡 -> 浦和レッズ
+  movePlayer('J3_TOC_11', 'urawa-reds', { shirtNumber: 19 }); // 南野 遥海 -> 浦和レッズ
+  movePlayer('JP_J1_000404', 'urawa-reds', { shirtNumber: 16 }); // 片山 瑛一 -> 浦和レッズ
+  movePlayer('JP_J1_000051', 'urawa-reds', { shirtNumber: 6 }); // 林 幸多郎 -> 浦和レッズ
+  movePlayer('JP_000048', 'vissel-kobe', { shirtNumber: 11 }); // エリキ -> ヴィッセル神戸
+  movePlayer('JP_J1_000145', 'vissel-kobe', { shirtNumber: 8 }); // 渡辺 皓太 -> ヴィッセル神戸
+  movePlayer('JP_J1_000325', 'vissel-kobe', { shirtNumber: 3 }); // ジエゴ -> ヴィッセル神戸
+  movePlayer('JP_J1_000363', 'jef-united-chiba', { shirtNumber: 2, isLoaned: true, loanFromClubId: 'vissel-kobe', parentClubId: 'vissel-kobe' }); // ンドカ・ボニフェイス -> ジェフユナイテッド千葉
+  movePlayer('JP_000243', 'jubilo-iwata', { shirtNumber: 33 }); // 乾 貴士 -> ジュビロ磐田
+  movePlayer('JP_000186', 'sint_truiden', { shirtNumber: 10 }); // 荒木 遼太郎 -> シント＝トロイデンVV
+  movePlayer('tochigi-sc_jtop26_13_大森渚生', 'kashima-antlers', { shirtNumber: 3 }); // 大森 渚生 -> 鹿島アントラーズ
+
   // Verified Youth Promotion: 三井寺 眞 (Shin Miidera) @ Yokohama F. Marinos
   if (
     clubsMap.has('yokohama-f-marinos') &&
@@ -1163,11 +1284,18 @@ export function applyVerified2026_27RosterUpdates(
   }
 
   // ============================================================================
-  // STEP 4: Ensure >= 3 Verified GKs & >= 25 Verified Players Across ALL 329 Clubs
+  // STEP 4: Ensure >= 3 Verified GKs & >= 25 Verified Players Across ALL Clubs
   // ============================================================================
   // Pass 1: Add GKs & outfielders for clubs listed in VERIFIED_RESERVE_POOL
+  const playersByClubId = new Map<string, Player[]>();
+  Object.values(registry).forEach(p => {
+    const list = playersByClubId.get(p.clubId);
+    if (list) list.push(p);
+    else playersByClubId.set(p.clubId, [p]);
+  });
+
   Object.entries(VERIFIED_RESERVE_POOL).forEach(([clubId, seeds]) => {
-    const clubPlayers = Object.values(registry).filter(p => p.clubId === clubId);
+    const clubPlayers = playersByClubId.get(clubId) || [];
     let currentGks = clubPlayers.filter(p => p.position === 'GK').length;
     let currentTotal = clubPlayers.length;
 
@@ -1197,6 +1325,21 @@ export function applyVerified2026_27RosterUpdates(
           }
         }
       });
+
+    // Pass C: If still < 25 after outfield additions, allow remaining verified GK reserves
+    if (currentTotal < 25) {
+      seeds
+        .filter(s => s.position === 'GK')
+        .forEach((gkSeed, idx) => {
+          if (currentTotal < 25) {
+            const before = Object.keys(registry).length;
+            addVerifiedIfAbsent(clubId, gkSeed, `gk_extra${idx + 1}`);
+            if (Object.keys(registry).length > before) {
+              currentTotal++;
+            }
+          }
+        });
+    }
   });
 
   // Specific verified attribute override: サニブラウン・アブデルハナン (pace = 89 ONLY; OVR/potential unchanged)
@@ -1206,8 +1349,64 @@ export function applyVerified2026_27RosterUpdates(
     }
   });
 
+  // ============================================================================
+  // STEP 5: Guarantee Unique Squad Shirt Numbers Within Every Club (1..99)
+  // ============================================================================
+  deduplicateClubShirtNumbers(registry);
+
   // Clean up unused helper warnings safely via invariant check
   void ALLOWED_DISTINCT_HOMONYMS;
   void areAllowedDistinctHomonyms;
   void rebuildTokenIndex;
 }
+
+export function deduplicateClubShirtNumbers(registry: Record<string, Player>): void {
+  const playersGroupedByClub = new Map<string, Player[]>();
+  Object.values(registry).forEach(p => {
+    if (!p.clubId || p.clubId === 'free_agent') return;
+    const arr = playersGroupedByClub.get(p.clubId);
+    if (arr) arr.push(p);
+    else playersGroupedByClub.set(p.clubId, [p]);
+  });
+
+  playersGroupedByClub.forEach(clubPlayers => {
+    // Higher OVR keeps their assigned number first
+    const sorted = [...clubPlayers].sort((a, b) => b.ovr - a.ovr || a.id.localeCompare(b.id));
+    const usedNums = new Set<number>();
+    sorted.forEach(p => {
+      const num = Number(p.shirtNumber) || 0;
+      if (num >= 1 && num <= 99 && !usedNums.has(num)) {
+        usedNums.add(num);
+        return;
+      }
+      const gkPreferred = [1, 12, 13, 22, 23, 25, 31, 32, 33, 40, 41, 49, 50];
+      const outfieldStart = p.ovr >= 80 ? 2 : 14;
+      let assigned = 0;
+      if (p.position === 'GK') {
+        assigned = gkPreferred.find(n => !usedNums.has(n)) || 0;
+      }
+      if (!assigned) {
+        for (let n = outfieldStart; n <= 99; n++) {
+          if (p.position !== 'GK' && n === 1) continue;
+          if (!usedNums.has(n)) {
+            assigned = n;
+            break;
+          }
+        }
+      }
+      if (!assigned) {
+        for (let n = 1; n <= 99; n++) {
+          if (!usedNums.has(n)) {
+            assigned = n;
+            break;
+          }
+        }
+      }
+      if (assigned > 0) {
+        usedNums.add(assigned);
+        p.shirtNumber = assigned;
+      }
+    });
+  });
+}
+

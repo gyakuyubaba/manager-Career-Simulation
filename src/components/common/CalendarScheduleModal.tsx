@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { GameWorldState, MatchFixture } from '../../types/game';
 import { formatDateJP } from '../../engine/dateEngine';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, Trophy, Clock, Play, MapPin, Award, ArrowRight } from 'lucide-react';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, Trophy, Clock, Play, MapPin, Award } from 'lucide-react';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface Props {
   state: GameWorldState;
@@ -10,6 +11,21 @@ interface Props {
 }
 
 export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToDate, onClose }) => {
+  const { tx, tr, localizeComp, language } = useI18n();
+  const formatLocalizedDate = (isoDate: string) => {
+    if (language === 'ja') return formatDateJP(isoDate);
+    const [y, m, d] = isoDate.split('-').map(Number);
+    if (!y || !m || !d) return isoDate;
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    const locale = language === 'es' ? 'es-ES' : 'en-US';
+    return dt.toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  };
+  const formatMonthYear = (yr: number, mo: number) => {
+    if (language === 'ja') return `${yr}年 ${mo}月`;
+    const dt = new Date(Date.UTC(yr, mo - 1, 1));
+    const locale = language === 'es' ? 'es-ES' : 'en-US';
+    return dt.toLocaleDateString(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  };
   // Parse current date to set initial month
   const [currentYearMonth, setCurrentYearMonth] = useState<string>(() => {
     const parts = state.currentDate.split('-');
@@ -91,14 +107,14 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs uppercase font-mono tracking-widest text-indigo-400 font-bold">
-                  Season 2026/27 Schedule
+                  {tx('シーズン日程カレンダー', 'Season Schedule', 'Calendario de Temporada')}
                 </span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">
-                  現在日時: {formatDateJP(state.currentDate)}
+                  {tx('現在日時', 'Current Date', 'Fecha Actual')}: {formatLocalizedDate(state.currentDate)}
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-white">
-                公式戦日程・シーズン統合カレンダー
+                {tx('公式戦日程・シーズン統合カレンダー', 'Official Fixtures & Season Calendar', 'Calendario Oficial de Partidos')}
               </h2>
             </div>
           </div>
@@ -123,7 +139,7 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
               <ChevronLeft className="w-5 h-5" />
             </button>
             <span className="text-lg font-black font-mono px-3 py-1 bg-slate-950 border border-slate-800 rounded-xl text-white">
-              {year}年 {month}月
+              {formatMonthYear(year, month)}
             </span>
             <button
               type="button"
@@ -142,9 +158,9 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                 setCurrentYearMonth(`${parts[0]}-${parts[1]}`);
                 setSelectedDate(state.currentDate);
               }}
-              className="px-3 py-1.5 rounded-xl bg-indigo-600/30 text-indigo-300 hover:bg-indigo-600/50 font-bold border border-indigo-500/40 cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-indigo-600/30 text-indigo-300 hover:bg-indigo-600/50 font-bold border border-indigo-500/40 cursor-pointer whitespace-nowrap"
             >
-              本日 ({formatDateJP(state.currentDate)})
+              {tx(`本日 (${formatLocalizedDate(state.currentDate)})`, `Today (${formatLocalizedDate(state.currentDate)})`, `Hoy (${formatLocalizedDate(state.currentDate)})`)}
             </button>
           </div>
         </div>
@@ -155,13 +171,13 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
           {/* Calendar Grid (7 columns) */}
           <div className="lg:col-span-7 bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
             <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-mono font-bold text-slate-400 pb-2 border-b border-slate-800 mb-2">
-              <span className="text-rose-400">日</span>
-              <span>月</span>
-              <span>火</span>
-              <span>水</span>
-              <span>木</span>
-              <span>金</span>
-              <span className="text-blue-400">土</span>
+              <span className="text-rose-400">{tx('日', 'Sun', 'Dom')}</span>
+              <span>{tx('月', 'Mon', 'Lun')}</span>
+              <span>{tx('火', 'Tue', 'Mar')}</span>
+              <span>{tx('水', 'Wed', 'Mié')}</span>
+              <span>{tx('木', 'Thu', 'Jue')}</span>
+              <span>{tx('金', 'Fri', 'Vie')}</span>
+              <span className="text-blue-400">{tx('土', 'Sat', 'Sáb')}</span>
             </div>
 
             <div className="grid grid-cols-7 gap-1.5">
@@ -226,13 +242,13 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
 
                       {!userFixture && dayFixtures.length > 0 && (
                         <div className="text-[9px] text-slate-500 truncate">
-                          {dayFixtures.length}試合
+                          {tx(`${dayFixtures.length}試合`, `${dayFixtures.length} matches`, `${dayFixtures.length} part.`)}
                         </div>
                       )}
 
                       {hasEvent && (
                         <div className="text-[9px] font-bold px-1 rounded bg-amber-500/20 text-amber-300 truncate">
-                          ★ 特大行事
+                          {tx('★ 特大行事', '★ Major Event', '★ Gran Evento')}
                         </div>
                       )}
                     </div>
@@ -247,12 +263,12 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
             <div>
               <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
                 <div>
-                  <span className="text-[10px] text-slate-400 font-mono uppercase block">SELECTED DATE</span>
+                  <span className="text-[10px] text-slate-400 font-mono uppercase block">{tx('選択日付', 'SELECTED DATE', 'FECHA SELECCIONADA')}</span>
                   <h3 className="text-lg font-black text-white flex items-center gap-2">
-                    {formatDateJP(selectedDate)}
+                    {formatLocalizedDate(selectedDate)}
                     {selectedDate === state.currentDate && (
                       <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold border border-emerald-500/30">
-                        本日
+                        {tx('本日', 'Today', 'Hoy')}
                       </span>
                     )}
                   </h3>
@@ -263,10 +279,10 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                   <button
                     type="button"
                     onClick={() => onFastForwardToDate(selectedDate)}
-                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-indigo-500/20"
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-indigo-500/20 whitespace-nowrap"
                   >
                     <Play className="w-3.5 h-3.5 fill-white" />
-                    <span>この日まで進める</span>
+                    <span>{tx('この日まで進める', 'Advance to Date', 'Avanzar hasta aquí')}</span>
                   </button>
                 )}
               </div>
@@ -274,20 +290,20 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
               {/* Special Events on Selected Date */}
               {isSummerDeadline(selectedDate) && (
                 <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-amber-400" />
-                  <span>夏の移籍市場デッドラインデイ (Summer Transfer Deadline)</span>
+                  <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>{tx('夏の移籍市場デッドラインデイ', 'Summer Transfer Deadline Day', 'Cierre del Mercado de Verano')}</span>
                 </div>
               )}
               {isWinterDeadline(selectedDate) && (
                 <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-amber-400" />
-                  <span>冬の移籍市場デッドラインデイ (Winter Transfer Deadline)</span>
+                  <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>{tx('冬の移籍市場デッドラインデイ', 'Winter Transfer Deadline Day', 'Cierre del Mercado de Invierno')}</span>
                 </div>
               )}
               {isBallonDorGala(selectedDate) && (
                 <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-2">
-                  <Award className="w-4 h-4 text-amber-400" />
-                  <span>バロンドール公式授賞式・世界年間最優秀選手発表 (Ballon d'Or Gala)</span>
+                  <Award className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>{tx('バロンドール公式授賞式・世界年間最優秀選手発表', "Ballon d'Or Official Gala Ceremony", 'Gala Oficial del Balón de Oro')}</span>
                 </div>
               )}
 
@@ -297,9 +313,9 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                   <div className="flex items-center justify-between text-[11px] text-indigo-300 font-bold mb-2">
                     <span className="flex items-center gap-1.5">
                       <Trophy className="w-3.5 h-3.5" />
-                      <span>{selectedUserFixture.competitionName || selectedUserFixture.competition}</span>
+                      <span>{localizeComp(selectedUserFixture.competitionName || selectedUserFixture.competition)}</span>
                     </span>
-                    <span className="font-mono">{selectedUserFixture.round || '公式戦'}</span>
+                    <span className="font-mono">{selectedUserFixture.round ? tr(selectedUserFixture.round) : tx('公式戦', 'Official Match', 'Partido Oficial')}</span>
                   </div>
 
                   <div className="flex items-center justify-between py-2 text-center">
@@ -319,25 +335,27 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                   <div className="text-[11px] text-slate-400 text-center mt-2 flex items-center justify-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5" />
                     <span>
-                      {selectedUserFixture.homeClubId === userClubId ? 'ホームゲーム (Home)' : 'アウェイゲーム (Away)'}
+                      {selectedUserFixture.homeClubId === userClubId
+                        ? tx('ホームゲーム (Home)', 'Home Match', 'Partido en Casa')
+                        : tx('アウェイゲーム (Away)', 'Away Match', 'Partido Visitante')}
                     </span>
                   </div>
                 </div>
               ) : (
                 <div className="text-xs text-slate-400 mb-4 p-3 rounded-xl bg-slate-900/60 border border-slate-800">
-                  この日、自クラブの公式戦予定はありません。
+                  {tx('この日、自クラブの公式戦予定はありません。', 'No scheduled official match for your club on this date.', 'No hay partidos oficiales programados para tu club en esta fecha.')}
                 </div>
               )}
 
               {/* Other Fixtures on Selected Date */}
               <div className="space-y-2">
                 <span className="text-xs font-bold text-slate-300 block">
-                  同日開催の試合一覧 ({selectedDateFixtures.length}件)
+                  {tx(`同日開催の試合一覧 (${selectedDateFixtures.length}件)`, `Matches on This Date (${selectedDateFixtures.length})`, `Partidos del Día (${selectedDateFixtures.length})`)}
                 </span>
                 <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
                   {selectedDateFixtures.length === 0 ? (
                     <div className="text-xs text-slate-500 py-4 text-center">
-                      予定されている公式戦はありません。
+                      {tx('予定されている公式戦はありません。', 'No official matches scheduled.', 'No hay partidos oficiales programados.')}
                     </div>
                   ) : (
                     selectedDateFixtures.map(f => {
@@ -370,9 +388,9 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer whitespace-nowrap"
               >
-                閉じる
+                {tx('閉じる', 'Close', 'Cerrar')}
               </button>
             </div>
           </div>

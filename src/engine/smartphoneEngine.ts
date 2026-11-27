@@ -40,42 +40,79 @@ export function ensureSmartphoneState(state: GameWorldState): GameWorldState {
   const initialDate = state.currentDate || '2026-07-01';
 
   if (state.smartphone) {
-    const existingFeed = state.smartphone.newsFeed || [];
+    const rawSp = state.smartphone;
+    const rawFeed = Array.isArray(rawSp.newsFeed) ? rawSp.newsFeed : [];
+    const normalizedFeed = rawFeed.map(p => ({
+      ...p,
+      comments: Array.isArray(p?.comments) ? p.comments : []
+    }));
+    const rawEmails = Array.isArray(rawSp.emails) ? rawSp.emails : [];
+    const rawNotices = Array.isArray(rawSp.clubNotices) ? rawSp.clubNotices : [];
+    const rawNotifications = Array.isArray(rawSp.notifications) ? rawSp.notifications : [];
+    const rawFrontOfficeThread = Array.isArray(rawSp.frontOfficeThread) && rawSp.frontOfficeThread.length > 0
+      ? rawSp.frontOfficeThread
+      : [
+          {
+            id: `fo_init_${initialDate}`,
+            date: initialDate,
+            sender: 'front_office' as const,
+            text: userClub
+              ? `${userClub.name}強化部・フロントです。下の6つの相談カテゴリーから議題を選択して送信してください（補強・財政・選手・成績・運営・トラブル）。`
+              : 'フロント連絡窓口です。'
+          }
+        ];
+    const rawTriggerKeys = Array.isArray(rawSp.generatedTriggerKeys) ? rawSp.generatedTriggerKeys : [];
+
+    const needsFieldNormalization =
+      !Array.isArray(rawSp.newsFeed) ||
+      !Array.isArray(rawSp.emails) ||
+      !Array.isArray(rawSp.clubNotices) ||
+      !Array.isArray(rawSp.notifications) ||
+      !Array.isArray(rawSp.frontOfficeThread) ||
+      rawSp.frontOfficeThread.length === 0 ||
+      !Array.isArray(rawSp.generatedTriggerKeys) ||
+      !rawSp.lastEvaluatedDate ||
+      rawFeed.some(p => !Array.isArray(p?.comments));
+
     const needsStarterUpgrade =
       userClub &&
-      existingFeed.some(
+      normalizedFeed.some(
         p => p.id.startsWith('sp_news_init_') && (!p.relatedClubId || p.comments.length < 10)
       );
 
-    if (!needsStarterUpgrade) return state;
+    if (!needsFieldNormalization && !needsStarterUpgrade) return state;
 
-    const upgradedComments = generateDiverseSnsComments(
-      {
-        kind: 'club_intro',
-        userClub,
-        managerName: state.manager.name,
-        date: initialDate,
-        state
-      },
-      `init_${userClub.id}_${initialDate}`,
-      14
-    );
+    const upgradedComments = needsStarterUpgrade && userClub
+      ? generateDiverseSnsComments(
+          {
+            kind: 'club_intro',
+            userClub,
+            managerName: state.manager.name,
+            date: initialDate,
+            state
+          },
+          `init_${userClub.id}_${initialDate}`,
+          14
+        )
+      : [];
 
-    const upgradedFeed = existingFeed.map(p =>
-      p.id.startsWith('sp_news_init_') && (!p.relatedClubId || p.comments.length < 10)
-        ? {
-            ...p,
-            title: `【新体制始動】${userClub.name}が${state.manager.name}監督の下で2026/27シーズンへ`,
-            summary: `${userClub.name}は${state.manager.name}監督を新指揮官に迎え、目標「${userClub.target}」の達成に向けてチーム始動を迎えました。`,
-            relatedClubId: userClub.id,
-            comments: upgradedComments
-          }
-        : p
-    );
+    const upgradedFeed = needsStarterUpgrade && userClub
+      ? normalizedFeed.map(p =>
+          p.id.startsWith('sp_news_init_') && (!p.relatedClubId || p.comments.length < 10)
+            ? {
+                ...p,
+                title: `【新体制始動】${userClub.name}が${state.manager.name}監督の下で2026/27シーズンへ`,
+                summary: `${userClub.name}は${state.manager.name}監督を新指揮官に迎え、目標「${userClub.target}」の達成に向けてチーム始動を迎えました。`,
+                relatedClubId: userClub.id,
+                comments: upgradedComments
+              }
+            : p
+        )
+      : normalizedFeed;
 
-    const hasWelcomeMail = state.smartphone.emails.some(e => e.id.startsWith('sp_mail_welcome_'));
-    const upgradedEmails = hasWelcomeMail
-      ? state.smartphone.emails
+    const hasWelcomeMail = rawEmails.some(e => e.id.startsWith('sp_mail_welcome_'));
+    const upgradedEmails = !needsStarterUpgrade || !userClub || hasWelcomeMail
+      ? rawEmails
       : [
           {
             id: `sp_mail_welcome_${initialDate}`,
@@ -84,19 +121,24 @@ export function ensureSmartphoneState(state: GameWorldState): GameWorldState {
             senderName: `${userClub.shortName} 強化部・フロント`,
             senderRole: 'スポーティングディレクター',
             subject: `${state.manager.name}監督への就任ご挨拶と今季方針`,
-            body: `${state.manager.name}監督、改めまして${userClub.name}へようこそ。今季のクラブ目標は「${userClub.target}」、移籍予算は€${(userClub.transferBudget / 1000000).toFixed(1)}Mとなっております。補強方針や放出リストのご相談があればいつでもスマホの「フロントとの連絡」からお送りください。`,
+            body: `${state.manager.name}監督、改めまして${userClub.name}へようこそ。今季のクラブ目標は「${userClub.target}」、移籍予算は€${((userClub.transferBudget || 0) / 1000000).toFixed(1)}Mとなっております。補強方針や放出リストのご相談があればいつでもスマホの「フロントとの連絡」からお送りください。`,
             isRead: false,
             isReplied: false
           },
-          ...state.smartphone.emails
+          ...rawEmails
         ];
 
     return {
       ...state,
       smartphone: {
-        ...state.smartphone,
+        ...rawSp,
         newsFeed: upgradedFeed,
-        emails: upgradedEmails
+        emails: upgradedEmails,
+        clubNotices: rawNotices,
+        notifications: rawNotifications,
+        frontOfficeThread: rawFrontOfficeThread,
+        lastEvaluatedDate: rawSp.lastEvaluatedDate || initialDate,
+        generatedTriggerKeys: rawTriggerKeys
       }
     };
   }
@@ -170,8 +212,8 @@ export function ensureSmartphoneState(state: GameWorldState): GameWorldState {
         date: initialDate,
         sender: 'front_office',
         text: userClub
-          ? `${userClub.name}強化部です。補強ターゲットの相談、不要選手の移籍リスト登録、予算配分など何でもお申し付けください。`
-          : 'フロント連絡窓口です。',
+          ? `${userClub.name}強化部・フロントです。下の6つの相談カテゴリーから議題を選択して送信してください（補強・財政・選手・成績・運営・トラブル）。`
+          : 'フロント連絡窓口です。'
       }
     ],
     lastEvaluatedDate: initialDate,
@@ -188,10 +230,12 @@ export function getUnreadSmartphoneCount(state: GameWorldState): number {
   const sp = state.smartphone;
   if (!sp) return 0;
   // News, Transfer info, Club notices, and Manager notifications do NOT emit unread notifications.
-  // Only genuine actionable items (unread Player DMs & pending Manager Job Offers) count.
+  // Only genuine actionable items (unread Player DMs, pending Manager Job Offers, pending NT Offers/Interviews) count.
   const playerDmUnread = sp.emails.filter(e => e.senderType === 'player' && !e.isRead).length;
   const pendingOffers = (state.managerJobOffers || []).filter(o => o.status === 'pending').length;
-  return playerDmUnread + pendingOffers;
+  const pendingNtOffers = (state.nationalOffers || []).filter(o => o.status === 'pending').length;
+  const pendingNtInterviews = (state.nationalInterviews || []).filter(i => i.status === 'pending').length;
+  return playerDmUnread + pendingOffers + pendingNtOffers + pendingNtInterviews;
 }
 
 export function addSmartphoneNotification(
@@ -1222,10 +1266,8 @@ export function analyzeFrontOfficeSquadContext(state: GameWorldState): {
 
   const maxAffordable = Math.max(5000000, (userClub?.transferBudget || 0) * 1.15);
   const eligibleMarket = Object.values(state.players).filter(p => {
-    if (!p || p.id.startsWith('euro_synth_')) return false;
+    if (!p || p.id.startsWith('euro_synth_') || p.isRetired) return false;
     if (p.clubId === state.userClubId) return false;
-    const c = state.clubs[p.clubId];
-    if (c && (c.isTournamentOnly || (c.league as string) === 'uefa-tournament')) return false;
     return p.marketValue <= maxAffordable;
   });
 

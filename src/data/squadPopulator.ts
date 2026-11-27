@@ -11,7 +11,7 @@ import {
   extractNameMatchTokens,
   normalizePlayerNameKey
 } from '../engine/dataValidator';
-import { applyVerified2026_27RosterUpdates } from './official2026_27RosterPatch';
+import { applyVerified2026_27RosterUpdates, deduplicateClubShirtNumbers } from './official2026_27RosterPatch';
 import { updateTacticsFormation } from '../engine/tacticsEngine';
 import { generateFullJLeaguePlayers, J2_20_CLUBS, J3_20_CLUBS } from './jLeagueData';
 import { ALL_EUROPEAN_2ND_DIVISION_CLUBS } from './europeanSecondDivisionClubs';
@@ -27,6 +27,8 @@ import { EUROPEAN_ITALY_2026_SEEDS } from './europeanItalyRosters2026';
 import { EUROPEAN_FRANCE_2026_SEEDS } from './europeanFranceRosters2026';
 import { EUROPEAN_NEW_LEAGUES_2026_SEEDS } from './europeanNewLeaguesFullRosters2026';
 import { recalculateDynamicMarketValue } from '../engine/valuationEngine';
+import { GROUP_B_TOURNAMENT_CLUBS } from './europeanCompetitionClubs2026';
+import { injectGroupBRostersIntoRegistry } from './europeanGroupBRosters2026';
 
 // Standard 25 squad positions template (3 GKs, 4 CBs, 2 LBs, 2 RBs, 2 CDMs, 2 CMs, 2 CAMs, 1 LM, 1 RM, 1 LW, 1 RW, 3 STs, 1 CF)
 const SQUAD_POSITIONS_TEMPLATE: Position[] = [
@@ -782,8 +784,15 @@ export function buildCompletePlayersRegistry(): Record<string, Player> {
 
   const MIDDLE_INITIALS = ['A.', 'B.', 'C.', 'D.', 'E.', 'F.', 'G.', 'H.', 'J.', 'K.', 'L.', 'M.', 'N.', 'P.', 'R.', 'S.', 'T.', 'V.', 'W.'];
 
+  const playersByClubId = new Map<string, Player[]>();
+  Object.values(baseRegistry).forEach(p => {
+    const arr = playersByClubId.get(p.clubId);
+    if (arr) arr.push(p);
+    else playersByClubId.set(p.clubId, [p]);
+  });
+
   uniqueClubs.forEach((club, clubIdx) => {
-    let existing = Object.values(baseRegistry).filter(p => p.clubId === club.id);
+    const existing = playersByClubId.get(club.id) || [];
     const isJapan = club.country === '日本';
     const depthData = DEPTH_NAMES_BY_COUNTRY[club.country] || DEPTH_NAMES_BY_COUNTRY['イングランド'];
     const tierBaseOvr = isJapan
@@ -846,10 +855,9 @@ export function buildCompletePlayersRegistry(): Record<string, Player> {
       gkPlayer.pace = Math.max(45, ovr - 15);
 
       baseRegistry[gkPlayer.id] = gkPlayer;
+      existing.push(gkPlayer);
     }
 
-    // Refresh existing players list for this club after adding GKs
-    existing = Object.values(baseRegistry).filter(p => p.clubId === club.id);
     const neededOutfield = Math.max(0, 25 - existing.length);
 
     // =========================================================================
@@ -918,12 +926,23 @@ export function buildCompletePlayersRegistry(): Record<string, Player> {
     }
   });
 
+  // Populate full 22-25 player playable rosters for all 51 UEFA Group B clubs
+  const tempGroupBClubs: Record<string, Club> = {};
+  GROUP_B_TOURNAMENT_CLUBS.forEach(c => {
+    tempGroupBClubs[c.id] = { ...c };
+  });
+  const injectedGroupB = injectGroupBRostersIntoRegistry(tempGroupBClubs, baseRegistry, { onlyIfMissing: false });
+  Object.assign(baseRegistry, injectedGroupB.players);
+
   // Normalize every player's playstyle, skills, and initial market value across the entire registry
   Object.entries(baseRegistry).forEach(([pId, p]) => {
     const fixedPlaystyle = normalizeCompatiblePlaystyle(p.position, p.playstyle);
     const withSkills = initializePlayerSkills({ ...p, playstyle: fixedPlaystyle });
     baseRegistry[pId] = recalculateDynamicMarketValue(withSkills);
   });
+
+  // Re-ensure unique squad shirt numbers after Group B / top-up roster additions
+  deduplicateClubShirtNumbers(baseRegistry);
 
   return baseRegistry;
 }
@@ -1026,47 +1045,45 @@ export function populateClubsWithDefaultSquads(
     }
   });
 
-  Object.entries(cleanPlayers).forEach(([pId, p]) => {
+  // Ensure all 51 UEFA Group B clubs have complete 22-25 player squads (no ephemeral placeholders)
+  const withGroupB = injectGroupBRostersIntoRegistry(cleanClubs, cleanPlayers, { onlyIfMissing: true });
+  const finalClubs = withGroupB.clubs;
+  const finalPlayers = withGroupB.players;
+
+  Object.entries(finalPlayers).forEach(([pId, p]) => {
     const safeStyle = normalizeCompatiblePlaystyle(p.position, p.playstyle);
     if (safeStyle !== p.playstyle || !p.skills || p.skills.length === 0) {
-      cleanPlayers[pId] = initializePlayerSkills({ ...p, playstyle: safeStyle });
+      finalPlayers[pId] = initializePlayerSkills({ ...p, playstyle: safeStyle });
     }
   });
 
-  // Update squad status defaults for each club
-  // CRITICAL: Ensure 1 GK in STARTING, 1 GK on BENCH, and reserve GKs in OUT_OF_SQUAD (スタメン・ベンチ・ベンチ外)
-  Object.values(cleanClubs).forEach(club => {
-    if (club.id === 'free_agent' || club.isTournamentOnly || (club.league as string) === 'uefa-tournament') return;
-    const clubPlayers = club.playerIds.map(id => cleanPlayers[id]).filter(Boolean);
+  // Update squad status defaults and full default tactics for EVERY club (including Group B UEFA clubs)
+  Object.values(finalClubs).forEach(club => {
+    if (club.id === 'free_agent') return;
+    const clubPlayers = club.playerIds.map(id => finalPlayers[id]).filter(Boolean);
     const clubGks = clubPlayers.filter(p => p.position === 'GK').sort((a, b) => b.ovr - a.ovr);
     const clubOutfield = clubPlayers.filter(p => p.position !== 'GK').sort((a, b) => b.ovr - a.ovr);
 
-    // 1st GK is STARTING (スタメン)
     if (clubGks[0]) clubGks[0].squadStatus = 'STARTING';
-    // 2nd GK is BENCH (ベンチ)
     if (clubGks[1]) clubGks[1].squadStatus = 'BENCH';
-    // 3rd+ GKs are OUT_OF_SQUAD (ベンチ外・リザーブ)
     for (let i = 2; i < clubGks.length; i++) {
       clubGks[i].squadStatus = 'OUT_OF_SQUAD';
     }
 
-    // Top 10 outfield are STARTING
     clubOutfield.forEach((p, idx) => {
       if (idx < 10) {
         p.squadStatus = 'STARTING';
       } else if (idx < 18) {
-        // Up to 8 outfield players on bench (giving 1 GK + 8 outfield = 9 bench players)
         p.squadStatus = 'BENCH';
       } else {
         p.squadStatus = 'OUT_OF_SQUAD';
       }
     });
 
-    // Populate full default tactics with strict GK in slot 0, bench GK, and reserves
-    club.tactics = getDefaultTacticsForClub(club, cleanPlayers);
+    club.tactics = getDefaultTacticsForClub(club, finalPlayers);
   });
 
-  return { clubs: cleanClubs, players: cleanPlayers };
+  return { clubs: finalClubs, players: finalPlayers };
 }
 
 export function getDefaultTacticsForClub(club: Club, players: Record<string, Player>): TeamTactics {

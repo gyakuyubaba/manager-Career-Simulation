@@ -4,6 +4,7 @@ import { FatigueGauge, ConditionDot } from './common/FatigueGauge';
 import { PlayablePositionsMap } from './common/PlayablePositionsMap';
 import { PlayerGrowthView } from './common/PlayerGrowthView';
 import { useI18n } from '../i18n/LanguageContext';
+import { localizeRecoveryState } from '../i18n/translations';
 import { getSkillDefinition, SKILL_CATEGORY_LABELS } from '../engine/skillEngine';
 import { syncPlayerGkAttributes } from '../engine/valuationEngine';
 import { calculatePlayerInterestInUserClub } from '../engine/transferEngine';
@@ -50,7 +51,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
   onRecommendRetirement,
   onClose 
 }) => {
-  const { t } = useI18n();
+  const { t, tx, tr, localizeNat, localizeStyle, localizeInjury, localizeComp, language } = useI18n();
   const [modalTab, setModalTab] = useState<'positions' | 'growth' | 'season_stats'>('positions');
   const [selectedSeasonScope, setSelectedSeasonScope] = useState<string>('current');
   const [selectedCompScope, setSelectedCompScope] = useState<'total' | 'league' | 'domestic_cup' | 'ucl' | 'uel' | 'uecl'>('total');
@@ -95,11 +96,11 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 </span>
                 {player.verificationStatus === 'verified' || player.isVerified ? (
                   <span className="px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 text-[10px] font-bold border border-emerald-800/80">
-                    実在確認済
+                    {tx('実在確認済', 'Verified', 'Verificado')}
                   </span>
                 ) : (
                   <span className="px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 text-[10px] font-bold border border-amber-800/80">
-                    未確認・U21枠
+                    {tx('未確認・U21枠', 'Unverified / U21', 'Sin verificar / Sub-21')}
                   </span>
                 )}
                 
@@ -113,9 +114,9 @@ export const PlayerDetailModal: React.FC<Props> = ({
                         setShirtNumInput(player.shirtNumber);
                         setConflict(null);
                       }}
-                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700 cursor-pointer"
+                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700 cursor-pointer whitespace-nowrap"
                     >
-                      背番号変更
+                      {tx('背番号変更', 'Change #', 'Cambiar #')}
                     </button>
                   </div>
                 ) : (
@@ -127,21 +128,21 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 <div className="mt-2 p-2.5 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
                   {conflict ? (
                     <div className="text-[11px] text-amber-300">
-                      背番号 #{shirtNumInput} は既に {conflict.name} が着用しています。
+                      {tx(`背番号 #${shirtNumInput} は既に ${conflict.name} が着用しています。`, `Shirt #${shirtNumInput} is already worn by ${conflict.name}.`, `El dorsal #${shirtNumInput} ya lo lleva ${conflict.name}.`)}
                       <div className="mt-1 flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleSaveNumber(true)}
-                          className="px-2 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px]"
+                          className="px-2 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] whitespace-nowrap"
                         >
-                          スワップして変更
+                          {tx('スワップして変更', 'Swap Numbers', 'Intercambiar')}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConflict(null)}
-                          className="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[10px]"
+                          className="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[10px] whitespace-nowrap"
                         >
-                          別の番号にする
+                          {tx('別の番号にする', 'Choose Another', 'Elegir otro')}
                         </button>
                       </div>
                     </div>
@@ -158,16 +159,16 @@ export const PlayerDetailModal: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => handleSaveNumber(false)}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px]"
+                        className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] whitespace-nowrap"
                       >
-                        保存
+                        {tx('保存', 'Save', 'Guardar')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setIsEditingNumber(false)}
-                        className="px-2 py-1 rounded-lg bg-slate-800 text-slate-400 text-[10px]"
+                        className="px-2 py-1 rounded-lg bg-slate-800 text-slate-400 text-[10px] whitespace-nowrap"
                       >
-                        取消
+                        {tx('取消', 'Cancel', 'Cancelar')}
                       </button>
                     </div>
                   )}
@@ -175,18 +176,20 @@ export const PlayerDetailModal: React.FC<Props> = ({
               )}
 
               {shirtMsg && (
-                <div className="text-[11px] text-emerald-400 mt-1 font-semibold">{shirtMsg}</div>
+                <div className="text-[11px] text-emerald-400 mt-1 font-semibold">{tr(shirtMsg)}</div>
               )}
 
               <div className="text-xs text-slate-400 mt-1 flex items-center flex-wrap gap-x-2 gap-y-0.5">
-                <span>{player.age}歳 · {player.nationality} · 利き足: {player.preferredFoot} · 所属: <strong className="text-slate-200">{club?.name || 'フリー'}</strong></span>
+                <span>
+                  {tx(`${player.age}歳`, `Age ${player.age}`, `${player.age} años`)} · {localizeNat(player.nationality)} · {tx('利き足:', 'Foot:', 'Pie:')} {tr(player.preferredFoot)} · {tx('所属:', 'Club:', 'Club:')} <strong className="text-slate-200">{club?.name || tx('フリー', 'Free Agent', 'Libre')}</strong>
+                </span>
                 {player.isSpecialDesignated ? (
                   <span className="text-cyan-300 font-semibold">
-                    · 特別指定選手{player.specialDesignatedUniversity ? ` (${player.specialDesignatedUniversity})` : ''}
+                    · {tx('特別指定選手', 'Special Designated', 'Designado Especial')}{player.specialDesignatedUniversity ? ` (${player.specialDesignatedUniversity})` : ''}
                   </span>
                 ) : player.isType2Registered ? (
                   <span className="text-purple-300 font-semibold">
-                    · 2種登録選手{player.type2HighSchool ? ` (${player.type2HighSchool})` : ''}
+                    · {tx('2種登録選手', 'Type-2 Youth', 'Juvenil Tipo 2')}{player.type2HighSchool ? ` (${player.type2HighSchool})` : ''}
                   </span>
                 ) : null}
               </div>
@@ -203,44 +206,44 @@ export const PlayerDetailModal: React.FC<Props> = ({
         </div>
 
         {/* Modal Navigation Tabs */}
-        <div className="flex items-center gap-2 mb-4 border-b border-slate-800 pb-2">
+        <div className="flex items-center gap-2 mb-4 border-b border-slate-800 pb-2 overflow-x-auto">
           <button
             type="button"
             onClick={() => setModalTab('positions')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               modalTab === 'positions'
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
                 : 'text-slate-400 hover:text-white bg-slate-950/60 border border-slate-800'
             }`}
           >
             <Shield className="w-3.5 h-3.5 text-emerald-400" />
-            <span>守れるポジション・能力詳細</span>
+            <span>{tx('守れるポジション・能力詳細', 'Positions & Attributes', 'Posiciones y Atributos')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setModalTab('growth')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               modalTab === 'growth'
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
                 : 'text-slate-400 hover:text-white bg-slate-950/60 border border-slate-800'
             }`}
           >
             <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
-            <span>選手成長の可視化・能力推移</span>
+            <span>{tx('選手成長の可視化・能力推移', 'Development & Progression', 'Progresión')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setModalTab('season_stats')}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               modalTab === 'season_stats'
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
                 : 'text-slate-400 hover:text-white bg-slate-950/60 border border-slate-800'
             }`}
           >
             <Award className="w-3.5 h-3.5 text-amber-400" />
-            <span>個人成績（今季・過去・通算）</span>
+            <span>{tx('個人成績（今季・過去・通算）', 'Player Stats (Season & Career)', 'Estadísticas')}</span>
           </button>
         </div>
 
@@ -253,39 +256,39 @@ export const PlayerDetailModal: React.FC<Props> = ({
             {/* Season Selector Bar */}
             <div className="bg-slate-950 p-3 rounded-2xl border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-300">表示対象シーズン:</span>
+                <span className="text-xs font-bold text-slate-300">{tx('表示対象シーズン:', 'Season Scope:', 'Temporada:')}</span>
                 <select
                   value={selectedSeasonScope}
                   onChange={(e) => setSelectedSeasonScope(e.target.value)}
                   className="bg-slate-900 border border-slate-700 text-white text-xs font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="current">今季（架空シーズン公式戦記録）</option>
+                  <option value="current">{tx('今季（公式戦記録）', 'Current Season (Official)', 'Temporada Actual (Oficial)')}</option>
                   {(player.seasonHistory || []).map(h => (
                     <option key={h.seasonId} value={h.seasonId}>
                       {h.seasonId} ({h.clubName || h.clubId})
                     </option>
                   ))}
-                  <option value="career">生涯通算成績 (キャリア合計)</option>
+                  <option value="career">{tx('生涯通算成績 (キャリア合計)', 'Career Total', 'Total de Carrera')}</option>
                 </select>
               </div>
 
               <div className="text-[11px] text-slate-400 font-mono">
                 {selectedSeasonScope === 'current'
-                  ? '※ プレシーズンは除外された、ゲーム内架空シーズンの実公式戦記録です'
+                  ? tx('※ プレシーズンは除外された、公式戦記録です', '• Official match stats (pre-season excluded)', '• Estadísticas oficiales (sin pretemporada)')
                   : selectedSeasonScope === 'career'
-                  ? '※ 確定済み全シーズンの合算数値です'
-                  : '※ 過去シーズンの確定アーカイブ記録です'}
+                  ? tx('※ 確定済み全シーズンの合算数値です', '• Combined stats across all completed seasons', '• Estadísticas acumuladas de toda la carrera')
+                  : tx('※ 過去シーズンの確定アーカイブ記録です', '• Archived stats from a past season', '• Archivo oficial de temporada pasada')}
               </div>
             </div>
 
-            {/* Competition Sub-Filter for Current Season (Requirement 6) */}
+            {/* Competition Sub-Filter for Current Season */}
             {selectedSeasonScope === 'current' && (
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-                <span className="font-bold text-slate-400 mr-1 shrink-0 text-[11px]">大会別絞り込み:</span>
+                <span className="font-bold text-slate-400 mr-1 shrink-0 text-[11px]">{tx('大会別絞り込み:', 'Competition:', 'Competición:')}</span>
                 {[
-                  { id: 'total', label: '今シーズン通算' },
-                  { id: 'league', label: 'リーグ戦' },
-                  { id: 'domestic_cup', label: '国内カップ戦' },
+                  { id: 'total', label: tx('今シーズン通算', 'Season Total', 'Total') },
+                  { id: 'league', label: tx('リーグ戦', 'League', 'Liga') },
+                  { id: 'domestic_cup', label: tx('国内カップ戦', 'Domestic Cup', 'Copa Nac.') },
                   { id: 'ucl', label: 'CL' },
                   { id: 'uel', label: 'EL' },
                   { id: 'uecl', label: 'ECL' },
@@ -429,7 +432,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   avgRating: avgR,
                   saves: player.stats?.saves || 0,
                   goalsConceded: player.stats?.goalsConceded || 0,
-                  clubName: '通算'
+                  clubName: tx('通算', 'Career', 'Carrera')
                 };
               } else if (selectedSeasonScope !== 'current') {
                 const hist = (player.seasonHistory || []).find(h => h.seasonId === selectedSeasonScope);
@@ -456,30 +459,31 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   {/* Primary Stats Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
-                      <span className="text-[10px] text-slate-500 block uppercase font-mono">出場数 / 先発</span>
-                      <span className="text-lg font-bold text-white font-mono">
-                        {dispStats.appearances} <span className="text-xs text-slate-400 font-normal">({dispStats.starts}先発)</span>
+                      <span className="text-[10px] text-slate-500 block uppercase font-mono">{tx('出場 (先発/途中)', 'Apps (Start/Sub)', 'PJ (Tit/Sup)')}</span>
+                      <span className="text-lg font-bold text-white font-mono tabular-nums">
+                        {dispStats.appearances} <span className="text-xs text-slate-400 font-normal">({dispStats.starts}/{Math.max(0, dispStats.appearances - dispStats.starts)})</span>
                       </span>
                     </div>
 
                     <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
-                      <span className="text-[10px] text-slate-500 block uppercase font-mono">出場時間</span>
-                      <span className="text-lg font-bold text-slate-200 font-mono">
-                        {dispStats.minutes.toLocaleString()} <span className="text-xs text-slate-400 font-normal">分</span>
+                      <span className="text-[10px] text-slate-500 block uppercase font-mono">{tx('出場時間', 'Minutes', 'Minutos')}</span>
+                      <span className="text-lg font-bold text-slate-200 font-mono tabular-nums">
+                        {dispStats.minutes.toLocaleString()} <span className="text-xs text-slate-400 font-normal">{tx('分', 'm', 'm')}</span>
                       </span>
                     </div>
 
                     <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
-                      <span className="text-[10px] text-slate-500 block uppercase font-mono">得点 / アシスト</span>
-                      <span className="text-lg font-bold text-emerald-400 font-mono">
+                      <span className="text-[10px] text-slate-500 block uppercase font-mono">{tx('得点 / アシスト', 'Goals / Assists', 'Goles / Asist')}</span>
+                      <span className="text-lg font-bold text-emerald-400 font-mono tabular-nums">
                         {dispStats.goals} <span className="text-xs text-blue-400 font-bold">/ {dispStats.assists}</span>
                       </span>
                     </div>
 
                     <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
-                      <span className="text-[10px] text-slate-500 block uppercase font-mono">平均評価点</span>
-                      <span className="text-lg font-bold text-amber-400 font-mono">
+                      <span className="text-[10px] text-slate-500 block uppercase font-mono">{tx('平均評価点 / MOTM', 'Avg Rating / MOTM', 'Media / MVP')}</span>
+                      <span className="text-lg font-bold text-amber-400 font-mono tabular-nums">
                         {dispStats.avgRating > 0 ? dispStats.avgRating.toFixed(2) : '-'}
+                        <span className="text-xs text-slate-400 ml-1">({player.stats?.motmAwards || 0})</span>
                       </span>
                     </div>
                   </div>
@@ -487,24 +491,30 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   {/* Secondary Details Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
-                      <span className="text-[10px] text-slate-500 block font-mono">クリーンシート</span>
-                      <span className="text-sm font-bold text-amber-300 font-mono">{dispStats.cleanSheets} 試合</span>
+                      <span className="text-[10px] text-slate-500 block font-mono">{tx('最高 / 最低評価', 'High / Low Rating', 'Val. Máx / Mín')}</span>
+                      <span className="text-sm font-bold text-white font-mono tabular-nums">
+                        {player.stats?.highestRating ? player.stats.highestRating.toFixed(1) : '-'} / {player.stats?.lowestRating ? player.stats.lowestRating.toFixed(1) : '-'}
+                      </span>
                     </div>
                     <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
-                      <span className="text-[10px] text-slate-500 block font-mono">警告 / 退場</span>
-                      <span className="text-sm font-bold text-white font-mono">
+                      <span className="text-[10px] text-slate-500 block font-mono">{tx('クリーンシート', 'Clean Sheets', 'P. Imbatidas')}</span>
+                      <span className="text-sm font-bold text-amber-300 font-mono tabular-nums">{dispStats.cleanSheets} {tx('試合', '', '')}</span>
+                    </div>
+                    <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                      <span className="text-[10px] text-slate-500 block font-mono">{tx('警告 / 退場', 'Yellow / Red', 'Amarillas / Rojas')}</span>
+                      <span className="text-sm font-bold text-white font-mono tabular-nums">
                         🟨 {dispStats.yellowCards} · 🟥 {dispStats.redCards}
                       </span>
                     </div>
                     {player.position === 'GK' && (
                       <>
                         <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
-                          <span className="text-[10px] text-slate-500 block font-mono">セーブ数</span>
-                          <span className="text-sm font-bold text-cyan-400 font-mono">{dispStats.saves || Math.round(dispStats.appearances * 3.2)} 回</span>
+                          <span className="text-[10px] text-slate-500 block font-mono">{tx('セーブ数', 'Saves', 'Paradas')}</span>
+                          <span className="text-sm font-bold text-cyan-400 font-mono tabular-nums">{dispStats.saves || Math.round(dispStats.appearances * 3.2)}</span>
                         </div>
                         <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
-                          <span className="text-[10px] text-slate-500 block font-mono">失点 / 1試合平均</span>
-                          <span className="text-sm font-bold text-rose-400 font-mono">
+                          <span className="text-[10px] text-slate-500 block font-mono">{tx('失点 / 1試合平均', 'Conceded / Match', 'Encajados / PJ')}</span>
+                          <span className="text-sm font-bold text-rose-400 font-mono tabular-nums">
                             {dispStats.goalsConceded || Math.max(0, Math.round(dispStats.appearances * 1.1))} ({dispStats.appearances > 0 ? ((dispStats.goalsConceded || Math.round(dispStats.appearances * 1.1)) / dispStats.appearances).toFixed(2) : '0.00'})
                           </span>
                         </div>
@@ -512,30 +522,64 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     )}
                   </div>
 
+                  {/* National Team vs Club Separate Record */}
+                  <div className="bg-slate-950 p-3.5 rounded-2xl border border-sky-500/25 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-sky-300">{tx('代表通算成績 (A代表キャリア・クラブ通算とは別集計)', 'National Team Career (Separate from Club Stats)', 'Carrera Internacional (Separada del Club)')}</span>
+                      <span className="font-mono text-[11px] text-slate-400">
+                        {tx('代表資格:', 'Eligibility:', 'Elegibilidad:')} {localizeNat(player.nationalTeamLockedCode || player.nationality)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-2 text-center text-xs font-mono tabular-nums">
+                      <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                        <span className="text-[10px] text-slate-500 block">{tx('キャップ', 'Caps', 'Int.')}</span>
+                        <span className="font-bold text-white">{player.nationalStats?.appearances ?? player.nationalCaps ?? 0}</span>
+                      </div>
+                      <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                        <span className="text-[10px] text-slate-500 block">{tx('ゴール', 'Goals', 'Goles')}</span>
+                        <span className="font-bold text-emerald-400">{player.nationalStats?.goals ?? player.nationalGoals ?? 0}</span>
+                      </div>
+                      <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                        <span className="text-[10px] text-slate-500 block">{tx('アシスト', 'Assists', 'Asist.')}</span>
+                        <span className="font-bold text-blue-400">{player.nationalStats?.assists ?? 0}</span>
+                      </div>
+                      <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                        <span className="text-[10px] text-slate-500 block">{tx('平均評価', 'Rating', 'Val.')}</span>
+                        <span className="font-bold text-amber-300">
+                          {player.nationalStats?.avgRating ? player.nationalStats.avgRating.toFixed(2) : '-'}
+                        </span>
+                      </div>
+                      <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                        <span className="text-[10px] text-slate-500 block">MOTM</span>
+                        <span className="font-bold text-amber-300">{player.nationalStats?.motmAwards ?? 0}</span>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Chronological Season History Table */}
                   <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden">
                     <div className="p-3 bg-slate-900 border-b border-slate-800 text-xs font-bold text-slate-300">
-                      歴代シーズン戦績アーカイブ (Season-by-Season History)
+                      {tx('歴代シーズン戦績アーカイブ (Season-by-Season History)', 'Season-by-Season History', 'Historial por Temporada')}
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs text-left">
                         <thead className="bg-slate-950/80 text-slate-400 font-mono text-[10px] uppercase border-b border-slate-800">
                           <tr>
-                            <th className="py-2.5 px-3">シーズン</th>
-                            <th className="py-2.5 px-3">所属クラブ</th>
-                            <th className="py-2.5 px-2 text-center">出場</th>
-                            <th className="py-2.5 px-2 text-center">先発</th>
-                            <th className="py-2.5 px-2 text-center text-emerald-400">得点</th>
-                            <th className="py-2.5 px-2 text-center text-blue-400">アシスト</th>
+                            <th className="py-2.5 px-3">{tx('シーズン', 'Season', 'Temp.')}</th>
+                            <th className="py-2.5 px-3">{tx('所属クラブ', 'Club', 'Club')}</th>
+                            <th className="py-2.5 px-2 text-center">{tx('出場', 'App', 'PJ')}</th>
+                            <th className="py-2.5 px-2 text-center">{tx('先発', 'St', 'Tit')}</th>
+                            <th className="py-2.5 px-2 text-center text-emerald-400">{tx('得点', 'G', 'G')}</th>
+                            <th className="py-2.5 px-2 text-center text-blue-400">{tx('アシスト', 'A', 'A')}</th>
                             <th className="py-2.5 px-2 text-center text-amber-300">CS</th>
-                            <th className="py-2.5 px-2 text-center text-yellow-400">警告</th>
-                            <th className="py-2.5 px-2 text-center">平均点</th>
+                            <th className="py-2.5 px-2 text-center text-yellow-400">{tx('警告', 'YC', 'TA')}</th>
+                            <th className="py-2.5 px-2 text-center">{tx('平均点', 'Avg', 'Med')}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-800/60 font-mono">
                           {/* Current Season */}
                           <tr className="bg-emerald-950/20 text-slate-200">
-                            <td className="py-2.5 px-3 font-bold text-emerald-400">今季（架空公式戦）</td>
+                            <td className="py-2.5 px-3 font-bold text-emerald-400">{tx('今季（公式戦）', 'Current Season', 'Temp. Actual')}</td>
                             <td className="py-2.5 px-3 font-sans">{club?.name || player.clubId}</td>
                             <td className="py-2.5 px-2 text-center font-bold text-white">{player.stats?.appearances || 0}</td>
                             <td className="py-2.5 px-2 text-center">{player.stats?.starts || 0}</td>
@@ -569,15 +613,15 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  {/* Suspension Tracking & History Breakdown (Requirement 5) */}
+                  {/* Suspension Tracking & History Breakdown */}
                   <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
                       <div className="flex items-center gap-2">
                         <AlertTriangle className="w-4 h-4 text-amber-400" />
-                        <span className="text-xs font-bold text-white">大会別出場停止ステータス・処分履歴</span>
+                        <span className="text-xs font-bold text-white">{tx('大会別出場停止ステータス・処分履歴', 'Suspension Status & History', 'Estado de Sanciones e Historial')}</span>
                       </div>
                       <span className="text-xs font-mono font-bold text-slate-400">
-                        今季停止: {player.suspension?.seasonSuspensionCount || 0}回 · 通算: {player.suspension?.careerSuspensionCount || 0}回
+                        {tx(`今季停止: ${player.suspension?.seasonSuspensionCount || 0}回 · 通算: ${player.suspension?.careerSuspensionCount || 0}回`, `Season: ${player.suspension?.seasonSuspensionCount || 0} · Career: ${player.suspension?.careerSuspensionCount || 0}`, `Temp: ${player.suspension?.seasonSuspensionCount || 0} · Carrera: ${player.suspension?.careerSuspensionCount || 0}`)}
                       </span>
                     </div>
 
@@ -589,24 +633,24 @@ export const PlayerDetailModal: React.FC<Props> = ({
                       ) ? (
                         <div className="space-y-1.5 text-red-300">
                           <div className="font-bold flex items-center gap-1.5 text-red-400">
-                            <span>⚠️ 現在消化中の出場停止処分があります</span>
+                            <span>⚠️ {tx('現在消化中の出場停止処分があります', 'Player is currently serving a suspension', 'El jugador cumple actualmente una sanción')}</span>
                           </div>
                           <div className="text-[11px] font-mono text-slate-300">
-                            対象大会カテゴリ: <strong className="text-white">{player.suspension.competitionCategory || '公式戦'}</strong>
+                            {tx('対象大会カテゴリ:', 'Competition:', 'Competición:')} <strong className="text-white">{localizeComp(player.suspension.competitionCategory || '公式戦')}</strong>
                           </div>
                           <div className="text-[11px] font-mono text-slate-300">
-                            残り消化試合数: <strong className="text-red-400">{player.suspension.matchesRemaining || 1} 試合</strong>
+                            {tx('残り消化試合数:', 'Matches Remaining:', 'Partidos restantes:')} <strong className="text-red-400">{player.suspension.matchesRemaining || 1} {tx('試合', 'matches', 'partidos')}</strong>
                           </div>
                           {player.suspension.reason && (
                             <div className="text-[11px] text-slate-400">
-                              処分事由: {player.suspension.reason}
+                              {tx('処分事由:', 'Reason:', 'Motivo:')} {tr(player.suspension.reason)}
                             </div>
                           )}
                         </div>
                       ) : (
                         <div className="text-emerald-400 font-semibold flex items-center gap-1.5">
                           <UserCheck className="w-4 h-4" />
-                          <span>現在消化中の出場停止処分はありません（公式戦出場可能）</span>
+                          <span>{tx('現在消化中の出場停止処分はありません（公式戦出場可能）', 'No active suspensions (eligible for all official matches)', 'Sin sanciones activas (disponible para jugar)')}</span>
                         </div>
                       )}
                     </div>
@@ -615,8 +659,8 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     {player.suspension?.competitionSuspensions && Object.keys(player.suspension.competitionSuspensions).length > 0 && (
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
                         {[
-                          { key: 'league', label: 'リーグ戦' },
-                          { key: 'domestic_cup', label: '国内カップ' },
+                          { key: 'league', label: tx('リーグ戦', 'League', 'Liga') },
+                          { key: 'domestic_cup', label: tx('国内カップ', 'Dom. Cup', 'Copa Nac.') },
                           { key: 'ucl', label: 'CL' },
                           { key: 'uel', label: 'EL' },
                           { key: 'uecl', label: 'ECL' }
@@ -626,7 +670,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                             <div key={c.key} className="p-2 rounded-xl bg-slate-900 border border-slate-800">
                               <span className="text-[10px] text-slate-400 block">{c.label}</span>
                               <span className={`text-xs font-mono font-bold ${remaining > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
-                                {remaining > 0 ? `残${remaining}試合` : '出場可'}
+                                {remaining > 0 ? tx(`残${remaining}試合`, `${remaining} left`, `${remaining} rest.`) : tx('出場可', 'Eligible', 'Disponible')}
                               </span>
                             </div>
                           );
@@ -637,19 +681,19 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     {/* Detailed Suspension History Log */}
                     {player.suspension?.suspensionHistory && player.suspension.suspensionHistory.length > 0 ? (
                       <div className="space-y-1.5 pt-1">
-                        <span className="text-[11px] text-slate-400 font-bold block">出場停止処分履歴 (今シーズン)</span>
+                        <span className="text-[11px] text-slate-400 font-bold block">{tx('出場停止処分履歴 (今シーズン)', 'Suspension Log (This Season)', 'Historial de Sanciones')}</span>
                         <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
                           {player.suspension.suspensionHistory.map((h, i) => (
                             <div key={i} className="flex items-center justify-between text-[11px] p-2 rounded-lg bg-slate-900 border border-slate-800/80">
                               <div className="flex items-center gap-2">
                                 <span className="text-slate-500 font-mono">{h.date}</span>
                                 <span className="px-1.5 py-0.2 rounded text-[9px] bg-slate-800 text-slate-300 font-bold">
-                                  {h.competitionCategory}
+                                  {localizeComp(h.competitionCategory)}
                                 </span>
-                                <span className="text-slate-200">{h.suspensionReason}</span>
+                                <span className="text-slate-200">{tr(h.suspensionReason)}</span>
                               </div>
                               <span className="font-mono text-slate-400 text-[10px]">
-                                {h.suspensionMatchesRemaining > 0 ? `残${h.suspensionMatchesRemaining}試合` : '消化済'}
+                                {h.suspensionMatchesRemaining > 0 ? tx(`残${h.suspensionMatchesRemaining}試合`, `${h.suspensionMatchesRemaining} left`, `${h.suspensionMatchesRemaining} rest.`) : tx('消化済', 'Served', 'Cumplida')}
                               </span>
                             </div>
                           ))}
@@ -657,7 +701,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                       </div>
                     ) : (
                       <div className="text-[11px] text-slate-500 italic">
-                        ※ 過去の処分履歴はありません。
+                        {tx('※ 過去の処分履歴はありません。', '• No suspension history this season.', '• Sin historial de sanciones esta temporada.')}
                       </div>
                     )}
                   </div>
@@ -667,71 +711,88 @@ export const PlayerDetailModal: React.FC<Props> = ({
           </div>
         ) : (
           <>
-            {/* Status Highlights: Fatigue & Condition */}
+            {/* Status Highlights: Individualized Stamina, Fatigue & Condition */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 space-y-1.5">
-                <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                  {t.fatigue} (Fatigue Gauge)
+              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                  <span>{t.remainingStaminaLabel} / {t.fatigue}</span>
+                  <span className="font-mono text-emerald-300 tabular-nums">
+                    {t.naturalStaminaLabel}: {player.stamina ?? 75} / {player.maxStamina ?? 100}
+                  </span>
                 </div>
-                <FatigueGauge fatigue={player.fatigue} size="md" showFraction />
+                <FatigueGauge fatigue={player.fatigue} size="md" showFraction showLabel />
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-slate-400 font-mono tabular-nums border-t border-slate-800/70">
+                  <span>
+                    {t.recoveryStateLabel}: <strong className="text-slate-200">{localizeRecoveryState(player.recoveryState, language)}</strong>
+                  </span>
+                  <span>
+                    {t.minutesPlayedLabel}: <strong className="text-slate-200">{player.recentMinutesPlayed ?? 0}&apos;</strong>
+                  </span>
+                </div>
               </div>
 
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 space-y-1.5">
+              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 space-y-2">
                 <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                   {t.condition} (Match Form)
                 </div>
                 <div className="flex items-center gap-2 pt-0.5">
                   <ConditionDot condition={player.condition} showLabel />
                 </div>
+                {(player.matchStartStamina !== undefined || player.matchEndStamina !== undefined) && (
+                  <div className="text-[10px] text-slate-400 font-mono tabular-nums pt-1 border-t border-slate-800/70 flex items-center justify-between">
+                    <span>{t.preMatchStaminaLabel}: {Math.round(player.matchStartStamina ?? 100)}%</span>
+                    <span>{t.postMatchStaminaLabel}: {Math.round(player.matchEndStamina ?? (100 - (player.fatigue || 0)))}%</span>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Contract, Health, and Trust Status Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                <span className="text-[10px] text-slate-500 block">契約年数・役割</span>
+                <span className="text-[10px] text-slate-500 block">{tx('契約年数・役割', 'Contract & Role', 'Contrato y Rol')}</span>
                 <div className="text-xs font-bold text-white mt-0.5">
-                  残{player.contractYears}年 · {player.squadRole}
+                  {tx(`残${player.contractYears}年`, `${player.contractYears}y left`, `${player.contractYears}a rest.`)} · {tr(player.squadRole)}
                 </div>
               </div>
 
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                <span className="text-[10px] text-slate-500 block">市場価値・週給</span>
+                <span className="text-[10px] text-slate-500 block">{tx('市場価値・週給', 'Market Value & Wage', 'Valor y Salario')}</span>
                 <div className="text-xs font-bold text-emerald-400 font-mono mt-0.5">
-                  €{(player.marketValue / 1000000).toFixed(1)}M (週給€{(player.wage / 1000).toFixed(0)}k)
+                  €{((player.marketValue ?? 0) / 1000000).toFixed(1)}M ({tx(`週給€${((player.wage ?? 0) / 1000).toFixed(0)}k`, `€${((player.wage ?? 0) / 1000).toFixed(0)}k/wk`, `€${((player.wage ?? 0) / 1000).toFixed(0)}k/sem`)})
                 </div>
               </div>
 
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                <span className="text-[10px] text-slate-500 block">健康状態・出場資格</span>
+                <span className="text-[10px] text-slate-500 block">{tx('健康状態・出場資格', 'Health & Eligibility', 'Salud y Disponibilidad')}</span>
                 <div className="text-xs font-bold mt-0.5">
                   {player.injuryStatus === 'INJURED' || player.injury?.isInjured ? (
                     <div className="space-y-1">
                       <div className="flex items-center gap-1.5 text-red-400 font-black">
-                        <span className="px-1.5 py-0.5 rounded bg-red-950 border border-red-800 text-[10px]">【負傷】</span>
-                        <span>負傷中（{player.injuryType || player.injury?.type || '負傷'}）</span>
+                        <span className="px-1.5 py-0.5 rounded bg-red-950 border border-red-800 text-[10px]">{tx('【負傷】', 'INJURED', 'LESIONADO')}</span>
+                        <span>{tx('負傷中', 'Injured', 'Lesionado')}（{localizeInjury(player.injuryType || player.injury?.type || '負傷')}）</span>
                       </div>
                       <div className="text-[11px] text-red-300 font-mono">
-                        復帰予定：{player.injuryReturnDate || player.injury?.returnDate || '診断中'}
+                        {tx('復帰予定：', 'Return: ', 'Regreso: ')}{player.injuryReturnDate || player.injury?.returnDate || tx('診断中', 'TBD', 'Pendiente')}
                       </div>
                       <div className="text-[10px] text-slate-400 font-mono">
-                        あと {player.injuryDaysRemaining || player.injury?.recoveryDays || 0} 日
+                        {tx(`あと ${player.injuryDaysRemaining || player.injury?.recoveryDays || 0} 日`, `${player.injuryDaysRemaining || player.injury?.recoveryDays || 0} days left`, `${player.injuryDaysRemaining || player.injury?.recoveryDays || 0} días`)}
                       </div>
                     </div>
                   ) : player.suspension?.isSuspended ? (
                     <div className="flex items-center gap-1.5 text-amber-400 font-bold">
-                      <span className="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-800 text-[10px]">【出場停止】</span>
-                      <span>停止中 (残{player.suspension.matchesRemaining}試合)</span>
+                      <span className="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-800 text-[10px]">{tx('【出場停止】', 'SUSPENDED', 'SANCIONADO')}</span>
+                      <span>{tx(`停止中 (残${player.suspension.matchesRemaining}試合)`, `Suspended (${player.suspension.matchesRemaining}m left)`, `Sancionado (${player.suspension.matchesRemaining}p)`)}</span>
                     </div>
                   ) : (
                     <div className="space-y-1">
                       <span className="text-emerald-400 font-bold flex items-center gap-1">
                         <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                        HEALTHY (出場可能)
+                        {tx('HEALTHY (出場可能)', 'HEALTHY (Available)', 'APTO (Disponible)')}
                       </span>
                       {player.fatigue >= 70 && (
                         <div className="text-[10px] text-amber-400 font-bold">
-                          【疲労蓄積警告: {player.fatigue}%】負傷リスク上昇中
+                          {tx(`【疲労蓄積警告: ${player.fatigue}%】負傷リスク上昇中`, `[Fatigue Warning: ${player.fatigue}%] High Injury Risk`, `[Alerta Fatiga: ${player.fatigue}%] Alto Riesgo`)}
                         </div>
                       )}
                     </div>
@@ -748,31 +809,31 @@ export const PlayerDetailModal: React.FC<Props> = ({
             {/* Detailed Attributes */}
             <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 mb-4">
               <div className="text-xs font-bold text-white mb-3 uppercase tracking-wider">
-                能力パラメータ詳細 (Attributes)
+                {tx('能力パラメータ詳細 (Attributes)', 'Detailed Attributes', 'Atributos Detallados')}
               </div>
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 text-center">
                 <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">PAC (スピード)</span>
+                  <span className="text-[10px] text-slate-400 block font-mono">{tx('PAC (スピード)', 'PAC (Pace)', 'RIT (Ritmo)')}</span>
                   <span className="text-base font-bold text-white font-mono">{player.pace}</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">SHO (決定力)</span>
+                  <span className="text-[10px] text-slate-400 block font-mono">{tx('SHO (決定力)', 'SHO (Shooting)', 'TIR (Tiro)')}</span>
                   <span className="text-base font-bold text-white font-mono">{player.shooting}</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">PAS (パス)</span>
+                  <span className="text-[10px] text-slate-400 block font-mono">{tx('PAS (パス)', 'PAS (Passing)', 'PAS (Pase)')}</span>
                   <span className="text-base font-bold text-white font-mono">{player.passing}</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">DRI (ドリブル)</span>
+                  <span className="text-[10px] text-slate-400 block font-mono">{tx('DRI (ドリブル)', 'DRI (Dribbling)', 'REG (Regate)')}</span>
                   <span className="text-base font-bold text-white font-mono">{player.dribbling}</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">DEF (守備力)</span>
+                  <span className="text-[10px] text-slate-400 block font-mono">{tx('DEF (守備力)', 'DEF (Defending)', 'DEF (Defensa)')}</span>
                   <span className="text-base font-bold text-white font-mono">{player.defending}</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">PHY (フィジカル)</span>
+                  <span className="text-[10px] text-slate-400 block font-mono">{tx('PHY (フィジカル)', 'PHY (Physical)', 'FIS (Físico)')}</span>
                   <span className="text-base font-bold text-white font-mono">{player.physical}</span>
                 </div>
               </div>
@@ -787,21 +848,21 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                     <div className="text-xs font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-1.5">
                       <Shield className="w-4 h-4 text-cyan-400" />
-                      <span>GK専用能力詳細（主要6項目＋補助8項目）</span>
+                      <span>{tx('GK専用能力詳細（主要6項目＋補助8項目）', 'Goalkeeper Attributes (6 Core + 8 Secondary)', 'Atributos de Portero')}</span>
                     </div>
-                    <span className="text-[10px] font-mono text-slate-400 tabular-nums">GK総合 {player.gk || player.ovr}</span>
+                    <span className="text-[10px] font-mono text-slate-400 tabular-nums">{tx('GK総合', 'GK OVR', 'POR MED')} {player.gk || player.ovr}</span>
                   </div>
 
                   <div>
-                    <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider block mb-1.5">主要GK能力 (6項目)</span>
+                    <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider block mb-1.5">{tx('主要GK能力 (6項目)', 'Core GK Attributes (6)', 'Atributos Principales (6)')}</span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
                       {[
-                        { label: 'セービング', val: gkAttrs.gkSaving },
-                        { label: 'GK反応', val: gkAttrs.gkReflexes },
-                        { label: 'GKポジショニング', val: gkAttrs.gkPositioning },
-                        { label: 'ハンドリング', val: gkAttrs.gkHandling },
-                        { label: '飛び出し', val: gkAttrs.gkRushingOut },
-                        { label: 'クロス対応', val: gkAttrs.gkCrossClaiming }
+                        { label: tx('セービング', 'Saving', 'Paradas'), val: gkAttrs.gkSaving },
+                        { label: tx('GK反応', 'Reflexes', 'Reflejos'), val: gkAttrs.gkReflexes },
+                        { label: tx('GKポジショニング', 'Positioning', 'Posicionamiento'), val: gkAttrs.gkPositioning },
+                        { label: tx('ハンドリング', 'Handling', 'Manejo'), val: gkAttrs.gkHandling },
+                        { label: tx('飛び出し', 'Rushing Out', 'Salidas'), val: gkAttrs.gkRushingOut },
+                        { label: tx('クロス対応', 'Cross Claiming', 'Juego Aéreo'), val: gkAttrs.gkCrossClaiming }
                       ].map(item => (
                         <div key={item.label} className="p-2.5 rounded-xl bg-slate-900 border border-cyan-900/50">
                           <span className="text-[10px] text-slate-400 block">{item.label}</span>
@@ -812,17 +873,17 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   </div>
 
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">GK補助能力 (8項目)</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">{tx('GK補助能力 (8項目)', 'Secondary GK Attributes (8)', 'Atributos Secundarios (8)')}</span>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                       {[
-                        { label: 'ショートパス', val: gkAttrs.shortPassing },
-                        { label: 'ロングパス', val: gkAttrs.longPassing },
-                        { label: 'キック精度', val: gkAttrs.kickingAccuracy },
-                        { label: 'フィジカル', val: gkAttrs.physical },
-                        { label: 'ジャンプ', val: gkAttrs.jumping },
-                        { label: 'スピード', val: gkAttrs.pace },
-                        { label: 'スタミナ', val: gkAttrs.stamina },
-                        { label: '冷静さ', val: gkAttrs.composure }
+                        { label: tx('ショートパス', 'Short Passing', 'Pase Corto'), val: gkAttrs.shortPassing },
+                        { label: tx('ロングパス', 'Long Passing', 'Pase Largo'), val: gkAttrs.longPassing },
+                        { label: tx('キック精度', 'Kicking', 'Saque'), val: gkAttrs.kickingAccuracy },
+                        { label: tx('フィジカル', 'Physical', 'Físico'), val: gkAttrs.physical },
+                        { label: tx('ジャンプ', 'Jumping', 'Salto'), val: gkAttrs.jumping },
+                        { label: tx('スピード', 'Pace', 'Ritmo'), val: gkAttrs.pace },
+                        { label: tx('スタミナ', 'Stamina', 'Resistencia'), val: gkAttrs.stamina },
+                        { label: tx('冷静さ', 'Composure', 'Compostura'), val: gkAttrs.composure }
                       ].map(item => (
                         <div key={item.label} className="p-2 rounded-xl bg-slate-900 border border-slate-800">
                           <span className="text-[10px] text-slate-400 block">{item.label}</span>
@@ -840,29 +901,29 @@ export const PlayerDetailModal: React.FC<Props> = ({
               <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                 <div className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
                   <Zap className="w-4 h-4 text-amber-400" />
-                  <span>選手スキル・特殊レアスキル</span>
+                  <span>{tx('選手スキル・特殊レアスキル', 'Player Skills & Rare Traits', 'Habilidades y Rasgos Especiales')}</span>
                 </div>
                 <span className="text-[10px] text-slate-400 font-mono tabular-nums">
-                  通常 {(player.skills || []).length} / レア {(player.rareSkills || []).length}
+                  {tx(`通常 ${(player.skills || []).length} / レア ${(player.rareSkills || []).length}`, `Regular ${(player.skills || []).length} / Rare ${(player.rareSkills || []).length}`, `Normal ${(player.skills || []).length} / Raras ${(player.rareSkills || []).length}`)}
                 </span>
               </div>
 
               {(player.rareSkills && player.rareSkills.length > 0) && (
                 <div className="space-y-1.5">
-                  <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block">★ 希少レアスキル</span>
+                  <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block">★ {tx('希少レアスキル', 'Rare Traits', 'Rasgos Raros')}</span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {player.rareSkills.map(rs => {
                       const def = getSkillDefinition(rs.id);
                       return (
                         <div key={rs.id} className="p-2.5 rounded-xl bg-amber-950/25 border border-amber-500/40 space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-amber-200">{def?.name || rs.id}</span>
+                            <span className="text-xs font-bold text-amber-200">{def?.name ? tr(def.name) : rs.id}</span>
                             <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold border border-amber-500/30">
-                              {rs.tier}
+                              {tr(rs.tier)}
                             </span>
                           </div>
                           {def && (
-                            <p className="text-[10px] text-slate-300 leading-relaxed">{def.description}</p>
+                            <p className="text-[10px] text-slate-300 leading-relaxed">{tr(def.description)}</p>
                           )}
                         </div>
                       );
@@ -873,7 +934,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
 
               {(player.skills && player.skills.length > 0) ? (
                 <div className="space-y-1.5">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">所持スキル（A〜H分類・習熟度）</span>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">{tx('所持スキル（A〜H分類・習熟度）', 'Acquired Skills & Mastery', 'Habilidades Adquiridas')}</span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {player.skills.map(sk => {
                       const def = getSkillDefinition(sk.id);
@@ -887,16 +948,16 @@ export const PlayerDetailModal: React.FC<Props> = ({
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <span className="text-[10px] text-slate-500 block font-mono">
-                                {def ? `${def.category}. ${SKILL_CATEGORY_LABELS[def.category]}` : 'SKILL'}
+                                {def ? `${def.category}. ${tr(SKILL_CATEGORY_LABELS[def.category])}` : 'SKILL'}
                               </span>
-                              <span className="text-xs font-bold text-white truncate block">{def?.name || sk.id}</span>
+                              <span className="text-xs font-bold text-white truncate block">{def?.name ? tr(def.name) : sk.id}</span>
                             </div>
                             <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${tierStyle}`}>
-                              {sk.tier} ({Math.round(sk.progressPoints || 0)}%)
+                              {tr(sk.tier)} ({Math.round(sk.progressPoints || 0)}%)
                             </span>
                           </div>
                           {def && (
-                            <p className="text-[10px] text-slate-400 leading-relaxed">{def.description}</p>
+                            <p className="text-[10px] text-slate-400 leading-relaxed">{tr(def.description)}</p>
                           )}
                         </div>
                       );
@@ -904,7 +965,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   </div>
                 </div>
               ) : (
-                <div className="text-xs text-slate-500">まだ通常スキルを習得していません。公式戦での活躍により新規習得します。</div>
+                <div className="text-xs text-slate-500">{tx('まだ通常スキルを習得していません。公式戦での活躍により新規習得します。', 'No skills learned yet. Strong performances in official matches unlock new skills.', 'Aún no ha aprendido habilidades. Destaca en partidos oficiales para desbloquearlas.')}</div>
               )}
             </div>
 
@@ -913,24 +974,28 @@ export const PlayerDetailModal: React.FC<Props> = ({
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-white flex items-center gap-1.5">
                   <DollarSign className="w-4 h-4 text-emerald-400" />
-                  <span>リアルタイム市場価値推移</span>
+                  <span>{tx('リアルタイム市場価値推移', 'Live Market Value History', 'Evolución del Valor de Mercado')}</span>
                 </span>
                 <span className="font-mono font-black text-emerald-400 text-sm tabular-nums">
-                  €{(player.marketValue / 1000000).toFixed(1)}M
+                  €{((player.marketValue ?? 0) / 1000000).toFixed(1)}M
                 </span>
               </div>
               {player.marketValueHistory && player.marketValueHistory.length > 0 ? (
                 <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
                   {player.marketValueHistory.slice(-4).reverse().map((entry, idx) => (
                     <div key={idx} className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800/80">
-                      <span className="text-slate-400 font-mono tabular-nums">{entry.date} · {entry.reason}</span>
-                      <span className="font-mono font-bold text-emerald-300 tabular-nums">€{(entry.value / 1000000).toFixed(1)}M</span>
+                      <span className="text-slate-400 font-mono tabular-nums">{entry.date} · {tr(entry.reason)}</span>
+                      <span className="font-mono font-bold text-emerald-300 tabular-nums">€{((entry.value ?? 0) / 1000000).toFixed(1)}M</span>
                     </div>
                   ))}
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-400">
-                  年齢・OVR・ポテンシャル・直近評価点・スキル習熟度・契約残年数に応じて市場価値が毎月・試合後に変動します。
+                  {tx(
+                    '年齢・OVR・ポテンシャル・直近評価点・スキル習熟度・契約残年数に応じて市場価値が毎月・試合後に変動します。',
+                    'Market value updates monthly and after matches based on age, OVR, potential, form, skills, and contract length.',
+                    'El valor de mercado cambia mensualmente y tras los partidos según edad, media, potencial, forma, habilidades y contrato.'
+                  )}
                 </p>
               )}
             </div>
@@ -938,95 +1003,107 @@ export const PlayerDetailModal: React.FC<Props> = ({
             {/* Personality & Playstyle */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                <span className="text-[10px] text-slate-500 block">プレースタイル</span>
-                <span className="text-xs font-bold text-blue-300 mt-0.5 block">{player.playstyle}</span>
+                <span className="text-[10px] text-slate-500 block">{tx('プレースタイル', 'Playstyle', 'Estilo de Juego')}</span>
+                <span className="text-xs font-bold text-blue-300 mt-0.5 block">{localizeStyle(player.playstyle)}</span>
               </div>
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                <span className="text-[10px] text-slate-500 block">パーソナリティ (性格)</span>
-                <span className="text-xs font-bold text-purple-300 mt-0.5 block">{player.personality}</span>
+                <span className="text-[10px] text-slate-500 block">{tx('パーソナリティ (性格)', 'Personality', 'Personalidad')}</span>
+                <span className="text-xs font-bold text-purple-300 mt-0.5 block">{tr(player.personality)}</span>
               </div>
             </div>
 
             {player.isSpecialDesignated ? (
               <div className="p-3.5 rounded-xl bg-cyan-950/25 border border-cyan-500/30 mb-4 text-xs text-cyan-200 space-y-1">
-                <div className="font-bold text-cyan-300">JFA・Jリーグ特別指定選手</div>
+                <div className="font-bold text-cyan-300">{tx('JFA・Jリーグ特別指定選手', 'JFA / J.League Special Designated Player', 'Jugador Designado Especial JFA')}</div>
                 <div>
-                  所属元: <strong className="text-white">{player.specialDesignatedUniversity || '提携大学サッカー部'}</strong>
+                  {tx('所属元:', 'University:', 'Universidad:')} <strong className="text-white">{player.specialDesignatedUniversity || tx('提携大学サッカー部', 'Partner University Team', 'Equipo Universitario')}</strong>
                 </div>
                 <p className="text-[11px] text-slate-300">
-                  大学サッカー部に所属したままJリーグ公式戦への出場資格が付与された特別指定選手です（高校生対象の2種登録選手とは別枠）。
+                  {tx(
+                    '大学サッカー部に所属したままJリーグ公式戦への出場資格が付与された特別指定選手です（高校生対象の2種登録選手とは別枠）。',
+                    'Eligible to play in official J.League matches while registered with a university team (distinct from Type-2 youth registration).',
+                    'Elegible para jugar en la J.League mientras pertenece a un club universitario.'
+                  )}
                 </p>
               </div>
             ) : player.isType2Registered ? (
               <div className="p-3.5 rounded-xl bg-purple-950/25 border border-purple-500/30 mb-4 text-xs text-purple-200 space-y-1">
-                <div className="font-bold text-purple-300">2種登録選手</div>
+                <div className="font-bold text-purple-300">{tx('2種登録選手', 'Type-2 Youth Registered Player', 'Jugador Juvenil Tipo 2')}</div>
                 <div>
-                  登録区分: <strong className="text-white">{player.type2HighSchool || 'クラブU-18 / 提携高校'}</strong>
+                  {tx('登録区分:', 'Affiliation:', 'Afiliación:')} <strong className="text-white">{player.type2HighSchool || tx('クラブU-18 / 提携高校', 'Club U-18 / High School', 'Club Sub-18 / Instituto')}</strong>
                 </div>
                 <p className="text-[11px] text-slate-300">
-                  ユース（U-18）または高校年代に在籍しながらトップチーム公式戦へ出場可能な2種登録選手です。高校公式戦重複日は出場できません。
+                  {tx(
+                    'ユース（U-18）または高校年代に在籍しながらトップチーム公式戦へ出場可能な2種登録選手です。高校公式戦重複日は出場できません。',
+                    'U-18 or high school player eligible for senior official matches, except on dates overlapping with official high school tournaments.',
+                    'Jugador juvenil elegible para el primer equipo salvo conflictos con torneos escolares oficiales.'
+                  )}
                 </p>
               </div>
             ) : null}
           </>
         )}
 
-        {/* Transfer & Loan Listing Operations (Requirement 5 & 6) */}
+        {/* Transfer & Loan Listing Operations */}
         {isUserPlayer && (
           <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4 space-y-3">
-            <div className="text-xs font-bold text-white uppercase tracking-wider flex items-center justify-between">
-              <span>移籍・レンタル リスト管理</span>
-              <span className="text-[10px] text-slate-400 font-normal">リスト登録するとAIクラブからオファーが届きやすくなります</span>
+            <div className="text-xs font-bold text-white uppercase tracking-wider flex flex-wrap items-center justify-between gap-2">
+              <span>{tx('移籍・レンタル リスト管理', 'Transfer & Loan Listing', 'Lista de Transferibles y Cedibles')}</span>
+              <span className="text-[10px] text-slate-400 font-normal">{tx('リスト登録するとAIクラブからオファーが届きやすくなります', 'Listing makes AI clubs more likely to send offers', 'Ponerlo en lista atrae más ofertas')}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => onToggleTransferList && onToggleTransferList(player.id)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                   player.isTransferListed
                     ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                     : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
                 }`}
               >
-                {player.isTransferListed ? '✓ 移籍リストから除外' : '＋ 移籍リストに追加'}
+                {player.isTransferListed ? tx('✓ 移籍リストから除外', '✓ Remove from Transfer List', '✓ Quitar de Transferibles') : tx('＋ 移籍リストに追加', '+ Add to Transfer List', '+ Poner en Transferibles')}
               </button>
 
               <button
                 type="button"
                 onClick={() => onToggleLoanList && onToggleLoanList(player.id)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                   player.isLoanListed
                     ? 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
                     : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
                 }`}
               >
-                {player.isLoanListed ? '✓ 期限付き移籍リストから除外' : '＋ 期限付き移籍リストに追加'}
+                {player.isLoanListed ? tx('✓ 期限付き移籍リストから除外', '✓ Remove from Loan List', '✓ Quitar de Cedibles') : tx('＋ 期限付き移籍リストに追加', '+ Add to Loan List', '+ Poner como Cedible')}
               </button>
 
               {player.isLoaned && player.loanOptionBuyFee && onExerciseBuyOption && (
                 <button
                   type="button"
                   onClick={() => onExerciseBuyOption(player)}
-                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shadow-md shadow-emerald-500/20"
+                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shadow-md shadow-emerald-500/20 whitespace-nowrap cursor-pointer"
                 >
-                  買取オプションを行使 (€{(player.loanOptionBuyFee / 1000000).toFixed(1)}M)
+                  {tx(`買取オプションを行使 (€${(player.loanOptionBuyFee / 1000000).toFixed(1)}M)`, `Trigger Buy Option (€${(player.loanOptionBuyFee / 1000000).toFixed(1)}M)`, `Ejecutar Opción de Compra (€${(player.loanOptionBuyFee / 1000000).toFixed(1)}M)`)}
                 </button>
               )}
             </div>
 
-            {/* Requirement 19: Long-term Injury Retirement Recommendation */}
+            {/* Long-term Injury Retirement Recommendation */}
             {isUserPlayer && !player.isRetired && (player.injuryStatus === 'INJURED' || (player.injuryDaysRemaining || 0) >= 180 || (player.injury?.recoveryDays || 0) >= 180 || player.injuryType?.includes('前十字') || player.injuryType?.includes('アキレス腱')) && onRecommendRetirement && (
               <div className="w-full mt-4 p-4 bg-rose-950/40 border border-rose-500/40 rounded-2xl space-y-2">
                 <div className="flex items-center gap-2 text-rose-300 text-xs font-bold">
                   <AlertTriangle className="w-4 h-4 text-rose-400" />
-                  <span>🏥 長期離脱に伴うキャリア面談（引退勧告・セカンドキャリア相談）</span>
+                  <span>🏥 {tx('長期離脱に伴うキャリア面談（引退勧告・セカンドキャリア相談）', 'Long-Term Injury Career Consultation (Retirement Advice)', 'Consulta de Carrera por Lesión Grave')}</span>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed">
-                  選手は全治長期（180日〜365日以上）の深刻な負傷（{player.injuryType || '重傷'}）を負っています。監督として現役引退およびセカンドキャリアへの移行を打診することができます（ベテラン選手ほど受諾率が高くなります）。
+                  {tx(
+                    `選手は全治長期（180日〜365日以上）の深刻な負傷（${player.injuryType || '重傷'}）を負っています。監督として現役引退およびセカンドキャリアへの移行を打診することができます（ベテラン選手ほど受諾率が高くなります）。`,
+                    `This player suffered a severe long-term injury (${localizeInjury(player.injuryType || '重傷')}, 180+ days). You may advise them to consider retirement and transition to a post-playing career (veterans are more likely to accept).`,
+                    `El jugador sufrió una lesión grave de larga duración (${localizeInjury(player.injuryType || '重傷')}). Puedes sugerirle el retiro profesional.`
+                  )}
                 </p>
                 {retirementMsg ? (
                   <div className="p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
-                    {retirementMsg}
+                    {tr(retirementMsg)}
                   </div>
                 ) : (
                   <button
@@ -1035,9 +1112,9 @@ export const PlayerDetailModal: React.FC<Props> = ({
                       const res = onRecommendRetirement(player.id);
                       setRetirementMsg(res.message);
                     }}
-                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-600/20 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-600/20 cursor-pointer whitespace-nowrap"
                   >
-                    現役引退を推奨する (打診)
+                    {tx('現役引退を推奨する (打診)', 'Recommend Retirement', 'Recomendar Retiro')}
                   </button>
                 )}
               </div>
@@ -1078,13 +1155,13 @@ export const PlayerDetailModal: React.FC<Props> = ({
           return (
             <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-white">自クラブへの加入関心度 (5段階)</span>
+                <span className="text-xs font-bold text-white">{tx('自クラブへの加入関心度 (5段階)', 'Interest in Joining Your Club', 'Interés en Unirse al Club')}</span>
                 <div className="flex items-center gap-2 text-xs font-bold tabular-nums">
-                  <span className={tierColorClass}>{interest.level}</span>
+                  <span className={tierColorClass}>{tr(interest.level)}</span>
                   <span className="text-slate-600">·</span>
                   <span className="text-slate-300 font-mono">{interest.score}/100</span>
                   <span className="text-slate-600">·</span>
-                  <span className="text-slate-300 font-mono">獲得可能性 {interest.acquisitionProbability}%</span>
+                  <span className="text-slate-300 font-mono">{tx('獲得可能性', 'Sign Chance', 'Probabilidad')} {interest.acquisitionProbability}%</span>
                 </div>
               </div>
 
@@ -1096,10 +1173,10 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 />
               </div>
 
-              <p className="text-[11px] text-slate-300 leading-relaxed">{interest.reason}</p>
+              <p className="text-[11px] text-slate-300 leading-relaxed">{tr(interest.reason)}</p>
               {interest.reasons.length > 0 && (
                 <div className="text-[11px] text-slate-400 leading-relaxed">
-                  主な判断材料: {interest.reasons.join(' · ')}
+                  {tx('主な判断材料:', 'Key Factors:', 'Factores Clave:')} {interest.reasons.map(r => tr(r)).join(' · ')}
                 </div>
               )}
 
@@ -1107,26 +1184,26 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => onToggleShortlist && onToggleShortlist(player.id)}
-                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                     isShortlisted
                       ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                       : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
                   }`}
                 >
-                  <span>{isShortlisted ? '★ お気に入り登録中（解除）' : '☆ お気に入りリストに追加'}</span>
+                  <span>{isShortlisted ? tx('★ お気に入り登録中（解除）', '★ Shortlisted (Remove)', '★ En Favoritos (Quitar)') : tx('☆ お気に入りリストに追加', '☆ Add to Shortlist', '☆ Añadir a Favoritos')}</span>
                 </button>
 
                 <button
                   type="button"
                   disabled={hasDeclaredInterest}
                   onClick={() => onDeclareInterest && onDeclareInterest(player.id)}
-                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
                     hasDeclaredInterest
                       ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30 cursor-default'
                       : 'bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer'
                   }`}
                 >
-                  <span>{hasDeclaredInterest ? '✓ 獲得関心を表明済み' : '獲得への関心を公に表明する'}</span>
+                  <span>{hasDeclaredInterest ? tx('✓ 獲得関心を表明済み', '✓ Interest Declared', '✓ Interés Declarado') : tx('獲得への関心を公に表明する', 'Declare Transfer Interest', 'Declarar Interés Público')}</span>
                 </button>
               </div>
             </div>
@@ -1139,7 +1216,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
             onClick={onClose}
             className="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
           >
-            閉じる
+            {tx('閉じる', 'Close', 'Cerrar')}
           </button>
         </div>
 

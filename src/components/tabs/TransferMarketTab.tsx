@@ -23,6 +23,7 @@ import {
   ChevronUp,
   Star
 } from 'lucide-react';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface Props {
   state: GameWorldState;
@@ -33,6 +34,7 @@ interface Props {
 const ALL_POSITIONS: Position[] = ['ST', 'CF', 'RW', 'LW', 'CAM', 'CM', 'CDM', 'RM', 'LM', 'CB', 'LB', 'RB', 'LWB', 'RWB', 'GK'];
 
 export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSelectPlayer }) => {
+  const { t, tx, tr, localizeComp, localizeNat, localizeStyle } = useI18n();
   // 1. Text Search
   const [searchTerm, setSearchTerm] = useState('');
   
@@ -201,8 +203,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     return Object.values(state.clubs)
       .filter(c =>
         c.id !== 'free_agent' &&
-        !c.isTournamentOnly &&
-        (c.league as string) !== 'uefa-tournament' &&
+        !c.id.startsWith('nt_') &&
         (leagueFilter === 'ALL' || c.league === leagueFilter)
       )
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -211,11 +212,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
   // Comprehensive 20-Criteria Filter & Sort
   const allTargetPlayers = useMemo(() => {
     const filtered = Object.values(state.players).filter(p => {
-      // 1. Exclude own club & ephemeral tournament players
+      // 1. Exclude own club, NT virtual teams & legacy ephemeral IDs
       if (p.clubId === state.userClubId) return false;
-      if (p.id.startsWith('euro_synth_')) return false;
-      const pClub = state.clubs[p.clubId];
-      if (pClub && (pClub.isTournamentOnly || (pClub.league as string) === 'uefa-tournament')) return false;
+      if (p.id.startsWith('euro_synth_') || p.id.startsWith('nt_sim_')) return false;
+      if (p.clubId && p.clubId.startsWith('nt_')) return false;
 
       // 2. Search term (name or club name)
       if (searchTerm) {
@@ -471,7 +471,11 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     if (cooldown > 0) {
       setActionFeedback({
         type: 'error',
-        message: `${targetPlayer.name}との再交渉は10日間ルールによりあと ${cooldown} 日間待機が必要です。`
+        message: tx(
+          `${targetPlayer.name}との再交渉は10日間ルールによりあと ${cooldown} 日間待機が必要です。`,
+          `Under the 10-day rule, you must wait ${cooldown} more days before renegotiating with ${targetPlayer.name}.`,
+          `Por la regla de 10 días, debes esperar ${cooldown} días para volver a negociar con ${targetPlayer.name}.`
+        )
       });
       return;
     }
@@ -494,7 +498,13 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     if (!targetPlayer || !sellerClub) return;
 
     if (bidFee > userClub.transferBudget) {
-      setBudgetError(`移籍予算が不足しています (所持予算: €${(userClub.transferBudget / 1000000).toFixed(1)}M / 提示額: €${(bidFee / 1000000).toFixed(1)}M)`);
+      setBudgetError(
+        tx(
+          `移籍予算が不足しています (所持予算: €${(userClub.transferBudget / 1000000).toFixed(1)}M / 提示額: €${(bidFee / 1000000).toFixed(1)}M)`,
+          `Insufficient transfer budget (Available: €${(userClub.transferBudget / 1000000).toFixed(1)}M / Offer: €${(bidFee / 1000000).toFixed(1)}M)`,
+          `Presupuesto insuficiente (Disponible: €${(userClub.transferBudget / 1000000).toFixed(1)}M / Oferta: €${(bidFee / 1000000).toFixed(1)}M)`
+        )
+      );
       return;
     }
     setBudgetError(null);
@@ -581,7 +591,13 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
     const availableWage = userClub.wageBudget - userClub.currentWageSpend;
     if (wageOffer > availableWage) {
-      setBudgetError(`週給予算が不足しています (空き週給枠: €${(availableWage / 1000).toFixed(0)}k / 提示週給: €${(wageOffer / 1000).toFixed(0)}k)`);
+      setBudgetError(
+        tx(
+          `週給予算が不足しています (空き週給枠: €${(availableWage / 1000).toFixed(0)}k / 提示週給: €${(wageOffer / 1000).toFixed(0)}k)`,
+          `Insufficient wage budget (Available: €${(availableWage / 1000).toFixed(0)}k/wk / Offer: €${(wageOffer / 1000).toFixed(0)}k/wk)`,
+          `Presupuesto salarial insuficiente (Disponible: €${(availableWage / 1000).toFixed(0)}k/sem / Oferta: €${(wageOffer / 1000).toFixed(0)}k/sem)`
+        )
+      );
       return;
     }
     setBudgetError(null);
@@ -629,7 +645,11 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
       });
       setActionFeedback({
         type: 'info',
-        message: `${targetPlayer.name}と個人条件に合意しました。内容を確認し「契約を最終確定する」を押すと入団が確定します。`
+        message: tx(
+          `${targetPlayer.name}と個人条件に合意しました。内容を確認し「契約を最終確定する」を押すと入団が確定します。`,
+          `Agreed personal terms with ${targetPlayer.name}. Review the contract and click "Finalize Contract" to complete the signing.`,
+          `Términos acordados con ${targetPlayer.name}. Revisa el contrato y pulsa "Finalizar contrato" para completar el fichaje.`
+        )
       });
     } else if (res.isCollapsed) {
       nextState = upsertTransferRumorAndPost(nextState, {
@@ -649,8 +669,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
   const handleFinalizeNegotiation = (playerId: string, chosenTiming?: 'immediate' | 'next_window' | 'next_season') => {
     const res = finalizeAgreedTransfer(state, playerId, chosenTiming);
     if (!res.success) {
-      setBudgetError(res.message);
-      setActionFeedback({ type: 'error', message: res.message });
+      const msg = tr(res.message);
+      setBudgetError(msg);
+      setActionFeedback({ type: 'error', message: msg });
       return;
     }
     setBudgetError(null);
@@ -659,7 +680,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     if (activeNegotiation?.playerId === playerId) {
       setActiveNegotiation(completedNeg);
     }
-    setActionFeedback({ type: 'success', message: res.message });
+    setActionFeedback({ type: 'success', message: tr(res.message) });
   };
 
   const handleWithdrawNegotiation = (playerId: string) => {
@@ -668,7 +689,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     if (activeNegotiation?.playerId === playerId) {
       setActiveNegotiation(null);
     }
-    setActionFeedback({ type: 'info', message: '交渉リストから削除しました。' });
+    setActionFeedback({
+      type: 'info',
+      message: tx('交渉リストから削除しました。', 'Removed from negotiation list.', 'Eliminado de la lista de negociaciones.')
+    });
   };
 
   // Handle incoming AI offer action (Accept / Reject)
@@ -817,13 +841,18 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-3 flex-wrap">
-              <h2 className="text-xl font-bold text-white font-display">移籍市場 & スカウティング</h2>
+              <h2 className="text-xl font-bold text-white font-display">{t.marketTitle}</h2>
               <span className="text-xs font-semibold text-emerald-400 tabular-nums">
-                {state.isTransferWindowOpen ? `移籍期間開口中 (残${state.transferWindowClosingDays}日)` : '移籍期間外'}
+                {state.isTransferWindowOpen
+                  ? tx(`移籍期間開口中 (残${state.transferWindowClosingDays}日)`, `Window Open (${state.transferWindowClosingDays}d left)`)
+                  : tx('移籍期間外', 'Window Closed')}
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              世界各国の実在選手を検索し、お気に入り登録・クラブ間交渉・個人条件合意を経て最終契約を確定します。
+              {tx(
+                '世界各国の実在選手を検索し、お気に入り登録・クラブ間交渉・個人条件合意を経て最終契約を確定します。',
+                'Scout global real-world players, manage shortlists, negotiate club fees, and finalize personal contract terms.'
+              )}
             </p>
           </div>
 
@@ -833,10 +862,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
               onClick={() => setShowSummaryModal(true)}
               className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              移籍市場まとめ
+              {tx('移籍市場まとめ', 'Market Summary', 'Resumen')}
             </button>
             <div className="bg-slate-950/80 border border-slate-800 px-4 py-2 rounded-xl text-right tabular-nums">
-              <div className="text-[11px] text-slate-400">使用可能 移籍予算</div>
+              <div className="text-[11px] text-slate-400">{t.transferBudget}</div>
               <div className="text-base sm:text-lg font-bold text-emerald-400 font-mono">
                 €{((userClub?.transferBudget || 0) / 1000000).toFixed(1)}M
               </div>
@@ -855,7 +884,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                 : 'bg-slate-950 text-slate-300 border border-slate-800 hover:border-slate-700'
             }`}
           >
-            移籍市場
+            {t.tabTransfers}
           </button>
           <button
             type="button"
@@ -866,7 +895,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                 : 'bg-slate-950 text-slate-300 border border-slate-800 hover:border-slate-700'
             }`}
           >
-            ★ お気に入りリスト ({shortlistPlayers.length})
+            ★ {tx('お気に入りリスト', 'Shortlist', 'Favoritos')} ({shortlistPlayers.length})
           </button>
           <button
             type="button"
@@ -877,7 +906,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                 : 'bg-slate-950 text-slate-300 border border-slate-800 hover:border-slate-700'
             }`}
           >
-            交渉リスト ({negotiationsList.length})
+            {tx('交渉リスト', 'Negotiations', 'Negociaciones')} ({negotiationsList.length})
           </button>
         </div>
 
@@ -906,14 +935,24 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
       {/* INCOMING AI OFFERS SECTION (Requirement 7) */}
       {state.incomingOffers && state.incomingOffers.filter(o => o.status === 'pending').length > 0 && (
         <div className="bg-emerald-950/30 border border-emerald-500/40 rounded-3xl p-4 sm:p-5 shadow-lg space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
               <h3 className="text-sm font-bold text-emerald-300">
-                他クラブから届いている移籍オファー ({state.incomingOffers.filter(o => o.status === 'pending').length}件)
+                {tx(
+                  `他クラブから届いている移籍オファー (${state.incomingOffers.filter(o => o.status === 'pending').length}件)`,
+                  `Incoming Transfer Offers (${state.incomingOffers.filter(o => o.status === 'pending').length})`,
+                  `Ofertas entrantes (${state.incomingOffers.filter(o => o.status === 'pending').length})`
+                )}
               </h3>
             </div>
-            <span className="text-[11px] text-slate-400">受諾すると移籍金がクラブ資金へ即時反映されます</span>
+            <span className="text-[11px] text-slate-400">
+              {tx(
+                '受諾すると移籍金がクラブ資金へ即時反映されます',
+                'Accepting immediately credits the transfer fee to club funds',
+                'Al aceptar, el monto se añade de inmediato al presupuesto'
+              )}
+            </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -928,15 +967,19 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   <div>
                     <div className="flex items-center justify-between text-xs mb-1">
                       <span className="font-bold text-white">{targetPlayer.name} ({targetPlayer.position})</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-blue-950 text-blue-300 font-mono font-bold">
-                        {offer.type === 'dev_loan' ? '育成レンタル' : isLoan ? 'レンタル' : '完全移籍'}
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-blue-950 text-blue-300 font-mono font-bold whitespace-nowrap">
+                        {offer.type === 'dev_loan'
+                          ? tx('育成レンタル', 'Dev. Loan', 'Cesión Form.')
+                          : isLoan
+                          ? tx('レンタル', 'Loan', 'Cesión')
+                          : tx('完全移籍', 'Permanent', 'Traspaso')}
                       </span>
                     </div>
                     <div className="text-xs text-slate-300">
-                      買い手: <strong className="text-emerald-400">{buyer.name}</strong>
+                      {tx('買い手', 'Buyer', 'Comprador')}: <strong className="text-emerald-400">{buyer.name}</strong>
                     </div>
                     <div className="text-xs font-mono font-bold text-emerald-400 mt-1">
-                      提示額: €{(offer.fee / 1000000).toFixed(1)}M {offer.buyOptionFee ? `(買取OP €${(offer.buyOptionFee / 1000000).toFixed(1)}M)` : ''}
+                      {tx('提示額', 'Offer', 'Oferta')}: €{(offer.fee / 1000000).toFixed(1)}M {offer.buyOptionFee ? `(${tx('買取OP', 'Buy Opt.', 'Op. compra')} €${(offer.buyOptionFee / 1000000).toFixed(1)}M)` : ''}
                     </div>
                   </div>
 
@@ -944,23 +987,23 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     <button
                       type="button"
                       onClick={() => handleIncomingOfferAction(offer.id, 'accept')}
-                      className="flex-1 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 text-xs font-bold transition-all shadow-sm cursor-pointer"
+                      className="flex-1 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 text-xs font-bold whitespace-nowrap transition-all shadow-sm cursor-pointer"
                     >
-                      受諾
+                      {tx('受諾', 'Accept', 'Aceptar')}
                     </button>
                     <button
                       type="button"
                       onClick={() => startDirectNegotiation(offer)}
-                      className="flex-1 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+                      className="flex-1 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-xs font-bold whitespace-nowrap transition-all shadow-sm cursor-pointer"
                     >
-                      直接交渉
+                      {tx('直接交渉', 'Negotiate', 'Negociar')}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleIncomingOfferAction(offer.id, 'reject')}
-                      className="flex-1 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-all cursor-pointer"
+                      className="flex-1 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer"
                     >
-                      拒否
+                      {tx('拒否', 'Reject', 'Rechazar')}
                     </button>
                   </div>
                 </div>
@@ -996,14 +1039,14 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[10px] font-bold">
-                        交渉チャット
+                        {tx('交渉チャット', 'Negotiation Chat', 'Chat de Negociación')}
                       </span>
                       <span className="text-[11px] text-amber-400 font-mono tabular-nums">
-                        忍耐度 {'★'.repeat(offer.aiPatience ?? 3)}{'☆'.repeat(Math.max(0, 3 - (offer.aiPatience ?? 3)))}
+                        {tx('忍耐度', 'Patience', 'Paciencia')} {'★'.repeat(offer.aiPatience ?? 3)}{'☆'.repeat(Math.max(0, 3 - (offer.aiPatience ?? 3)))}
                       </span>
                     </div>
                     <h3 className="text-sm sm:text-base font-bold text-white truncate mt-0.5">
-                      {buyerClub.name} 強化担当
+                      {buyerClub.name} {tx('強化担当', 'Sporting Dept.', 'Dirección Dep.')}
                     </h3>
                   </div>
                 </div>
@@ -1011,7 +1054,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   type="button"
                   onClick={() => setDirectNegotiatingOfferId(null)}
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
-                  aria-label="交渉チャットを閉じる"
+                  aria-label={tx('交渉チャットを閉じる', 'Close negotiation chat', 'Cerrar chat de negociación')}
                 >
                   ✕
                 </button>
@@ -1021,16 +1064,16 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                 {/* Player Profile Summary Pill-free Card */}
                 <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <span className="text-[10px] text-slate-400 block">交渉対象選手</span>
-                    <span className="text-sm font-bold text-white truncate block">{targetPlayer.name} ({targetPlayer.position}, {targetPlayer.age}歳)</span>
+                    <span className="text-[10px] text-slate-400 block">{tx('交渉対象選手', 'Target Player', 'Jugador objetivo')}</span>
+                    <span className="text-sm font-bold text-white truncate block">{targetPlayer.name} ({targetPlayer.position}, {targetPlayer.age}{tx('歳', 'y', 'a')})</span>
                     <div className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
-                      OVR <strong className="text-emerald-400">{targetPlayer.ovr}</strong> · 市場価値 <strong className="text-white">€{(targetPlayer.marketValue / 1000000).toFixed(1)}M</strong>
+                      OVR <strong className="text-emerald-400">{targetPlayer.ovr}</strong> · {tx('市場価値', 'Market Value', 'Valor')} <strong className="text-white">€{(targetPlayer.marketValue / 1000000).toFixed(1)}M</strong>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="text-[10px] text-slate-400 block">相手移籍予算</span>
+                    <span className="text-[10px] text-slate-400 block">{tx('相手移籍予算', 'Buyer Budget', 'Presupuesto rival')}</span>
                     <span className="text-sm font-mono font-bold text-blue-400 tabular-nums">€{(buyerClub.transferBudget / 1000000).toFixed(1)}M</span>
-                    <span className="text-[10px] text-slate-500 block">格: {buyerClub.tier}</span>
+                    <span className="text-[10px] text-slate-500 block">{tx('格', 'Tier', 'Nivel')}: {buyerClub.tier}</span>
                   </div>
                 </div>
 
@@ -1039,9 +1082,13 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   {(offer.dialogueHistory || []).length === 0 ? (
                     <div className="flex justify-start">
                       <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-slate-900 border border-slate-800 px-3.5 py-2.5 text-slate-200 shadow-sm">
-                        <span className="text-[10px] text-blue-400 font-bold block mb-1">{buyerClub.shortName} 強化部</span>
+                        <span className="text-[10px] text-blue-400 font-bold block mb-1">{buyerClub.shortName} {tx('強化部', 'Recruitment', 'Dirección Dep.')}</span>
                         <p className="leading-relaxed">
-                          {targetPlayer.name}の獲得について€{(offer.fee / 1000000).toFixed(1)}Mの正式オファーをお送りしました。ご希望条件をご返信ください。
+                          {tx(
+                            `${targetPlayer.name}の獲得について€${(offer.fee / 1000000).toFixed(1)}Mの正式オファーをお送りしました。ご希望条件をご返信ください。`,
+                            `We have submitted an official €${(offer.fee / 1000000).toFixed(1)}M offer for ${targetPlayer.name}. Please let us know your terms.`,
+                            `Hemos enviado una oferta oficial de €${(offer.fee / 1000000).toFixed(1)}M por ${targetPlayer.name}. Indíquenos sus condiciones.`
+                          )}
                         </p>
                       </div>
                     </div>
@@ -1058,12 +1105,12 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                             }`}
                           >
                             <span className={`text-[10px] font-bold block mb-1 ${isUser ? 'text-emerald-300 text-right' : 'text-blue-400'}`}>
-                              {isUser ? 'あなた（監督）' : `${buyerClub.shortName} 強化部`}
+                              {isUser ? tx('あなた（監督）', 'You (Manager)', 'Tú (Mánager)') : `${buyerClub.shortName} ${tx('強化部', 'Recruitment', 'Dirección Dep.')}`}
                             </span>
-                            <div className="leading-relaxed">{diag.message}</div>
+                            <div className="leading-relaxed">{tr(diag.message)}</div>
                             {diag.termsSummary && (
                               <div className="text-[10px] text-slate-300/90 mt-1.5 pt-1 border-t border-white/10 font-mono tabular-nums">
-                                {diag.termsSummary}
+                                {tr(diag.termsSummary)}
                               </div>
                             )}
                           </div>
@@ -1079,9 +1126,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     {/* Fee proposal */}
                     <div>
                       <div className="flex items-center justify-between text-xs mb-1.5 flex-wrap gap-2">
-                        <span className="font-bold text-slate-300">① 基本移籍金（固定支払額）</span>
+                        <span className="font-bold text-slate-300">{tx('① 基本移籍金（固定支払額）', '1. Base Transfer Fee', '1. Tarifa de traspaso base')}</span>
                         <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-slate-400 font-mono">直接数値入力: €</span>
+                          <span className="text-[11px] text-slate-400 font-mono">{tx('直接数値入力: €', 'Exact: €', 'Importe: €')}</span>
                           <input
                             type="number"
                             step={500000}
@@ -1111,13 +1158,13 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
                     {/* Bonus conditions */}
                     <div>
-                      <span className="text-xs font-bold text-slate-300 block mb-1">② 成果インセンティブ・ボーナス</span>
+                      <span className="text-xs font-bold text-slate-300 block mb-1">{tx('② 成果インセンティブ・ボーナス', '2. Performance Add-ons', '2. Variables por objetivos')}</span>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
                         {[
-                          { label: 'ボーナスなし', fee: 0 },
-                          { label: '欧州圏進出時 (+€3M)', fee: 3000000 },
-                          { label: '公式戦20試合 (+€5M)', fee: 5000000 },
-                          { label: 'リーグ優勝時 (+€8M)', fee: 8000000 }
+                          { label: tx('ボーナスなし', 'No Bonus', 'Sin variables'), fee: 0 },
+                          { label: tx('欧州圏進出時 (+€3M)', 'Europe Qual. (+€3M)', 'Clasif. Europa (+€3M)'), fee: 3000000 },
+                          { label: tx('公式戦20試合 (+€5M)', '20 Apps (+€5M)', '20 Partidos (+€5M)'), fee: 5000000 },
+                          { label: tx('リーグ優勝時 (+€8M)', 'League Title (+€8M)', 'Título Liga (+€8M)'), fee: 8000000 }
                         ].map(b => (
                           <button
                             key={b.fee}
@@ -1138,49 +1185,51 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     {/* Installments & Clauses */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                       <div>
-                        <span className="text-slate-400 block mb-1">③ 支払分割</span>
+                        <span className="text-slate-400 block mb-1">{tx('③ 支払分割', '3. Installments', '3. Plazos de pago')}</span>
                         <select
                           value={installments}
                           onChange={e => setInstallments(Number(e.target.value))}
                           className="w-full min-h-[44px] bg-slate-900 border border-slate-800 rounded-xl p-2 text-white"
                         >
-                          <option value={1}>一括払い (即時受取)</option>
-                          <option value={2}>2回分割払い (翌季受取)</option>
-                          <option value={3}>3回分割払い</option>
+                          <option value={1}>{tx('一括払い (即時受取)', 'Upfront (Immediate)', 'Pago único')}</option>
+                          <option value={2}>{tx('2回分割払い (翌季受取)', '2 Installments', '2 plazos')}</option>
+                          <option value={3}>{tx('3回分割払い', '3 Installments', '3 plazos')}</option>
                         </select>
                       </div>
 
                       <div>
-                        <span className="text-slate-400 block mb-1">④ 次回売却時パーセンテージ</span>
+                        <span className="text-slate-400 block mb-1">{tx('④ 次回売却時パーセンテージ', '4. Sell-On Clause', '4. Porcentaje futura venta')}</span>
                         <select
                           value={sellOnPercentage}
                           onChange={e => setSellOnPercentage(Number(e.target.value))}
                           className="w-full min-h-[44px] bg-slate-900 border border-slate-800 rounded-xl p-2 text-white"
                         >
-                          <option value={0}>条項なし (0%)</option>
-                          <option value={10}>売却益 10% 還元</option>
-                          <option value={15}>売却益 15% 還元</option>
-                          <option value={20}>売却益 20% 還元</option>
+                          <option value={0}>{tx('条項なし (0%)', 'None (0%)', 'Ninguno (0%)')}</option>
+                          <option value={10}>{tx('売却益 10% 還元', '10% Sell-on', '10% de futura venta')}</option>
+                          <option value={15}>{tx('売却益 15% 還元', '15% Sell-on', '15% de futura venta')}</option>
+                          <option value={20}>{tx('売却益 20% 還元', '20% Sell-on', '20% de futura venta')}</option>
                         </select>
                       </div>
 
                       <div>
-                        <span className="text-slate-400 block mb-1">⑤ 買戻し条項</span>
+                        <span className="text-slate-400 block mb-1">{tx('⑤ 買戻し条項', '5. Buyback Clause', '5. Opción de recompra')}</span>
                         <select
                           value={buybackClause ? 'yes' : 'no'}
                           onChange={e => setBuybackClause(e.target.value === 'yes')}
                           className="w-full min-h-[44px] bg-slate-900 border border-slate-800 rounded-xl p-2 text-white"
                         >
-                          <option value="no">付帯しない</option>
-                          <option value="yes">2年以内 €{(targetPlayer.marketValue * 1.5 / 1000000).toFixed(1)}M 買戻し権</option>
+                          <option value="no">{tx('付帯しない', 'None', 'Sin cláusula')}</option>
+                          <option value="yes">{tx(`2年以内 €${(targetPlayer.marketValue * 1.5 / 1000000).toFixed(1)}M 買戻し権`, `2-Yr €${(targetPlayer.marketValue * 1.5 / 1000000).toFixed(1)}M Buyback`, `Recompra 2 años €${(targetPlayer.marketValue * 1.5 / 1000000).toFixed(1)}M`)}</option>
                         </select>
                       </div>
                     </div>
                   </div>
                 ) : (
                   <div className="bg-red-950/50 border border-red-800 rounded-2xl p-4 text-center text-red-300 text-xs">
-                    <strong>交渉は決裂しました。</strong>
-                    <p className="mt-1 text-slate-400">相手クラブは提示条件に反発し、オファーを取り下げました。</p>
+                    <strong>{tx('交渉は決裂しました。', 'Negotiations have collapsed.', 'Las negociaciones se rompieron.')}</strong>
+                    <p className="mt-1 text-slate-400">
+                      {tx('相手クラブは提示条件に反発し、オファーを取り下げました。', 'The buying club rejected the terms and withdrew their offer.', 'El club comprador rechazó los términos y retiró su oferta.')}
+                    </p>
                   </div>
                 )}
 
@@ -1191,26 +1240,28 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       <button
                         type="button"
                         onClick={() => handleIncomingOfferAction(offer.id, 'reject')}
-                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold whitespace-nowrap cursor-pointer"
                       >
-                        交渉打ち切り・拒否
+                        {tx('交渉打ち切り・拒否', 'Walk Away / Reject', 'Rechazar oferta')}
                       </button>
 
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => handleSendCounterProposal(offer)}
-                          className="min-h-[44px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-xs font-bold shadow-md shadow-blue-500/20 cursor-pointer"
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-xs font-bold whitespace-nowrap shadow-md shadow-blue-500/20 cursor-pointer"
                         >
-                          条件メッセージを送信
+                          {tx('条件メッセージを送信', 'Send Counter-Offer', 'Enviar contraoferta')}
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleIncomingOfferAction(offer.id, 'accept')}
-                          className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 text-xs font-black shadow-md shadow-emerald-500/20 cursor-pointer"
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 text-xs font-black whitespace-nowrap shadow-md shadow-emerald-500/20 cursor-pointer"
                         >
-                          {negotiationAgreed ? '★ 合意内容で移籍成立！' : '提示条件で受諾'}
+                          {negotiationAgreed
+                            ? tx('★ 合意内容で移籍成立！', '★ Confirm Agreed Transfer!', '★ ¡Confirmar traspaso!')
+                            : tx('提示条件で受諾', 'Accept Current Offer', 'Aceptar oferta actual')}
                         </button>
                       </div>
                     </>
@@ -1221,7 +1272,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         onClick={() => setDirectNegotiatingOfferId(null)}
                         className="min-h-[44px] px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer"
                       >
-                        閉じる
+                        {tx('閉じる', 'Close', 'Cerrar')}
                       </button>
                     </div>
                   )}
@@ -1245,7 +1296,11 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
               type="text"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              placeholder="選手名またはクラブ名で検索 (例: 久保, Saka, Haaland, 三笘, Brighton...)"
+              placeholder={tx(
+                '選手名またはクラブ名で検索 (例: 久保, Saka, Haaland, 三笘, Brighton...)',
+                'Search by player or club name (e.g. Saka, Haaland, Kubo, Brighton...)',
+                'Buscar por jugador o club (ej: Saka, Haaland, Kubo, Brighton...)'
+              )}
               className="w-full bg-slate-950 border border-slate-700/80 rounded-2xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
             />
           </div>
@@ -1257,28 +1312,28 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
               onChange={e => setSortBy(e.target.value as any)}
               className="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer"
             >
-              <option value="ovr_desc">総合値 OVR (高い順)</option>
-              <option value="ovr_asc">総合値 OVR (低い順)</option>
-              <option value="pot_desc">ポテンシャル (高い順)</option>
-              <option value="val_desc">市場価値 (高い順)</option>
-              <option value="val_asc">市場価値 (安い順)</option>
-              <option value="wage_desc">週給 (高い順)</option>
-              <option value="age_asc">年齢 (若い順)</option>
-              <option value="age_desc">年齢 (ベテラン順)</option>
+              <option value="ovr_desc">{tx('総合値 OVR (高い順)', 'OVR (High to Low)', 'OVR (Mayor a menor)')}</option>
+              <option value="ovr_asc">{tx('総合値 OVR (低い順)', 'OVR (Low to High)', 'OVR (Menor a mayor)')}</option>
+              <option value="pot_desc">{tx('ポテンシャル (高い順)', 'Potential (High to Low)', 'Potencial (Mayor a menor)')}</option>
+              <option value="val_desc">{tx('市場価値 (高い順)', 'Market Value (High to Low)', 'Valor de Mercado (Mayor)')}</option>
+              <option value="val_asc">{tx('市場価値 (安い順)', 'Market Value (Low to High)', 'Valor de Mercado (Menor)')}</option>
+              <option value="wage_desc">{tx('週給 (高い順)', 'Weekly Wage (High to Low)', 'Salario (Mayor a menor)')}</option>
+              <option value="age_asc">{tx('年齢 (若い順)', 'Age (Youngest First)', 'Edad (Más joven)')}</option>
+              <option value="age_desc">{tx('年齢 (ベテラン順)', 'Age (Oldest First)', 'Edad (Más veterano)')}</option>
             </select>
 
             {/* Toggle Detailed Filter Drawer */}
             <button
               type="button"
               onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                 showAdvancedFilters
                   ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
                   : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>詳細フィルタ (20項目)</span>
+              <span>{tx('詳細フィルタ (20項目)', 'Advanced Filters (20)', 'Filtros Avanzados (20)')}</span>
               {showAdvancedFilters ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
 
@@ -1286,11 +1341,11 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
             <button
               type="button"
               onClick={handleResetFilters}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-950/40 text-slate-400 hover:text-rose-300 border border-slate-700 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
-              title="全条件をリセット"
+              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-950/40 text-slate-400 hover:text-rose-300 border border-slate-700 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+              title={tx('全条件をリセット', 'Reset all filters', 'Restablecer filtros')}
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">リセット</span>
+              <span className="hidden sm:inline">{tx('リセット', 'Reset', 'Restablecer')}</span>
             </button>
           </div>
         </div>
@@ -1298,7 +1353,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
         {/* Position Filter Multi-Select Pills */}
         <div className="pt-2 border-t border-slate-800/80 space-y-2">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <span className="text-[11px] font-semibold text-slate-400">ポジション選択 (複数選択可):</span>
+            <span className="text-[11px] font-semibold text-slate-400">
+              {tx('ポジション選択 (複数選択可):', 'Positions (Multi-select):', 'Posiciones (Selección múltiple):')}
+            </span>
             <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-300">
               <input
                 type="checkbox"
@@ -1306,7 +1363,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                 onChange={e => setIncludeSecondary(e.target.checked)}
                 className="w-3.5 h-3.5 rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-0"
               />
-              <span className="text-[11px] text-emerald-300 font-semibold">適性・副ポジションを含める</span>
+              <span className="text-[11px] text-emerald-300 font-semibold">
+                {tx('適性・副ポジションを含める', 'Include Secondary Positions', 'Incluir posiciones secundarias')}
+              </span>
             </label>
           </div>
 
@@ -1320,7 +1379,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   : 'bg-slate-800 text-slate-400 hover:text-white border border-slate-700/60'
               }`}
             >
-              ALL (全位置)
+              {tx('ALL (全位置)', 'ALL', 'TODAS')}
             </button>
 
             {ALL_POSITIONS.map(pos => {
@@ -1355,41 +1414,41 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
             {/* Row 1: League, Club, Nationality, Playstyle */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-300 mb-1">所属リーグ</label>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">{tx('所属リーグ', 'League', 'Liga')}</label>
                 <select
                   value={leagueFilter}
                   onChange={e => { setLeagueFilter(e.target.value); setClubFilter('ALL'); }}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
                 >
-                  <option value="ALL">全リーグ (世界中)</option>
-                  <option value="premier-league">🏴󠁧󠁢󠁥󠁮󠁧󠁿 プレミアリーグ (英1部)</option>
-                  <option value="championship">🏴󠁧󠁢󠁥󠁮󠁧󠁿 チャンピオンシップ (英2部)</option>
-                  <option value="laliga">🇪🇸 ラ・リーガ (西1部)</option>
-                  <option value="segunda-division">🇪🇸 セグンダ (西2部)</option>
-                  <option value="bundesliga">🇩🇪 ブンデスリーガ (独1部)</option>
-                  <option value="2-bundesliga">🇩🇪 2.ブンデスリーガ (独2部)</option>
-                  <option value="serie-a">🇮🇹 セリエA (伊1部)</option>
-                  <option value="serie-b">🇮🇹 セリエB (伊2部)</option>
-                  <option value="ligue-1">🇫🇷 リーグ・アン (仏1部)</option>
-                  <option value="ligue-2">🇫🇷 リーグ・ドゥ (仏2部)</option>
-                  <option value="primeira-liga">🇵🇹 プリメイラ・リーガ (葡1部)</option>
-                  <option value="eredivisie">🇳🇱 エールディヴィジ (蘭1部)</option>
-                  <option value="super-lig">🇹🇷 スュペル・リグ (土1部)</option>
-                  <option value="pro-league">🇧🇪 ベルギー・プロ・リーグ (白1部)</option>
-                  <option value="j1-league">🇯🇵 明治安田J1百年構想リーグ</option>
-                  <option value="j2-league">🇯🇵 明治安田J2リーグ</option>
-                  <option value="j3-league">🇯🇵 明治安田J3リーグ</option>
+                  <option value="ALL">{tx('全リーグ (世界中)', 'All Leagues (Worldwide)', 'Todas las Ligas')}</option>
+                  <option value="premier-league">🏴󠁧󠁢󠁥󠁮󠁧󠁿 {tx('プレミアリーグ (英1部)', 'Premier League (ENG 1)', 'Premier League (ING 1)')}</option>
+                  <option value="championship">🏴󠁧󠁢󠁥󠁮󠁧󠁿 {tx('チャンピオンシップ (英2部)', 'Championship (ENG 2)', 'Championship (ING 2)')}</option>
+                  <option value="laliga">🇪🇸 {tx('ラ・リーガ (西1部)', 'La Liga (ESP 1)', 'LaLiga (ESP 1)')}</option>
+                  <option value="segunda-division">🇪🇸 {tx('セグンダ (西2部)', 'Segunda División (ESP 2)', 'Segunda División (ESP 2)')}</option>
+                  <option value="bundesliga">🇩🇪 {tx('ブンデスリーガ (独1部)', 'Bundesliga (GER 1)', 'Bundesliga (ALE 1)')}</option>
+                  <option value="2-bundesliga">🇩🇪 {tx('2.ブンデスリーガ (独2部)', '2. Bundesliga (GER 2)', '2. Bundesliga (ALE 2)')}</option>
+                  <option value="serie-a">🇮🇹 {tx('セリエA (伊1部)', 'Serie A (ITA 1)', 'Serie A (ITA 1)')}</option>
+                  <option value="serie-b">🇮🇹 {tx('セリエB (伊2部)', 'Serie B (ITA 2)', 'Serie B (ITA 2)')}</option>
+                  <option value="ligue-1">🇫🇷 {tx('リーグ・アン (仏1部)', 'Ligue 1 (FRA 1)', 'Ligue 1 (FRA 1)')}</option>
+                  <option value="ligue-2">🇫🇷 {tx('リーグ・ドゥ (仏2部)', 'Ligue 2 (FRA 2)', 'Ligue 2 (FRA 2)')}</option>
+                  <option value="primeira-liga">🇵🇹 {tx('プリメイラ・リーガ (葡1部)', 'Primeira Liga (POR 1)', 'Primeira Liga (POR 1)')}</option>
+                  <option value="eredivisie">🇳🇱 {tx('エールディヴィジ (蘭1部)', 'Eredivisie (NED 1)', 'Eredivisie (NED 1)')}</option>
+                  <option value="super-lig">🇹🇷 {tx('スュペル・リグ (土1部)', 'Süper Lig (TUR 1)', 'Süper Lig (TUR 1)')}</option>
+                  <option value="pro-league">🇧🇪 {tx('ベルギー・プロ・リーグ (白1部)', 'Belgian Pro League (BEL 1)', 'Pro League Belga (BEL 1)')}</option>
+                  <option value="j1-league">🇯🇵 {tx('明治安田J1百年構想リーグ', 'Meiji Yasuda J1 League', 'Meiji Yasuda J1 League')}</option>
+                  <option value="j2-league">🇯🇵 {tx('明治安田J2リーグ', 'Meiji Yasuda J2 League', 'Meiji Yasuda J2 League')}</option>
+                  <option value="j3-league">🇯🇵 {tx('明治安田J3リーグ', 'Meiji Yasuda J3 League', 'Meiji Yasuda J3 League')}</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-300 mb-1">所属クラブ</label>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">{tx('所属クラブ', 'Club', 'Club')}</label>
                 <select
                   value={clubFilter}
                   onChange={e => setClubFilter(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
                 >
-                  <option value="ALL">全クラブ</option>
+                  <option value="ALL">{tx('全クラブ', 'All Clubs', 'Todos los Clubes')}</option>
                   {availableClubs.map(c => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
@@ -1397,29 +1456,29 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-300 mb-1">国籍</label>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">{tx('国籍', 'Nationality', 'Nacionalidad')}</label>
                 <select
                   value={nationalityFilter}
                   onChange={e => setNationalityFilter(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
                 >
-                  <option value="ALL">全国籍</option>
+                  <option value="ALL">{tx('全国籍', 'All Nationalities', 'Todas')}</option>
                   {availableNationalities.map(nat => (
-                    <option key={nat} value={nat}>{nat}</option>
+                    <option key={nat} value={nat}>{localizeNat(nat)}</option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-300 mb-1">プレイスタイル</label>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">{tx('プレイスタイル', 'Playstyle', 'Estilo de Juego')}</label>
                 <select
                   value={playstyleFilter}
                   onChange={e => setPlaystyleFilter(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
                 >
-                  <option value="ALL">全スタイル</option>
+                  <option value="ALL">{tx('全スタイル', 'All Styles', 'Todos los Estilos')}</option>
                   {availablePlaystyles.map(ps => (
-                    <option key={ps} value={ps}>{ps}</option>
+                    <option key={ps} value={ps}>{localizeStyle(ps)}</option>
                   ))}
                 </select>
               </div>
@@ -1429,8 +1488,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 mb-1">
-                  <span>年齢範囲</span>
-                  <span className="font-mono text-emerald-400">{minAge}歳 〜 {maxAge}歳</span>
+                  <span>{tx('年齢範囲', 'Age Range', 'Rango de Edad')}</span>
+                  <span className="font-mono text-emerald-400">
+                    {tx(`${minAge}歳 〜 ${maxAge}歳`, `${minAge} – ${maxAge} yrs`, `${minAge} – ${maxAge} años`)}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1454,8 +1515,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
               <div className="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 mb-1">
-                  <span>能力値 (OVR) 範囲</span>
-                  <span className="font-mono text-emerald-400">{minOvr} 〜 {maxOvr}</span>
+                  <span>{tx('能力値 (OVR) 範囲', 'OVR Range', 'Rango OVR')}</span>
+                  <span className="font-mono text-emerald-400">{minOvr} – {maxOvr}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1479,8 +1540,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
               <div className="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 mb-1">
-                  <span>将来性 (潜在ポテンシャル)</span>
-                  <span className="font-mono text-cyan-400">{minPotential} 〜 {maxPotential}</span>
+                  <span>{tx('将来性 (潜在ポテンシャル)', 'Potential Range', 'Rango Potencial')}</span>
+                  <span className="font-mono text-cyan-400">{minPotential} – {maxPotential}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1507,8 +1568,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 mb-1">
-                  <span>上限移籍金 (推定市場価値)</span>
-                  <span className="font-mono text-emerald-400">{maxMarketValueM >= 200 ? '無制限' : `〜€${maxMarketValueM}M`}</span>
+                  <span>{tx('上限移籍金 (推定市場価値)', 'Max Market Value', 'Valor Máximo')}</span>
+                  <span className="font-mono text-emerald-400">
+                    {maxMarketValueM >= 200 ? tx('無制限', 'No Limit', 'Sin límite') : `≤ €${maxMarketValueM}M`}
+                  </span>
                 </div>
                 <input
                   type="range"
@@ -1523,8 +1586,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
               <div>
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 mb-1">
-                  <span>上限週給</span>
-                  <span className="font-mono text-emerald-400">{maxWageK >= 600 ? '無制限' : `〜€${maxWageK}k/週`}</span>
+                  <span>{tx('上限週給', 'Max Weekly Wage', 'Salario Máximo')}</span>
+                  <span className="font-mono text-emerald-400">
+                    {maxWageK >= 600 ? tx('無制限', 'No Limit', 'Sin límite') : `≤ €${maxWageK}k/${tx('週', 'wk', 'sem')}`}
+                  </span>
                 </div>
                 <input
                   type="range"
@@ -1538,15 +1603,15 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-300 mb-1">契約残り期間</label>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">{tx('契約残り期間', 'Contract Remaining', 'Contrato Restante')}</label>
                 <select
                   value={expiringFilter}
                   onChange={e => setExpiringFilter(e.target.value as any)}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
                 >
-                  <option value="ALL">全選手 (契約期間問わず)</option>
-                  <option value="1year">契約残り1年以内 (お買い得/移籍金低下)</option>
-                  <option value="6months">契約残り半年以内 (フリー獲得視野)</option>
+                  <option value="ALL">{tx('全選手 (契約期間問わず)', 'All Players (Any Contract)', 'Todos los Jugadores')}</option>
+                  <option value="1year">{tx('契約残り1年以内 (お買い得/移籍金低下)', '≤ 1 Year Left (Discounted Fee)', '≤ 1 Año (Precio Reducido)')}</option>
+                  <option value="6months">{tx('契約残り半年以内 (フリー獲得視野)', '≤ 6 Months Left (Free Targets)', '≤ 6 Meses (Pre-contrato)')}</option>
                 </select>
               </div>
             </div>
@@ -1562,7 +1627,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   onChange={e => setShortlistOnly(e.target.checked)}
                   className="rounded text-amber-500 focus:ring-0"
                 />
-                <span className="font-semibold">★ 移籍リスト・お気に入り</span>
+                <span className="font-semibold">{tx('★ 移籍リスト・お気に入り', '★ Shortlisted Only', '★ Solo Favoritos')}</span>
               </label>
 
               <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 cursor-pointer">
@@ -1572,7 +1637,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   onChange={e => setFreeAgentOnly(e.target.checked)}
                   className="rounded text-emerald-500 focus:ring-0"
                 />
-                <span className="text-slate-300 font-semibold">フリーエージェントのみ</span>
+                <span className="text-slate-300 font-semibold">{tx('フリーエージェントのみ', 'Free Agents Only', 'Solo Agentes Libres')}</span>
               </label>
 
               <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 cursor-pointer">
@@ -1582,7 +1647,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   onChange={e => setTransferListedOnly(e.target.checked)}
                   className="rounded text-emerald-500 focus:ring-0"
                 />
-                <span className="text-slate-300 font-semibold">移籍リスト掲載中</span>
+                <span className="text-slate-300 font-semibold">{tx('移籍リスト掲載中', 'Transfer Listed', 'En Lista Transferibles')}</span>
               </label>
 
               <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 cursor-pointer">
@@ -1592,7 +1657,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   onChange={e => setLoanListedOnly(e.target.checked)}
                   className="rounded text-emerald-500 focus:ring-0"
                 />
-                <span className="text-slate-300 font-semibold">レンタルリスト掲載中</span>
+                <span className="text-slate-300 font-semibold">{tx('レンタルリスト掲載中', 'Loan Listed', 'En Lista de Cedibles')}</span>
               </label>
 
               <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 cursor-pointer">
@@ -1602,7 +1667,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   onChange={e => setAffordableOnly(e.target.checked)}
                   className="rounded text-emerald-500 focus:ring-0"
                 />
-                <span className="text-emerald-300 font-semibold">クラブ移籍予算内</span>
+                <span className="text-emerald-300 font-semibold">{tx('クラブ移籍予算内', 'Within Transfer Budget', 'Dentro del Presupuesto')}</span>
               </label>
 
               <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 cursor-pointer">
@@ -1612,7 +1677,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   onChange={e => setAffordableWageOnly(e.target.checked)}
                   className="rounded text-emerald-500 focus:ring-0"
                 />
-                <span className="text-emerald-300 font-semibold">給与予算内</span>
+                <span className="text-emerald-300 font-semibold">{tx('給与予算内', 'Within Wage Budget', 'Dentro del Límite Salarial')}</span>
               </label>
 
               <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 cursor-pointer">
@@ -1622,7 +1687,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   onChange={e => setNegotiationReadyOnly(e.target.checked)}
                   className="rounded text-emerald-500 focus:ring-0"
                 />
-                <span className="text-slate-300 font-semibold">即交渉可能 (冷却期間外)</span>
+                <span className="text-slate-300 font-semibold">{tx('即交渉可能 (冷却期間外)', 'Available Now (No Cooldown)', 'Disponibles Ahora')}</span>
               </label>
             </div>
           </div>
@@ -1634,19 +1699,21 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
         <div className="text-xs text-slate-400 mb-3 flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <span className="font-bold text-white font-mono text-sm">
-              検索該当: {allTargetPlayers.length} 名
+              {tx(`検索該当: ${allTargetPlayers.length} 名`, `Matches: ${allTargetPlayers.length}`, `Resultados: ${allTargetPlayers.length}`)}
             </span>
             <span className="text-[11px] text-slate-500">
-              (表示中: {Math.min(allTargetPlayers.length, displayLimit)} 名)
+              {tx(`(表示中: ${Math.min(allTargetPlayers.length, displayLimit)} 名)`, `(Showing ${Math.min(allTargetPlayers.length, displayLimit)})`, `(Mostrando ${Math.min(allTargetPlayers.length, displayLimit)})`)}
             </span>
           </div>
-          <span className="text-[11px]">市場価値は推定評価額です。獲得交渉額とは異なります。</span>
+          <span className="text-[11px]">
+            {tx('市場価値は推定評価額です。獲得交渉額とは異なります。', 'Market value is an estimate and may differ from club asking price.', 'El valor de mercado es estimado y puede variar respecto al precio pedido.')}
+          </span>
         </div>
 
         {allTargetPlayers.length === 0 ? (
           <div className="text-center py-12 text-slate-500 text-xs">
-            <div className="text-base mb-1">🔍 該当する選手が見つかりませんでした</div>
-            <p>フィルター条件を緩めるか、「リセット」を押して検索条件を初期化してください。</p>
+            <div className="text-base mb-1">{tx('🔍 該当する選手が見つかりませんでした', '🔍 No matching players found', '🔍 No se encontraron jugadores')}</div>
+            <p>{tx('フィルター条件を緩めるか、「リセット」を押して検索条件を初期化してください。', 'Relax your filter criteria or click Reset to clear filters.', 'Ajusta los filtros o pulsa Restablecer para ver más jugadores.')}</p>
           </div>
         ) : (
           <div className="divide-y divide-slate-800/80">
@@ -1678,7 +1745,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   >
                     <div className="w-11 h-11 rounded-xl bg-slate-800 border border-slate-700 flex flex-col items-center justify-center font-bold text-white shrink-0 font-mono tabular-nums">
                       <span className="text-sm font-black text-white">{p.ovr}</span>
-                      <span className="text-[9px] text-cyan-400 font-semibold" title={`潜在ポテンシャル: ${potentialVal}`}>
+                      <span className="text-[9px] text-cyan-400 font-semibold" title={tx(`潜在ポテンシャル: ${potentialVal}`, `Potential: ${potentialVal}`, `Potencial: ${potentialVal}`)}>
                         P{potentialVal}
                       </span>
                     </div>
@@ -1694,22 +1761,22 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           <span className="text-[11px] text-slate-500 font-mono tabular-nums">#{p.shirtNumber}</span>
                         )}
                         {p.transferListed && (
-                          <span className="text-[11px] text-amber-300 font-semibold">移籍リスト</span>
+                          <span className="text-[11px] text-amber-300 font-semibold">{tx('移籍リスト', 'Transfer Listed', 'Transferible')}</span>
                         )}
                         {p.loanListed && (
-                          <span className="text-[11px] text-purple-300 font-semibold">レンタル可</span>
+                          <span className="text-[11px] text-purple-300 font-semibold">{tx('レンタル可', 'Loan Listed', 'Cedible')}</span>
                         )}
                         {(p.clubId === 'free_agent' || !p.clubId) && (
-                          <span className="text-[11px] text-amber-300 font-bold">無所属 (FREE)</span>
+                          <span className="text-[11px] text-amber-300 font-bold">{tx('無所属 (FREE)', 'FREE AGENT', 'LIBRE')}</span>
                         )}
                       </div>
                       <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                        {p.age}歳 · {p.nationality} · {p.playstyle} · 所属:{' '}
+                        {tx(`${p.age}歳`, `${p.age} yrs`, `${p.age} años`)} · {localizeNat(p.nationality)} · {localizeStyle(p.playstyle)} · {tx('所属:', 'Club:', 'Club:')}{' '}
                         <strong className={p.clubId === 'free_agent' || !p.clubId ? 'text-amber-400 font-bold' : 'text-slate-300'}>
-                          {p.clubId === 'free_agent' || !p.clubId ? 'フリー (無所属)' : (club?.name || 'フリー')}
+                          {p.clubId === 'free_agent' || !p.clubId ? tx('フリー (無所属)', 'Free Agent', 'Agente Libre') : (club?.name || tx('フリー', 'Free Agent', 'Agente Libre'))}
                         </strong>
                         {' · '}
-                        関心度:{' '}
+                        {tx('関心度:', 'Interest:', 'Interés:')}{' '}
                         <span className={
                           interest.level === '非常に高い' ? 'text-emerald-400 font-semibold'
                           : interest.level === '高い' ? 'text-cyan-400 font-semibold'
@@ -1717,7 +1784,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           : interest.level === '低い' ? 'text-amber-400 font-semibold'
                           : 'text-rose-400 font-semibold'
                         }>
-                          {interest.level} ({interest.score})
+                          {tr(interest.level)} ({interest.score})
                         </span>
                       </div>
                     </div>
@@ -1757,14 +1824,16 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       <div className="text-sm font-bold text-emerald-400 font-mono">
                         €{(p.marketValue / 1000000).toFixed(1)}M
                       </div>
-                      <div className="text-[10px] text-slate-500">週給 €{(p.wage / 1000).toFixed(0)}k · 契{p.contractYears}年</div>
+                      <div className="text-[10px] text-slate-500">
+                        {tx('週給', 'Wage', 'Salario')} €{(p.wage / 1000).toFixed(0)}k · {tx(`契${p.contractYears}年`, `${p.contractYears}y left`, `${p.contractYears}a rest.`)}
+                      </div>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => toggleShortlist(p.id)}
-                      title={isShortlisted ? 'お気に入りリストから解除' : 'お気に入りリストに追加'}
-                      aria-label={isShortlisted ? 'お気に入り解除' : 'お気に入り登録'}
+                      title={isShortlisted ? tx('お気に入りリストから解除', 'Remove from shortlist', 'Quitar de favoritos') : tx('お気に入りリストに追加', 'Add to shortlist', 'Añadir a favoritos')}
+                      aria-label={isShortlisted ? tx('お気に入り解除', 'Remove shortlist', 'Quitar favorito') : tx('お気に入り登録', 'Add shortlist', 'Añadir favorito')}
                       className={`min-h-[40px] min-w-[40px] px-2.5 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
                         isShortlisted
                           ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
@@ -1777,14 +1846,14 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     {cooldownDays > 0 ? (
                       <div className="flex flex-col items-end gap-1">
                         <span className="text-[10px] text-amber-400 font-semibold font-mono tabular-nums">
-                          あと {cooldownDays} 日
+                          {tx(`あと ${cooldownDays} 日`, `${cooldownDays}d left`, `${cooldownDays}d`)}
                         </span>
                         <button
                           type="button"
                           disabled
                           className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-800 text-slate-500 text-xs font-bold cursor-not-allowed opacity-60 whitespace-nowrap"
                         >
-                          冷却期間中
+                          {tx('冷却期間中', 'Cooldown', 'En Espera')}
                         </button>
                       </div>
                     ) : isTermsAgreed ? (
@@ -1793,7 +1862,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         onClick={() => startNegotiation(p)}
                         className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all bg-emerald-400 hover:bg-emerald-300 text-slate-950 whitespace-nowrap cursor-pointer"
                       >
-                        契約確定へ
+                        {tx('契約確定へ', 'Finalize Deal', 'Cerrar Fichaje')}
                       </button>
                     ) : isActiveNeg ? (
                       <button
@@ -1801,7 +1870,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         onClick={() => startNegotiation(p)}
                         className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all bg-blue-600 hover:bg-blue-500 text-white whitespace-nowrap cursor-pointer"
                       >
-                        交渉を再開
+                        {tx('交渉を再開', 'Resume Talks', 'Reanudar')}
                       </button>
                     ) : (
                       <button
@@ -1813,7 +1882,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                             : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
                         }`}
                       >
-                        {p.clubId === 'free_agent' || !p.clubId ? 'フリー獲得交渉' : '獲得交渉を開始'}
+                        {p.clubId === 'free_agent' || !p.clubId
+                          ? tx('フリー獲得交渉', 'Sign Free Agent', 'Fichar Libre')
+                          : tx('獲得交渉を開始', 'Make Offer', 'Hacer Oferta')}
                       </button>
                     )}
                   </div>
@@ -1831,7 +1902,11 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
               onClick={() => setDisplayLimit(prev => prev + 60)}
               className="min-h-[40px] px-6 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 cursor-pointer"
             >
-              さらに60名を表示する (残り {allTargetPlayers.length - displayLimit} 名)
+              {tx(
+                `さらに60名を表示する (残り ${allTargetPlayers.length - displayLimit} 名)`,
+                `Show 60 More (${allTargetPlayers.length - displayLimit} left)`,
+                `Mostrar 60 más (${allTargetPlayers.length - displayLimit} restantes)`
+              )}
             </button>
           </div>
         )}
@@ -1844,17 +1919,31 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
-              <h3 className="text-base font-bold text-white">お気に入りリスト ({shortlistPlayers.length}名)</h3>
+              <h3 className="text-base font-bold text-white">
+                {tx(`お気に入りリスト (${shortlistPlayers.length}名)`, `Shortlist (${shortlistPlayers.length})`, `Lista de Favoritos (${shortlistPlayers.length})`)}
+              </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                登録中の注目選手は他クラブも動向を注視しており、移籍期間中は競合オファーや横取りオファーが発生する場合があります。
+                {tx(
+                  '登録中の注目選手は他クラブも動向を注視しており、移籍期間中は競合オファーや横取りオファーが発生する場合があります。',
+                  'Rival clubs also monitor shortlisted targets—competing bids or hijacks may happen during transfer windows.',
+                  'Otros clubes también siguen a estos jugadores; pueden surgir ofertas rivales o robos durante el mercado.'
+                )}
               </p>
             </div>
           </div>
 
           {shortlistPlayers.length === 0 ? (
             <div className="text-center py-12 text-slate-400 text-xs space-y-2">
-              <p className="text-sm font-bold text-slate-300">お気に入りリストに選手が登録されていません</p>
-              <p>移籍市場の選手行や選手詳細画面の「☆」ボタンから候補選手を登録できます。</p>
+              <p className="text-sm font-bold text-slate-300">
+                {tx('お気に入りリストに選手が登録されていません', 'No players in your shortlist', 'No hay jugadores en tu lista de favoritos')}
+              </p>
+              <p>
+                {tx(
+                  '移籍市場の選手行や選手詳細画面の「☆」ボタンから候補選手を登録できます。',
+                  'Use the "☆" button in the transfer market or player profile to add targets.',
+                  'Usa el botón "☆" en el mercado o en la ficha del jugador para añadir objetivos.'
+                )}
+              </p>
             </div>
           ) : (
             <div className="divide-y divide-slate-800/80">
@@ -1883,23 +1972,28 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-sm text-white hover:text-emerald-300">{p.name}</span>
                           <span className="text-xs font-mono font-bold text-blue-300">{p.position}</span>
-                          <span className="text-xs text-slate-400 tabular-nums">{p.age}歳 · {club?.name || 'フリー'}</span>
+                          <span className="text-xs text-slate-400 tabular-nums">
+                            {tx(`${p.age}歳`, `${p.age} yrs`, `${p.age} años`)} · {club?.name || tx('フリー', 'Free Agent', 'Agente Libre')}
+                          </span>
                         </div>
                         <div className="text-[11px] text-slate-400 tabular-nums">
-                          関心度: <strong className="text-slate-200">{interest.level} ({interest.score}/100)</strong>
+                          {tx('関心度:', 'Interest:', 'Interés:')}{' '}
+                          <strong className="text-slate-200">{tr(interest.level)} ({interest.score}/100)</strong>
                           {' · '}
-                          獲得可能性 <strong className="text-emerald-400">{interest.acquisitionProbability}%</strong>
+                          {tx('獲得可能性', 'Sign Prob.', 'Prob. Fichaje')}{' '}
+                          <strong className="text-emerald-400">{interest.acquisitionProbability}%</strong>
                           {' · '}
-                          市場価値 €{(p.marketValue / 1000000).toFixed(1)}M
-                          {askVal > 0 && ` · 予想要求額 €${(askVal / 1000000).toFixed(1)}M`}
+                          {tx('市場価値', 'Value', 'Valor')} €{(p.marketValue / 1000000).toFixed(1)}M
+                          {askVal > 0 && ` · ${tx('予想要求額', 'Est. Asking', 'Precio Est.')} €${(askVal / 1000000).toFixed(1)}M`}
                         </div>
                         {competingCount > 0 && (
                           <div className="text-[11px] text-amber-300 font-semibold">
-                            競合オファーあり ({competingCount}クラブ): {neg!.competingOffers!.map(o => `${o.clubName}(€${(o.offeredFee / 1000000).toFixed(1)}M)`).join(' · ')}
+                            {tx(`競合オファーあり (${competingCount}クラブ):`, `Competing Offers (${competingCount} clubs):`, `Ofertas Rivales (${competingCount} clubes):`)}{' '}
+                            {neg!.competingOffers!.map(o => `${o.clubName}(€${(o.offeredFee / 1000000).toFixed(1)}M)`).join(' · ')}
                           </div>
                         )}
                         {neg?.outcomeReason && (
-                          <div className="text-[11px] text-slate-300">{neg.outcomeReason}</div>
+                          <div className="text-[11px] text-slate-300">{tr(neg.outcomeReason)}</div>
                         )}
                       </div>
                     </div>
@@ -1911,7 +2005,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           disabled
                           className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-800 text-slate-500 text-xs font-bold cursor-not-allowed whitespace-nowrap"
                         >
-                          冷却中 (残{cooldownDays}日)
+                          {tx(`冷却中 (残${cooldownDays}日)`, `Cooldown (${cooldownDays}d left)`, `Espera (${cooldownDays}d)`)}
                         </button>
                       ) : (
                         <button
@@ -1920,10 +2014,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold whitespace-nowrap cursor-pointer"
                         >
                           {neg?.status === 'terms_agreed'
-                            ? '契約確定へ進む'
+                            ? tx('契約確定へ進む', 'Finalize Contract', 'Cerrar Contrato')
                             : neg && ['club_negotiating', 'club_agreed', 'player_negotiating'].includes(neg.status)
-                            ? '交渉を再開'
-                            : '獲得交渉を開始'}
+                            ? tx('交渉を再開', 'Resume Talks', 'Reanudar Negociación')
+                            : tx('獲得交渉を開始', 'Start Talks', 'Iniciar Negociación')}
                         </button>
                       )}
                       <button
@@ -1931,7 +2025,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         onClick={() => toggleShortlist(p.id)}
                         className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-bold whitespace-nowrap cursor-pointer"
                       >
-                        ★ お気に入り解除
+                        {tx('★ お気に入り解除', '★ Remove', '★ Quitar')}
                       </button>
                     </div>
                   </div>
@@ -1947,17 +2041,31 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
-              <h3 className="text-base font-bold text-white">交渉リスト ({negotiationsList.length}件)</h3>
+              <h3 className="text-base font-bold text-white">
+                {tx(`交渉リスト (${negotiationsList.length}件)`, `Negotiations (${negotiationsList.length})`, `Negociaciones (${negotiationsList.length})`)}
+              </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                進行中の交渉は日付を進めても維持され、条件改善・最終契約確定・取り下げ・再交渉をここから操作できます。
+                {tx(
+                  '進行中の交渉は日付を進めても維持され、条件改善・最終契約確定・取り下げ・再交渉をここから操作できます。',
+                  'Active negotiations persist as days advance. Improve terms, finalize deals, withdraw, or reopen talks here.',
+                  'Las negociaciones activas se mantienen al avanzar los días. Mejora ofertas, cierra fichajes o retira propuestas aquí.'
+                )}
               </p>
             </div>
           </div>
 
           {negotiationsList.length === 0 ? (
             <div className="text-center py-12 text-slate-400 text-xs space-y-2">
-              <p className="text-sm font-bold text-slate-300">現在進行中または履歴の交渉はありません</p>
-              <p>移籍市場またはお気に入りリストから「獲得交渉を開始」を押すと、ここに交渉が保存されます。</p>
+              <p className="text-sm font-bold text-slate-300">
+                {tx('現在進行中または履歴の交渉はありません', 'No ongoing or recorded negotiations', 'No hay negociaciones activas ni registradas')}
+              </p>
+              <p>
+                {tx(
+                  '移籍市場またはお気に入りリストから「獲得交渉を開始」を押すと、ここに交渉が保存されます。',
+                  'Click "Start Talks" from the market or your shortlist to track negotiations here.',
+                  'Pulsa "Iniciar Negociación" en el mercado o favoritos para seguir las conversaciones aquí.'
+                )}
+              </p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -1983,18 +2091,22 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                 const cooldownDays = getCooldownDays(player.id);
                 const statusLabel =
                   neg.status === 'terms_agreed'
-                    ? '個人条件合意済（最終確定待ち）'
+                    ? tx('個人条件合意済（最終確定待ち）', 'Personal Terms Agreed (Pending Sign-off)', 'Condiciones Acordadas (Pendiente de Firma)')
                     : neg.status === 'player_negotiating'
-                    ? '個人条件交渉中'
+                    ? tx('個人条件交渉中', 'Negotiating Personal Terms', 'Negociando Condiciones Personales')
                     : neg.status === 'club_agreed'
-                    ? 'クラブ間合意済'
+                    ? tx('クラブ間合意済', 'Club Fee Agreed', 'Acuerdo entre Clubes')
                     : neg.status === 'club_negotiating'
-                    ? 'クラブ間交渉中'
+                    ? tx('クラブ間交渉中', 'Club-to-Club Talks', 'Negociación entre Clubes')
                     : neg.status === 'hijacked'
-                    ? `横取り移籍により不成立 (${neg.hijackedByClubName || '競合クラブ'})`
+                    ? tx(
+                        `横取り移籍により不成立 (${neg.hijackedByClubName || '競合クラブ'})`,
+                        `Hijacked by Rival (${neg.hijackedByClubName || 'Rival Club'})`,
+                        `Robado por Rival (${neg.hijackedByClubName || 'Club Rival'})`
+                      )
                     : neg.status === 'collapsed'
-                    ? '交渉破談'
-                    : '契約完了';
+                    ? tx('交渉破談', 'Talks Collapsed', 'Negociación Rota')
+                    : tx('契約完了', 'Completed', 'Completado');
 
                 const statusTextColor =
                   neg.status === 'terms_agreed' || neg.status === 'completed'
@@ -2015,26 +2127,29 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           <span className={`text-xs font-bold ${statusTextColor}`}>{statusLabel}</span>
                         </div>
                         <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
-                          現所属: {currentClub?.name || 'フリー'}
+                          {tx('現所属:', 'Current Club:', 'Club actual:')} {currentClub?.name || tx('フリー', 'Free Agent', 'Agente Libre')}
                           {' · '}
-                          関心度: {neg.interestTier || interest.level}
+                          {tx('関心度:', 'Interest:', 'Interés:')} {tr(neg.interestTier || interest.level)}
                           {' · '}
-                          獲得可能性: <strong className="text-slate-200">{neg.acquisitionProbability ?? interest.acquisitionProbability}%</strong>
-                          {neg.negotiationDeadline && ` · 交渉期限: ${neg.negotiationDeadline}`}
+                          {tx('獲得可能性:', 'Sign Prob.:', 'Prob. Fichaje:')}{' '}
+                          <strong className="text-slate-200">{neg.acquisitionProbability ?? interest.acquisitionProbability}%</strong>
+                          {neg.negotiationDeadline && ` · ${tx('交渉期限:', 'Deadline:', 'Límite:')} ${neg.negotiationDeadline}`}
                         </div>
                       </div>
 
                       <div className="text-xs font-mono text-slate-300 tabular-nums shrink-0">
-                        提示: €{(neg.currentBidFee / 1000000).toFixed(1)}M · 週給 €{Math.round(neg.wageOffered / 1000)}k · {neg.contractYearsOffered}年 · {neg.squadRoleOffered}
+                        {tx('提示:', 'Offer:', 'Oferta:')} €{(neg.currentBidFee / 1000000).toFixed(1)}M · {tx('週給', 'Wage', 'Salario')} €{Math.round(neg.wageOffered / 1000)}k · {tx(`${neg.contractYearsOffered}年`, `${neg.contractYearsOffered}y`, `${neg.contractYearsOffered}a`)} · {tr(neg.squadRoleOffered)}
                       </div>
                     </div>
 
                     {neg.competingOffers && neg.competingOffers.length > 0 && (
                       <div className="bg-amber-950/30 border border-amber-500/30 rounded-xl p-2.5 text-[11px] text-amber-200 space-y-1 tabular-nums">
-                        <div className="font-bold">競合クラブからの獲得オファー（お気に入り競合）:</div>
+                        <div className="font-bold">
+                          {tx('競合クラブからの獲得オファー（お気に入り競合）:', 'Competing Rival Club Offers:', 'Ofertas de Clubes Rivales:')}
+                        </div>
                         {neg.competingOffers.map(co => (
                           <div key={co.id}>
-                            {co.clubName} ({co.clubTier}) — 移籍金 €{(co.offeredFee / 1000000).toFixed(1)}M · 週給 €{Math.round(co.wageOffered / 1000)}k · {co.squadRoleOffered}
+                            {co.clubName} ({co.clubTier}) — {tx('移籍金', 'Fee', 'Traspaso')} €{(co.offeredFee / 1000000).toFixed(1)}M · {tx('週給', 'Wage', 'Salario')} €{Math.round(co.wageOffered / 1000)}k · {tr(co.squadRoleOffered)}
                           </div>
                         ))}
                       </div>
@@ -2042,7 +2157,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
                     {neg.outcomeReason && (
                       <div className="text-xs text-slate-300 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2">
-                        結果理由: {neg.outcomeReason}
+                        {tx('結果理由:', 'Details:', 'Detalles:')} {tr(neg.outcomeReason)}
                       </div>
                     )}
 
@@ -2053,7 +2168,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           onClick={() => handleFinalizeNegotiation(player.id, neg.joinTiming)}
                           className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold whitespace-nowrap cursor-pointer"
                         >
-                          契約を最終確定する
+                          {tx('契約を最終確定する', 'Finalize Contract', 'Confirmar Contrato')}
                         </button>
                       )}
 
@@ -2063,14 +2178,16 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           onClick={() => startNegotiation(player)}
                           className="min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
                         >
-                          {neg.status === 'terms_agreed' ? '条件を確認・変更' : '交渉を開く / 条件改善'}
+                          {neg.status === 'terms_agreed'
+                            ? tx('条件を確認・変更', 'Review / Edit Terms', 'Revisar / Editar')
+                            : tx('交渉を開く / 条件改善', 'Open / Improve Offer', 'Abrir / Mejorar Oferta')}
                         </button>
                       )}
 
                       {neg.status === 'collapsed' && (
                         cooldownDays > 0 ? (
                           <span className="text-xs text-amber-400 font-mono tabular-nums px-2">
-                            あと {cooldownDays} 日で再交渉可
+                            {tx(`あと ${cooldownDays} 日で再交渉可`, `Re-negotiate in ${cooldownDays}d`, `Reabrir en ${cooldownDays}d`)}
                           </span>
                         ) : (
                           <button
@@ -2078,7 +2195,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                             onClick={() => startNegotiation(player)}
                             className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
                           >
-                            再交渉を試みる
+                            {tx('再交渉を試みる', 'Retry Talks', 'Reintentar Negociación')}
                           </button>
                         )
                       )}
@@ -2088,7 +2205,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         onClick={() => handleWithdrawNegotiation(player.id)}
                         className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold whitespace-nowrap cursor-pointer"
                       >
-                        {isOngoing ? '交渉取り下げ' : '履歴から削除'}
+                        {isOngoing ? tx('交渉取り下げ', 'Withdraw Offer', 'Retirar Oferta') : tx('履歴から削除', 'Remove Entry', 'Eliminar Registro')}
                       </button>
                     </div>
                   </div>
@@ -2124,18 +2241,18 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                 <div className="min-w-0">
                   <span className="text-[10px] text-emerald-400 uppercase tracking-wider font-bold font-mono block">
                     {activeNegotiation.sellerClubId === 'free_agent' || (activeNegotiation.status === 'player_negotiating' && activeNegotiation.currentBidFee === 0)
-                      ? 'フリー獲得ダイレクトチャット（移籍金 €0）'
+                      ? tx('フリー獲得ダイレクトチャット（移籍金 €0）', 'FREE AGENT DIRECT CHAT (€0 FEE)', 'CHAT DIRECTO AGENTE LIBRE (€0)')
                       : (activeNegotiation.status === 'club_negotiating'
-                        ? `STAGE 1 · ${sellerClubInNeg.name} 交渉チャット`
+                        ? tx(`STAGE 1 · ${sellerClubInNeg.name} 交渉チャット`, `STAGE 1 · ${sellerClubInNeg.name} TALKS`, `FASE 1 · NEGOCIACIÓN ${sellerClubInNeg.name}`)
                         : activeNegotiation.status === 'player_negotiating'
-                        ? `STAGE 2 · ${targetPlayerInNeg.name} 代理人チャット`
+                        ? tx(`STAGE 2 · ${targetPlayerInNeg.name} 代理人チャット`, `STAGE 2 · ${targetPlayerInNeg.name} AGENT CHAT`, `FASE 2 · AGENTE DE ${targetPlayerInNeg.name}`)
                         : 'TRANSFER CHAT')}
                   </span>
                   <h3 className="text-base sm:text-lg font-bold text-white truncate">
-                    {targetPlayerInNeg.name} ({targetPlayerInNeg.position}, {targetPlayerInNeg.age}歳 · OVR {targetPlayerInNeg.ovr})
+                    {targetPlayerInNeg.name} ({targetPlayerInNeg.position}, {tx(`${targetPlayerInNeg.age}歳`, `${targetPlayerInNeg.age}y`, `${targetPlayerInNeg.age}a`)} · OVR {targetPlayerInNeg.ovr})
                   </h3>
                   <div className="text-[11px] text-slate-400 font-mono tabular-nums">
-                    現所属: {sellerClubInNeg.name} · 市場価値 €{(targetPlayerInNeg.marketValue / 1000000).toFixed(1)}M
+                    {tx('現所属:', 'Current Club:', 'Club:')} {sellerClubInNeg.name} · {tx('市場価値', 'Value', 'Valor')} €{(targetPlayerInNeg.marketValue / 1000000).toFixed(1)}M
                   </div>
                 </div>
               </div>
@@ -2144,7 +2261,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                 type="button"
                 onClick={() => setActiveNegotiation(null)}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
-                aria-label="交渉モーダルを閉じる"
+                aria-label={tx('交渉モーダルを閉じる', 'Close negotiation modal', 'Cerrar ventana de negociación')}
               >
                 ✕
               </button>
@@ -2153,9 +2270,11 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
             <div className="p-4 sm:p-6 space-y-4">
               {/* Current Transfer Budget Bar */}
               <div className="bg-slate-950 border border-slate-800 rounded-2xl p-3 flex items-center justify-between text-xs">
-                <span className="text-slate-400">自クラブ利用可能 移籍予算 / 空き週給</span>
+                <span className="text-slate-400">
+                  {tx('自クラブ利用可能 移籍予算 / 空き週給', 'Available Transfer / Wage Budget', 'Presupuesto Fichajes / Salarios')}
+                </span>
                 <span className="font-mono font-bold text-emerald-400 text-xs sm:text-sm tabular-nums">
-                  €{((userClub?.transferBudget || 0) / 1000000).toFixed(1)}M · 週給枠 €{Math.max(0, Math.round(((userClub?.wageBudget || 0) - (userClub?.currentWageSpend || 0)) / 1000))}k
+                  €{((userClub?.transferBudget || 0) / 1000000).toFixed(1)}M · {tx('週給枠', 'Wage', 'Salario')} €{Math.max(0, Math.round(((userClub?.wageBudget || 0) - (userClub?.currentWageSpend || 0)) / 1000))}k
                 </span>
               </div>
 
@@ -2172,7 +2291,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                 <div className="space-y-4">
                   {/* Contract Type Selector */}
                   <div className="space-y-1.5">
-                    <label className="text-xs text-slate-300 font-semibold block">移籍・レンタル契約形式</label>
+                    <label className="text-xs text-slate-300 font-semibold block">
+                      {tx('移籍・レンタル契約形式', 'Transfer / Loan Structure', 'Tipo de Operación')}
+                    </label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <button
                         type="button"
@@ -2181,7 +2302,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           negotiationType === 'permanent' ? 'bg-emerald-500 text-slate-950 shadow' : 'bg-slate-800 text-slate-300 border border-slate-700'
                         }`}
                       >
-                        完全移籍
+                        {tx('完全移籍', 'Permanent', 'Traspaso')}
                       </button>
                       <button
                         type="button"
@@ -2190,7 +2311,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           negotiationType === 'loan' ? 'bg-emerald-500 text-slate-950 shadow' : 'bg-slate-800 text-slate-300 border border-slate-700'
                         }`}
                       >
-                        期限付き移籍
+                        {tx('期限付き移籍', 'Loan', 'Cesión')}
                       </button>
                       <button
                         type="button"
@@ -2199,7 +2320,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           negotiationType === 'buy_option' ? 'bg-emerald-500 text-slate-950 shadow' : 'bg-slate-800 text-slate-300 border border-slate-700'
                         }`}
                       >
-                        買取OP付き
+                        {tx('買取OP付き', 'Loan + Option', 'Cesión + Opción')}
                       </button>
                       <button
                         type="button"
@@ -2213,14 +2334,16 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                             : 'bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer'
                         }`}
                       >
-                        育成型レンタル
+                        {tx('育成型レンタル', 'Dev. Loan', 'Cesión Formativa')}
                       </button>
                     </div>
                   </div>
 
                   {negotiationType === 'buy_option' && (
                     <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
-                      <label className="text-xs text-slate-300 block">付帯 買取オプション設定額 (€)</label>
+                      <label className="text-xs text-slate-300 block">
+                        {tx('付帯 買取オプション設定額 (€)', 'Optional Buyout Clause (€)', 'Opción de Compra (€)')}
+                      </label>
                       <input
                         type="number"
                         step={1000000}
@@ -2246,11 +2369,13 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           >
                             <div className="flex items-center justify-between gap-3 mb-1">
                               <span className={`text-[10px] font-bold ${isUser ? 'text-emerald-300' : 'text-blue-400'}`}>
-                                {isUser ? 'あなた（監督）' : `${sellerClubInNeg.shortName || sellerClubInNeg.name} 強化担当`}
+                                {isUser
+                                  ? tx('あなた（監督）', 'You (Manager)', 'Tú (Entrenador)')
+                                  : tx(`${sellerClubInNeg.shortName || sellerClubInNeg.name} 強化担当`, `${sellerClubInNeg.shortName || sellerClubInNeg.name} Sporting Dir.`, `${sellerClubInNeg.shortName || sellerClubInNeg.name} Dir. Dep.`)}
                               </span>
                               <span className="text-[9px] text-slate-500 font-mono">{msg.date}</span>
                             </div>
-                            <p>{msg.text}</p>
+                            <p>{tr(msg.text)}</p>
                           </div>
                         </div>
                       );
@@ -2259,9 +2384,11 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
                   <div className="bg-slate-800/60 rounded-2xl p-4 border border-slate-700/80 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-300">提示移籍金 (オファー額)</span>
+                      <span className="text-xs font-bold text-slate-300">
+                        {tx('提示移籍金 (オファー額)', 'Transfer Fee Offer', 'Oferta de Traspaso')}
+                      </span>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs text-slate-400 font-mono">直接数値入力: €</span>
+                        <span className="text-xs text-slate-400 font-mono">{tx('直接数値入力: €', 'Exact: €', 'Exacto: €')}</span>
                         <input
                           type="number"
                           step={500000}
@@ -2290,14 +2417,23 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       <div className="p-3 bg-rose-950/60 border border-rose-500 rounded-xl text-xs text-rose-300 flex items-center gap-2 font-bold">
                         <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
                         <span>
-                          移籍予算オーバー警告: 提示額（€{bidFee.toLocaleString()}）がクラブ移籍予算（€{(userClub?.transferBudget || 0).toLocaleString()}）を超過しています。
+                          {tx(
+                            `移籍予算オーバー警告: 提示額（€${bidFee.toLocaleString()}）がクラブ移籍予算（€${(userClub?.transferBudget || 0).toLocaleString()}）を超過しています。`,
+                            `Budget Warning: Offer (€${bidFee.toLocaleString()}) exceeds transfer budget (€${(userClub?.transferBudget || 0).toLocaleString()}).`,
+                            `Aviso de presupuesto: La oferta (€${bidFee.toLocaleString()}) supera el presupuesto (€${(userClub?.transferBudget || 0).toLocaleString()}).`
+                          )}
                         </span>
                       </div>
                     )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
-                      <span>相場目安: €{(targetPlayerInNeg.marketValue * 0.4 / 1000000).toFixed(1)}M 〜 €{(targetPlayerInNeg.marketValue * 2 / 1000000).toFixed(1)}M</span>
-                      <span>残忍耐度: <strong className="text-amber-400">{'★'.repeat(activeNegotiation.clubPatience)} ({activeNegotiation.clubPatience}回)</strong></span>
+                      <span>
+                        {tx('相場目安:', 'Est. Range:', 'Rango est.:')} €{(targetPlayerInNeg.marketValue * 0.4 / 1000000).toFixed(1)}M – €{(targetPlayerInNeg.marketValue * 2 / 1000000).toFixed(1)}M
+                      </span>
+                      <span>
+                        {tx('残忍耐度:', 'Patience:', 'Paciencia:')}{' '}
+                        <strong className="text-amber-400">{'★'.repeat(activeNegotiation.clubPatience)} ({activeNegotiation.clubPatience})</strong>
+                      </span>
                     </div>
                   </div>
 
@@ -2307,7 +2443,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       onClick={() => setActiveNegotiation(null)}
                       className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-700 cursor-pointer"
                     >
-                      チャットを閉じて戻る
+                      {tx('チャットを閉じて戻る', 'Close & Return', 'Cerrar y Volver')}
                     </button>
 
                     <button
@@ -2320,7 +2456,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20 cursor-pointer'
                       }`}
                     >
-                      {bidFee > (userClub?.transferBudget || 0) ? '移籍予算不足' : `€${(bidFee / 1000000).toFixed(1)}M の条件メッセージを送信`}
+                      {bidFee > (userClub?.transferBudget || 0)
+                        ? tx('移籍予算不足', 'Insufficient Budget', 'Presupuesto Insuficiente')
+                        : tx(`€${(bidFee / 1000000).toFixed(1)}M の条件メッセージを送信`, `Send €${(bidFee / 1000000).toFixed(1)}M Offer`, `Enviar Oferta de €${(bidFee / 1000000).toFixed(1)}M`)}
                     </button>
                   </div>
                 </div>
@@ -2331,7 +2469,13 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                 <div className="space-y-4">
                   <div className="bg-emerald-950/20 border border-emerald-500/30 rounded-2xl p-3 text-xs text-emerald-300 flex items-center gap-2">
                     <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>クラブ間合意完了！選手本人および代理人と個人条件を直接メッセージ交渉します。</span>
+                    <span>
+                      {tx(
+                        'クラブ間合意完了！選手本人および代理人と個人条件を直接メッセージ交渉します。',
+                        'Club fee agreed! Negotiate personal terms directly with the player and their agent.',
+                        '¡Acuerdo entre clubes cerrado! Negocia las condiciones personales con el jugador y su agente.'
+                      )}
+                    </span>
                   </div>
 
                   {/* Smartphone Chat Bubbles for Player/Agent Negotiation */}
@@ -2349,11 +2493,13 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           >
                             <div className="flex items-center justify-between gap-3 mb-1">
                               <span className={`text-[10px] font-bold ${isUser ? 'text-emerald-300' : 'text-amber-300'}`}>
-                                {isUser ? 'あなた（監督）' : `${targetPlayerInNeg.name} 公認代理人`}
+                                {isUser
+                                  ? tx('あなた（監督）', 'You (Manager)', 'Tú (Entrenador)')
+                                  : tx(`${targetPlayerInNeg.name} 公認代理人`, `${targetPlayerInNeg.name}'s Agent`, `Agente de ${targetPlayerInNeg.name}`)}
                               </span>
                               <span className="text-[9px] text-slate-500 font-mono">{msg.date}</span>
                             </div>
-                            <p>{msg.text}</p>
+                            <p>{tr(msg.text)}</p>
                           </div>
                         </div>
                       );
@@ -2363,7 +2509,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   {/* Contract Options Inputs */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 bg-slate-800/60 rounded-2xl p-4 border border-slate-700/80">
                     <div>
-                      <label className="text-xs text-slate-300 block mb-1">提示週給 (Weekly Wage)</label>
+                      <label className="text-xs text-slate-300 block mb-1">{tx('提示週給 (Weekly Wage)', 'Offered Weekly Wage', 'Salario Semanal Ofertado')}</label>
                       <input
                         type="number"
                         step={5000}
@@ -2371,12 +2517,16 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         onChange={e => setWageOffer(Number(e.target.value))}
                         className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white tabular-nums"
                       />
-                      <span className="text-[10px] text-slate-400 font-mono tabular-nums">現在給与: €{targetPlayerInNeg.wage.toLocaleString()} /週</span>
+                      <span className="text-[10px] text-slate-400 font-mono tabular-nums">
+                        {tx('現在給与:', 'Current Wage:', 'Salario actual:')} €{targetPlayerInNeg.wage.toLocaleString()} {tx('/週', '/wk', '/sem')}
+                      </span>
                     </div>
 
                     <div>
                       <label className="text-xs text-slate-300 block mb-1">
-                        {activeNegotiation.isLoan ? 'レンタル期間 (最大1シーズン制限)' : '契約期間'}
+                        {activeNegotiation.isLoan
+                          ? tx('レンタル期間 (最大1シーズン制限)', 'Loan Length (Max 1 Season)', 'Duración de Cesión (Máx. 1 Temp.)')
+                          : tx('契約期間', 'Contract Length', 'Duración del Contrato')}
                       </label>
                       {activeNegotiation.isLoan ? (
                         <select
@@ -2384,8 +2534,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           onChange={e => setContractYears(Number(e.target.value))}
                           className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
                         >
-                          <option value={0.5}>半年間 (6ヶ月)</option>
-                          <option value={1}>1年間 (1シーズン)</option>
+                          <option value={0.5}>{tx('半年間 (6ヶ月)', '6 Months', '6 Meses')}</option>
+                          <option value={1}>{tx('1年間 (1シーズン)', '1 Year (1 Season)', '1 Año (1 Temporada)')}</option>
                         </select>
                       ) : (
                         <select
@@ -2393,31 +2543,31 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           onChange={e => setContractYears(Number(e.target.value))}
                           className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
                         >
-                          <option value={1}>1年間</option>
-                          <option value={2}>2年間</option>
-                          <option value={3}>3年間 (標準)</option>
-                          <option value={4}>4年間</option>
-                          <option value={5}>5年間 (長期大型契約)</option>
+                          <option value={1}>{tx('1年間', '1 Year', '1 Año')}</option>
+                          <option value={2}>{tx('2年間', '2 Years', '2 Años')}</option>
+                          <option value={3}>{tx('3年間 (標準)', '3 Years (Standard)', '3 Años (Estándar)')}</option>
+                          <option value={4}>{tx('4年間', '4 Years', '4 Años')}</option>
+                          <option value={5}>{tx('5年間 (長期大型契約)', '5 Years (Long-Term)', '5 Años (Largo Plazo)')}</option>
                         </select>
                       )}
                     </div>
 
                     <div>
-                      <label className="text-xs text-slate-300 block mb-1">チーム内での役割 (Squad Role)</label>
+                      <label className="text-xs text-slate-300 block mb-1">{tx('チーム内での役割 (Squad Role)', 'Squad Role', 'Rol en la Plantilla')}</label>
                       <select
                         value={squadRole}
                         onChange={e => setSquadRole(e.target.value as any)}
                         className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
                       >
-                        <option value="絶対的主力">絶対的主力 (Key Player)</option>
-                        <option value="重要選手">重要選手 (Important)</option>
-                        <option value="ローテーション">ローテーション (Rotation)</option>
-                        <option value="控え・バックアップ">控え・バックアップ (Backup)</option>
+                        <option value="絶対的主力">{tx('絶対的主力 (Key Player)', 'Key Player', 'Jugador Clave')}</option>
+                        <option value="重要選手">{tx('重要選手 (Important)', 'Important First-Team', 'Jugador Importante')}</option>
+                        <option value="ローテーション">{tx('ローテーション (Rotation)', 'Squad Rotation', 'Rotación')}</option>
+                        <option value="控え・バックアップ">{tx('控え・バックアップ (Backup)', 'Backup / Depth', 'Suplente')}</option>
                       </select>
                     </div>
 
                     <div>
-                      <label className="text-xs text-slate-300 block mb-1">契約ボーナス (Signing Bonus)</label>
+                      <label className="text-xs text-slate-300 block mb-1">{tx('契約ボーナス (Signing Bonus)', 'Signing Bonus', 'Prima de Fichaje')}</label>
                       <input
                         type="number"
                         step={100000}
@@ -2430,9 +2580,11 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     {/* Join Timing Selection */}
                     <div className="sm:col-span-2 pt-2 border-t border-slate-700/60">
                       <label className="text-xs text-slate-300 font-bold block mb-1.5 flex items-center justify-between">
-                        <span>加入時期の選択 (Join Timing)</span>
+                        <span>{tx('加入時期の選択 (Join Timing)', 'Join Timing', 'Fecha de Incorporación')}</span>
                         {!state.isTransferWindowOpen && (
-                          <span className="text-[10px] text-amber-400 font-normal">※現在は移籍期間外です（即時加入不可）</span>
+                          <span className="text-[10px] text-amber-400 font-normal">
+                            {tx('※現在は移籍期間外です（即時加入不可）', '* Window closed (Immediate join unavailable)', '* Mercado cerrado (Sin incorporación inmediata)')}
+                          </span>
                         )}
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -2451,9 +2603,11 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                             className="text-emerald-500"
                           />
                           <div>
-                            <span className="font-bold block">即時加入</span>
+                            <span className="font-bold block">{tx('即時加入', 'Immediate', 'Inmediata')}</span>
                             <span className="text-[10px] text-slate-400 block">
-                              {state.isTransferWindowOpen ? '成立後即座に合流' : '移籍期間外のため不可'}
+                              {state.isTransferWindowOpen
+                                ? tx('成立後即座に合流', 'Joins immediately on sign-off', 'Se une al cerrar el acuerdo')
+                                : tx('移籍期間外のため不可', 'Unavailable outside window', 'No disponible fuera de mercado')}
                             </span>
                           </div>
                         </label>
@@ -2472,8 +2626,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                             className="text-emerald-500"
                           />
                           <div>
-                            <span className="font-bold block">次の移籍期間に加入</span>
-                            <span className="text-[10px] text-slate-400 block">1月または7月に合流</span>
+                            <span className="font-bold block">{tx('次の移籍期間に加入', 'Next Window', 'Próximo Mercado')}</span>
+                            <span className="text-[10px] text-slate-400 block">{tx('1月または7月に合流', 'Arrives Jan or Jul', 'Llega en Enero o Julio')}</span>
                           </div>
                         </label>
 
@@ -2491,8 +2645,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                             className="text-emerald-500"
                           />
                           <div>
-                            <span className="font-bold block">次のシーズンに加入</span>
-                            <span className="text-[10px] text-slate-400 block">来年7月1日に合流</span>
+                            <span className="font-bold block">{tx('次のシーズンに加入', 'Next Season', 'Próxima Temporada')}</span>
+                            <span className="text-[10px] text-slate-400 block">{tx('来年7月1日に合流', 'Arrives July 1 next year', 'Llega el 1 de julio')}</span>
                           </div>
                         </label>
                       </div>
@@ -2500,7 +2654,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <span className="text-[11px] text-slate-400 font-mono">代理人忍耐度: {'★'.repeat(activeNegotiation.playerPatience)} ({activeNegotiation.playerPatience}回)</span>
+                    <span className="text-[11px] text-slate-400 font-mono">
+                      {tx('代理人忍耐度:', 'Agent Patience:', 'Paciencia Agente:')} {'★'.repeat(activeNegotiation.playerPatience)} ({activeNegotiation.playerPatience})
+                    </span>
 
                     <button
                       type="button"
@@ -2512,7 +2668,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20 cursor-pointer'
                       }`}
                     >
-                      {wageOffer > ((userClub?.wageBudget || 0) - (userClub?.currentWageSpend || 0)) ? '給与予算超過' : '個人条件メッセージを送信'}
+                      {wageOffer > ((userClub?.wageBudget || 0) - (userClub?.currentWageSpend || 0))
+                        ? tx('給与予算超過', 'Over Wage Budget', 'Excede Límite Salarial')
+                        : tx('個人条件メッセージを送信', 'Send Contract Offer', 'Enviar Oferta de Contrato')}
                     </button>
                   </div>
                 </div>
@@ -2524,38 +2682,46 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   <div className="bg-emerald-950/35 border border-emerald-500/40 rounded-2xl p-4 space-y-2">
                     <div className="flex items-center gap-2 text-emerald-300 font-bold text-sm">
                       <CheckCircle className="w-5 h-5 shrink-0" />
-                      <span>個人条件合意完了 — 最終契約確定待ち</span>
+                      <span>{tx('個人条件合意完了 — 最終契約確定待ち', 'Terms Agreed — Awaiting Final Confirmation', 'Condiciones Acordadas — Pendiente de Firma')}</span>
                     </div>
                     <p className="text-xs text-slate-300 leading-relaxed">
-                      クラブ間条件および個人契約条件の双方が合意に達しました。以下の契約内容を確認し、「最終契約を確定して獲得する」を押すことで正式加入が確定します。
+                      {tx(
+                        'クラブ間条件および個人契約条件の双方が合意に達しました。以下の契約内容を確認し、「最終契約を確定して獲得する」を押すことで正式加入が確定します。',
+                        'Both club and player terms are agreed. Review the summary below and click Confirm Signing to complete the transfer.',
+                        'Tanto el acuerdo entre clubes como el contrato están listos. Revisa el resumen y pulsa Confirmar Fichaje.'
+                      )}
                     </p>
                   </div>
 
                   {activeNegotiation.competingOffers && activeNegotiation.competingOffers.length > 0 && (
                     <div className="bg-amber-950/35 border border-amber-500/40 rounded-2xl p-3 text-xs text-amber-200 space-y-1">
-                      <div className="font-bold">競合注意（お気に入り登録選手の横取りリスク）</div>
+                      <div className="font-bold">{tx('競合注意（お気に入り登録選手の横取りリスク）', 'Hijack Risk Warning', 'Aviso de Oferta Rival')}</div>
                       <div>
-                        {activeNegotiation.competingOffers.map(co => `${co.clubName} (€${(co.offeredFee / 1000000).toFixed(1)}M / 週給€${Math.round(co.wageOffered / 1000)}k)`).join(' · ')}
-                        が並行オファーを提示しています。確定を先延ばしにすると横取りされる可能性があります。
+                        {activeNegotiation.competingOffers.map(co => `${co.clubName} (€${(co.offeredFee / 1000000).toFixed(1)}M / ${tx('週給', 'Wage', 'Sal.')} €${Math.round(co.wageOffered / 1000)}k)`).join(' · ')}{' '}
+                        {tx(
+                          'が並行オファーを提示しています。確定を先延ばしにすると横取りされる可能性があります。',
+                          'have submitted rival bids. Delaying final confirmation risks losing this player.',
+                          'han presentado ofertas paralelas. Retrasar la firma podría hacer que pierdas al jugador.'
+                        )}
                       </div>
                     </div>
                   )}
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-950 border border-slate-800 rounded-2xl p-4 text-xs tabular-nums">
                     <div>
-                      <span className="text-slate-400 block">合意移籍金</span>
+                      <span className="text-slate-400 block">{tx('合意移籍金', 'Agreed Fee', 'Traspaso Acordado')}</span>
                       <span className="font-mono font-bold text-white">€{(activeNegotiation.currentBidFee / 1000000).toFixed(1)}M</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block">提示週給</span>
-                      <span className="font-mono font-bold text-emerald-400">€{Math.round(activeNegotiation.wageOffered / 1000)}k /週</span>
+                      <span className="text-slate-400 block">{tx('提示週給', 'Weekly Wage', 'Salario Semanal')}</span>
+                      <span className="font-mono font-bold text-emerald-400">€{Math.round(activeNegotiation.wageOffered / 1000)}k {tx('/週', '/wk', '/sem')}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block">契約年数 / 役割</span>
-                      <span className="font-bold text-white">{activeNegotiation.contractYearsOffered}年 · {activeNegotiation.squadRoleOffered}</span>
+                      <span className="text-slate-400 block">{tx('契約年数 / 役割', 'Years / Role', 'Años / Rol')}</span>
+                      <span className="font-bold text-white">{tx(`${activeNegotiation.contractYearsOffered}年`, `${activeNegotiation.contractYearsOffered}y`, `${activeNegotiation.contractYearsOffered}a`)} · {tr(activeNegotiation.squadRoleOffered)}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block">推定成立確率</span>
+                      <span className="text-slate-400 block">{tx('推定成立確率', 'Est. Success', 'Prob. Éxito')}</span>
                       <span className="font-mono font-bold text-cyan-400">{activeNegotiation.acquisitionProbability ?? 85}%</span>
                     </div>
                   </div>
@@ -2566,7 +2732,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       onClick={() => setActiveNegotiation(null)}
                       className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
                     >
-                      後で確定する（交渉リストに保存）
+                      {tx('後で確定する（交渉リストに保存）', 'Save for Later', 'Guardar para Después')}
                     </button>
 
                     <button
@@ -2574,7 +2740,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       onClick={() => handleFinalizeNegotiation(activeNegotiation.playerId, joinTimingChoice)}
                       className="min-h-[44px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer"
                     >
-                      最終契約を確定して獲得する
+                      {tx('最終契約を確定して獲得する', 'Confirm & Complete Signing', 'Confirmar y Completar Fichaje')}
                     </button>
                   </div>
                 </div>
@@ -2590,15 +2756,18 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     TRANSFER COMPLETED!
                   </h3>
                   <p className="text-sm text-slate-300 max-w-md mx-auto">
-                    {targetPlayerInNeg.name} の契約手続きが完了しました！
-                    背番号やスタメン起用は「戦術・編成」タブにて設定可能です。
+                    {tx(
+                      `${targetPlayerInNeg.name} の契約手続きが完了しました！背番号やスタメン起用は「戦術・編成」タブにて設定可能です。`,
+                      `Contract finalized for ${targetPlayerInNeg.name}! Assign shirt numbers and starting roles in Tactics & Squad.`,
+                      `¡Contrato cerrado para ${targetPlayerInNeg.name}! Puedes asignar dorsal y titularidad en Tácticas y Plantilla.`
+                    )}
                   </p>
                   <button
                     type="button"
                     onClick={() => setActiveNegotiation(null)}
                     className="min-h-[44px] px-8 py-3 rounded-2xl bg-emerald-500 text-slate-950 font-bold text-sm cursor-pointer"
                   >
-                    完了してスカッドを確認する
+                    {tx('完了してスカッドを確認する', 'Done — View Squad', 'Listo — Ver Plantilla')}
                   </button>
                 </div>
               )}
@@ -2610,17 +2779,23 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     <AlertTriangle className="w-8 h-8" />
                   </div>
                   <h3 className="text-2xl font-bold text-white font-display">
-                    他クラブへ電撃移籍成立（ハイジャック）
+                    {tx('他クラブへ電撃移籍成立（ハイジャック）', 'TRANSFER HIJACKED', 'FICHAJE ROBADO POR OTRO CLUB')}
                   </h3>
                   <p className="text-sm text-slate-300 max-w-md mx-auto">
-                    {activeNegotiation.outcomeReason || `${activeNegotiation.hijackedByClubName || '競合クラブ'}がより魅力的なオファーを提示し、契約が成立しました。`}
+                    {activeNegotiation.outcomeReason
+                      ? tr(activeNegotiation.outcomeReason)
+                      : tx(
+                          `${activeNegotiation.hijackedByClubName || '競合クラブ'}がより魅力的なオファーを提示し、契約が成立しました。`,
+                          `${activeNegotiation.hijackedByClubName || 'A rival club'} submitted a stronger offer and completed the signing.`,
+                          `${activeNegotiation.hijackedByClubName || 'Un club rival'} presentó una oferta superior y cerró el fichaje.`
+                        )}
                   </p>
                   <button
                     type="button"
                     onClick={() => setActiveNegotiation(null)}
                     className="min-h-[44px] px-6 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-semibold text-xs cursor-pointer"
                   >
-                    閉じる
+                    {tx('閉じる', 'Close', 'Cerrar')}
                   </button>
                 </div>
               )}
@@ -2632,17 +2807,23 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     <XCircle className="w-8 h-8" />
                   </div>
                   <h3 className="text-2xl font-bold text-white font-display">
-                    交渉破談 (NEGOTIATION FAILED)
+                    {tx('交渉破談 (NEGOTIATION FAILED)', 'NEGOTIATION FAILED', 'NEGOCIACIÓN ROTA')}
                   </h3>
                   <p className="text-sm text-slate-400 max-w-md mx-auto">
-                    {activeNegotiation.outcomeReason || '提示条件が相手側の許容水準を満たさず、交渉は打ち切られました。10日間ルールにより、この選手・クラブとの再交渉は10日間凍結されます。'}
+                    {activeNegotiation.outcomeReason
+                      ? tr(activeNegotiation.outcomeReason)
+                      : tx(
+                          '提示条件が相手側の許容水準を満たさず、交渉は打ち切られました。10日間ルールにより、この選手・クラブとの再交渉は10日間凍結されます。',
+                          'The proposed terms did not meet expectations and talks broke down. Under the 10-day cooldown rule, talks are frozen for 10 days.',
+                          'Las condiciones no cumplieron sus expectativas y se rompieron las negociaciones. Habrá un enfriamiento de 10 días.'
+                        )}
                   </p>
                   <button
                     type="button"
                     onClick={() => setActiveNegotiation(null)}
                     className="min-h-[44px] px-6 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-semibold text-xs cursor-pointer"
                   >
-                    閉じる
+                    {tx('閉じる', 'Close', 'Cerrar')}
                   </button>
                 </div>
               )}
@@ -2665,10 +2846,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     OFFICIAL TRANSFER RECAP
                   </span>
                   <h3 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
-                    移籍市場まとめ (全クラブ移籍・レンタル一覧)
+                    {tx('移籍市場まとめ (全クラブ移籍・レンタル一覧)', 'Transfer Window Summary (All Deals)', 'Resumen del Mercado (Todos los Traspasos)')}
                   </h3>
                   <p className="text-xs text-slate-400 mt-1">
-                    自クラブおよび世界AIクラブ間で成立した全公式移籍ディールの一覧です。
+                    {tx('自クラブおよび世界AIクラブ間で成立した全公式移籍ディールの一覧です。', 'All official transfers and loans completed across all clubs.', 'Todos los traspasos y cesiones oficiales cerrados entre clubes.')}
                   </p>
                 </div>
 
@@ -2688,41 +2869,45 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
               {(!state.transferHistory || state.transferHistory.length === 0) ? (
                 <div className="text-center py-12 text-slate-500 text-sm">
-                  成立した移籍・レンタル取引はまだありません。
+                  {tx('成立した移籍・レンタル取引はまだありません。', 'No completed transfers or loans yet.', 'Aún no hay traspasos ni cesiones completados.')}
                 </div>
               ) : (
                 <div className="overflow-x-auto max-h-[60vh]">
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-950 text-slate-400 uppercase font-mono sticky top-0">
                       <tr>
-                        <th className="py-2.5 px-3">選手</th>
-                        <th className="py-2.5 px-3">移籍元</th>
-                        <th className="py-2.5 px-3">移籍先</th>
-                        <th className="py-2.5 px-3 text-right">移籍金</th>
-                        <th className="py-2.5 px-3 text-center">形式</th>
+                        <th className="py-2.5 px-3">{tx('選手', 'Player', 'Jugador')}</th>
+                        <th className="py-2.5 px-3">{tx('移籍元', 'From', 'Origen')}</th>
+                        <th className="py-2.5 px-3">{tx('移籍先', 'To', 'Destino')}</th>
+                        <th className="py-2.5 px-3 text-right">{tx('移籍金', 'Fee', 'Traspaso')}</th>
+                        <th className="py-2.5 px-3 text-center">{tx('形式', 'Type', 'Tipo')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/80">
-                      {state.transferHistory.map(tr => {
-                        const seller = state.clubs[tr.sellerClubId];
-                        const buyer = state.clubs[tr.buyerClubId];
+                      {state.transferHistory.map(deal => {
+                        const seller = state.clubs[deal.sellerClubId];
+                        const buyer = state.clubs[deal.buyerClubId];
                         return (
-                          <tr key={tr.id} className="hover:bg-slate-800/40">
-                            <td className="py-2.5 px-3 font-bold text-white">{tr.playerName}</td>
-                            <td className="py-2.5 px-3 text-slate-300">{seller?.shortName || tr.sellerClubId}</td>
-                            <td className="py-2.5 px-3 text-emerald-400 font-semibold">{buyer?.shortName || tr.buyerClubId}</td>
+                          <tr key={deal.id} className="hover:bg-slate-800/40">
+                            <td className="py-2.5 px-3 font-bold text-white">{deal.playerName}</td>
+                            <td className="py-2.5 px-3 text-slate-300">{seller?.shortName || deal.sellerClubId}</td>
+                            <td className="py-2.5 px-3 text-emerald-400 font-semibold">{buyer?.shortName || deal.buyerClubId}</td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold text-white">
-                              {tr.fee > 0 ? `€${(tr.fee / 1000000).toFixed(1)}M` : '€0 (復帰/フリー)'}
+                              {deal.fee > 0 ? `€${(deal.fee / 1000000).toFixed(1)}M` : tx('€0 (復帰/フリー)', '€0 (Free/Return)', '€0 (Libre/Regreso)')}
                             </td>
                             <td className="py-2.5 px-3 text-center">
                               <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                tr.type === 'dev_loan'
+                                deal.type === 'dev_loan'
                                   ? 'bg-purple-950 text-purple-300 border border-purple-800'
-                                  : tr.type === 'loan'
+                                  : deal.type === 'loan'
                                   ? 'bg-blue-950 text-blue-300 border border-blue-800'
                                   : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                               }`}>
-                                {tr.type === 'dev_loan' ? '育成レンタル' : tr.type === 'loan' ? 'レンタル' : '完全移籍'}
+                                {deal.type === 'dev_loan'
+                                  ? tx('育成レンタル', 'Dev. Loan', 'Cesión Form.')
+                                  : deal.type === 'loan'
+                                  ? tx('レンタル', 'Loan', 'Cesión')
+                                  : tx('完全移籍', 'Permanent', 'Traspaso')}
                               </span>
                             </td>
                           </tr>
@@ -2744,7 +2929,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   }}
                   className="px-6 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold"
                 >
-                  閉じる
+                  {tx('閉じる', 'Close', 'Cerrar')}
                 </button>
               </div>
 

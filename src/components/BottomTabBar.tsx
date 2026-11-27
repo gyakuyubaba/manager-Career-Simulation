@@ -1,36 +1,39 @@
 import React from 'react';
-import { Home, Shield, DollarSign, Compass, CalendarDays, MoreHorizontal } from 'lucide-react';
+import { Home, Shield, DollarSign, Compass, CalendarDays, Globe, MoreHorizontal } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 
-export type MainTab = 'home' | 'tactics' | 'transfers' | 'scout' | 'fixtures' | 'club';
+export type MainTab = 'home' | 'tactics' | 'transfers' | 'scout' | 'fixtures' | 'national' | 'club';
 
 interface Props {
   activeTab: MainTab;
   onChangeTab: (tab: MainTab) => void;
   unreadNewsCount?: number;
   hasMatchToday?: boolean;
+  hasNationalBadge?: boolean;
 }
 
 export const BottomTabBar: React.FC<Props> = ({ 
   activeTab, 
   onChangeTab, 
   unreadNewsCount = 0,
-  hasMatchToday = false
+  hasMatchToday = false,
+  hasNationalBadge = false
 }) => {
-  const { t } = useI18n();
+  const { t, tx } = useI18n();
 
   const tabs: { id: MainTab; label: string; icon: React.ComponentType<{ className?: string }>; dot?: boolean; badge?: number }[] = [
     { id: 'home' as MainTab, label: t.tabHome || 'ホーム', icon: Home },
     { id: 'tactics' as MainTab, label: t.tabTactics || '戦術・編成', icon: Shield },
     { id: 'transfers' as MainTab, label: t.tabTransfers || '移籍市場', icon: DollarSign },
-    { id: 'scout' as MainTab, label: 'スカウト', icon: Compass },
+    { id: 'scout' as MainTab, label: tx('スカウト', 'Scout', 'Ojeador'), icon: Compass },
     { id: 'fixtures' as MainTab, label: t.tabFixtures || '試合・日程', icon: CalendarDays, dot: hasMatchToday },
+    { id: 'national' as MainTab, label: t.ntNationalTabLabel || '代表', icon: Globe, dot: hasNationalBadge },
     { id: 'club' as MainTab, label: t.tabClub || 'クラブ・記録', icon: MoreHorizontal }
   ];
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-800">
-      <div className="max-w-lg mx-auto grid grid-cols-6 h-16 px-2">
+      <div className="max-w-2xl mx-auto grid grid-cols-7 h-16 px-1">
         {tabs.map(t => {
           const Icon = t.icon;
           const isActive = activeTab === t.id;

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { UnexpectedEvent, UnexpectedEventChoice } from '../types/game';
 import { AlertCircle, Zap, Shield, TrendingUp, DollarSign, CheckCircle2, Award } from 'lucide-react';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface Props {
   event: UnexpectedEvent;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export const UnexpectedEventModal: React.FC<Props> = ({ event, onSelectChoice }) => {
+  const { tx, tr } = useI18n();
   const [selectedChoiceId, setSelectedChoiceId] = useState<string>(event.choices[0]?.id || '');
 
   const handleConfirm = () => {
@@ -31,29 +33,31 @@ export const UnexpectedEventModal: React.FC<Props> = ({ event, onSelectChoice })
           <div className="flex items-center justify-between gap-2 mb-3">
             <span className={`px-3 py-1 rounded-full text-xs font-bold border ${categoryColor} flex items-center gap-1.5`}>
               <Zap className="w-3.5 h-3.5" />
-              <span>{event.categoryLabel}</span>
+              <span>{tr(event.categoryLabel)}</span>
             </span>
             <span className="text-xs font-mono text-slate-400 font-semibold">{event.date}</span>
           </div>
 
           <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight leading-snug font-display">
-            {event.title}
+            {tr(event.title)}
           </h2>
         </div>
 
         {/* Narrative Description */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1">
           <div className="bg-slate-950/70 border border-slate-800/80 rounded-2xl p-4 text-xs sm:text-sm text-slate-200 leading-relaxed">
-            {event.description}
+            {tr(event.description)}
           </div>
 
           {/* Choices Section */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                指揮官の判断・対応を選択
+                {tx('指揮官の判断・対応を選択', "Select Manager's Decision", 'Elige la Decisión del Técnico')}
               </span>
-              <span className="text-[11px] text-slate-500">※選択によってクラブと選手に影響が生じます</span>
+              <span className="text-[11px] text-slate-500">
+                {tx('※選択によってクラブと選手に影響が生じます', '*Choices impact club & squad dynamics', '*Tu decisión afectará al club y vestuario')}
+              </span>
             </div>
 
             <div className="space-y-2.5">
@@ -71,7 +75,7 @@ export const UnexpectedEventModal: React.FC<Props> = ({ event, onSelectChoice })
                   >
                     <div className="flex items-start justify-between gap-2 mb-1.5">
                       <span className={`text-sm font-bold ${isSelected ? 'text-emerald-400' : 'text-white'}`}>
-                        {choice.label}
+                        {tr(choice.label)}
                       </span>
                       <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
                         isSelected ? 'border-emerald-400 bg-emerald-500 text-slate-950' : 'border-slate-700'
@@ -81,7 +85,7 @@ export const UnexpectedEventModal: React.FC<Props> = ({ event, onSelectChoice })
                     </div>
 
                     <p className="text-xs text-slate-400 leading-relaxed mb-2.5">
-                      {choice.description}
+                      {tr(choice.description)}
                     </p>
 
                     {/* Effect Badges */}
@@ -92,7 +96,7 @@ export const UnexpectedEventModal: React.FC<Props> = ({ event, onSelectChoice })
                             ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' 
                             : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
                         }`}>
-                          理事会信頼 {choice.effects.boardConfidenceDelta > 0 ? `+${choice.effects.boardConfidenceDelta}%` : `${choice.effects.boardConfidenceDelta}%`}
+                          {tx('理事会信頼', 'Board Confidence', 'Directiva')} {choice.effects.boardConfidenceDelta > 0 ? `+${choice.effects.boardConfidenceDelta}%` : `${choice.effects.boardConfidenceDelta}%`}
                         </span>
                       )}
                       {choice.effects.managerTrustDelta !== undefined && (
@@ -101,7 +105,7 @@ export const UnexpectedEventModal: React.FC<Props> = ({ event, onSelectChoice })
                             ? 'bg-blue-500/10 text-blue-400 border-blue-500/30' 
                             : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
                         }`}>
-                          選手信頼度 {choice.effects.managerTrustDelta > 0 ? `+${choice.effects.managerTrustDelta}` : `${choice.effects.managerTrustDelta}`}
+                          {tx('選手信頼度', 'Squad Trust', 'Confianza Vestuario')} {choice.effects.managerTrustDelta > 0 ? `+${choice.effects.managerTrustDelta}` : `${choice.effects.managerTrustDelta}`}
                         </span>
                       )}
                       {choice.effects.budgetDelta !== undefined && (
@@ -110,7 +114,7 @@ export const UnexpectedEventModal: React.FC<Props> = ({ event, onSelectChoice })
                             ? 'bg-amber-500/10 text-amber-400 border-amber-500/30' 
                             : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
                         }`}>
-                          予算変動 {choice.effects.budgetDelta > 0 ? `+€${(choice.effects.budgetDelta / 1000000).toFixed(1)}M` : `-€${(Math.abs(choice.effects.budgetDelta) / 1000000).toFixed(1)}M`}
+                          {tx('予算変動', 'Budget Impact', 'Presupuesto')} {choice.effects.budgetDelta > 0 ? `+€${(choice.effects.budgetDelta / 1000000).toFixed(1)}M` : `-€${(Math.abs(choice.effects.budgetDelta) / 1000000).toFixed(1)}M`}
                         </span>
                       )}
                     </div>
@@ -128,7 +132,7 @@ export const UnexpectedEventModal: React.FC<Props> = ({ event, onSelectChoice })
             onClick={handleConfirm}
             className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-bold text-sm transition-all shadow-md shadow-emerald-500/20 cursor-pointer"
           >
-            決断を下す（決定）
+            {tx('決断を下す（決定）', 'Confirm Decision', 'Confirmar Decisión')}
           </button>
         </div>
 

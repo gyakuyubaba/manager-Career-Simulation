@@ -58,25 +58,41 @@ export const FatigueGauge: React.FC<Props> = ({
   showFraction = false,
   className = ''
 }) => {
+  const { t } = useI18n();
   const { clamped, barColor, textColor } = getFatigueInfo(fatigue);
 
+  const localizedLabel =
+    clamped >= 85 ? t.fatigueExhausted
+    : clamped >= 70 ? t.fatigueHigh
+    : clamped >= 45 ? t.fatigueModerate
+    : clamped >= 20 ? t.fatigueLight
+    : t.fatigueFresh;
+
   // Remaining stamina capacity: 100 when fresh (0 fatigue), draining as fatigue grows
-  const staminaRemaining = Math.max(8, 100 - clamped);
+  const staminaRemaining = Math.max(0, 100 - clamped);
+  const barWidth = Math.max(8, staminaRemaining);
 
   // Height sizing: clearly visible sleek horizontal bars
   const hClass = size === 'xs' ? 'h-2' : size === 'sm' ? 'h-2.5' : size === 'md' ? 'h-3' : 'h-3.5';
   const textClass = size === 'xs' ? 'text-[9px]' : size === 'sm' ? 'text-[10px]' : 'text-xs';
 
   return (
-    <div className={`space-y-0.5 select-none ${className}`}>
-      {/* Optional header row: only if showFraction/showCondition is explicitly requested */}
-      {(showFraction || (showCondition && condition)) && (
+    <div className={`space-y-0.5 select-none ${className}`} title={`${t.remainingStaminaLabel}: ${staminaRemaining}% (${localizedLabel})`}>
+      {/* Optional header row: only if showFraction/showCondition/showLabel is explicitly requested */}
+      {(showFraction || showLabel || (showCondition && condition)) && (
         <div className={`flex items-center justify-between gap-1 leading-none ${textClass}`}>
-          {showFraction && (
-            <span className={`font-mono font-bold ${textColor}`}>
-              {100 - clamped}%
-            </span>
-          )}
+          <div className="flex items-center gap-1.5">
+            {showFraction && (
+              <span className={`font-mono font-bold tabular-nums ${textColor}`}>
+                {staminaRemaining}%
+              </span>
+            )}
+            {showLabel && (
+              <span className={`font-semibold ${textColor}`}>
+                {localizedLabel}
+              </span>
+            )}
+          </div>
           {showCondition && condition && (
             <ConditionDot condition={condition} />
           )}
@@ -87,7 +103,7 @@ export const FatigueGauge: React.FC<Props> = ({
       <div className={`w-full bg-slate-950/95 rounded-full overflow-hidden border border-slate-600/70 shadow-md ${hClass}`}>
         <div 
           className={`h-full rounded-full transition-all duration-300 shadow-sm ${barColor}`}
-          style={{ width: `${staminaRemaining}%` }}
+          style={{ width: `${barWidth}%` }}
         />
       </div>
     </div>

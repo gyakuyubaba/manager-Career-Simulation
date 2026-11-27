@@ -1,4 +1,6 @@
 import { Position, FormationName, TeamTactics, Player, FreeCustomPositionCoord, AutoPlacementMode } from '../types/game';
+import { isPlayerSuspendedForCompetition } from './matchEngine';
+import { isType2PlayerUnavailableOnDate } from './scoutEngine';
 
 export interface FormationSlot {
   position: Position;
@@ -1290,6 +1292,9 @@ export function autoArrangeTacticsLineup(
   options?: {
     liveMatchPitchOnly?: boolean;
     excludedPlayerIds?: string[];
+    competition?: string;
+    currentDate?: string;
+    maxBenchSize?: number;
   }
 ): TeamTactics {
   const template = FORMATION_TEMPLATES[currentTactics.formation] || FORMATION_TEMPLATES['4-3-3'];
@@ -1297,6 +1302,7 @@ export function autoArrangeTacticsLineup(
 
   const excludedSet = new Set(options?.excludedPlayerIds || []);
   const liveMatchPitchOnly = Boolean(options?.liveMatchPitchOnly);
+  const maxBench = options?.maxBenchSize ?? 9;
 
   if (liveMatchPitchOnly) {
     const activePitchIds = (currentTactics.lineup?.starters || [])
@@ -1389,10 +1395,16 @@ export function autoArrangeTacticsLineup(
     .map(id => playersMap[id])
     .filter((p): p is Player => Boolean(p) && !excludedSet.has(p.id));
 
-  const healthyEligible = squadPlayers.filter(
-    p => !p.injury?.isInjured && p.injuryStatus !== 'INJURED' && !p.suspension?.isSuspended
-  );
-  const candidatePool = healthyEligible.length >= 11 ? healthyEligible : squadPlayers;
+  const isPlayerEligibleForAuto = (p: Player): boolean => {
+    if (p.injury?.isInjured || p.injuryStatus === 'INJURED') return false;
+    if (options?.currentDate && p.injuryReturnDate && p.injuryReturnDate > options.currentDate) return false;
+    if (isPlayerSuspendedForCompetition(p, options?.competition).isSuspended) return false;
+    if (p.isType2Registered && isType2PlayerUnavailableOnDate(p, options?.currentDate)) return false;
+    return true;
+  };
+
+  const healthyEligible = squadPlayers.filter(isPlayerEligibleForAuto);
+  const candidatePool = healthyEligible;
 
   const assignedIds = new Set<string>();
   const assignedSlotIndices = new Set<number>();
@@ -1457,11 +1469,11 @@ export function autoArrangeTacticsLineup(
     };
   }
 
-  // Fill any edge empty slot if roster < 11
+  // Fill any edge empty slot ONLY from eligible players (never force suspended/injured into lineup)
   for (let sIdx = 0; sIdx < template.length; sIdx++) {
     if (!newStarters[sIdx]) {
       const slot = template[sIdx];
-      const fallback = squadPlayers.find(p => !assignedIds.has(p.id) && (slot.position === 'GK' ? p.position === 'GK' : p.position !== 'GK'));
+      const fallback = candidatePool.find(p => !assignedIds.has(p.id) && (slot.position === 'GK' ? p.position === 'GK' : p.position !== 'GK'));
       if (fallback) assignedIds.add(fallback.id);
       newStarters[sIdx] = {
         playerId: fallback?.id || '',
@@ -1472,7 +1484,7 @@ export function autoArrangeTacticsLineup(
     }
   }
 
-  // 3. Build Bench (max 9, guarantee 1 GK if available, sorted by mode score)
+  // 3. Build Bench (guarantee 1 GK if available, strictly exclude ineligible players)
   const remainingHealthy = candidatePool.filter(p => !assignedIds.has(p.id));
   const benchGk = remainingHealthy
     .filter(p => p.position === 'GK')
@@ -1493,7 +1505,7 @@ export function autoArrangeTacticsLineup(
     });
 
   for (const op of remainingOutfield) {
-    if (newBench.length >= 9) break;
+    if (newBench.length >= maxBench) break;
     newBench.push(op.id);
     assignedIds.add(op.id);
   }

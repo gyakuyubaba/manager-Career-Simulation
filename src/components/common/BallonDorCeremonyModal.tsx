@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BallonDorCandidate } from '../../types/game';
-import { Award, Trophy, Star, Sparkles, X, ChevronRight, User } from 'lucide-react';
+import { Award, Trophy, Star, Sparkles, X } from 'lucide-react';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface Props {
   ceremony: {
@@ -15,12 +16,14 @@ interface Props {
 }
 
 export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) => {
+  const { tx, tr, localizeNat } = useI18n();
   const [activeTab, setActiveTab] = useState<'winner' | 'rankings'>(
     ceremony.stage === 'nominees' ? 'rankings' : 'winner'
   );
 
-  const winner = ceremony.winner || ceremony.rankings[0];
-  const list = ceremony.rankings && ceremony.rankings.length > 0 ? ceremony.rankings : ceremony.nominees;
+  const list = (ceremony.rankings && ceremony.rankings.length > 0 ? ceremony.rankings : ceremony.nominees) || [];
+  const winner = ceremony.winner || list[0];
+  if (!winner) return null;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 text-left">
@@ -48,7 +51,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
                 </span>
               </div>
               <h2 className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                Ballon d'Or 授賞式・世界年間最優秀選手
+                {tx("Ballon d'Or 授賞式・世界年間最優秀選手", "Ballon d'Or Ceremony & World Player of the Year", "Ceremonia del Balón de Oro y Mejor Jugador del Mundo")}
               </h2>
             </div>
           </div>
@@ -63,30 +66,30 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex items-center gap-2 mb-6">
+        <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-1">
           <button
             type="button"
             onClick={() => setActiveTab('winner')}
-            className={`px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center gap-2 ${
+            className={`px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'winner'
                 ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 shadow-lg shadow-amber-500/20'
                 : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
             }`}
           >
             <Sparkles className="w-4 h-4" />
-            <span>受賞者発表 (Gala Presentation)</span>
+            <span>{tx('受賞者発表', 'Winner Presentation', 'Ganador del Premio')}</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('rankings')}
-            className={`px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center gap-2 ${
+            className={`px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'rankings'
                 ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 shadow-lg shadow-amber-500/20'
                 : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
             }`}
           >
             <Award className="w-4 h-4" />
-            <span>全ノミネート順位 (Top 30 Rankings)</span>
+            <span>{tx('全ノミネート順位 (Top 30)', 'Top 30 Rankings', 'Clasificación Top 30')}</span>
           </button>
         </div>
 
@@ -115,14 +118,20 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
               <p className="text-sm font-bold text-slate-300 mt-1 flex items-center justify-center gap-2">
                 <span>{winner.clubName}</span>
                 <span>•</span>
-                <span>{winner.nationality}</span>
+                <span>{localizeNat(winner.nationality)}</span>
                 <span>•</span>
                 <span className="text-amber-400 font-mono">OVR {winner.ovr}</span>
               </p>
 
               {/* Narrative Summary */}
               <div className="mt-4 max-w-xl mx-auto bg-slate-950/70 border border-slate-800 rounded-2xl p-4 text-xs text-slate-300 leading-relaxed text-left">
-                {winner.summary || `圧倒的な個人パフォーマンスと決定力でチームを牽引。欧州舞台での輝かしい活躍が世界中の記者投票で圧倒的な支持を集め、栄誉ある${ceremony.year}年バロンドールに選出されました。`}
+                {winner.summary
+                  ? tr(winner.summary)
+                  : tx(
+                      `圧倒的な個人パフォーマンスと決定力でチームを牽引。欧州舞台での輝かしい活躍が世界中の記者投票で圧倒的な支持を集め、栄誉ある${ceremony.year}年バロンドールに選出されました。`,
+                      `Carried the team with dominant individual performances and decisive finishing. Brilliant displays on the European stage earned overwhelming support from journalists worldwide to claim the prestigious ${ceremony.year} Ballon d'Or.`,
+                      `Lideró al equipo con un rendimiento individual sobresaliente y gran eficacia. Su brillante papel en Europa obtuvo un apoyo abrumador en la votación mundial para conquistar el Balón de Oro ${ceremony.year}.`
+                    )}
               </div>
 
               {/* Stats Highlights */}
@@ -146,7 +155,11 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
               </div>
 
               <div className="mt-5 text-[11px] text-amber-400/80 font-mono">
-                ※受賞選手は「絶好調（ピンク）」状態が付与され、クラブのサポーター支持率が上昇します。
+                {tx(
+                  '※受賞選手は「絶好調（ピンク）」状態が付与され、クラブのサポーター支持率が上昇します。',
+                  '* The winner receives "Peak Form" status and boosts club supporter approval.',
+                  '* El ganador recibe el estado de "Forma Óptima" y aumenta el apoyo de la afición.'
+                )}
               </div>
             </div>
           </div>
@@ -158,14 +171,14 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-900 text-slate-400 font-mono uppercase text-[11px] border-b border-slate-800 sticky top-0 z-10">
                 <tr>
-                  <th className="py-3 px-3 w-12 text-center">順位</th>
-                  <th className="py-3 px-3">選手名</th>
-                  <th className="py-3 px-3">所属クラブ</th>
-                  <th className="py-3 px-3">国籍</th>
-                  <th className="py-3 px-3 text-center">ポジション</th>
+                  <th className="py-3 px-3 w-12 text-center">{tx('順位', 'Rank', 'Pos.')}</th>
+                  <th className="py-3 px-3">{tx('選手名', 'Player', 'Jugador')}</th>
+                  <th className="py-3 px-3">{tx('所属クラブ', 'Club', 'Club')}</th>
+                  <th className="py-3 px-3">{tx('国籍', 'Nation', 'País')}</th>
+                  <th className="py-3 px-3 text-center">{tx('ポジション', 'Pos', 'Pos')}</th>
                   <th className="py-3 px-3 text-center">OVR</th>
                   <th className="py-3 px-3 text-center">G / A</th>
-                  <th className="py-3 px-3 text-center">評点</th>
+                  <th className="py-3 px-3 text-center">{tx('評点', 'Rating', 'Nota')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-850">
@@ -205,7 +218,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
                         <span>{c.playerName}</span>
                       </td>
                       <td className="py-3 px-3 text-slate-300">{c.clubName}</td>
-                      <td className="py-3 px-3 text-slate-400">{c.nationality}</td>
+                      <td className="py-3 px-3 text-slate-400">{localizeNat(c.nationality)}</td>
                       <td className="py-3 px-3 text-center font-mono text-slate-300">{c.position}</td>
                       <td className="py-3 px-3 text-center font-mono font-bold text-emerald-400">{c.ovr}</td>
                       <td className="py-3 px-3 text-center font-mono text-slate-300">
@@ -225,14 +238,14 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
         {/* Footer */}
         <div className="mt-6 flex items-center justify-between border-t border-slate-800 pt-4">
           <div className="text-xs text-slate-400">
-            {ceremony.date} 発表 • UEFA / France Football 提携アワード
+            {tx(`${ceremony.date} 発表 • UEFA / France Football 提携アワード`, `Announced ${ceremony.date} • UEFA / France Football Award`, `Anunciado ${ceremony.date} • Premio UEFA / France Football`)}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-bold text-xs cursor-pointer shadow-lg shadow-amber-500/20"
+            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-bold text-xs cursor-pointer shadow-lg shadow-amber-500/20 whitespace-nowrap"
           >
-            授賞式を終える (Close)
+            {tx('授賞式を終える', 'Close Ceremony', 'Cerrar Ceremonia')}
           </button>
         </div>
 

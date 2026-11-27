@@ -7,6 +7,7 @@ import {
   Compass, Sparkles, CheckCircle2, AlertCircle, Shield, Award, UserCheck, Star, 
   MapPin, Send, Zap, ChevronRight
 } from 'lucide-react';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface Props {
   state: GameWorldState;
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
+  const { tx, tr, localizeNat, localizeTactic } = useI18n();
   const [selectedRegionId, setSelectedRegionId] = useState<string>(SCOUT_REGIONS[0].id);
   const [selectedCategory, setSelectedCategory] = useState<'japan' | 'overseas'>('japan');
   const [signingModalProspect, setSigningModalProspect] = useState<ScoutProspect | null>(null);
@@ -34,7 +36,11 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
       ...state,
       ...updatedState
     });
-    setActionMessage(`【スカウト完了】5名の有望選手候補を発掘しました！レポートを確認してください。`);
+    setActionMessage(tx(
+      '【スカウト完了】5名の有望選手候補を発掘しました！レポートを確認してください。',
+      '[Scout Complete] Discovered 5 promising prospects! Review their reports below.',
+      '[Ojeo Completado] ¡Se descubrieron 5 promesas! Revisa sus informes abajo.'
+    ));
   };
 
   // Handle Signing
@@ -48,9 +54,13 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
       );
       onUpdateState(updatedState);
       setSigningModalProspect(null);
-      setActionMessage(`🎉 ${signedPlayer.name}選手との契約（${asType2Registration ? '2種登録' : 'プロ契約'}）が完了しました！チーム編成に合流しました。`);
+      setActionMessage(tx(
+        `🎉 ${signedPlayer.name}選手との契約（${asType2Registration ? '2種登録' : 'プロ契約'}）が完了しました！チーム編成に合流しました。`,
+        `🎉 Signed ${signedPlayer.name} (${asType2Registration ? 'Youth Type-2 Reg.' : 'Pro Contract'})! Added to your squad.`,
+        `🎉 ¡Fichado ${signedPlayer.name} (${asType2Registration ? 'Registro Tipo-2' : 'Contrato Pro'})! Se unió a la plantilla.`
+      ));
     } catch (err: any) {
-      alert(err.message);
+      setActionMessage(err?.message ? tr(err.message) : tx('契約処理中にエラーが発生しました', 'Failed to complete signing', 'Error al completar el fichaje'));
     }
   };
 
@@ -65,15 +75,19 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
         <div>
           <div className="flex items-center gap-2">
             <Compass className="w-5 h-5 text-emerald-400" />
-            <h2 className="text-xl font-bold text-white font-display">スカウト網・次世代有望株発掘</h2>
+            <h2 className="text-xl font-bold text-white font-display">{tx('スカウト網・次世代有望株発掘', 'Scouting Network & Youth Prospects', 'Red de Ojeadores')}</h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            月1回、日本国内の名門高校（青森山田・市船・静学・大津等）や海外ユース拠点へスカウトを派遣し、未来のスターを獲得できます。
+            {tx(
+              '月1回、日本国内の名門高校（青森山田・市船・静学・大津等）や海外ユース拠点へスカウトを派遣し、未来のスターを獲得できます。',
+              'Dispatch scouts monthly to domestic academies and international youth hubs to discover and sign next-generation prospects.',
+              'Envía ojeadores mensualmente a academias nacionales y centros juveniles internacionales para fichar futuras estrellas.'
+            )}
           </p>
         </div>
 
         {/* Monthly Status Badge */}
-        <div className={`px-4 py-2 rounded-2xl border flex items-center gap-2 text-xs font-bold ${
+        <div className={`px-4 py-2 rounded-2xl border flex items-center gap-2 text-xs font-bold whitespace-nowrap shrink-0 ${
           availableThisMonth
             ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
             : 'bg-slate-800 border-slate-700 text-slate-400'
@@ -81,12 +95,12 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
           {availableThisMonth ? (
             <>
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              <span>今月のスカウト: 派遣可能 ({state.currentDate.slice(0, 7)})</span>
+              <span>{tx(`今月のスカウト: 派遣可能 (${state.currentDate.slice(0, 7)})`, `Monthly Scout Ready (${state.currentDate.slice(0, 7)})`, `Ojeo Disponible (${state.currentDate.slice(0, 7)})`)}</span>
             </>
           ) : (
             <>
               <AlertCircle className="w-4 h-4 text-slate-500" />
-              <span>今月派遣済み (翌月1日に再派遣可能)</span>
+              <span>{tx('今月派遣済み (翌月1日に再派遣可能)', 'Scouted This Month (Resets 1st)', 'Ojeado este mes (Reinicia el día 1)')}</span>
             </>
           )}
         </div>
@@ -98,7 +112,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
           <button
             type="button"
             onClick={() => setActionMessage(null)}
-            className="text-emerald-400 hover:text-white font-bold ml-2"
+            className="text-emerald-400 hover:text-white font-bold ml-2 cursor-pointer"
           >
             ×
           </button>
@@ -107,30 +121,30 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
 
       {/* Region Selector Grid */}
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <MapPin className="w-4 h-4 text-emerald-400" />
-            <h3 className="text-sm font-bold text-white">派遣対象地域を選択</h3>
+            <h3 className="text-sm font-bold text-white">{tx('派遣対象地域を選択', 'Select Scouting Region', 'Elegir Región de Ojeo')}</h3>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-950 rounded-xl border border-slate-800 text-xs">
+          <div className="flex items-center gap-1 p-1 bg-slate-950 rounded-xl border border-slate-800 text-xs overflow-x-auto">
             <button
               type="button"
               onClick={() => setSelectedCategory('japan')}
-              className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+              className={`min-h-[34px] px-3 py-1 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
                 selectedCategory === 'japan' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
               }`}
             >
-              🇯🇵 国内高校・ユース
+              🇯🇵 {tx('国内高校・ユース', 'Domestic Youth & High School', 'Cantera Nacional (JP)')}
             </button>
             <button
               type="button"
               onClick={() => setSelectedCategory('overseas')}
-              className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+              className={`min-h-[34px] px-3 py-1 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
                 selectedCategory === 'overseas' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
               }`}
             >
-              🌍 海外アカデミー
+              🌍 {tx('海外アカデミー', 'Overseas Academies', 'Academias Extranjeras')}
             </button>
           </div>
         </div>
@@ -147,16 +161,16 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
               }`}
             >
               <div className="flex items-center justify-between mb-1.5 font-bold">
-                <span className="text-white">{region.name}</span>
+                <span className="text-white">{tr(region.name)}</span>
                 {selectedRegionId === region.id && (
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                 )}
               </div>
               <p className="text-[11px] text-slate-400 line-clamp-2 mb-2">
-                {region.description}
+                {tr(region.description)}
               </p>
               <div className="text-[10px] text-emerald-400/90 font-mono">
-                重点項目: {region.focusTraits}
+                {tx('重点項目:', 'Focus:', 'Enfoque:')} {tr(region.focusTraits)}
               </div>
             </div>
           ))}
@@ -165,21 +179,21 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
         {/* Dispatch Action Button */}
         <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-800/80">
           <div className="text-xs text-slate-400">
-            選択地域: <strong className="text-white">{activeRegion.name}</strong>
+            {tx('選択地域:', 'Selected Region:', 'Región Elegida:')} <strong className="text-white">{tr(activeRegion.name)}</strong>
           </div>
 
           <button
             type="button"
             disabled={!availableThisMonth}
             onClick={handleDispatch}
-            className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+            className={`min-h-[40px] px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 whitespace-nowrap ${
               availableThisMonth
                 ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 hover:brightness-110 shadow-lg shadow-emerald-500/20 cursor-pointer'
                 : 'bg-slate-800 text-slate-500 cursor-not-allowed'
             }`}
           >
             <Send className="w-4 h-4" />
-            <span>スカウトを派遣して有望選手を発掘 (月1回)</span>
+            <span>{tx('スカウトを派遣して有望選手を発掘 (月1回)', 'Dispatch Scout & Discover Prospects (1/mo)', 'Enviar Ojeador (1 vez al mes)')}</span>
           </button>
         </div>
       </div>
@@ -189,13 +203,13 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       {currentProspects.length > 0 && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-amber-400" />
-              <h3 className="text-base font-bold text-white font-display">スカウティングレポート（候補5名）</h3>
+              <h3 className="text-base font-bold text-white font-display">{tx('スカウティングレポート（候補5名）', 'Scouting Report (5 Candidates)', 'Informe de Ojeo (5 Candidatos)')}</h3>
             </div>
             <span className="text-xs text-slate-400 font-mono">
-              ※ 今月獲得できる選手は最大1名です。
+              {tx('※ 今月獲得できる選手は最大1名です。', '* Up to 1 prospect can be signed per month.', '* Solo puedes fichar 1 promesa por mes.')}
             </span>
           </div>
 
@@ -217,7 +231,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                   {isGenerational && (
                     <div className="absolute -top-3 left-4 px-3 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shadow-md">
                       <Star className="w-3 h-3 fill-slate-950" />
-                      <span>10年に1人の怪物・超新星</span>
+                      <span>{tx('10年に1人の怪物・超新星', 'Generational Wonderkid', 'Talento Generacional')}</span>
                     </div>
                   )}
 
@@ -232,10 +246,10 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                           <h4 className="text-sm font-bold text-white">{prospect.name}</h4>
                         </div>
                         <div className="text-[11px] text-slate-400 mt-1">
-                          {prospect.nationality} · {prospect.age}歳 · 利き足: {prospect.preferredFoot}
+                          {localizeNat(prospect.nationality)} · {tx(`${prospect.age}歳`, `Age ${prospect.age}`, `${prospect.age} años`)} · {tx('利き足:', 'Foot:', 'Pie:')} {localizeTactic(prospect.preferredFoot)}
                         </div>
                         <div className="text-[11px] text-slate-300 font-semibold mt-0.5">
-                          {prospect.schoolOrAcademy ? `🏫 ${prospect.schoolOrAcademy}` : `📍 ${prospect.originRegion}`}
+                          {prospect.schoolOrAcademy ? `🏫 ${tr(prospect.schoolOrAcademy)}` : `📍 ${tr(prospect.originRegion)}`}
                         </div>
                       </div>
 
@@ -262,7 +276,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                         ? 'bg-amber-950/20 border-amber-500/30 text-amber-200'
                         : 'bg-slate-950/60 border-slate-800 text-slate-300'
                     }`}>
-                      {prospect.scoutReport}
+                      {tr(prospect.scoutReport)}
                     </div>
 
                     {/* Key Attributes Grid */}
@@ -299,11 +313,11 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                     {isSigned ? (
                       <div className="w-full py-2 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded-xl text-center text-xs font-bold flex items-center justify-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>獲得・契約済み</span>
+                        <span>{tx('獲得・契約済み', 'Signed', 'Fichado')}</span>
                       </div>
                     ) : alreadySignedAnother ? (
                       <div className="w-full py-2 bg-slate-800/60 text-slate-500 rounded-xl text-center text-xs">
-                        今月は別選手を獲得済み
+                        {tx('今月は別選手を獲得済み', 'Monthly Signing Limit Reached', 'Límite mensual alcanzado')}
                       </div>
                     ) : (
                       <div className="flex items-center gap-2">
@@ -313,13 +327,13 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                             setSigningModalProspect(prospect);
                             setAsType2Registration(false);
                           }}
-                          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                          className={`flex-1 min-h-[36px] py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                             isGenerational
                               ? 'bg-amber-400 text-slate-950 hover:bg-amber-300 font-black'
                               : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                           }`}
                         >
-                          プロ契約する
+                          {tx('プロ契約する', 'Sign Pro Contract', 'Contrato Pro')}
                         </button>
 
                         {prospect.isType2Eligible && (
@@ -329,9 +343,9 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                               setSigningModalProspect(prospect);
                               setAsType2Registration(true);
                             }}
-                            className="px-3 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
+                            className="min-h-[36px] px-3 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap"
                           >
-                            2種登録
+                            {tx('2種登録', 'Type-2 Reg.', 'Reg. Tipo-2')}
                           </button>
                         )}
                       </div>
@@ -356,37 +370,45 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
               </div>
               <div>
                 <h3 className="text-base font-bold text-white">
-                  {asType2Registration ? '2種登録（特別指定・高校生）の締結' : 'プロ契約の締結確認'}
+                  {asType2Registration
+                    ? tx('2種登録（特別指定・高校生）の締結', 'Confirm Type-2 Youth Registration', 'Confirmar Registro Juvenil Tipo-2')
+                    : tx('プロ契約の締結確認', 'Confirm Pro Contract Signing', 'Confirmar Contrato Profesional')}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  {signingModalProspect.name} 選手 ({signingModalProspect.age}歳 · {signingModalProspect.position})
+                  {signingModalProspect.name} ({tx(`${signingModalProspect.age}歳`, `Age ${signingModalProspect.age}`, `${signingModalProspect.age} años`)} · {signingModalProspect.position})
                 </p>
               </div>
             </div>
 
             <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span className="text-slate-400">総合値 / 潜在能力:</span>
+                <span className="text-slate-400">{tx('総合値 / 潜在能力:', 'OVR / Potential:', 'MED / Potencial:')}</span>
                 <span className="font-mono font-bold text-emerald-400">
                   {signingModalProspect.ovr} / {signingModalProspect.potential}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">所属元・高校:</span>
+                <span className="text-slate-400">{tx('所属元・高校:', 'Origin / Academy:', 'Origen / Academia:')}</span>
                 <span className="text-white font-semibold">
-                  {signingModalProspect.schoolOrAcademy || signingModalProspect.originRegion}
+                  {tr(signingModalProspect.schoolOrAcademy || signingModalProspect.originRegion)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">契約区分:</span>
+                <span className="text-slate-400">{tx('契約区分:', 'Contract Type:', 'Tipo de Contrato:')}</span>
                 <span className={`font-bold ${asType2Registration ? 'text-purple-400' : 'text-emerald-400'}`}>
-                  {asType2Registration ? '2種登録（高校在学中）' : 'プロ契約 (3年)'}
+                  {asType2Registration
+                    ? tx('2種登録（高校在学中）', 'Type-2 Registration (Student)', 'Registro Tipo-2 (Estudiante)')
+                    : tx('プロ契約 (3年)', 'Pro Contract (3 Years)', 'Contrato Pro (3 Años)')}
                 </span>
               </div>
 
               {asType2Registration && (
                 <div className="mt-2 p-2.5 bg-purple-950/30 border border-purple-500/30 rounded-xl text-[11px] text-purple-200">
-                  ⚠️ 2種登録選手は高校の公式戦（選手権予選・本大会、インターハイなど）と日程が重複する公式戦には出場できません。
+                  {tx(
+                    '⚠️ 2種登録選手は高校の公式戦（選手権予選・本大会、インターハイなど）と日程が重複する公式戦には出場できません。',
+                    '⚠️ Type-2 registered players are unavailable when club fixtures conflict with official high school tournaments.',
+                    '⚠️ Los jugadores con registro Tipo-2 no están disponibles cuando coinciden torneos escolares oficiales.'
+                  )}
                 </div>
               )}
             </div>
@@ -395,16 +417,16 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
               <button
                 type="button"
                 onClick={() => setSigningModalProspect(null)}
-                className="px-4 py-2 bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-bold cursor-pointer"
+                className="min-h-[38px] px-4 py-2 bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap"
               >
-                キャンセル
+                {tx('キャンセル', 'Cancel', 'Cancelar')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmSign}
-                className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-bold shadow-lg shadow-emerald-500/20 cursor-pointer"
+                className="min-h-[38px] px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-bold shadow-lg shadow-emerald-500/20 cursor-pointer whitespace-nowrap"
               >
-                契約を正式締結する
+                {tx('契約を正式締結する', 'Confirm & Sign', 'Confirmar Fichaje')}
               </button>
             </div>
           </div>

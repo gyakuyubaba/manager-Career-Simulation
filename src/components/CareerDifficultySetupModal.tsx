@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { DifficultySettings, DEFAULT_DIFFICULTY_SETTINGS, ManagerProfile } from '../types/game';
 import { Sliders, ArrowRight, ShieldCheck, HeartPulse, TrendingUp, RefreshCw, Target, UserCheck } from 'lucide-react';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface CareerDifficultySetupModalProps {
   manager: ManagerProfile;
@@ -15,6 +16,7 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
   onConfirm,
   onBack
 }) => {
+  const { tx } = useI18n();
   const [settings, setSettings] = useState<DifficultySettings>({ ...initialSettings });
 
   return (
@@ -28,13 +30,17 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
           </div>
           <div>
             <div className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-wider">
-              CAREER SETUP · 難易度・プレイ環境設定
+              {tx('CAREER SETUP · 難易度・プレイ環境設定', 'CAREER SETUP · DIFFICULTY & ENVIRONMENT', 'CONFIGURACIÓN · DIFICULTAD Y ENTORNO')}
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-white font-display">
-              あなたのキャリアを設定
+              {tx('あなたのキャリアを設定', 'Configure Your Career', 'Configura tu Carrera')}
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              {manager.name} 監督のキャリア難易度を決定します（※開始後も設定タブからいつでも変更可能です）。
+              {tx(
+                `${manager.name} 監督のキャリア難易度を決定します（※開始後も設定タブからいつでも変更可能です）。`,
+                `Choose difficulty settings for ${manager.name} (you can change these anytime in Settings).`,
+                `Elige la dificultad para ${manager.name} (puedes cambiarlo luego en Ajustes).`
+              )}
             </p>
           </div>
         </div>
@@ -47,30 +53,34 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span className="text-sm font-bold text-white">移籍交渉難易度</span>
+                <span className="text-sm font-bold text-white">{tx('移籍交渉難易度', 'Transfer Negotiation Difficulty', 'Dificultad de Fichajes')}</span>
               </div>
               <span className="text-[11px] font-mono text-emerald-400 font-bold">
-                {settings.transferDifficulty === 'easy' ? '簡単' : settings.transferDifficulty === 'normal' ? '普通 (推奨)' : '現実的'}
+                {settings.transferDifficulty === 'easy'
+                  ? tx('簡単', 'Easy', 'Fácil')
+                  : settings.transferDifficulty === 'normal'
+                    ? tx('普通 (推奨)', 'Normal (Recommended)', 'Normal (Rec.)')
+                    : tx('現実的', 'Realistic', 'Realista')}
               </span>
             </div>
             <p className="text-xs text-slate-400">
               {settings.transferDifficulty === 'easy'
-                ? 'クラブ側の要求額が緩く、選手も移籍に前向き。スムーズに補強を行えます。'
+                ? tx('クラブ側の要求額が緩く、選手も移籍に前向き。スムーズに補強を行えます。', 'Clubs ask reasonable fees and players are eager to join.', 'Clubes más flexibles y jugadores más dispuestos a fichar.')
                 : settings.transferDifficulty === 'normal'
-                ? '標準的な難易度。市場価値・予算・年俸のバランスが取れた交渉です。'
-                : '移籍金、年俸、財政、クラブ格、ライバル関係、出場機会などを強く考慮したシビアな交渉。'}
+                ? tx('標準的な難易度。市場価値・予算・年俸のバランスが取れた交渉です。', 'Standard balance across market values, budgets, and wage demands.', 'Equilibrio estándar entre valor de mercado, presupuesto y salarios.')
+                : tx('移籍金、年俸、財政、クラブ格、ライバル関係、出場機会などを強く考慮したシビアな交渉。', 'Strict negotiations factoring club prestige, rivalries, finances, and playing time.', 'Negociación exigente considerando prestigio, rivalidad, finanzas y minutos.')}
             </p>
             <div className="grid grid-cols-3 gap-2 pt-1">
               {[
-                { id: 'easy', label: '簡単' },
-                { id: 'normal', label: '普通' },
-                { id: 'realistic', label: '現実的' }
+                { id: 'easy', label: tx('簡単', 'Easy', 'Fácil') },
+                { id: 'normal', label: tx('普通', 'Normal', 'Normal') },
+                { id: 'realistic', label: tx('現実的', 'Realistic', 'Realista') }
               ].map(opt => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setSettings({ ...settings, transferDifficulty: opt.id as any })}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     settings.transferDifficulty === opt.id
                       ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -87,23 +97,27 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <HeartPulse className="w-4 h-4 text-rose-400" />
-                <span className="text-sm font-bold text-white">負傷・怪我の発生頻度</span>
+                <span className="text-sm font-bold text-white">{tx('負傷・怪我の発生頻度', 'Injury Frequency', 'Frecuencia de Lesiones')}</span>
               </div>
               <span className="text-[11px] font-mono text-rose-400 font-bold">
-                {settings.injuryFrequency === 'low' ? '少ない' : settings.injuryFrequency === 'normal' ? '普通 (推奨)' : '多い (リアル)'}
+                {settings.injuryFrequency === 'low'
+                  ? tx('少ない', 'Low', 'Baja')
+                  : settings.injuryFrequency === 'normal'
+                    ? tx('普通 (推奨)', 'Normal (Recommended)', 'Normal (Rec.)')
+                    : tx('多い (リアル)', 'High (Realistic)', 'Alta (Realista)')}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'low', label: '少ない' },
-                { id: 'normal', label: '普通' },
-                { id: 'high', label: '多い' }
+                { id: 'low', label: tx('少ない', 'Low', 'Baja') },
+                { id: 'normal', label: tx('普通', 'Normal', 'Normal') },
+                { id: 'high', label: tx('多い', 'High', 'Alta') }
               ].map(opt => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setSettings({ ...settings, injuryFrequency: opt.id as any })}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     settings.injuryFrequency === opt.id
                       ? 'bg-rose-500 text-slate-950 shadow-md shadow-rose-500/20'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -120,23 +134,27 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-sky-400" />
-                <span className="text-sm font-bold text-white">選手OVR成長速度</span>
+                <span className="text-sm font-bold text-white">{tx('選手OVR成長速度', 'Player OVR Growth Rate', 'Velocidad de Progresión')}</span>
               </div>
               <span className="text-[11px] font-mono text-sky-400 font-bold">
-                {settings.playerGrowthRate === 'slow' ? '遅い (じっくり)' : settings.playerGrowthRate === 'normal' ? '普通 (推奨)' : '速い (急成長)'}
+                {settings.playerGrowthRate === 'slow'
+                  ? tx('遅い (じっくり)', 'Slow', 'Lenta')
+                  : settings.playerGrowthRate === 'normal'
+                    ? tx('普通 (推奨)', 'Normal (Recommended)', 'Normal (Rec.)')
+                    : tx('速い (急成長)', 'Fast', 'Rápida')}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'slow', label: '遅い' },
-                { id: 'normal', label: '普通' },
-                { id: 'fast', label: '速い' }
+                { id: 'slow', label: tx('遅い', 'Slow', 'Lenta') },
+                { id: 'normal', label: tx('普通', 'Normal', 'Normal') },
+                { id: 'fast', label: tx('速い', 'Fast', 'Rápida') }
               ].map(opt => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setSettings({ ...settings, playerGrowthRate: opt.id as any })}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     settings.playerGrowthRate === opt.id
                       ? 'bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -153,23 +171,27 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <RefreshCw className="w-4 h-4 text-purple-400" />
-                <span className="text-sm font-bold text-white">AIクラブの移籍市場活動</span>
+                <span className="text-sm font-bold text-white">{tx('AIクラブの移籍市場活動', 'AI Club Transfer Activity', 'Actividad de Fichajes IA')}</span>
               </div>
               <span className="text-[11px] font-mono text-purple-400 font-bold">
-                {settings.aiTransferActivity === 'low' ? '少ない (静か)' : settings.aiTransferActivity === 'normal' ? '普通 (推奨)' : '活発 (大型移籍頻発)'}
+                {settings.aiTransferActivity === 'low'
+                  ? tx('少ない (静か)', 'Low (Quiet)', 'Baja (Tranquilo)')
+                  : settings.aiTransferActivity === 'normal'
+                    ? tx('普通 (推奨)', 'Normal (Recommended)', 'Normal (Rec.)')
+                    : tx('活発 (大型移籍頻発)', 'High (Active)', 'Alta (Muy Activo)')}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'low', label: '少ない' },
-                { id: 'normal', label: '普通' },
-                { id: 'high', label: '活発' }
+                { id: 'low', label: tx('少ない', 'Low', 'Baja') },
+                { id: 'normal', label: tx('普通', 'Normal', 'Normal') },
+                { id: 'high', label: tx('活発', 'High', 'Alta') }
               ].map(opt => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setSettings({ ...settings, aiTransferActivity: opt.id as any })}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     settings.aiTransferActivity === opt.id
                       ? 'bg-purple-500 text-slate-950 shadow-md shadow-purple-500/20'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -186,23 +208,27 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Target className="w-4 h-4 text-amber-400" />
-                <span className="text-sm font-bold text-white">試合得点傾向</span>
+                <span className="text-sm font-bold text-white">{tx('試合得点傾向', 'Match Goal Frequency', 'Tendencia de Goles')}</span>
               </div>
               <span className="text-[11px] font-mono text-amber-400 font-bold">
-                {settings.matchGoalRate === 'low' ? 'ロースコア (堅守)' : settings.matchGoalRate === 'normal' ? '標準 (推奨)' : 'ハイスコア (乱打戦)'}
+                {settings.matchGoalRate === 'low'
+                  ? tx('ロースコア (堅守)', 'Low-Scoring', 'Pocos Goles')
+                  : settings.matchGoalRate === 'normal'
+                    ? tx('標準 (推奨)', 'Standard (Recommended)', 'Estándar (Rec.)')
+                    : tx('ハイスコア (乱打戦)', 'High-Scoring', 'Muchos Goles')}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'low', label: '少ない' },
-                { id: 'normal', label: '普通' },
-                { id: 'high', label: '多い' }
+                { id: 'low', label: tx('少ない', 'Low', 'Baja') },
+                { id: 'normal', label: tx('普通', 'Normal', 'Normal') },
+                { id: 'high', label: tx('多い', 'High', 'Alta') }
               ].map(opt => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setSettings({ ...settings, matchGoalRate: opt.id as any })}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     settings.matchGoalRate === opt.id
                       ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -219,23 +245,27 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <UserCheck className="w-4 h-4 text-cyan-400" />
-                <span className="text-sm font-bold text-white">フロント解任プレッシャー</span>
+                <span className="text-sm font-bold text-white">{tx('フロント解任プレッシャー', 'Board Sacking Pressure', 'Presión de la Directiva')}</span>
               </div>
               <span className="text-[11px] font-mono text-cyan-400 font-bold">
-                {settings.managerJobDifficulty === 'lenient' ? '寛容' : settings.managerJobDifficulty === 'normal' ? '普通' : '厳格 (即解任危機)'}
+                {settings.managerJobDifficulty === 'lenient'
+                  ? tx('寛容', 'Lenient', 'Indulgente')
+                  : settings.managerJobDifficulty === 'normal'
+                    ? tx('普通', 'Normal', 'Normal')
+                    : tx('厳格 (即解任危機)', 'Strict', 'Estricta')}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'lenient', label: '寛容' },
-                { id: 'normal', label: '普通' },
-                { id: 'strict', label: '厳格' }
+                { id: 'lenient', label: tx('寛容', 'Lenient', 'Indulgente') },
+                { id: 'normal', label: tx('普通', 'Normal', 'Normal') },
+                { id: 'strict', label: tx('厳格', 'Strict', 'Estricta') }
               ].map(opt => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setSettings({ ...settings, managerJobDifficulty: opt.id as any })}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     settings.managerJobDifficulty === opt.id
                       ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -254,16 +284,16 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
           <button
             type="button"
             onClick={onBack}
-            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
+            className="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer whitespace-nowrap"
           >
-            ← 監督作成に戻る
+            {tx('← 監督作成に戻る', '← Back to Manager Setup', '← Volver al Perfil')}
           </button>
           <button
             type="button"
             onClick={() => onConfirm(settings)}
-            className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs sm:text-sm font-black flex items-center gap-2 shadow-lg shadow-emerald-500/20 cursor-pointer transition-all"
+            className="min-h-[40px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs sm:text-sm font-black flex items-center gap-2 shadow-lg shadow-emerald-500/20 cursor-pointer transition-all whitespace-nowrap"
           >
-            <span>この設定でクラブ選定へ進む</span>
+            <span>{tx('この設定でクラブ選定へ進む', 'Continue to Club Selection', 'Continuar a Selección de Club')}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

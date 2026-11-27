@@ -3,9 +3,10 @@ import { GameWorldState, LeagueKey, MatchFixture, CupKey } from '../../types/gam
 import { ENABLE_J_LEAGUE } from '../../data/clubsData';
 import { formatDateJP } from '../../engine/dateEngine';
 import { SUPPORTED_CUPS, getEuropeanLeaguePhaseStandings, getTournamentBracket, getTournamentStatus } from '../../engine/cupEngine';
-import { Trophy, Calendar, CheckCircle2, Clock, Shield, Swords } from 'lucide-react';
+import { Trophy, Calendar, CheckCircle2, Clock, Shield, Swords, Globe } from 'lucide-react';
 
 import { PlayerStatsTab } from './PlayerStatsTab';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface Props {
   state: GameWorldState;
@@ -35,6 +36,8 @@ const ALL_LEAGUE_NAMES: Record<LeagueKey, string> = {
 const LEAGUE_NAMES: Partial<Record<LeagueKey, string>> = ALL_LEAGUE_NAMES;
 
 export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
+  const { t, tx, tr, localizeComp, language } = useI18n();
+  const fmtDate = (d: string) => (language === 'ja' ? formatDateJP(d) : d);
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
   const initialLeague = userClub?.league || 'premier-league';
 
@@ -100,10 +103,14 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
         <div>
           <div className="flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-400" />
-            <h2 className="text-xl font-bold text-white font-display">大会・順位表・対戦日程</h2>
+            <h2 className="text-xl font-bold text-white font-display">{tx('大会・順位表・対戦日程', 'Competitions, Standings & Fixtures', 'Competiciones y Clasificación')}</h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            欧州5大リーグ・明治安田Jリーグ、およびUEFAチャンピオンズリーグ・各国カップ戦の公式記録です。
+            {tx(
+              '欧州5大リーグ・明治安田Jリーグ、およびUEFAチャンピオンズリーグ・各国カップ戦の公式記録です。',
+              'Official tables, player stats, European competitions, domestic cups, and fixtures.',
+              'Clasificaciones oficiales, estadísticas, competiciones europeas, copas nacionales y calendario.'
+            )}
           </p>
         </div>
 
@@ -112,47 +119,47 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
           <button
             type="button"
             onClick={() => setViewMode('standings')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               viewMode === 'standings' ? 'bg-emerald-500 text-slate-950 shadow-sm' : 'text-slate-400 hover:text-white'
             }`}
           >
-            順位表
+            {t.standings}
           </button>
           <button
             type="button"
             onClick={() => setViewMode('player_stats')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               viewMode === 'player_stats' ? 'bg-emerald-500 text-slate-950 shadow-sm' : 'text-slate-400 hover:text-white'
             }`}
           >
-            個人成績 (Stats)
+            {tx('個人成績 (Stats)', 'Player Stats', 'Estadísticas')}
           </button>
           <button
             type="button"
             onClick={() => setViewMode('cups')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               viewMode === 'cups' ? 'bg-amber-400 text-slate-950 shadow-sm' : 'text-slate-400 hover:text-white'
             }`}
           >
-            カップ戦 (Cups)
+            {tx('カップ戦 (Cups)', 'Cups', 'Copas')}
           </button>
           <button
             type="button"
             onClick={() => setViewMode('preseason')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               viewMode === 'preseason' ? 'bg-amber-400 text-slate-950 shadow-sm' : 'text-slate-400 hover:text-white'
             }`}
           >
-            サマーツアー
+            {tx('サマーツアー', 'Summer Tour', 'Gira Verano')}
           </button>
           <button
             type="button"
             onClick={() => setViewMode('fixtures')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               viewMode === 'fixtures' ? 'bg-emerald-500 text-slate-950 shadow-sm' : 'text-slate-400 hover:text-white'
             }`}
           >
-            日程・結果
+            {t.fixtures}
           </button>
         </div>
       </div>
@@ -175,19 +182,19 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                     : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
                 }`}
               >
-                {LEAGUE_NAMES[lKey]}
-              </button>
-            ))}
+                  {localizeComp(lKey)}
+                </button>
+              ))}
           </div>
 
           {/* Standings Table Card */}
           <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
             <div className="p-4 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between">
               <span className="text-sm font-bold text-slate-200">
-                {ALL_LEAGUE_NAMES[selectedLeague]} 順位表
+                {localizeComp(selectedLeague)} {t.standings}
               </span>
               <span className="text-xs text-slate-400 font-mono">
-                クラブ数: {standings.length}
+                {tx(`クラブ数: ${standings.length}`, `Clubs: ${standings.length}`, `Clubes: ${standings.length}`)}
               </span>
             </div>
 
@@ -195,17 +202,17 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-950/40 text-slate-400 uppercase font-mono text-[11px] border-b border-slate-800">
                   <tr>
-                    <th className="py-3 px-3 text-center w-12">順位</th>
-                    <th className="py-3 px-4">クラブ</th>
-                    <th className="py-3 px-3 text-center">試合</th>
-                    <th className="py-3 px-3 text-center text-emerald-400">勝</th>
-                    <th className="py-3 px-3 text-center text-slate-400">分</th>
-                    <th className="py-3 px-3 text-center text-rose-400">負</th>
-                    <th className="py-3 px-3 text-center">得点</th>
-                    <th className="py-3 px-3 text-center">失点</th>
-                    <th className="py-3 px-3 text-center">得失点差</th>
-                    <th className="py-3 px-3 text-center">直近5試合 (左が最新)</th>
-                    <th className="py-3 px-4 text-center font-bold text-white">勝点</th>
+                    <th className="py-3 px-3 text-center w-12">{tx('順位', 'Pos', 'Pos')}</th>
+                    <th className="py-3 px-4">{tx('クラブ', 'Club', 'Club')}</th>
+                    <th className="py-3 px-3 text-center">{tx('試合', 'P', 'PJ')}</th>
+                    <th className="py-3 px-3 text-center text-emerald-400">{tx('勝', 'W', 'G')}</th>
+                    <th className="py-3 px-3 text-center text-slate-400">{tx('分', 'D', 'E')}</th>
+                    <th className="py-3 px-3 text-center text-rose-400">{tx('負', 'L', 'P')}</th>
+                    <th className="py-3 px-3 text-center">{tx('得点', 'GF', 'GF')}</th>
+                    <th className="py-3 px-3 text-center">{tx('失点', 'GA', 'GC')}</th>
+                    <th className="py-3 px-3 text-center">{tx('得失点差', 'GD', 'DG')}</th>
+                    <th className="py-3 px-3 text-center">{tx('直近5試合 (左が最新)', 'Last 5 (Newest L)', 'Últimos 5')}</th>
+                    <th className="py-3 px-4 text-center font-bold text-white">{tx('勝点', 'Pts', 'Pts')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
@@ -352,12 +359,24 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                               zoneBadge === '上位' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
                               'bg-rose-500/20 text-rose-400 border border-rose-500/30'
                             }`}>
-                              {zoneBadge}
+                              {zoneBadge === 'UCL' || zoneBadge === 'EL' || zoneBadge === 'ECL'
+                                ? zoneBadge
+                                : zoneBadge === '自動昇格'
+                                ? tx('自動昇格', 'Promo', 'Ascenso')
+                                : zoneBadge === 'PO進出'
+                                ? tx('PO進出', 'PO', 'Playoff')
+                                : zoneBadge === '入替戦'
+                                ? tx('入替戦', 'PO', 'Promoción')
+                                : zoneBadge === '上位'
+                                ? tx('上位', 'Top', 'Arriba')
+                                : zoneBadge === 'JFL降格圏'
+                                ? tx('JFL降格圏', 'Rel', 'Descenso')
+                                : tx('降格圏', 'Rel', 'Descenso')}
                             </span>
                           )}
                           {isUserClub && (
                             <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
-                              自クラブ
+                              {tx('自クラブ', 'You', 'Tu Club')}
                             </span>
                           )}
                         </td>
@@ -378,7 +397,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                               return form.map((res, fIdx) => (
                                 <span
                                   key={fIdx}
-                                  title={res === 'W' ? '勝利' : res === 'D' ? '引分' : '敗戦'}
+                                  title={res === 'W' ? tx('勝利', 'Win', 'Victoria') : res === 'D' ? tx('引分', 'Draw', 'Empate') : tx('敗戦', 'Loss', 'Derrota')}
                                   className={`w-4 h-4 rounded text-[9px] font-mono font-bold flex items-center justify-center shadow-xs ${
                                     res === 'W'
                                       ? 'bg-emerald-600 text-white'
@@ -405,20 +424,20 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
 
             {/* Standings Legend */}
             <div className="p-3 bg-slate-950/80 border-t border-slate-800 flex items-center gap-4 text-[11px] text-slate-400 flex-wrap">
-              <span className="font-bold text-slate-300">凡例:</span>
+              <span className="font-bold text-slate-300">{tx('凡例:', 'Legend:', 'Leyenda:')}</span>
               {['premier-league', 'laliga', 'serie-a', 'bundesliga', 'ligue-1'].includes(selectedLeague) && (
                 <>
                   <div className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-sm bg-blue-500 inline-block"></span>
-                    <span>UEFAチャンピオンズリーグ (UCL) 出場圏</span>
+                    <span>{tx('UEFAチャンピオンズリーグ (UCL) 出場圏', 'UEFA Champions League (UCL)', 'Liga de Campeones (UCL)')}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block"></span>
-                    <span>UEFAヨーロッパリーグ (EL) 出場圏</span>
+                    <span>{tx('UEFAヨーロッパリーグ (EL) 出場圏', 'UEFA Europa League (EL)', 'Liga Europa (EL)')}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-sm bg-teal-500 inline-block"></span>
-                    <span>UEFAカンファレンスリーグ (ECL) 出場圏</span>
+                    <span>{tx('UEFAカンファレンスリーグ (ECL) 出場圏', 'UEFA Conference League (ECL)', 'Conference League (ECL)')}</span>
                   </div>
                 </>
               )}
@@ -426,17 +445,17 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                 <>
                   <div className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>
-                    <span>自動昇格圏 (1〜2位)</span>
+                    <span>{tx('自動昇格圏 (1〜2位)', 'Automatic Promotion (1st–2nd)', 'Ascenso directo (1.º–2.º)')}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-sm bg-sky-500 inline-block"></span>
-                    <span>昇格プレーオフ圏</span>
+                    <span>{tx('昇格プレーオフ圏', 'Promotion Play-offs', 'Play-offs de ascenso')}</span>
                   </div>
                 </>
               )}
               <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>
-                <span>降格圏</span>
+                <span>{tx('降格圏', 'Relegation Zone', 'Zona de descenso')}</span>
               </div>
             </div>
           </div>
@@ -469,8 +488,8 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                 }`}
               >
                 <span>{c.logo}</span>
-                <span>{c.shortName}</span>
-                <span className="text-[10px] opacity-75">({c.country})</span>
+                <span>{tr(c.shortName)}</span>
+                <span className="text-[10px] opacity-75">({tr(c.country)})</span>
               </button>
             ))}
           </div>
@@ -483,7 +502,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-bold text-white">{currentCupMeta.name}</h3>
+                  <h3 className="text-lg font-bold text-white">{localizeComp(currentCupMeta.id)}</h3>
                   <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full ${
                     cupStatusInfo.status === 'not_started' 
                       ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' 
@@ -491,11 +510,13 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                       ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
                       : 'bg-blue-500/20 text-blue-400 border border-blue-500/40'
                   }`}>
-                    {cupStatusInfo.statusLabel}
+                    {tr(cupStatusInfo.statusLabel)}
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1">
-                  形式: {currentCupMeta.format === 'european-league-phase' ? '36クラブ・新リーグフェーズ ＋ 決勝トーナメント' : 'ノックアウト・トーナメント方式 (一発勝負 / 準決勝2試合制)'} · 開催期間: {formatDateJP(cupStatusInfo.startDate)} 〜 {formatDateJP(cupStatusInfo.endDate)}
+                  {tx('形式', 'Format', 'Formato')}: {currentCupMeta.format === 'european-league-phase'
+                    ? tx('36クラブ・新リーグフェーズ ＋ 決勝トーナメント', '36-Club League Phase + Knockout Stage', 'Fase de Liga (36 clubes) + Eliminatorias')
+                    : tx('ノックアウト・トーナメント方式 (一発勝負 / 準決勝2試合制)', 'Knockout Tournament (Single-leg / 2-leg SF)', 'Eliminación directa')} · {tx('開催期間', 'Dates', 'Fechas')}: {fmtDate(cupStatusInfo.startDate)} 〜 {fmtDate(cupStatusInfo.endDate)}
                 </p>
               </div>
             </div>
@@ -510,7 +531,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                     euroSubMode === 'league_phase' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  リーグフェーズ順位表 (36チーム)
+                  {tx('リーグフェーズ順位表 (36チーム)', 'League Phase Table (36)', 'Tabla Fase Liga (36)')}
                 </button>
                 <button
                   type="button"
@@ -519,24 +540,24 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                     euroSubMode === 'bracket' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  決勝トーナメント表
+                  {tx('決勝トーナメント表', 'Knockout Bracket', 'Cuadro Eliminatorio')}
                 </button>
               </div>
             )}
           </div>
 
-          {/* EUROPEAN LEAGUE PHASE STANDINGS (Redesigned: Matching regular league standings in Image 4) */}
+          {/* EUROPEAN LEAGUE PHASE STANDINGS */}
           {isEuroCup && euroSubMode === 'league_phase' && (
             <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
               <div className="p-3.5 bg-slate-950/70 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                 <span className="font-bold text-amber-300 flex items-center gap-2">
                   <Shield className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>36クラブ リーグフェーズ (上位8クラブが直接ベスト16、9〜24位がプレーオフ進出)</span>
+                  <span>{tx('36クラブ リーグフェーズ (上位8クラブが直接ベスト16、9〜24位がプレーオフ進出)', '36-Club League Phase (Top 8 to R16, 9th–24th to Play-offs)', 'Fase de Liga 36 clubes (Top 8 a Octavos, 9.º–24.º a Play-offs)')}</span>
                 </span>
                 <div className="flex items-center gap-3 text-[11px] font-mono shrink-0">
-                  <span className="text-emerald-400 font-bold">■ 1-8位: 直接R16</span>
-                  <span className="text-cyan-400 font-bold">■ 9-24位: プレーオフ</span>
-                  <span className="text-rose-400">■ 25-36位: 敗退</span>
+                  <span className="text-emerald-400 font-bold">■ {tx('1-8位: 直接R16', '1–8: R16', '1–8: Octavos')}</span>
+                  <span className="text-cyan-400 font-bold">■ {tx('9-24位: プレーオフ', '9–24: Play-offs', '9–24: Play-offs')}</span>
+                  <span className="text-rose-400">■ {tx('25-36位: 敗退', '25–36: Out', '25–36: Eliminado')}</span>
                 </div>
               </div>
 
@@ -544,17 +565,17 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                 <table className="w-full text-xs text-left border-collapse">
                   <thead className="bg-slate-950/90 sticky top-0 text-slate-400 uppercase font-mono text-[11px] border-b border-slate-800 z-10">
                     <tr>
-                      <th className="py-3 px-3 text-center w-10 sm:w-12">順位</th>
-                      <th className="py-3 px-4 min-w-[140px]">クラブ</th>
-                      <th className="py-3 px-2 sm:px-3 text-center w-9 sm:w-11">試合</th>
-                      <th className="py-3 px-2 sm:px-3 text-center w-9 sm:w-11 text-emerald-400">勝</th>
-                      <th className="py-3 px-2 sm:px-3 text-center w-9 sm:w-11 text-slate-400">分</th>
-                      <th className="py-3 px-2 sm:px-3 text-center w-9 sm:w-11 text-rose-400">負</th>
-                      <th className="py-3 px-2 text-center w-10 hidden sm:table-cell">得点</th>
-                      <th className="py-3 px-2 text-center w-10 hidden sm:table-cell">失点</th>
-                      <th className="py-3 px-2 sm:px-3 text-center w-11 sm:w-12">得失差</th>
-                      <th className="py-3 px-2 text-center w-24 hidden md:table-cell">直近5試合</th>
-                      <th className="py-3 px-3 sm:px-4 text-center w-12 sm:w-14 font-bold text-white text-sm">勝点</th>
+                      <th className="py-3 px-3 text-center w-10 sm:w-12">{tx('順位', 'Pos', 'Pos')}</th>
+                      <th className="py-3 px-4 min-w-[140px]">{tx('クラブ', 'Club', 'Club')}</th>
+                      <th className="py-3 px-2 sm:px-3 text-center w-9 sm:w-11">{tx('試合', 'P', 'PJ')}</th>
+                      <th className="py-3 px-2 sm:px-3 text-center w-9 sm:w-11 text-emerald-400">{tx('勝', 'W', 'G')}</th>
+                      <th className="py-3 px-2 sm:px-3 text-center w-9 sm:w-11 text-slate-400">{tx('分', 'D', 'E')}</th>
+                      <th className="py-3 px-2 sm:px-3 text-center w-9 sm:w-11 text-rose-400">{tx('負', 'L', 'P')}</th>
+                      <th className="py-3 px-2 text-center w-10 hidden sm:table-cell">{tx('得点', 'GF', 'GF')}</th>
+                      <th className="py-3 px-2 text-center w-10 hidden sm:table-cell">{tx('失点', 'GA', 'GC')}</th>
+                      <th className="py-3 px-2 sm:px-3 text-center w-11 sm:w-12">{tx('得失差', 'GD', 'DG')}</th>
+                      <th className="py-3 px-2 text-center w-24 hidden md:table-cell">{tx('直近5試合', 'Form', 'Racha')}</th>
+                      <th className="py-3 px-3 sm:px-4 text-center w-12 sm:w-14 font-bold text-white text-sm">{tx('勝点', 'Pts', 'Pts')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
@@ -567,15 +588,15 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                       let rankTextColor = 'text-slate-400';
 
                       if (idx < 8) {
-                        statusBadge = '直接R16';
+                        statusBadge = tx('直接R16', 'Direct R16', 'Octavos');
                         borderClass = 'border-l-4 border-l-emerald-500 bg-emerald-950/20';
                         rankTextColor = 'text-emerald-400 font-bold';
                       } else if (idx < 24) {
-                        statusBadge = 'プレーオフ';
+                        statusBadge = tx('プレーオフ', 'Play-off', 'Play-off');
                         borderClass = 'border-l-4 border-l-sky-500 bg-sky-950/20';
                         rankTextColor = 'text-sky-400 font-bold';
                       } else {
-                        statusBadge = '敗退';
+                        statusBadge = tx('敗退', 'Elim.', 'Elim.');
                         borderClass = 'border-l-4 border-l-rose-500/30 bg-rose-950/10';
                         rankTextColor = 'text-slate-500';
                       }
@@ -603,7 +624,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                             </span>
                             {isUserClub && (
                               <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-bold shrink-0">
-                                自クラブ
+                                {tx('自クラブ', 'You', 'Tu Club')}
                               </span>
                             )}
                           </td>
@@ -624,7 +645,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                                 return form.map((res, fIdx) => (
                                   <span
                                     key={fIdx}
-                                    title={res === 'W' ? '勝利' : res === 'D' ? '引分' : '敗戦'}
+                                    title={res === 'W' ? tx('勝利', 'Win', 'Victoria') : res === 'D' ? tx('引分', 'Draw', 'Empate') : tx('敗戦', 'Loss', 'Derrota')}
                                     className={`w-4 h-4 rounded text-[9px] font-mono font-bold flex items-center justify-center shadow-xs ${
                                       res === 'W'
                                         ? 'bg-emerald-600 text-white'
@@ -651,18 +672,18 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
 
               {/* European League Phase Standings Legend */}
               <div className="p-3.5 bg-slate-950/80 border-t border-slate-800 flex items-center gap-4 text-[11px] text-slate-400 flex-wrap">
-                <span className="font-bold text-slate-300">凡例:</span>
+                <span className="font-bold text-slate-300">{tx('凡例:', 'Legend:', 'Leyenda:')}</span>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>
-                  <span className="text-emerald-400 font-semibold">1〜8位: 自動ベスト16（直接R16進出・2月プレーオフ免除）</span>
+                  <span className="text-emerald-400 font-semibold">{tx('1〜8位: 自動ベスト16（直接R16進出・2月プレーオフ免除）', '1st–8th: Direct Round of 16', '1.º–8.º: Octavos directos')}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm bg-cyan-500 inline-block"></span>
-                  <span className="text-cyan-400 font-semibold">9〜24位: 決勝Tプレーオフ進出（2月にホーム＆アウェイ2試合制）</span>
+                  <span className="text-cyan-400 font-semibold">{tx('9〜24位: 決勝Tプレーオフ進出（2月にホーム＆アウェイ2試合制）', '9th–24th: Knockout Play-offs (2 legs)', '9.º–24.º: Play-offs (ida y vuelta)')}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>
-                  <span className="text-rose-400">25〜36位: 敗退</span>
+                  <span className="text-rose-400">{tx('25〜36位: 敗退', '25th–36th: Eliminated', '25.º–36.º: Eliminados')}</span>
                 </div>
               </div>
             </div>
@@ -674,14 +695,14 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
               <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
                 <div className="flex items-center gap-2 mb-4">
                   <Swords className="w-5 h-5 text-amber-400" />
-                  <h3 className="text-sm font-bold text-white">決勝トーナメント表 (Tournament Bracket)</h3>
+                  <h3 className="text-sm font-bold text-white">{tx('決勝トーナメント表', 'Tournament Bracket', 'Cuadro del Torneo')}</h3>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4 overflow-x-auto pb-4">
                   {bracketRounds.map((round, rIdx) => (
                     <div key={rIdx} className="space-y-3 min-w-[240px]">
                       <div className="bg-slate-950 px-3 py-2 rounded-xl border border-slate-800 text-center font-bold text-xs text-amber-300">
-                        {round.roundName}
+                        {tr(round.roundName)}
                       </div>
 
                       <div className="space-y-3">
@@ -701,7 +722,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                               <div className="flex items-center justify-between text-[10px] text-slate-500 mb-2 font-mono">
                                 <span>{match.date}</span>
                                 {match.isTwoLegged && (
-                                  <span className="text-amber-400 font-semibold">2試合制合計</span>
+                                  <span className="text-amber-400 font-semibold">{tx('2試合制合計', '2 Legs Agg.', 'Ida y Vuelta')}</span>
                                 )}
                               </div>
 
@@ -733,22 +754,22 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                               {match.isTwoLegged && (match.firstLegScore || match.secondLegScore || match.aggregateScore) && (
                                 <div className="mt-2 pt-2 border-t border-slate-800/80 space-y-1 text-[10px] font-mono text-slate-400">
                                   <div className="flex justify-between">
-                                    <span className="text-slate-500">第1戦:</span>
-                                    <span>{match.firstLegScore || '未実施'}</span>
+                                    <span className="text-slate-500">{tx('第1戦:', '1st Leg:', 'Ida:')}</span>
+                                    <span>{match.firstLegScore || tx('未実施', 'TBD', 'Pend.')}</span>
                                   </div>
                                   <div className="flex justify-between">
-                                    <span className="text-slate-500">第2戦:</span>
-                                    <span>{match.secondLegScore || '未実施'}</span>
+                                    <span className="text-slate-500">{tx('第2戦:', '2nd Leg:', 'Vuelta:')}</span>
+                                    <span>{match.secondLegScore || tx('未実施', 'TBD', 'Pend.')}</span>
                                   </div>
                                   {match.aggregateScore && (
                                     <div className="flex justify-between font-bold text-amber-300">
-                                      <span>合計:</span>
+                                      <span>{tx('合計:', 'Agg:', 'Global:')}</span>
                                       <span>{match.aggregateScore}</span>
                                     </div>
                                   )}
                                   {match.penaltyShootout && (
                                     <div className="flex justify-between font-bold text-rose-300">
-                                      <span>PK戦:</span>
+                                      <span>{tx('PK戦:', 'Pens:', 'Penaltis:')}</span>
                                       <span>{match.penaltyShootout.homeScore} - {match.penaltyShootout.awayScore}</span>
                                     </div>
                                   )}
@@ -759,15 +780,15 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                                 <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
                                   {match.penaltyShootout ? (
                                     <span className="text-amber-400 font-bold">
-                                      PK戦: {match.penaltyShootout.homeScore} - {match.penaltyShootout.awayScore}
+                                      {tx('PK戦:', 'Pens:', 'Pen:')} {match.penaltyShootout.homeScore} - {match.penaltyShootout.awayScore}
                                     </span>
                                   ) : (
-                                    <span className="text-slate-500">{match.extraTimePlayed ? '延長戦決着' : '90分決着'}</span>
+                                    <span className="text-slate-500">{match.extraTimePlayed ? tx('延長戦決着', 'After Extra Time', 'Tras Prórroga') : tx('90分決着', 'Full Time (90m)', '90 min')}</span>
                                   )}
 
                                   <span className="text-emerald-400 font-semibold flex items-center gap-1">
                                     <CheckCircle2 className="w-3 h-3" />
-                                    <span>決着</span>
+                                    <span>{tx('決着', 'Final', 'Finalizado')}</span>
                                   </span>
                                 </div>
                               )}
@@ -783,14 +804,14 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
               {/* Fixtures list for this cup */}
               {cupFixtures.length > 0 && (
                 <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3">
-                  <h4 className="text-xs font-bold text-slate-300">大会公式マッチスケジュール</h4>
+                  <h4 className="text-xs font-bold text-slate-300">{tx('大会公式マッチスケジュール', 'Official Competition Schedule', 'Calendario Oficial del Torneo')}</h4>
                   <div className="divide-y divide-slate-800">
                     {cupFixtures.map(f => {
                       const isUser = f.homeClubId === state.userClubId || f.awayClubId === state.userClubId;
                       return (
-                        <div key={f.id} className="py-2.5 flex items-center justify-between text-xs">
-                          <span className="text-slate-400 font-mono">{formatDateJP(f.date)}</span>
-                          <span className="text-white font-semibold">{f.competitionName}</span>
+                        <div key={f.id} className="py-2.5 flex items-center justify-between text-xs gap-2">
+                          <span className="text-slate-400 font-mono">{fmtDate(f.date)}</span>
+                          <span className="text-white font-semibold">{localizeComp(f.competitionName)}</span>
                           <span className="text-slate-300 font-mono">
                             {state.clubs[f.homeClubId]?.name || 'TBD'} vs {state.clubs[f.awayClubId]?.name || 'TBD'}
                           </span>
@@ -800,12 +821,12 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                             <button
                               type="button"
                               onClick={() => onOpenMatch(f)}
-                              className="px-2.5 py-1 bg-emerald-500 text-slate-950 font-bold rounded-lg cursor-pointer"
+                              className="px-2.5 py-1 bg-emerald-500 text-slate-950 font-bold rounded-lg cursor-pointer whitespace-nowrap"
                             >
-                              試合へ
+                              {tx('試合へ', 'Play', 'Jugar')}
                             </button>
                           ) : (
-                            <span className="text-slate-500 text-[11px]">未消化</span>
+                            <span className="text-slate-500 text-[11px]">{tx('未消化', 'Scheduled', 'Pendiente')}</span>
                           )}
                         </div>
                       );
@@ -818,9 +839,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
         </div>
       )}
 
-      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
-      {/* VIEW MODE: SUMMER TOUR (プレシーズン・サマーツアー) */}
-      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
+      {/* VIEW MODE: SUMMER TOUR */}
       {viewMode === 'preseason' && (
         <div className="space-y-4">
           {state.preSeasonTournament ? (
@@ -829,15 +848,15 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                 <div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
                     <Trophy className="w-5 h-5 text-amber-400" />
-                    <span>{state.preSeasonTournament.name}</span>
+                    <span>{tr(state.preSeasonTournament.name)}</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5 font-mono">
-                    開催地: {state.preSeasonTournament.hostCountry} · {state.preSeasonTournament.startDate} 〜 {state.preSeasonTournament.endDate} · 勝点→得失点差→総得点→直接対決
+                    {tx('開催地', 'Host', 'Sede')}: {tr(state.preSeasonTournament.hostCountry)} · {state.preSeasonTournament.startDate} 〜 {state.preSeasonTournament.endDate} · {tx('勝点→得失点差→総得点→直接対決', 'Pts → GD → GF → H2H', 'Pts → DG → GF → Enfrentamiento')}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 text-xs font-mono">
                   <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">
-                    優勝賞金 €{(state.preSeasonTournament.championPrize / 1000000).toFixed(1)}M
+                    {tx('優勝賞金', 'Winner Prize', 'Premio Campeón')} €{(state.preSeasonTournament.championPrize / 1000000).toFixed(1)}M
                   </span>
                 </div>
               </div>
@@ -846,14 +865,14 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                 <div className="rounded-2xl bg-emerald-950/30 border border-emerald-500/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <div>
                     <div className="font-bold text-emerald-300 text-sm">
-                      🏆 優勝: {state.clubs[state.preSeasonTournament.championClubId || '']?.name} ／ 準優勝: {state.clubs[state.preSeasonTournament.runnerUpClubId || '']?.name}
+                      🏆 {tx('優勝', 'Winner', 'Campeón')}: {state.clubs[state.preSeasonTournament.championClubId || '']?.name} ／ {tx('準優勝', 'Runner-up', 'Subcampeón')}: {state.clubs[state.preSeasonTournament.runnerUpClubId || '']?.name}
                     </div>
                     <div className="text-slate-300 mt-1">
-                      自クラブ結果: <strong className="text-amber-300">{state.preSeasonTournament.userFinalPlacement}</strong> · 確定報酬 €{(state.preSeasonTournament.prizeAwarded / 1000000).toFixed(2)}M
+                      {tx('自クラブ結果', 'Your Result', 'Tu Resultado')}: <strong className="text-amber-300">{tr(state.preSeasonTournament.userFinalPlacement || '')}</strong> · {tx('確定報酬', 'Prize Earned', 'Premio')} €{(state.preSeasonTournament.prizeAwarded / 1000000).toFixed(2)}M
                     </div>
                   </div>
                   <div className="font-mono text-slate-200">
-                    移籍予算: €{(state.preSeasonTournament.budgetBefore / 1000000).toFixed(1)}M → €{(state.preSeasonTournament.budgetAfter / 1000000).toFixed(1)}M
+                    {tx('移籍予算', 'Budget', 'Presupuesto')}: €{(state.preSeasonTournament.budgetBefore / 1000000).toFixed(1)}M → €{(state.preSeasonTournament.budgetAfter / 1000000).toFixed(1)}M
                   </div>
                 </div>
               )}
@@ -862,20 +881,20 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                 {state.preSeasonTournament.groups.map(grp => (
                   <div key={grp.groupId} className="rounded-2xl bg-slate-950/80 border border-slate-800 overflow-hidden">
                     <div className="px-4 py-2.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between text-xs font-bold">
-                      <span className="text-white">{grp.groupName}（3試合制）</span>
-                      <span className="text-emerald-400">1位 → 決勝進出</span>
+                      <span className="text-white">{tr(grp.groupName)} ({tx('3試合制', '3 matches', '3 partidos')})</span>
+                      <span className="text-emerald-400">{tx('1位 → 決勝進出', '1st → Final', '1.º → Final')}</span>
                     </div>
                     <table className="w-full text-xs text-left">
                       <thead className="text-slate-500 font-mono border-b border-slate-800">
                         <tr>
                           <th className="py-2 px-2 text-center">#</th>
-                          <th className="py-2 px-2">クラブ</th>
-                          <th className="py-2 px-1.5 text-center">試</th>
-                          <th className="py-2 px-1.5 text-center">勝</th>
-                          <th className="py-2 px-1.5 text-center">分</th>
-                          <th className="py-2 px-1.5 text-center">負</th>
-                          <th className="py-2 px-1.5 text-center">差</th>
-                          <th className="py-2 px-2 text-center text-white">勝点</th>
+                          <th className="py-2 px-2">{tx('クラブ', 'Club', 'Club')}</th>
+                          <th className="py-2 px-1.5 text-center">{tx('試', 'P', 'PJ')}</th>
+                          <th className="py-2 px-1.5 text-center">{tx('勝', 'W', 'G')}</th>
+                          <th className="py-2 px-1.5 text-center">{tx('分', 'D', 'E')}</th>
+                          <th className="py-2 px-1.5 text-center">{tx('負', 'L', 'P')}</th>
+                          <th className="py-2 px-1.5 text-center">{tx('差', 'GD', 'DG')}</th>
+                          <th className="py-2 px-2 text-center text-white">{tx('勝点', 'Pts', 'Pts')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/60">
@@ -884,7 +903,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                             <td className="py-2 px-2 text-center font-mono font-bold">{idx + 1}</td>
                             <td className="py-2 px-2 font-semibold truncate max-w-[140px]">
                               {row.clubName}
-                              {row.clubId === state.userClubId && <span className="ml-1 text-[10px] text-emerald-400">(自)</span>}
+                              {row.clubId === state.userClubId && <span className="ml-1 text-[10px] text-emerald-400">({tx('自', 'You', 'Tú')})</span>}
                             </td>
                             <td className="py-2 px-1.5 text-center font-mono">{row.played}</td>
                             <td className="py-2 px-1.5 text-center font-mono">{row.won}</td>
@@ -902,20 +921,24 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
             </div>
           ) : (
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center text-xs text-slate-400">
-              今シーズンのサマーツアーは未参加または開始前です。ホーム画面の招待状（毎年7月）から参戦できます。
+              {tx(
+                '今シーズンのサマーツアーは未参加または開始前です。ホーム画面の招待状（毎年7月）から参戦できます。',
+                'You have not joined this season\'s Summer Tour yet. Accept the invitation on the Home tab each July.',
+                'Aún no participas en la Gira de Verano de esta temporada. Acepta la invitación en Inicio en julio.'
+              )}
             </div>
           )}
 
           {Array.isArray(state.preSeasonHistory) && state.preSeasonHistory.length > 0 && (
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
-              <h4 className="text-xs font-bold text-slate-200">歴代サマーツアー戦績・獲得賞金履歴</h4>
+              <h4 className="text-xs font-bold text-slate-200">{tx('歴代サマーツアー戦績・獲得賞金履歴', 'Summer Tour History & Prizes', 'Historial de Giras de Verano')}</h4>
               <div className="divide-y divide-slate-800 text-xs">
                 {state.preSeasonHistory.map((h, i) => (
                   <div key={`${h.seasonYear}_${h.tournamentId}_${i}`} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-amber-300 font-bold">{h.seasonYear} · {h.name}</span>
-                    <span className="text-slate-300">優勝: <strong className="text-white">{h.championClubName}</strong></span>
+                    <span className="font-mono text-amber-300 font-bold">{h.seasonYear} · {tr(h.name)}</span>
+                    <span className="text-slate-300">{tx('優勝', 'Winner', 'Campeón')}: <strong className="text-white">{h.championClubName}</strong></span>
                     <span className="text-slate-300">
-                      成績: <strong className="text-emerald-400">{h.userPlacement}</strong> (€{(h.prizeAwarded / 1000000).toFixed(2)}M)
+                      {tx('成績', 'Finish', 'Puesto')}: <strong className="text-emerald-400">{tr(h.userPlacement)}</strong> (€{(h.prizeAwarded / 1000000).toFixed(2)}M)
                     </span>
                   </div>
                 ))}
@@ -925,82 +948,172 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
         </div>
       )}
 
-      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       {/* VIEW MODE 3: LEAGUE FIXTURES & RESULTS */}
-      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       {viewMode === 'fixtures' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-          <div className="p-4 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between">
-            <span className="text-sm font-bold text-slate-200">
-              {ALL_LEAGUE_NAMES[selectedLeague]} 対戦カード・試合結果
-            </span>
-            <span className="text-xs text-slate-400 font-mono">
-              全{leagueFixtures.length}試合
-            </span>
-          </div>
+        <div className="space-y-4">
+          {((state.internationalWindows && state.internationalWindows.length > 0) ||
+            (state.nationalFixtures && state.nationalFixtures.length > 0)) && (
+            <div className="bg-slate-900 border border-sky-500/30 rounded-3xl overflow-hidden shadow-xl">
+              <div className="p-4 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-bold text-sky-300 flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-sky-400" />
+                  <span>{tx('国際Aマッチウィーク・代表戦スケジュール', 'International Break & National Team Schedule', 'Parón Internacional y Selecciones')}</span>
+                </span>
+                <span className="text-xs text-slate-400 font-mono tabular-nums">
+                  {tx('代表戦期間中は国内リーグ・カップ戦が休止します', 'Domestic clubs pause during international windows', 'Las ligas paran durante fechas FIFA')}
+                </span>
+              </div>
 
-          <div className="divide-y divide-slate-800/60 max-h-[600px] overflow-y-auto">
-            {leagueFixtures.map(f => {
-              const home = state.clubs[f.homeClubId];
-              const away = state.clubs[f.awayClubId];
-              const isUserMatch = f.homeClubId === state.userClubId || f.awayClubId === state.userClubId;
+              {state.internationalWindows && state.internationalWindows.length > 0 && (
+                <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 border-b border-slate-800/80">
+                  {state.internationalWindows.slice(0, 4).map(win => {
+                    const isCurrentWin = state.currentDate >= win.startDate && state.currentDate <= win.endDate;
+                    return (
+                      <div
+                        key={win.id}
+                        className={`p-3 rounded-xl border text-xs ${
+                          isCurrentWin
+                            ? 'bg-sky-950/40 border-sky-500/50 text-sky-100'
+                            : 'bg-slate-950/70 border-slate-800 text-slate-300'
+                        }`}
+                      >
+                        <div className="font-bold text-white truncate">{tr(win.label)}</div>
+                        <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-1">
+                          {fmtDate(win.startDate)} 〜 {fmtDate(win.endDate)}
+                        </div>
+                        <div className="text-[10px] text-sky-300 mt-1">
+                          {tx(`招集上限 ${win.maxSquadSize}名`, `Max Squad ${win.maxSquadSize}`, `Máx ${win.maxSquadSize} conv.`)} · {isCurrentWin ? tx('現在開催中', 'Active', 'En curso') : tx('予定', 'Scheduled', 'Programado')}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
-              return (
-                <div
-                  key={f.id}
-                  className={`p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
-                    isUserMatch ? 'bg-slate-800/40' : 'hover:bg-slate-800/20'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
-                    <Calendar className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>{formatDateJP(f.date)}</span>
-                    <span className="text-slate-600">·</span>
-                    <span className="text-slate-300 font-semibold">{f.competitionName}</span>
-                  </div>
+              {state.nationalFixtures && state.nationalFixtures.length > 0 && (
+                <div className="divide-y divide-slate-800/60 max-h-[320px] overflow-y-auto">
+                  {state.nationalFixtures.map(nf => {
+                    const isUserNt =
+                      state.nationalManager?.status === 'active' &&
+                      (nf.isUserMatch ||
+                        nf.homeNationCode === state.nationalManager.activeNationCode ||
+                        nf.awayNationCode === state.nationalManager.activeNationCode);
+                    return (
+                      <div
+                        key={nf.id}
+                        className={`p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          isUserNt ? 'bg-sky-950/20' : 'hover:bg-slate-800/20'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 text-xs text-slate-400 font-mono tabular-nums">
+                          <Globe className="w-3.5 h-3.5 text-sky-400" />
+                          <span>{fmtDate(nf.date)}</span>
+                          <span className="text-slate-600">·</span>
+                          <span className="text-sky-300 font-semibold">{localizeComp(nf.competitionName)}</span>
+                        </div>
+                        <div className="flex items-center justify-center gap-3 text-xs font-bold">
+                          <span className="text-white text-right min-w-[110px] truncate">{nf.homeClubName}</span>
+                          <div className="bg-slate-950 px-3 py-1 rounded-lg border border-slate-800 font-mono text-sm tabular-nums">
+                            {nf.status === 'finished' ? `${nf.homeScore} - ${nf.awayScore}` : 'VS'}
+                          </div>
+                          <span className="text-white text-left min-w-[110px] truncate">{nf.awayClubName}</span>
+                        </div>
+                        <div className="flex items-center justify-end">
+                          {nf.status === 'finished' ? (
+                            <span className="text-[11px] text-emerald-400 font-semibold">{tx('試合終了', 'FT', 'Finalizado')}</span>
+                          ) : isUserNt ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenMatch(nf)}
+                              className="px-3 py-1.5 min-h-[36px] rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold cursor-pointer whitespace-nowrap"
+                            >
+                              {tx('代表戦へ', 'Manage Match', 'Jugar Partido')}
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-slate-500">{tx('未消化', 'Scheduled', 'Pendiente')}</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
-                  {/* Teams and score */}
-                  <div className="flex items-center justify-center gap-4 text-xs font-bold">
-                    <span className={`text-right w-36 truncate ${f.homeClubId === state.userClubId ? 'text-emerald-400 font-black' : 'text-white'}`}>
-                      {home?.name}
-                    </span>
-                    <div className="bg-slate-950 px-3 py-1 rounded-lg border border-slate-800 font-mono text-sm">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
+            <div className="p-4 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between">
+              <span className="text-sm font-bold text-slate-200">
+                {localizeComp(selectedLeague)} {tx('対戦カード・試合結果', 'Fixtures & Results', 'Calendario y Resultados')}
+              </span>
+              <span className="text-xs text-slate-400 font-mono tabular-nums">
+                {tx(`全${leagueFixtures.length}試合`, `${leagueFixtures.length} Matches`, `${leagueFixtures.length} Partidos`)}
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-800/60 max-h-[600px] overflow-y-auto">
+              {leagueFixtures.map(f => {
+                const home = state.clubs[f.homeClubId];
+                const away = state.clubs[f.awayClubId];
+                const isUserMatch = Boolean(state.userClubId) && (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId);
+
+                return (
+                  <div
+                    key={f.id}
+                    className={`p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                      isUserMatch ? 'bg-slate-800/40' : 'hover:bg-slate-800/20'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 text-xs text-slate-400 font-mono tabular-nums">
+                      <Calendar className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>{fmtDate(f.date)}</span>
+                      <span className="text-slate-600">·</span>
+                      <span className="text-slate-300 font-semibold">{localizeComp(f.competitionName)}</span>
+                    </div>
+
+                    {/* Teams and score */}
+                    <div className="flex items-center justify-center gap-4 text-xs font-bold">
+                      <span className={`text-right w-36 truncate ${state.userClubId && f.homeClubId === state.userClubId ? 'text-emerald-400 font-black' : 'text-white'}`}>
+                        {home?.name}
+                      </span>
+                      <div className="bg-slate-950 px-3 py-1 rounded-lg border border-slate-800 font-mono text-sm tabular-nums">
+                        {f.status === 'finished' ? (
+                          <span>{f.homeScore} - {f.awayScore}</span>
+                        ) : (
+                          <span className="text-slate-500 text-xs">VS</span>
+                        )}
+                      </div>
+                      <span className={`text-left w-36 truncate ${state.userClubId && f.awayClubId === state.userClubId ? 'text-emerald-400 font-black' : 'text-white'}`}>
+                        {away?.name}
+                      </span>
+                    </div>
+
+                    {/* Action / Status */}
+                    <div className="flex items-center justify-end gap-2">
                       {f.status === 'finished' ? (
-                        <span>{f.homeScore} - {f.awayScore}</span>
+                        <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>{tx('試合終了', 'Full Time', 'Finalizado')}</span>
+                        </span>
+                      ) : isUserMatch ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenMatch(f)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-all shadow-sm cursor-pointer whitespace-nowrap"
+                        >
+                          {tx('試合へ', 'Play', 'Jugar')}
+                        </button>
                       ) : (
-                        <span className="text-slate-500 text-xs">VS</span>
+                        <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>{tx('未消化', 'Scheduled', 'Pendiente')}</span>
+                        </span>
                       )}
                     </div>
-                    <span className={`text-left w-36 truncate ${f.awayClubId === state.userClubId ? 'text-emerald-400 font-black' : 'text-white'}`}>
-                      {away?.name}
-                    </span>
                   </div>
-
-                  {/* Action / Status */}
-                  <div className="flex items-center justify-end gap-2">
-                    {f.status === 'finished' ? (
-                      <span className="text-[11px] text-slate-500 flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>試合終了</span>
-                      </span>
-                    ) : isUserMatch ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenMatch(f)}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-all shadow-sm cursor-pointer"
-                      >
-                        試合へ
-                      </button>
-                    ) : (
-                      <span className="text-[11px] text-slate-500 flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>未消化</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

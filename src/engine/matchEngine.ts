@@ -4,6 +4,7 @@ import {
   MatchStats,
   MatchSubstitutionRecord,
   PlayerMatchStatSummary,
+  PlayerStats,
   TeamTactics,
   Player,
   Club,
@@ -19,6 +20,14 @@ import { isType2PlayerUnavailableOnDate } from './scoutEngine';
 import { getPlayerSkillMatchModifiers, processMatchSkillProgression } from './skillEngine';
 import { recalculateDynamicMarketValue, syncPlayerGkAttributes } from './valuationEngine';
 import { getPositionFitOvr } from './tacticsEngine';
+import {
+  computePlayerMatchRating,
+  buildMatchRatingReason,
+  computeMatchStandouts,
+  getRoleCategory,
+} from './matchRatingEngine';
+import { applyMatchPositionProficiencyGrowth } from './positionProficiencyEngine';
+import { computeIndividualBaseStamina, deriveRecoveryStateLabel } from '../data/realPlayersDatabase';
 
 // Condition multiplier for calculations
 export const CONDITION_MULTIPLIER: Record<PlayerCondition, number> = {
@@ -41,13 +50,86 @@ export interface MatchEligibilityCheckResult {
   ineligiblePlayerIds: string[];
 }
 
+export function isPlayerSuspendedForCompetition(
+  p: Player | undefined,
+  competition?: string
+): { isSuspended: boolean; matchesRemaining: number; reason: string; category?: CompetitionCategory } {
+  if (!p?.suspension) {
+    return { isSuspended: false, matchesRemaining: 0, reason: '' };
+  }
+
+  const compCategory: CompetitionCategory | undefined = competition
+    ? getCompetitionCategory(competition)
+    : undefined;
+
+  // Preseason friendlies do not carry over competitive suspensions
+  if (compCategory === 'preseason') {
+    return { isSuspended: false, matchesRemaining: 0, reason: '' };
+  }
+
+  if (compCategory && p.suspension.competitionSuspensions) {
+    const scopedRem = p.suspension.competitionSuspensions[compCategory];
+    if (scopedRem !== undefined) {
+      if (scopedRem > 0) {
+        return {
+          isSuspended: true,
+          matchesRemaining: scopedRem,
+          reason: `出場停止処分中 (${compCategory} 残${scopedRem}試合)`,
+          category: compCategory,
+        };
+      }
+      return { isSuspended: false, matchesRemaining: 0, reason: '' };
+    }
+  }
+
+  const matchesRem = p.suspension.matchesRemaining ?? 0;
+
+  if (compCategory && p.suspension.competitionCategory) {
+    if (p.suspension.competitionCategory === compCategory && matchesRem > 0 && p.suspension.isSuspended) {
+      return {
+        isSuspended: true,
+        matchesRemaining: matchesRem,
+        reason: `出場停止処分中 (${compCategory} 残${matchesRem}試合)`,
+        category: compCategory,
+      };
+    }
+    return { isSuspended: false, matchesRemaining: 0, reason: '' };
+  }
+
+  // Fallback when no competition context provided: check any positive suspension counter
+  const compMapVals = Object.entries(p.suspension.competitionSuspensions || {}).filter(
+    ([cat, val]) => cat !== 'preseason' && (val || 0) > 0,
+  );
+  if (!compCategory && compMapVals.length > 0) {
+    const [firstCat, firstVal] = compMapVals[0];
+    return {
+      isSuspended: true,
+      matchesRemaining: firstVal || 1,
+      reason: `出場停止処分中 (${firstCat} 残${firstVal}試合)`,
+      category: firstCat as CompetitionCategory,
+    };
+  }
+
+  if (p.suspension.isSuspended && matchesRem > 0) {
+    return {
+      isSuspended: true,
+      matchesRemaining: matchesRem,
+      reason: `出場停止処分中 (残${matchesRem}試合)`,
+      category: p.suspension.competitionCategory,
+    };
+  }
+
+  return { isSuspended: false, matchesRemaining: 0, reason: '' };
+}
+
 export function finalMatchEligibilityCheck(
   starters: string[],
   bench: string[],
   clubId: string,
   players: Record<string, Player>,
   currentDate?: string,
-  competition?: string
+  competition?: string,
+  options?: { isNationalMatch?: boolean; calledUpNationalIds?: Set<string>; maxBenchSize?: number }
 ): MatchEligibilityCheckResult {
   const errors: string[] = [];
   const ineligibleStarters: { player: Player; reason: string; badge: string }[] = [];
@@ -55,47 +137,8 @@ export function finalMatchEligibilityCheck(
   const ineligibleAll: { player: Player; reason: string; badge: string; role: 'STARTER' | 'BENCH' }[] = [];
   const ineligiblePlayerIds: string[] = [];
 
-  const compCategory: CompetitionCategory | undefined = competition ? getCompetitionCategory(competition) : undefined;
-
-  const isPlayerSuspendedForCompetition = (p: Player): { isSuspended: boolean; reason: string } => {
-    if (!p.suspension) return { isSuspended: false, reason: '' };
-
-    // Requirement 5: If matchesRemaining is explicitly <= 0, player has finished serving suspension
-    const matchesRem = p.suspension.matchesRemaining ?? 0;
-
-    if (compCategory) {
-      if (p.suspension.competitionSuspensions && p.suspension.competitionSuspensions[compCategory] !== undefined) {
-        const remaining = p.suspension.competitionSuspensions[compCategory] || 0;
-        if (remaining > 0) {
-          return {
-            isSuspended: true,
-            reason: `出場停止処分中 (${compCategory} 残${remaining}試合)`
-          };
-        }
-        return { isSuspended: false, reason: '' };
-      }
-      if (p.suspension.competitionCategory) {
-        if (p.suspension.competitionCategory === compCategory) {
-          if (matchesRem > 0 && p.suspension.isSuspended) {
-            return {
-              isSuspended: true,
-              reason: `出場停止処分中 (${compCategory} 残${matchesRem}試合)`
-            };
-          }
-        }
-        return { isSuspended: false, reason: '' };
-      }
-    }
-
-    if (p.suspension.isSuspended && matchesRem > 0) {
-      return {
-        isSuspended: true,
-        reason: `出場停止処分中 (残${matchesRem}試合)`
-      };
-    }
-
-    return { isSuspended: false, reason: '' };
-  };
+  const checkSuspension = (p: Player) => isPlayerSuspendedForCompetition(p, competition);
+  const maxBench = options?.maxBenchSize ?? (options?.isNationalMatch ? 15 : 9);
 
   // Check Starters
   starters.forEach(pId => {
@@ -106,10 +149,20 @@ export function finalMatchEligibilityCheck(
       return;
     }
 
-    if (p.clubId !== clubId) {
+    if (!options?.isNationalMatch && p.clubId !== clubId) {
       const reason = `他クラブ所属 (${p.clubId})`;
       const badge = '【所属外】';
       errors.push(`【所属不一致】${p.name}選手は他クラブ所属のため出場できません。`);
+      ineligibleStarters.push({ player: p, reason, badge });
+      ineligibleAll.push({ player: p, reason, badge, role: 'STARTER' });
+      ineligiblePlayerIds.push(pId);
+      return;
+    }
+
+    if (!options?.isNationalMatch && options?.calledUpNationalIds?.has(pId)) {
+      const reason = '代表招集中のためクラブ戦欠場';
+      const badge = '【代表招集】';
+      errors.push(`【代表活動中】${p.name}選手は代表招集中のためクラブの試合には出場できません。`);
       ineligibleStarters.push({ player: p, reason, badge });
       ineligibleAll.push({ player: p, reason, badge, role: 'STARTER' });
       ineligiblePlayerIds.push(pId);
@@ -130,7 +183,7 @@ export function finalMatchEligibilityCheck(
       return;
     }
 
-    const suspensionCheck = isPlayerSuspendedForCompetition(p);
+    const suspensionCheck = checkSuspension(p);
     if (suspensionCheck.isSuspended) {
       const reason = suspensionCheck.reason;
       const badge = '【出場停止】';
@@ -142,7 +195,6 @@ export function finalMatchEligibilityCheck(
     }
 
     if (p.squadStatus === 'OUT_OF_SQUAD') {
-      // Player was marked OUT_OF_SQUAD from prior injury/suspension but is now healthy and picked by manager
       p.squadStatus = 'STARTING';
     }
 
@@ -158,19 +210,29 @@ export function finalMatchEligibilityCheck(
     }
   });
 
-  // Check Bench (max 9 limit & healthy check)
-  if (bench.length > 9) {
-    errors.push(`ベンチ登録人数が上限（最大9名）を超えています（現在${bench.length}名）。`);
+  // Check Bench
+  if (bench.length > maxBench) {
+    errors.push(`ベンチ登録人数が上限（最大${maxBench}名）を超えています（現在${bench.length}名）。`);
   }
 
   bench.forEach(pId => {
     const p = players[pId];
     if (!p) return;
 
-    if (p.clubId !== clubId) {
+    if (!options?.isNationalMatch && p.clubId !== clubId) {
       const reason = `他クラブ所属 (${p.clubId})`;
       const badge = '【所属外】';
       errors.push(`【所属不一致】ベンチの${p.name}選手は他クラブ所属のため登録できません。`);
+      ineligibleBench.push({ player: p, reason, badge });
+      ineligibleAll.push({ player: p, reason, badge, role: 'BENCH' });
+      ineligiblePlayerIds.push(pId);
+      return;
+    }
+
+    if (!options?.isNationalMatch && options?.calledUpNationalIds?.has(pId)) {
+      const reason = '代表招集中のためクラブ戦欠場';
+      const badge = '【代表招集】';
+      errors.push(`【代表活動中】ベンチの${p.name}選手は代表招集中のため登録できません。`);
       ineligibleBench.push({ player: p, reason, badge });
       ineligibleAll.push({ player: p, reason, badge, role: 'BENCH' });
       ineligiblePlayerIds.push(pId);
@@ -191,7 +253,7 @@ export function finalMatchEligibilityCheck(
       return;
     }
 
-    const suspensionCheck = isPlayerSuspendedForCompetition(p);
+    const suspensionCheck = checkSuspension(p);
     if (suspensionCheck.isSuspended) {
       const reason = suspensionCheck.reason;
       const badge = '【出場停止】';
@@ -1002,6 +1064,7 @@ export interface SimulateMatchOptions {
   subbedOutPlayerIds?: string[];
   initialHomeStarterIds?: string[];
   initialAwayStarterIds?: string[];
+  fatigueRateMultiplier?: number;
 }
 
 function isRegularGoalEvent(e: MatchEvent): boolean {
@@ -1046,6 +1109,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
   awayFouls?: number;
   playerShots?: Record<string, number>;
   playerShotsOnTarget?: Record<string, number>;
+  fatigueRateMultiplier?: number;
 }): {
   fixture: MatchFixture;
   updatedPlayers: Record<string, Player>;
@@ -1064,41 +1128,102 @@ export function finalizeMatchResultAndPlayerStats(params: {
     extraTimePlayed,
     penaltyShootout,
     playersRegistry,
-    rng
+    rng,
+    fatigueRateMultiplier
   } = params;
 
   const events = [...rawEvents].sort((a, b) => a.minute - b.minute);
   const matchEndMinute = extraTimePlayed ? 120 : 90;
   const isPreseason = fixture.competition === 'pre-season' || fixture.competitionType === 'preseason';
-  const compCat = getCompetitionCategory(fixture.competition);
+  const isNationalMatch = Boolean(fixture.isNationalTeamMatch || fixture.competitionType === 'international');
+  const compCat: CompetitionCategory = isNationalMatch ? 'national_team' : getCompetitionCategory(fixture.competition);
 
-  // Build deep-enough cloned updatedPlayers (clean pre-match stats snapshot + new updates)
+  // Build deep-enough cloned updatedPlayers
   const updatedPlayers: Record<string, Player> = { ...playersRegistry };
+
+  const starterSlotPositions: Record<string, Position> = {};
+  (homeTactics?.lineup?.starters || []).forEach(s => {
+    if (s.playerId && s.position) starterSlotPositions[s.playerId] = s.position;
+  });
+  (awayTactics?.lineup?.starters || []).forEach(s => {
+    if (s.playerId && s.position) starterSlotPositions[s.playerId] = s.position;
+  });
 
   const participants: Record<string, PlayerMatchStatSummary> = {};
   const initParticipant = (pId: string, clubId: string, isStarter: boolean, enteredMinute: number) => {
     if (!pId || participants[pId]) return;
+    const pObj = updatedPlayers[pId];
     participants[pId] = {
       clubId,
       isStarter,
       enteredMinute,
       exitedMinute: matchEndMinute,
       minutesPlayed: Math.max(1, matchEndMinute - enteredMinute),
+      playedPosition: starterSlotPositions[pId] || pObj?.position || 'CM',
       goals: 0,
       assists: 0,
       shots: 0,
       shotsOnTarget: 0,
       passesCompleted: 0,
+      passAccuracy: 78,
+      keyPasses: 0,
+      bigChancesCreated: 0,
+      dribblesCompleted: 0,
+      ballRecoveries: 0,
+      tackles: 0,
+      interceptions: 0,
+      clearances: 0,
+      errorsLeadingToGoal: 0,
       saves: 0,
+      goalsConceded: 0,
       yellowCards: 0,
       redCards: 0,
-      rating: +( (isStarter ? 6.0 : 6.2) + rng() * 0.6 ).toFixed(1),
-      cleanSheet: false
+      rating: 6.2,
+      cleanSheet: false,
     };
   };
 
   initialHomeStarterIds.forEach(id => initParticipant(id, homeClub.id, true, 0));
   initialAwayStarterIds.forEach(id => initParticipant(id, awayClub.id, true, 0));
+
+  // Track unused bench players with null rating (Requirement 【2】 unused bench player gets no rating)
+  const unusedBenchMap: Record<string, PlayerMatchStatSummary> = {};
+  const registerBenchUnused = (benchIds: string[], clubId: string) => {
+    (benchIds || []).forEach(id => {
+      if (!id || participants[id]) return;
+      const pObj = updatedPlayers[id];
+      if (!pObj) return;
+      unusedBenchMap[id] = {
+        clubId,
+        isStarter: false,
+        enteredMinute: 0,
+        exitedMinute: 0,
+        minutesPlayed: 0,
+        playedPosition: pObj.position,
+        goals: 0,
+        assists: 0,
+        shots: 0,
+        shotsOnTarget: 0,
+        passesCompleted: 0,
+        passAccuracy: 0,
+        keyPasses: 0,
+        bigChancesCreated: 0,
+        dribblesCompleted: 0,
+        ballRecoveries: 0,
+        tackles: 0,
+        interceptions: 0,
+        clearances: 0,
+        errorsLeadingToGoal: 0,
+        saves: 0,
+        goalsConceded: 0,
+        yellowCards: 0,
+        redCards: 0,
+        rating: null,
+        ratingReason: '出場なし（ベンチ待機）',
+        cleanSheet: false,
+      };
+    });
+  };
 
   const substitutions: MatchSubstitutionRecord[] = [];
   const homePossession = params.homePossession ?? 50;
@@ -1114,11 +1239,16 @@ export function finalizeMatchResultAndPlayerStats(params: {
     if (e.type === 'sub') {
       const outId = e.subOutPlayerId || e.playerId;
       const inId = e.subInPlayerId;
+      let inheritedPos: Position | undefined;
       if (outId && participants[outId]) {
         participants[outId].exitedMinute = Math.min(matchEndMinute, Math.max(participants[outId].enteredMinute + 1, e.minute));
+        inheritedPos = participants[outId].playedPosition;
       }
       if (inId) {
         initParticipant(inId, e.clubId, false, Math.min(matchEndMinute - 1, Math.max(1, e.minute)));
+        if (inheritedPos && participants[inId] && updatedPlayers[inId]?.position !== 'GK') {
+          participants[inId].playedPosition = starterSlotPositions[inId] || inheritedPos;
+        }
         substitutions.push({
           minute: e.minute,
           clubId: e.clubId,
@@ -1126,7 +1256,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
           outPlayerName: e.subOutPlayerName || e.playerName || playersRegistry[outId]?.name || '',
           inPlayerId: inId,
           inPlayerName: e.subInPlayerName || playersRegistry[inId]?.name || '',
-          reason: e.reason || e.description
+          reason: e.reason || e.description,
         });
       }
       return;
@@ -1139,7 +1269,6 @@ export function finalizeMatchResultAndPlayerStats(params: {
         ps.goals += 1;
         ps.shots += 1;
         ps.shotsOnTarget += 1;
-        ps.rating = Math.min(9.9, +(ps.rating + 1.2).toFixed(1));
         if (e.clubId === homeClub.id) {
           countedShotsHome++;
           countedOnTargetHome++;
@@ -1152,8 +1281,16 @@ export function finalizeMatchResultAndPlayerStats(params: {
         initParticipant(e.assistPlayerId, e.clubId, false, 0);
         const aps = participants[e.assistPlayerId];
         aps.assists += 1;
-        aps.rating = Math.min(9.6, +(aps.rating + 0.6).toFixed(1));
+        aps.keyPasses = (aps.keyPasses || 0) + 1;
+        aps.bigChancesCreated = (aps.bigChancesCreated || 0) + 1;
       }
+      return;
+    }
+
+    if (e.type === 'big_chance' && e.playerId) {
+      initParticipant(e.playerId, e.clubId, false, 0);
+      participants[e.playerId].keyPasses = (participants[e.playerId].keyPasses || 0) + 1;
+      participants[e.playerId].bigChancesCreated = (participants[e.playerId].bigChancesCreated || 0) + 1;
       return;
     }
 
@@ -1161,7 +1298,6 @@ export function finalizeMatchResultAndPlayerStats(params: {
       initParticipant(e.playerId, e.clubId, false, 0);
       const gkPs = participants[e.playerId];
       gkPs.saves += 1;
-      gkPs.rating = Math.min(9.3, +(gkPs.rating + 0.4).toFixed(1));
       if (e.clubId === homeClub.id) {
         countedShotsAway++;
         countedOnTargetAway++;
@@ -1183,7 +1319,6 @@ export function finalizeMatchResultAndPlayerStats(params: {
     if (e.type === 'yellow_card' && e.playerId) {
       initParticipant(e.playerId, e.clubId, false, 0);
       participants[e.playerId].yellowCards += 1;
-      participants[e.playerId].rating = Math.max(4.5, +(participants[e.playerId].rating - 0.2).toFixed(1));
       if (e.clubId === homeClub.id) countedFoulsHome++;
       else countedFoulsAway++;
       return;
@@ -1195,28 +1330,34 @@ export function finalizeMatchResultAndPlayerStats(params: {
       if (e.type === 'second_yellow') ps.yellowCards += 1;
       ps.redCards += 1;
       ps.exitedMinute = Math.min(matchEndMinute, Math.max(ps.enteredMinute + 1, e.minute));
-      ps.rating = Math.max(3.8, +(ps.rating - 0.8).toFixed(1));
       if (e.clubId === homeClub.id) countedFoulsHome++;
       else countedFoulsAway++;
 
-      if (updatedPlayers[e.playerId]) {
+      if (updatedPlayers[e.playerId] && !isPreseason && !isNationalMatch) {
         const baseP = updatedPlayers[e.playerId];
         const cardDetails = determineRedCardSeverityAndSuspension(e.type === 'second_yellow', rng);
-        const existingSuspMatches = baseP.suspension?.matchesRemaining || 0;
-        if (!baseP.suspension?.isSuspended || existingSuspMatches === 0) {
+        const existingScoped = baseP.suspension?.competitionSuspensions?.[compCat] || 0;
+        if (existingScoped === 0) {
+          const nextCompMap = {
+            ...(baseP.suspension?.competitionSuspensions || {}),
+            [compCat]: cardDetails.matchesRemaining,
+          };
+          const maxRemaining = Math.max(
+            cardDetails.matchesRemaining,
+            ...Object.values(nextCompMap).map(v => v || 0),
+          );
           updatedPlayers[e.playerId] = {
             ...baseP,
             squadStatus: 'OUT_OF_SQUAD',
             suspension: {
+              ...baseP.suspension,
               isSuspended: true,
-              matchesRemaining: cardDetails.matchesRemaining,
+              matchesRemaining: maxRemaining,
               reason: cardDetails.reason,
               competitionCategory: compCat,
-              competitionSuspensions: {
-                ...(baseP.suspension?.competitionSuspensions || {}),
-                [compCat]: cardDetails.matchesRemaining
-              }
-            }
+              competitionSuspensions: nextCompMap,
+              processedMatchIds: [...(baseP.suspension?.processedMatchIds || []), fixture.id],
+            },
           };
         }
       }
@@ -1243,16 +1384,20 @@ export function finalizeMatchResultAndPlayerStats(params: {
               isInjured: true,
               type: chosenInj.name,
               recoveryDays: chosenInj.days,
-              returnDate
+              returnDate,
             },
-            squadStatus: 'OUT_OF_SQUAD'
+            squadStatus: 'OUT_OF_SQUAD',
           };
         }
       }
     }
   });
 
-  // Finalize minutes, per-player shots/passes, clean sheets, ratings
+  // Register unused bench after processing all substitutions
+  registerBenchUnused(homeTactics?.lineup?.bench || [], homeClub.id);
+  registerBenchUnused(awayTactics?.lineup?.bench || [], awayClub.id);
+
+  // Finalize minutes, rich role actions, clean sheets, and position-weighted ratings
   const playerRatings: Record<string, number> = {};
   let bestRating = 0;
   let motmId = initialHomeStarterIds[0] || Object.keys(participants)[0];
@@ -1268,41 +1413,196 @@ export function finalizeMatchResultAndPlayerStats(params: {
       ps.shotsOnTarget = Math.max(ps.shotsOnTarget, params.playerShotsOnTarget[pId]);
     }
 
-    const pos = pObj?.position || 'CM';
-    const isDefenderOrGk = pos === 'GK' || ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(pos);
+    const pos = ps.playedPosition || pObj?.position || 'CM';
+    const role = getRoleCategory(pos);
+    const isDefenderOrGk = role === 'GK' || role === 'DF';
     const concededByClub = ps.clubId === homeClub.id ? awayScore : homeScore;
+    const scoredByClub = ps.clubId === homeClub.id ? homeScore : awayScore;
+    ps.goalsConceded = concededByClub;
     ps.cleanSheet = isDefenderOrGk && concededByClub === 0 && ps.minutesPlayed >= 30;
 
-    if (ps.cleanSheet) {
-      ps.rating = Math.min(9.5, +(ps.rating + 0.4).toFixed(1));
+    const teamPoss = ps.clubId === homeClub.id ? homePossession : 100 - homePossession;
+    const posPassRate = role === 'GK' ? 0.28 : role === 'MF' ? 0.68 : role === 'DF' ? 0.56 : 0.42;
+    const minFraction = ps.minutesPlayed / 90;
+    const passingSkill = pObj?.passing || 72;
+    const dribbleSkill = pObj?.dribbling || 72;
+    const defSkill = pObj?.defending || 68;
+    const physSkill = pObj?.physical || 72;
+
+    const passAccuracyVal = Math.max(
+      52,
+      Math.min(96, Math.round(66 + (passingSkill - 65) * 0.48 + (rng() - 0.5) * 10)),
+    );
+    const passAttempts = Math.max(
+      2,
+      Math.round(minFraction * teamPoss * posPassRate * (0.85 + rng() * 0.3)),
+    );
+    ps.passesCompleted = Math.max(1, Math.round(passAttempts * (passAccuracyVal / 100)));
+    ps.passAccuracy = passAccuracyVal;
+
+    // Position-calibrated action metrics
+    if (role === 'MF' || role === 'FW') {
+      const extraKeyPasses = Math.floor(minFraction * ((passingSkill / 70) * (role === 'MF' ? 2.1 : 1.4)) * (0.4 + rng() * 0.9));
+      ps.keyPasses = Math.max(ps.keyPasses || 0, ps.assists + extraKeyPasses);
+      if (ps.assists === 0 && ps.keyPasses >= 3 && rng() < 0.42) {
+        ps.bigChancesCreated = (ps.bigChancesCreated || 0) + 1;
+      }
+      ps.dribblesCompleted = Math.max(0, Math.round(minFraction * (dribbleSkill / 68) * (role === 'FW' ? 2.4 : 1.8) * (0.3 + rng() * 0.95)));
+    } else {
+      ps.dribblesCompleted = Math.max(0, Math.round(minFraction * (dribbleSkill / 85) * 0.9 * rng()));
     }
 
-    const teamPoss = ps.clubId === homeClub.id ? homePossession : 100 - homePossession;
-    const posPassRate = pos === 'GK' ? 0.28 : ['CB', 'CDM', 'CM'].includes(pos) ? 0.65 : 0.44;
-    ps.passesCompleted = Math.max(1, Math.round((ps.minutesPlayed / 90) * teamPoss * posPassRate * (0.85 + rng() * 0.3)));
+    if (role === 'DF' || role === 'MF') {
+      ps.tackles = Math.max(0, Math.round(minFraction * (defSkill / 66) * (role === 'DF' ? 2.6 : 1.9) * (0.4 + rng() * 0.9)));
+      ps.interceptions = Math.max(0, Math.round(minFraction * (defSkill / 68) * (role === 'DF' ? 2.2 : 1.6) * (0.35 + rng() * 0.9)));
+      ps.clearances = role === 'DF' ? Math.max(0, Math.round(minFraction * (physSkill / 64) * 3.1 * (0.4 + rng() * 0.9))) : Math.round(minFraction * rng());
+      ps.ballRecoveries = Math.max(0, Math.round(minFraction * ((defSkill + physSkill) / 130) * (role === 'MF' ? 4.4 : 3.6) * (0.45 + rng() * 0.8)));
+    } else if (role === 'FW') {
+      ps.tackles = Math.round(minFraction * 0.9 * rng());
+      ps.interceptions = Math.round(minFraction * 0.6 * rng());
+      ps.ballRecoveries = Math.round(minFraction * 2.1 * rng());
+    } else {
+      ps.ballRecoveries = Math.max(1, Math.round(minFraction * 4.5));
+    }
 
-    playerRatings[pId] = ps.rating;
-    if (ps.rating > bestRating) {
-      bestRating = ps.rating;
-      motmId = pId;
+    // Rare error leading to goal when conceding heavily
+    const errorProb =
+      concededByClub >= 3 && (role === 'GK' || role === 'DF')
+        ? 0.09
+        : concededByClub >= 2 && (role === 'GK' || role === 'DF')
+          ? 0.04
+          : 0.008;
+    ps.errorsLeadingToGoal = ps.minutesPlayed >= 30 && rng() < errorProb ? 1 : 0;
+
+    if (pObj) {
+      const computedRating = computePlayerMatchRating({
+        player: pObj,
+        position: pos,
+        minutesPlayed: ps.minutesPlayed,
+        isStarter: ps.isStarter,
+        goals: ps.goals,
+        assists: ps.assists,
+        shots: ps.shots,
+        shotsOnTarget: ps.shotsOnTarget,
+        passesCompleted: ps.passesCompleted,
+        passAttempts,
+        keyPasses: ps.keyPasses || 0,
+        bigChancesCreated: ps.bigChancesCreated || 0,
+        dribblesCompleted: ps.dribblesCompleted || 0,
+        ballRecoveries: ps.ballRecoveries || 0,
+        tackles: ps.tackles || 0,
+        interceptions: ps.interceptions || 0,
+        clearances: ps.clearances || 0,
+        saves: ps.saves,
+        goalsConceded: concededByClub,
+        errorsLeadingToGoal: ps.errorsLeadingToGoal || 0,
+        yellowCards: ps.yellowCards,
+        redCards: ps.redCards,
+        cleanSheet: ps.cleanSheet,
+        teamGoals: scoredByClub,
+        opponentGoals: concededByClub,
+      });
+      ps.rating = computedRating;
+      ps.ratingReason = buildMatchRatingReason(pObj, ps, scoredByClub, concededByClub);
+    }
+
+    if (ps.rating !== null) {
+      playerRatings[pId] = ps.rating;
+      const teamWon = scoredByClub > concededByClub;
+      const motmScore = ps.rating + (teamWon ? 0.15 : 0) + ps.goals * 0.08 + ps.assists * 0.05;
+      if (motmScore > bestRating) {
+        bestRating = motmScore;
+        motmId = pId;
+      }
     }
   });
 
-  // Apply cumulative stats, fatigue, and OVR growth for ALL match participants (starters + subs)
+  const combinedMatchStats: Record<string, PlayerMatchStatSummary> = {
+    ...unusedBenchMap,
+    ...participants,
+  };
+
+  const matchAwards = computeMatchStandouts({
+    playerMatchStats: combinedMatchStats,
+    players: updatedPlayers,
+    clubs: { [homeClub.id]: homeClub, [awayClub.id]: awayClub },
+    homeClubId: homeClub.id,
+    awayClubId: awayClub.id,
+    homeScore,
+    awayScore,
+  });
+  if (matchAwards.motm?.playerId) {
+    motmId = matchAwards.motm.playerId;
+  }
+
+  // Apply cumulative stats, fatigue, position proficiency growth, and OVR growth for ALL participants
+  const updateStatBucket = (
+    bucket: PlayerStats | undefined,
+    ps: PlayerMatchStatSummary,
+    conceded: number,
+    isGk: boolean,
+    isMotm: boolean,
+  ): PlayerStats => {
+    const base: PlayerStats = bucket
+      ? { ...bucket }
+      : {
+          appearances: 0,
+          starts: 0,
+          subAppearances: 0,
+          minutes: 0,
+          goals: 0,
+          assists: 0,
+          cleanSheets: 0,
+          yellowCards: 0,
+          redCards: 0,
+          avgRating: 0,
+          highestRating: 0,
+          lowestRating: 0,
+          motmAwards: 0,
+          saves: 0,
+          goalsConceded: 0,
+        };
+    const r = ps.rating ?? 6.5;
+    const prevApps = base.appearances || 0;
+    const prevAvg = base.avgRating || 6.5;
+    base.appearances = prevApps + 1;
+    base.starts = (base.starts || 0) + (ps.isStarter ? 1 : 0);
+    base.subAppearances = (base.subAppearances || 0) + (!ps.isStarter ? 1 : 0);
+    base.minutes = (base.minutes || 0) + ps.minutesPlayed;
+    base.goals = (base.goals || 0) + ps.goals;
+    base.assists = (base.assists || 0) + ps.assists;
+    base.saves = (base.saves || 0) + ps.saves;
+    base.yellowCards = (base.yellowCards || 0) + ps.yellowCards;
+    base.redCards = (base.redCards || 0) + ps.redCards;
+    base.avgRating = +((prevAvg * prevApps + r) / (prevApps + 1)).toFixed(2);
+    if (ps.rating !== null) {
+      base.highestRating = base.highestRating && base.highestRating > 0 ? Math.max(base.highestRating, ps.rating) : ps.rating;
+      base.lowestRating = base.lowestRating && base.lowestRating > 0 ? Math.min(base.lowestRating, ps.rating) : ps.rating;
+    }
+    if (isMotm) {
+      base.motmAwards = (base.motmAwards || 0) + 1;
+    }
+    if (ps.cleanSheet) base.cleanSheets = (base.cleanSheets || 0) + 1;
+    if (isGk) {
+      base.goalsConceded = (base.goalsConceded || 0) + conceded;
+    }
+    return base;
+  };
+
   Object.entries(participants).forEach(([pId, ps]) => {
     const existing = updatedPlayers[pId];
-    if (!existing || pId.startsWith('euro_synth_')) return;
+    if (!existing) return;
 
-    const updated: Player = {
+    let updated: Player = {
       ...existing,
       stats: { ...existing.stats },
       preseasonStats: existing.preseasonStats ? { ...existing.preseasonStats } : undefined,
-      competitionStats: existing.competitionStats ? { ...existing.competitionStats } : {}
+      competitionStats: existing.competitionStats ? { ...existing.competitionStats } : {},
     };
 
     const teamTactics = ps.clubId === homeClub.id ? homeTactics : awayTactics;
     const starterSlot = (teamTactics.lineup?.starters || []).find(s => s.playerId === pId);
-    const matchRolePosition = starterSlot?.position || existing.position;
+    const matchRolePosition = ps.playedPosition || starterSlot?.position || existing.position;
     const fixtureDateStr = fixture.date || '2026-08-01';
     const recentDates = (existing.recentMatchDates || []).filter(d => {
       const diff = Math.round((new Date(fixtureDateStr).getTime() - new Date(d).getTime()) / (1000 * 3600 * 24));
@@ -1314,6 +1614,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
     }).length;
 
     if (existing.lastFatigueAppliedFixtureId !== fixture.id) {
+      const startAvailStamina = Math.max(0, Math.min(100, 100 - Math.round(existing.fatigue || 0)));
       const calculatedFatigueDelta = calculateMatchFatigueDelta(
         existing,
         ps.minutesPlayed,
@@ -1321,90 +1622,81 @@ export function finalizeMatchResultAndPlayerStats(params: {
         !ps.isStarter,
         {
           matchPosition: matchRolePosition,
-          congestionMatches: recent6DaysCount
-        }
+          congestionMatches: recent6DaysCount,
+          fatigueRateMultiplier: fatigueRateMultiplier ?? 1.0
+        },
       );
-      updated.fatigue = Math.max(0, Math.min(100, (updated.fatigue || 0) + calculatedFatigueDelta));
+      const nextFatigue = Math.max(0, Math.min(100, Math.round((updated.fatigue || 0) + calculatedFatigueDelta)));
+      const endAvailStamina = Math.max(0, Math.min(100, 100 - nextFatigue));
+      const baseNaturalStam = existing.stamina ?? computeIndividualBaseStamina(existing);
+
+      updated.fatigue = nextFatigue;
+      updated.stamina = baseNaturalStam;
+      updated.maxStamina = existing.maxStamina ?? baseNaturalStam;
+      updated.matchStartStamina = startAvailStamina;
+      updated.matchEndStamina = endAvailStamina;
+      updated.currentMatchStamina = endAvailStamina;
+      updated.inMatchStamina = endAvailStamina;
+      updated.accumulatedFatigue = nextFatigue;
+      updated.recoveryState = deriveRecoveryStateLabel(nextFatigue);
+      updated.recentMinutesPlayed = Math.min(600, (existing.recentMinutesPlayed || 0) + ps.minutesPlayed);
+      updated.recentMatchesCount = recentDates.length + 1;
       updated.lastMatchDate = fixtureDateStr;
       updated.recentMatchDates = [...recentDates, fixtureDateStr].slice(-6);
       updated.lastFatigueAppliedFixtureId = fixture.id;
     }
 
     const conceded = ps.clubId === homeClub.id ? awayScore : homeScore;
+    const isMotm = motmId === pId;
+    const isGk = existing.position === 'GK';
 
-    if (isPreseason) {
-      if (!updated.preseasonStats) {
-        updated.preseasonStats = {
-          appearances: 0, starts: 0, minutes: 0, goals: 0, assists: 0,
-          cleanSheets: 0, yellowCards: 0, redCards: 0, avgRating: 0, saves: 0, goalsConceded: 0
-        };
+    if (isNationalMatch) {
+      // Strictly isolate National Team stats from Club Season Stats (Requirement 【9】【15】)
+      updated.nationalStats = updateStatBucket(updated.nationalStats, ps, conceded, isGk, isMotm);
+      updated.nationalCareerStats = updateStatBucket(updated.nationalCareerStats, ps, conceded, isGk, isMotm);
+      updated.nationalCaps = (updated.nationalCaps || 0) + 1;
+      updated.nationalGoals = (updated.nationalGoals || 0) + ps.goals;
+      const nationCode = ps.clubId;
+      if (!updated.nationalTeamLockedCode && nationCode) {
+        updated.nationalTeamLockedCode = nationCode;
       }
-      const prevApps = updated.preseasonStats.appearances;
-      const prevAvg = updated.preseasonStats.avgRating || 6.5;
-      updated.preseasonStats.appearances += 1;
-      updated.preseasonStats.starts += ps.isStarter ? 1 : 0;
-      updated.preseasonStats.minutes += ps.minutesPlayed;
-      updated.preseasonStats.goals += ps.goals;
-      updated.preseasonStats.assists += ps.assists;
-      updated.preseasonStats.saves = (updated.preseasonStats.saves || 0) + ps.saves;
-      updated.preseasonStats.yellowCards += ps.yellowCards;
-      updated.preseasonStats.redCards += ps.redCards;
-      updated.preseasonStats.avgRating = +((prevAvg * prevApps + ps.rating) / (prevApps + 1)).toFixed(2);
-      if (ps.cleanSheet) updated.preseasonStats.cleanSheets += 1;
-      if (existing.position === 'GK') {
-        updated.preseasonStats.goalsConceded = (updated.preseasonStats.goalsConceded || 0) + conceded;
-      }
+      updated.competitionStats = {
+        ...(updated.competitionStats || {}),
+        national_team: updateStatBucket(updated.competitionStats?.national_team, ps, conceded, isGk, isMotm),
+      };
+    } else if (isPreseason) {
+      updated.preseasonStats = updateStatBucket(updated.preseasonStats, ps, conceded, isGk, isMotm);
     } else {
-      const prevApps = updated.stats.appearances;
-      const prevAvg = updated.stats.avgRating || 6.5;
-      updated.stats.appearances += 1;
-      updated.stats.starts += ps.isStarter ? 1 : 0;
-      updated.stats.minutes += ps.minutesPlayed;
-      updated.stats.goals += ps.goals;
-      updated.stats.assists += ps.assists;
-      updated.stats.saves = (updated.stats.saves || 0) + ps.saves;
-      updated.stats.yellowCards += ps.yellowCards;
-      updated.stats.redCards += ps.redCards;
-      updated.stats.avgRating = +((prevAvg * prevApps + ps.rating) / (prevApps + 1)).toFixed(2);
-      if (ps.cleanSheet) updated.stats.cleanSheets += 1;
-      if (existing.position === 'GK') {
-        updated.stats.goalsConceded = (updated.stats.goalsConceded || 0) + conceded;
-      }
-
+      updated.stats = updateStatBucket(updated.stats, ps, conceded, isGk, isMotm);
       const compKey = fixture.competition;
-      const existingCs = updated.competitionStats![compKey]
-        ? { ...updated.competitionStats![compKey] }
-        : {
-            appearances: 0, starts: 0, minutes: 0, goals: 0, assists: 0,
-            cleanSheets: 0, yellowCards: 0, redCards: 0, avgRating: 0, saves: 0, goalsConceded: 0
-          };
-      const csPrevApps = existingCs.appearances;
-      const csPrevAvg = existingCs.avgRating || 6.5;
-      existingCs.appearances += 1;
-      existingCs.starts += ps.isStarter ? 1 : 0;
-      existingCs.minutes += ps.minutesPlayed;
-      existingCs.goals += ps.goals;
-      existingCs.assists += ps.assists;
-      existingCs.saves = (existingCs.saves || 0) + ps.saves;
-      existingCs.yellowCards += ps.yellowCards;
-      existingCs.redCards += ps.redCards;
-      existingCs.avgRating = +((csPrevAvg * csPrevApps + ps.rating) / (csPrevApps + 1)).toFixed(2);
-      if (ps.cleanSheet) existingCs.cleanSheets += 1;
-      if (existing.position === 'GK') {
-        existingCs.goalsConceded = (existingCs.goalsConceded || 0) + conceded;
-      }
-      updated.competitionStats![compKey] = existingCs;
+      updated.competitionStats![compKey] = updateStatBucket(
+        updated.competitionStats![compKey],
+        ps,
+        conceded,
+        isGk,
+        isMotm,
+      );
     }
 
+    // Apply gradual position proficiency growth when played outside natural position (Requirement 【7】)
+    const profRes = applyMatchPositionProficiencyGrowth(
+      updated,
+      matchRolePosition,
+      ps.minutesPlayed,
+      ps.rating,
+    );
+    updated = profRes.player;
+
+    const effectiveRating = ps.rating ?? 6.5;
     const growthResult = processPlayerPerformanceGrowth(updated, {
-      rating: ps.rating,
+      rating: effectiveRating,
       minutes: ps.minutesPlayed,
       goals: ps.goals,
       assists: ps.assists,
       cleanSheet: ps.cleanSheet,
-      isMotm: motmId === pId,
+      isMotm,
       saves: ps.saves,
-      passesCompleted: ps.passesCompleted
+      passesCompleted: ps.passesCompleted,
     });
     let progressed: Player = {
       ...updated,
@@ -1417,27 +1709,27 @@ export function finalizeMatchResultAndPlayerStats(params: {
       gk: growthResult.gk,
       exactOvr: growthResult.exactOvr,
       ovr: growthResult.ovr,
-      matchRatingsHistory: growthResult.matchRatingsHistory
+      matchRatingsHistory: growthResult.matchRatingsHistory,
     };
 
     const skillProg = processMatchSkillProgression(
       progressed,
       {
-        rating: ps.rating,
+        rating: effectiveRating,
         goals: ps.goals,
         assists: ps.assists,
         cleanSheet: ps.cleanSheet,
         saves: ps.saves,
-        isMotm: motmId === pId,
-        minutes: ps.minutesPlayed
+        isMotm,
+        minutes: ps.minutesPlayed,
       },
-      fixture.date
+      fixture.date,
     );
     progressed = syncPlayerGkAttributes(skillProg.player);
     progressed = recalculateDynamicMarketValue(
       progressed,
       fixture.date,
-      ps.goals > 0 || ps.rating >= 7.6 ? '公式戦での活躍に伴う市場価値上昇' : '公式戦パフォーマンス評価更新'
+      ps.goals > 0 || effectiveRating >= 7.6 ? '公式戦での活躍に伴う市場価値上昇' : '公式戦パフォーマンス評価更新',
     );
 
     updatedPlayers[pId] = progressed;
@@ -1467,8 +1759,9 @@ export function finalizeMatchResultAndPlayerStats(params: {
     passesCompleted: [Math.floor(homePossession * 8.5), Math.floor((100 - homePossession) * 8.5)],
     passAccuracy: [83 + Math.floor(rng() * 7), 81 + Math.floor(rng() * 7)],
     playerRatings,
+    matchAwards,
     substitutions,
-    playerMatchStats: participants
+    playerMatchStats: combinedMatchStats,
   };
 
   const updatedFixture: MatchFixture = {
@@ -1481,12 +1774,12 @@ export function finalizeMatchResultAndPlayerStats(params: {
     events,
     stats,
     motmPlayerId: motmId,
-    isResultApplied: false
+    isResultApplied: false,
   };
 
   return {
     fixture: updatedFixture,
-    updatedPlayers
+    updatedPlayers,
   };
 }
 
@@ -1516,120 +1809,29 @@ export function simulateFullMatch(
     hashStringToNumber(`${fixture.id}_${homeClub.id}_${awayClub.id}_${fixture.date || '2026-08-01'}_${startMinute}`);
   const rng = createPRNG(effectiveSeed);
 
-  const buildEphemeralTournamentSquad = (club: Club, seedBase: number): { starters: string[]; bench: string[] } => {
-    const r = club.tournamentRatings || {
-      overall: Math.max(66, Math.min(84, club.reputation || 75)),
-      attack: Math.max(66, Math.min(84, club.reputation || 75)),
-      midfield: Math.max(66, Math.min(84, club.reputation || 75)),
-      defense: Math.max(66, Math.min(84, club.reputation || 75)),
-      gk: Math.max(66, Math.min(84, club.reputation || 75))
-    };
-    const slotDefs: Array<{ pos: Player['position']; role: string; ovr: number }> = [
-      { pos: 'GK', role: 'GK', ovr: r.gk },
-      { pos: 'RB', role: 'RB', ovr: r.defense },
-      { pos: 'CB', role: 'CB', ovr: r.defense },
-      { pos: 'CB', role: 'CB', ovr: r.defense },
-      { pos: 'LB', role: 'LB', ovr: r.defense },
-      { pos: 'CDM', role: 'CDM', ovr: r.midfield },
-      { pos: 'CM', role: 'CM', ovr: r.midfield },
-      { pos: 'CAM', role: 'CAM', ovr: r.midfield },
-      { pos: 'RW', role: 'RW', ovr: r.attack },
-      { pos: 'ST', role: 'ST', ovr: r.attack },
-      { pos: 'LW', role: 'LW', ovr: r.attack },
-      { pos: 'GK', role: 'Sub GK', ovr: Math.max(62, r.gk - 3) },
-      { pos: 'CB', role: 'Sub DF', ovr: Math.max(62, r.defense - 3) },
-      { pos: 'CM', role: 'Sub MF', ovr: Math.max(62, r.midfield - 3) },
-      { pos: 'LW', role: 'Sub WG', ovr: Math.max(62, r.attack - 3) },
-      { pos: 'ST', role: 'Sub FW', ovr: Math.max(62, r.attack - 2) }
-    ];
-    const starters: string[] = [];
-    const bench: string[] = [];
-    slotDefs.forEach((def, idx) => {
-      const pId = `euro_synth_${club.id}_${idx}`;
-      const synthAge = 24 + ((seedBase + idx) % 6);
-      const synth: Player = {
-        id: pId,
-        name: `${club.shortName || club.name.slice(0, 3)} #${idx + 1} (${def.pos})`,
-        age: synthAge,
-        birthDate: `${2026 - synthAge}-06-15`,
-        nationality: club.country,
-        position: def.pos,
-        altPositions: [],
-        preferredFoot: idx % 4 === 0 ? '左' : '右',
-        ovr: def.ovr,
-        exactOvr: def.ovr,
-        potential: def.ovr + 2,
-        pace: def.ovr,
-        shooting: def.pos === 'ST' || def.pos === 'RW' || def.pos === 'LW' || def.pos === 'CAM' ? def.ovr : Math.max(55, def.ovr - 12),
-        passing: def.pos === 'CM' || def.pos === 'CAM' || def.pos === 'CDM' ? def.ovr : Math.max(60, def.ovr - 6),
-        dribbling: def.ovr - 2,
-        defending: def.pos === 'CB' || def.pos === 'LB' || def.pos === 'RB' || def.pos === 'CDM' ? def.ovr : Math.max(45, def.ovr - 22),
-        physical: def.ovr - 1,
-        stamina: 80,
-        gk: def.pos === 'GK' ? def.ovr : 20,
-        marketValue: 5_000_000,
-        wage: 25_000,
-        contractYears: 3,
-        clubId: club.id,
-        squadRole: idx < 11 ? '絶対的主力' : '控え・バックアップ',
-        playstyle: 'バランス型',
-        personality: 'プロフェッショナル',
-        managerTrust: 75,
-        relationships: [],
-        injury: { isInjured: false, recoveryDays: 0 },
-        suspension: { isSuspended: false, matchesRemaining: 0 },
-        isLoaned: false,
-        fatigue: 0,
-        condition: 'yellow',
-        squadStatus: idx < 11 ? 'STARTING' : 'BENCH',
-        shirtNumber: idx + 1,
-        stats: {
-          appearances: 0, starts: 0, minutes: 0, goals: 0, assists: 0,
-          cleanSheets: 0, yellowCards: 0, redCards: 0, avgRating: 0, saves: 0, goalsConceded: 0
-        },
-        isVerified: true,
-        verificationStatus: 'verified'
-      };
-      tempPlayers[pId] = synth;
-      if (idx < 11) starters.push(pId);
-      else bench.push(pId);
-    });
-    return { starters, bench };
-  };
-
   let effectiveHomeTactics = homeTactics;
   let effectiveAwayTactics = awayTactics;
 
-  const sanitizeStarters = (club: Club, tactics?: TeamTactics): { starters: string[]; updatedTactics?: TeamTactics } => {
-    if (club.isTournamentOnly || (club.league as string) === 'uefa-tournament') {
-      const synth = buildEphemeralTournamentSquad(club, effectiveSeed);
-      return {
-        starters: synth.starters,
-        updatedTactics: {
-          ...(tactics || homeTactics),
-          lineup: {
-            starters: synth.starters.map((pId, idx) => ({
-              playerId: pId,
-              position: tempPlayers[pId].position,
-              pitchX: 50,
-              pitchY: idx === 0 ? 92 : 50
-            })),
-            bench: synth.bench,
-            reserves: []
-          }
-        }
-      };
-    }
+  const isPlayerAvailableForThisFixture = (p: Player | undefined, club: Club): boolean => {
+    if (!p) return false;
+    if (p.injuryStatus === 'INJURED' || p.injury?.isInjured) return false;
+    if (!fixture.isNationalTeamMatch && p.clubId !== club.id) return false;
+    if (isPlayerSuspendedForCompetition(p, fixture.competition).isSuspended) return false;
+    return true;
+  };
 
+  const sanitizeStarters = (club: Club, tactics?: TeamTactics): { starters: string[]; updatedTactics?: TeamTactics } => {
     const rawStarters = (tactics?.lineup?.starters || [])
       .map((s: any) => (typeof s === 'string' ? s : s?.playerId))
       .filter(Boolean);
     const valid: string[] = [];
-    const clubPlayerIds = club?.playerIds || [];
+    const clubPlayerIds = (club?.playerIds && club.playerIds.length > 0)
+      ? club.playerIds
+      : Object.values(tempPlayers).filter(p => p.clubId === club.id).map(p => p.id);
 
     rawStarters.forEach(pId => {
       const p = tempPlayers[pId];
-      if (p && p.injuryStatus !== 'INJURED' && !p.injury?.isInjured && !p.suspension?.isSuspended && p.clubId === club.id) {
+      if (isPlayerAvailableForThisFixture(p, club)) {
         valid.push(pId);
       }
     });
@@ -1639,9 +1841,19 @@ export function simulateFullMatch(
         if (valid.length >= 11) break;
         if (!valid.includes(pId)) {
           const p = tempPlayers[pId];
-          if (p && p.injuryStatus !== 'INJURED' && !p.injury?.isInjured && !p.suspension?.isSuspended) {
+          if (isPlayerAvailableForThisFixture(p, club)) {
             valid.push(pId);
           }
+        }
+      }
+    }
+
+    // Fallback: if club somehow had <11 healthy, fill from remaining club players so match never crashes
+    if (startMinute === 0 && valid.length < 11) {
+      for (const pId of clubPlayerIds) {
+        if (valid.length >= 11) break;
+        if (!valid.includes(pId) && tempPlayers[pId]) {
+          valid.push(pId);
         }
       }
     }
@@ -1755,16 +1967,12 @@ export function simulateFullMatch(
       }, 0) / filtered.length;
     };
 
-    const isGroupB = Boolean(clubObj?.isTournamentOnly && clubObj?.tournamentRatings);
-    const tr = clubObj?.tournamentRatings;
-    const fwPower = isGroupB && tr ? tr.attack : getSkillWeightedSubRating(['ST', 'CF', 'RW', 'LW'], 'fw', 72);
-    const mfPower = isGroupB && tr ? tr.midfield : getSkillWeightedSubRating(['CAM', 'CM', 'CDM', 'RM', 'LM'], 'mf', 72);
-    const dfPower = isGroupB && tr ? tr.defense : getSkillWeightedSubRating(['CB', 'RB', 'LB', 'LWB', 'RWB'], 'df', 72);
+    const fwPower = getSkillWeightedSubRating(['ST', 'CF', 'RW', 'LW'], 'fw', 72);
+    const mfPower = getSkillWeightedSubRating(['CAM', 'CM', 'CDM', 'RM', 'LM'], 'mf', 72);
+    const dfPower = getSkillWeightedSubRating(['CB', 'RB', 'LB', 'LWB', 'RWB'], 'df', 72);
     const gkPlayer = pitchList.find(p => p.position === 'GK');
     const gkMods = gkPlayer ? getPlayerSkillMatchModifiers(gkPlayer, { minute, isHome: isHomeTeam, goalDiff }) : null;
-    const gkPower = isGroupB && tr
-      ? tr.gk
-      : (gkPlayer?.ovr || 72) * (gkMods ? (gkMods.gkSaveMult * 0.65 + gkMods.gk1v1Mult * 0.2 + gkMods.gkCrossMult * 0.15) : 1.0);
+    const gkPower = (gkPlayer?.ovr || 72) * (gkMods ? (gkMods.gkSaveMult * 0.65 + gkMods.gk1v1Mult * 0.2 + gkMods.gkCrossMult * 0.15) : 1.0);
     const profile = getFormationProfile(tactics, pitchList);
     const freshMult = 1 + Math.min(0.06, freshBoostCount * 0.015);
 
@@ -1789,6 +1997,8 @@ export function simulateFullMatch(
   let homeFouls = 0;
   let awayFouls = 0;
 
+  const playerGoals: Record<string, number> = {};
+  const playerAssists: Record<string, number> = {};
   const playerShots: Record<string, number> = {};
   const playerShotsOnTarget: Record<string, number> = {};
   const yellowCardCounts: Record<string, number> = {};
@@ -1821,8 +2031,12 @@ export function simulateFullMatch(
         else awayScore++;
       }
       if (e.playerId) {
+        playerGoals[e.playerId] = (playerGoals[e.playerId] || 0) + 1;
         playerShots[e.playerId] = (playerShots[e.playerId] || 0) + 1;
         playerShotsOnTarget[e.playerId] = (playerShotsOnTarget[e.playerId] || 0) + 1;
+      }
+      if (e.assistPlayerId) {
+        playerAssists[e.assistPlayerId] = (playerAssists[e.assistPlayerId] || 0) + 1;
       }
       if (e.clubId === homeClub.id) {
         homeShots++;
@@ -1834,7 +2048,20 @@ export function simulateFullMatch(
     }
   });
 
-  const subCheckpoints = (options?.forcedSubMinutes || [45, 58, 69, 79, 86]).slice().sort((a, b) => a - b);
+  const buildDynamicSubCheckpoints = (clubId: string): number[] => {
+    if (options?.forcedSubMinutes && options.forcedSubMinutes.length > 0) {
+      return options.forcedSubMinutes.slice().sort((a, b) => a - b);
+    }
+    const h = hashStringToNumber(`${clubId}_${fixture.id}_${effectiveSeed}`);
+    const w2 = 54 + (h % 7);             // 54..60
+    const w3 = 63 + ((h >> 3) % 7);      // 63..69
+    const w4 = 72 + ((h >> 6) % 7);      // 72..78
+    const w5 = 81 + ((h >> 9) % 7);      // 81..87
+    return [45, w2, w3, w4, w5];
+  };
+
+  const homeSubCheckpoints = buildDynamicSubCheckpoints(homeClub.id);
+  const awaySubCheckpoints = buildDynamicSubCheckpoints(awayClub.id);
   const existingHomeSubs = events.filter(e => e.type === 'sub' && e.clubId === homeClub.id);
   const existingAwaySubs = events.filter(e => e.type === 'sub' && e.clubId === awayClub.id);
   let homeSubCount = existingHomeSubs.length;
@@ -1846,11 +2073,11 @@ export function simulateFullMatch(
   const triggeredAwaySubWindows = new Set<number>();
 
   // Prevent re-running past sub windows when resuming after minute > window
-  subCheckpoints.forEach(cp => {
-    if (cp <= startMinute) {
-      triggeredHomeSubWindows.add(cp);
-      triggeredAwaySubWindows.add(cp);
-    }
+  homeSubCheckpoints.forEach(cp => {
+    if (cp <= startMinute) triggeredHomeSubWindows.add(cp);
+  });
+  awaySubCheckpoints.forEach(cp => {
+    if (cp <= startMinute) triggeredAwaySubWindows.add(cp);
   });
 
   const executeSingleAiSubAtMinute = (
@@ -1870,7 +2097,7 @@ export function simulateFullMatch(
           p &&
           p.position !== 'GK' &&
           !p.injury?.isInjured &&
-          !p.suspension?.isSuspended &&
+          !isPlayerSuspendedForCompetition(p, fixture.competition).isSuspended &&
           !usedBenchSet.has(p.id) &&
           !subbedOutSet.has(p.id) &&
           !pitchIds.includes(p.id)
@@ -1884,52 +2111,107 @@ export function simulateFullMatch(
 
     if (candidates.length === 0) return { didSub: false, newPitchIds: pitchIds, urgentRemaining: false };
 
+    // Club / Manager tactical substitution tendency profile
+    const clubHash = hashStringToNumber(teamClub.id);
+    const managerBias = (clubHash % 3); // 0: proactive/rotator, 1: balanced, 2: starter-loyal
+    const isHighPress = tactics.instructions.pressIntensity === 'ハイプレス';
+    const isAttackingTactic = ['ポゼッション', 'ハイプレス', 'ゲーゲンプレス', 'サイドアタック'].includes(tactics.instructions.attackingStyle);
+    const isDefensiveTactic = tactics.instructions.defensiveLine === '低め' || tactics.instructions.attackingStyle === 'カウンター';
+
     const evaluateCandidate = (p: Player) => {
       const baseFatigue = p.fatigue || 0;
-      const staminaBase = p.stamina || p.physical || 75;
+      const staminaBase = p.stamina || p.maxStamina || p.physical || 75;
       const slotPos = tactics.lineup?.starters?.find(s => s.playerId === p.id)?.position || p.position;
       const liveDrain = calculateMatchFatigueDelta(p, minute, tactics.instructions, false, {
-        matchPosition: slotPos
+        matchPosition: slotPos,
+        fatigueRateMultiplier: options?.fatigueRateMultiplier ?? 1.0
       });
       const liveFatigue = Math.min(100, baseFatigue + liveDrain);
 
-      // 4-tier priority scoring
+      // 4-tier fatigue priority scoring
       let score = liveFatigue;
-      if (liveFatigue >= 76 || (baseFatigue >= 62 && minute >= 45)) {
+      if (liveFatigue >= 68 || (baseFatigue >= 55 && minute >= 45)) {
         score += 55; // Priority 1: Red zone exhaustion
-      } else if (liveFatigue >= 60 || (minute >= 56 && liveFatigue >= 54 && staminaBase < 74)) {
+      } else if (liveFatigue >= 45 || (minute >= 56 && liveFatigue >= 38 && staminaBase < 76)) {
         score += 34; // Priority 2: Fatigue noticeably hurting performance
-      } else if (baseFatigue >= 38) {
+      } else if (baseFatigue >= 26) {
         score += 14; // Priority 4: Pre-match accumulated congestion fatigue
       }
 
-      if (staminaBase < 70 && minute >= 52) {
+      if (staminaBase < 72 && minute >= 52) {
         score += 12; // Priority 3: Low stamina attribute
       }
       if (yellowCardCounts[p.id]) {
-        score += 26; // Second yellow sending-off protection
+        // Higher risk aversion if leading or tactical manager
+        score += scoreDiff >= 0 ? 27 : 22;
       }
 
-      const isAttOrMid = ['ST', 'CF', 'LW', 'RW', 'CAM', 'CM', 'LM', 'RM'].includes(p.position);
-      const isDefOrMid = ['CB', 'LB', 'RB', 'LWB', 'RWB', 'CDM', 'CM'].includes(p.position);
-      if (scoreDiff < 0 && minute >= 62 && isAttOrMid) score += 8;
-      if (scoreDiff === 1 && minute >= 74 && isDefOrMid) score += 8;
+      // Live match performance / rating impact
+      const goals = playerGoals[p.id] || 0;
+      const assists = playerAssists[p.id] || 0;
+      const shots = playerShots[p.id] || 0;
+      const perfBonus = Math.min(28, goals * 18 + assists * 12);
+      if (liveFatigue < 76 && !yellowCardCounts[p.id]) {
+        score -= perfBonus; // Protect in-form scorers/creators
+      }
 
-      return { player: p, slotPos, score, liveFatigue, baseFatigue, hasYellow: Boolean(yellowCardCounts[p.id]) };
+      const isForwardSlot = ['ST', 'CF', 'LW', 'RW', 'CAM'].includes(slotPos);
+      const isDefOrHolding = ['CB', 'LB', 'RB', 'LWB', 'RWB', 'CDM'].includes(slotPos);
+      const isIneffectiveAttacker = isForwardSlot && minute >= 58 && goals === 0 && assists === 0 && shots === 0;
+      if (isIneffectiveAttacker && scoreDiff <= 0) {
+        score += 13; // Hook struggling attacker for fresh spark
+      }
+
+      // Scoreline & tactical philosophy context
+      if (scoreDiff < 0 && minute >= 58) {
+        if (isDefOrHolding && isAttackingTactic) score += 11;
+        if (isForwardSlot && isIneffectiveAttacker) score += 6;
+      } else if (scoreDiff >= 1 && minute >= 70) {
+        if (isForwardSlot && goals === 0) score += 11; // Sub attacker off to tighten midfield/defense
+        if (isDefensiveTactic && ['LW', 'RW', 'CAM'].includes(slotPos)) score += 6;
+      }
+
+      if (isHighPress && ['LW', 'RW', 'LM', 'RM', 'CM', 'CAM'].includes(slotPos) && minute >= 56) {
+        score += 7; // High-pressing wingers & mids rotate sooner
+      }
+      if (managerBias === 0 && minute >= 58 && liveFatigue >= 28) score += 4;
+      if (managerBias === 2 && liveFatigue < 48 && !yellowCardCounts[p.id]) score -= 5;
+
+      // Subtle deterministic jitter so same teams vary sub order across fixtures
+      const jitter = (rng() - 0.5) * 6;
+      score += jitter;
+
+      return {
+        player: p,
+        slotPos,
+        score,
+        liveFatigue,
+        baseFatigue,
+        hasYellow: Boolean(yellowCardCounts[p.id]),
+        isIneffectiveAttacker
+      };
     };
 
     const evaluated = candidates.map(evaluateCandidate).sort((a, b) => b.score - a.score);
 
-    // Filter eligible out-candidates in priority order (never bail after just evaluated[0])
+    // Filter eligible out-candidates in priority order
     const eligibleCandidates = evaluated.filter(cand => {
-      const isForcedMin = Boolean(options?.forcedSubMinutes?.includes(minute) && cand.liveFatigue >= 45);
+      const isForcedMin = Boolean(options?.forcedSubMinutes?.includes(minute) && cand.liveFatigue >= 30);
+      const tacticalSubTrigger =
+        (minute >= 60 && scoreDiff < 0 && (cand.isIneffectiveAttacker || (cand.liveFatigue >= 26 && ['CDM', 'LB', 'RB'].includes(cand.slotPos)))) ||
+        (minute >= 72 && scoreDiff >= 1 && cand.liveFatigue >= 24) ||
+        (minute >= 64 && managerBias === 0 && cand.liveFatigue >= 30);
       return (
         isForcedMin ||
-        cand.liveFatigue >= 58 ||
+        cand.liveFatigue >= 44 ||
         Boolean(cand.hasYellow && minute >= 45) ||
-        (minute === 45 && cand.liveFatigue >= 50) ||
-        (minute >= 66 && cand.liveFatigue >= 48) ||
-        (minute >= 76 && cand.liveFatigue >= 42)
+        tacticalSubTrigger ||
+        (minute === 45 && (cand.liveFatigue >= 38 || cand.baseFatigue >= 25)) ||
+        (minute >= 56 && cand.liveFatigue >= 33) ||
+        (minute >= 65 && cand.liveFatigue >= 27) ||
+        (minute >= 74 && (cand.liveFatigue >= 22 || scoreDiff !== 0)) ||
+        (minute >= 81 && cand.liveFatigue >= 17) ||
+        (minute >= 96 && cand.liveFatigue >= 20)
       );
     });
 
@@ -1939,18 +2221,31 @@ export function simulateFullMatch(
 
     let chosenOut: typeof eligibleCandidates[0] | null = null;
     let chosenIn: Player | null = null;
+    let chosenContextReason: 'chase' | 'protect' | 'spark' | 'default' = 'default';
 
     for (const cand of eligibleCandidates) {
       const outEffectiveOvr = getPositionFitOvr(cand.player, cand.slotPos).effectiveOvr;
+      const isChasingGoal = scoreDiff < 0 && minute >= 58;
+      const isProtectingLead = scoreDiff >= 1 && minute >= 70;
+
       const rankedBench = [...availableBench].sort((a, b) => {
         const scoreBench = (bp: Player) => {
           const fit = getPositionFitOvr(bp, cand.slotPos).effectiveOvr;
           const compatBonus = isPositionGroupCompatible(cand.slotPos, bp.position) ? 18 : 0;
           const fatiguePenalty = (bp.fatigue || 0) * 0.65;
           let contextBonus = 0;
-          if (scoreDiff < 0 && ['ST', 'CF', 'LW', 'RW', 'CAM'].includes(bp.position)) contextBonus += 6;
-          if (scoreDiff >= 1 && minute >= 72 && ['CB', 'CDM', 'LB', 'RB'].includes(bp.position)) contextBonus += 5;
-          return fit + compatBonus + contextBonus - fatiguePenalty;
+
+          if (isChasingGoal && ['ST', 'CF', 'LW', 'RW', 'CAM'].includes(bp.position)) {
+            contextBonus += 12 + ((bp.pace || bp.speed || 70) + (bp.shooting || 70) >= 150 ? 4 : 0);
+          } else if (isProtectingLead && ['CB', 'CDM', 'LB', 'RB', 'LWB', 'RWB'].includes(bp.position)) {
+            contextBonus += 11 + ((bp.defending || 70) >= 75 ? 4 : 0);
+          } else if (scoreDiff === 0 && minute >= 65 && ((bp.speed || 70) + (bp.dribble || 70) >= 152)) {
+            contextBonus += 6; // Super-sub pace impact in tight matches
+          }
+
+          if (managerBias === 0 && (bp.age || 25) <= 22) contextBonus += 3;
+          const benchJitter = (rng() - 0.5) * 4.5;
+          return fit + compatBonus + contextBonus - fatiguePenalty + benchJitter;
         };
         return scoreBench(b) - scoreBench(a);
       });
@@ -1959,7 +2254,16 @@ export function simulateFullMatch(
         if (bp.position === 'GK') return false;
         const inFitOvr = getPositionFitOvr(bp, cand.slotPos).effectiveOvr;
         const isBenchCompatible = isPositionGroupCompatible(cand.slotPos, bp.position);
-        if (!isBenchCompatible && inFitOvr < outEffectiveOvr - 14 && cand.liveFatigue < 72 && !cand.hasYellow) {
+        const allowAttackingSwap = isChasingGoal && minute >= 66 && ['ST', 'CF', 'LW', 'RW', 'CAM'].includes(bp.position) && cand.slotPos !== 'CB';
+        const allowDefensiveLock = isProtectingLead && minute >= 75 && ['CB', 'CDM', 'LB', 'RB'].includes(bp.position);
+        if (
+          !isBenchCompatible &&
+          !allowAttackingSwap &&
+          !allowDefensiveLock &&
+          inFitOvr < outEffectiveOvr - 14 &&
+          cand.liveFatigue < 72 &&
+          !cand.hasYellow
+        ) {
           return false;
         }
         return true;
@@ -1968,6 +2272,13 @@ export function simulateFullMatch(
       if (bestBench) {
         chosenOut = cand;
         chosenIn = bestBench;
+        if (isChasingGoal && ['ST', 'CF', 'LW', 'RW', 'CAM'].includes(bestBench.position)) {
+          chosenContextReason = 'chase';
+        } else if (isProtectingLead && ['CB', 'CDM', 'LB', 'RB', 'LWB', 'RWB'].includes(bestBench.position)) {
+          chosenContextReason = 'protect';
+        } else if (cand.isIneffectiveAttacker) {
+          chosenContextReason = 'spark';
+        }
         break;
       }
     }
@@ -1995,6 +2306,14 @@ export function simulateFullMatch(
       ? `疲労が大きくなったため（消耗度${Math.round(chosenOut.liveFatigue)}%）、${outPlayer.name}に代えて${inPlayer.name}を投入しました`
       : minute === 45
       ? `ハーフタイムでの戦術・コンディション調整のため、${outPlayer.name}に代えて${inPlayer.name}を投入しました`
+      : chosenContextReason === 'chase'
+      ? `ビハインドを挽回し攻撃力を高めるため、${outPlayer.name}に代えて${inPlayer.name}を投入しました`
+      : chosenContextReason === 'protect'
+      ? `リードを守り切る守備強化のため、${outPlayer.name}に代えて${inPlayer.name}を投入しました`
+      : chosenContextReason === 'spark'
+      ? `攻撃のリズムを活性化するため、${outPlayer.name}に代えてフレッシュな${inPlayer.name}を投入しました`
+      : minute > 90
+      ? `延長戦の運動量維持と勝負強さ発揮のため、${outPlayer.name}に代えて${inPlayer.name}を投入しました`
       : `終盤の運動量維持と戦術強化のため、${outPlayer.name}に代えて${inPlayer.name}を投入しました`;
 
     events.push({
@@ -2012,7 +2331,7 @@ export function simulateFullMatch(
     });
 
     const urgentRemaining = eligibleCandidates.some(
-      c => c.player.id !== outPlayer.id && (c.liveFatigue >= 66 || c.hasYellow)
+      c => c.player.id !== outPlayer.id && (c.liveFatigue >= 54 || c.hasYellow)
     );
 
     return { didSub: true, newPitchIds: updatedPitchIds, urgentRemaining };
@@ -2052,7 +2371,7 @@ export function simulateFullMatch(
     const eventMin = Math.max(startMinute + 1, Math.min(94, min + jitter));
 
     // CHRONOLOGICAL AI SUBSTITUTIONS (Max 5 subs across max 3 in-play stoppage windows + free 45' HT)
-    for (const subCheckpoint of subCheckpoints) {
+    for (const subCheckpoint of homeSubCheckpoints) {
       if (eventMin >= subCheckpoint) {
         const isHalftimeWindow = subCheckpoint === 45;
         if (
@@ -2091,7 +2410,12 @@ export function simulateFullMatch(
             homeRatings = computeTeamRatings(homePitchPlayers, effectiveHomeTactics, true, homeSubCount, eventMin, homeSubbedInIds, homeScore - awayScore, homeClub);
           }
         }
+      }
+    }
 
+    for (const subCheckpoint of awaySubCheckpoints) {
+      if (eventMin >= subCheckpoint) {
+        const isHalftimeWindow = subCheckpoint === 45;
         if (
           !triggeredAwaySubWindows.has(subCheckpoint) &&
           options?.skipAutoSubsForClubId !== awayClub.id &&
@@ -2174,6 +2498,8 @@ export function simulateFullMatch(
           homeScore++;
           const scorer = selectScorer(currentHomePitch, homeTactics, rng);
           const assister = selectAssister(currentHomePitch, scorer.id, rng);
+          playerGoals[scorer.id] = (playerGoals[scorer.id] || 0) + 1;
+          if (assister?.id) playerAssists[assister.id] = (playerAssists[assister.id] || 0) + 1;
           playerShots[scorer.id] = (playerShots[scorer.id] || 0) + 1;
           playerShotsOnTarget[scorer.id] = (playerShotsOnTarget[scorer.id] || 0) + 1;
 
@@ -2245,6 +2571,8 @@ export function simulateFullMatch(
           awayScore++;
           const scorer = selectScorer(currentAwayPitch, awayTactics, rng);
           const assister = selectAssister(currentAwayPitch, scorer.id, rng);
+          playerGoals[scorer.id] = (playerGoals[scorer.id] || 0) + 1;
+          if (assister?.id) playerAssists[assister.id] = (playerAssists[assister.id] || 0) + 1;
           playerShots[scorer.id] = (playerShots[scorer.id] || 0) + 1;
           playerShotsOnTarget[scorer.id] = (playerShotsOnTarget[scorer.id] || 0) + 1;
 
@@ -2401,18 +2729,24 @@ export function simulateFullMatch(
           if (!skipAiSubForClub) {
             if (isHome && homeSubCount < 5) {
               const idx = homePitchPlayers.indexOf(player.id);
+              const injuredSlotPos = homeTactics.lineup?.starters?.find(s => s.playerId === player.id)?.position || player.position;
               const benchIn = (homeTactics.lineup?.bench || [])
                 .map(id => tempPlayers[id])
-                .find(
+                .filter(
                   bp =>
                     bp &&
                     (isInjuredGk ? bp.position === 'GK' : bp.position !== 'GK') &&
                     !bp.injury?.isInjured &&
-                    !bp.suspension?.isSuspended &&
+                    !isPlayerSuspendedForCompetition(bp, fixture.competition).isSuspended &&
                     !usedHomeBenchIds.has(bp.id) &&
                     !subbedOutSet.has(bp.id) &&
                     !homePitchPlayers.includes(bp.id)
-                );
+                )
+                .sort((a, b) => {
+                  const scoreA = getPositionFitOvr(a, injuredSlotPos).effectiveOvr + (isPositionGroupCompatible(injuredSlotPos, a.position) ? 20 : 0) - (a.fatigue || 0) * 0.5;
+                  const scoreB = getPositionFitOvr(b, injuredSlotPos).effectiveOvr + (isPositionGroupCompatible(injuredSlotPos, b.position) ? 20 : 0) - (b.fatigue || 0) * 0.5;
+                  return scoreB - scoreA;
+                })[0];
               if (idx !== -1 && benchIn) {
                 homePitchPlayers[idx] = benchIn.id;
                 usedHomeBenchIds.add(benchIn.id);
@@ -2439,18 +2773,24 @@ export function simulateFullMatch(
               }
             } else if (!isHome && awaySubCount < 5) {
               const idx = awayPitchPlayers.indexOf(player.id);
+              const injuredSlotPos = awayTactics.lineup?.starters?.find(s => s.playerId === player.id)?.position || player.position;
               const benchIn = (awayTactics.lineup?.bench || [])
                 .map(id => tempPlayers[id])
-                .find(
+                .filter(
                   bp =>
                     bp &&
                     (isInjuredGk ? bp.position === 'GK' : bp.position !== 'GK') &&
                     !bp.injury?.isInjured &&
-                    !bp.suspension?.isSuspended &&
+                    !isPlayerSuspendedForCompetition(bp, fixture.competition).isSuspended &&
                     !usedAwayBenchIds.has(bp.id) &&
                     !subbedOutSet.has(bp.id) &&
                     !awayPitchPlayers.includes(bp.id)
-                );
+                )
+                .sort((a, b) => {
+                  const scoreA = getPositionFitOvr(a, injuredSlotPos).effectiveOvr + (isPositionGroupCompatible(injuredSlotPos, a.position) ? 20 : 0) - (a.fatigue || 0) * 0.5;
+                  const scoreB = getPositionFitOvr(b, injuredSlotPos).effectiveOvr + (isPositionGroupCompatible(injuredSlotPos, b.position) ? 20 : 0) - (b.fatigue || 0) * 0.5;
+                  return scoreB - scoreA;
+                })[0];
               if (idx !== -1 && benchIn) {
                 awayPitchPlayers[idx] = benchIn.id;
                 usedAwayBenchIds.add(benchIn.id);
@@ -2512,6 +2852,39 @@ export function simulateFullMatch(
 
   if (needsExtraTime) {
     extraTimePlayed = true;
+    // Allow 1 extra-time AI tactical/fatigue substitution window if subs remain
+    const etSubMin = 99 + Math.floor(rng() * 8);
+    if (options?.skipAutoSubsForClubId !== homeClub.id && homeSubCount < 5) {
+      const etHomeSub = executeSingleAiSubAtMinute(
+        homeClub,
+        homePitchPlayers,
+        effectiveHomeTactics,
+        usedHomeBenchIds,
+        homeSubbedInIds,
+        etSubMin,
+        homeScore - awayScore
+      );
+      if (etHomeSub.didSub) {
+        homePitchPlayers = etHomeSub.newPitchIds;
+        homeSubCount++;
+      }
+    }
+    if (options?.skipAutoSubsForClubId !== awayClub.id && awaySubCount < 5) {
+      const etAwaySub = executeSingleAiSubAtMinute(
+        awayClub,
+        awayPitchPlayers,
+        effectiveAwayTactics,
+        usedAwayBenchIds,
+        awaySubbedInIds,
+        etSubMin + 2,
+        awayScore - homeScore
+      );
+      if (etAwaySub.didSub) {
+        awayPitchPlayers = etAwaySub.newPitchIds;
+        awaySubCount++;
+      }
+    }
+
     const etHomePitch = homePitchPlayers.map(id => tempPlayers[id]).filter(Boolean);
     const etAwayPitch = awayPitchPlayers.map(id => tempPlayers[id]).filter(Boolean);
 
@@ -2645,7 +3018,8 @@ export function simulateFullMatch(
     homeFouls,
     awayFouls,
     playerShots,
-    playerShotsOnTarget
+    playerShotsOnTarget,
+    fatigueRateMultiplier: options?.fatigueRateMultiplier
   });
 }
 
@@ -2791,6 +3165,7 @@ export interface MatchFatigueContext {
   counterUrgency?: string;
   matchPosition?: Position | string;
   congestionMatches?: number;
+  fatigueRateMultiplier?: number;
 }
 
 export function calculateMatchFatigueDelta(
@@ -2802,39 +3177,39 @@ export function calculateMatchFatigueDelta(
 ): number {
   if (minutesPlayed <= 0) return 0;
 
-  const playerStamina = player.stamina ?? Math.round((player.physical || 75) * 0.92 + 6);
-  const staminaFactor = Math.max(0.58, Math.min(1.42, 1.0 - (playerStamina - 75) * 0.015));
+  const playerStamina = player.stamina ?? player.maxStamina ?? Math.round((player.physical || 75) * 0.92 + 6);
+  const staminaFactor = Math.max(0.56, Math.min(1.46, 1.0 - (playerStamina - 75) * 0.016));
 
   const age = player.age || 25;
   let ageFactor = 1.0;
   if (age <= 20) ageFactor = 1.04;
   else if (age <= 27) ageFactor = 0.95;
   else if (age <= 30) ageFactor = 1.0;
-  else if (age <= 33) ageFactor = 1.10;
-  else ageFactor = 1.22;
+  else if (age <= 33) ageFactor = 1.11;
+  else ageFactor = 1.24;
 
   const effectivePos = (context?.matchPosition || player.position || 'CM') as Position;
   let positionWorkrate = 1.0;
   if (['LWB', 'RWB'].includes(effectivePos)) {
-    positionWorkrate = 1.28;
+    positionWorkrate = 1.32;
   } else if (['LM', 'RM'].includes(effectivePos)) {
-    positionWorkrate = 1.18;
+    positionWorkrate = 1.20;
   } else if (['LB', 'RB'].includes(effectivePos)) {
-    positionWorkrate = 1.16;
+    positionWorkrate = 1.18;
   } else if (effectivePos === 'CM') {
-    positionWorkrate = 1.15;
+    positionWorkrate = 1.16;
   } else if (effectivePos === 'CDM') {
     positionWorkrate = 1.10;
   } else if (['LW', 'RW'].includes(effectivePos)) {
-    positionWorkrate = 1.12;
+    positionWorkrate = 1.14;
   } else if (effectivePos === 'CAM') {
     positionWorkrate = 1.06;
   } else if (['ST', 'CF'].includes(effectivePos)) {
-    positionWorkrate = 1.04;
+    positionWorkrate = 1.02;
   } else if (effectivePos === 'CB') {
-    positionWorkrate = 0.86;
+    positionWorkrate = 0.84;
   } else if (effectivePos === 'GK') {
-    positionWorkrate = 0.26;
+    positionWorkrate = 0.24;
   }
 
   const instructionsObj = typeof pressOrTactics === 'object' && pressOrTactics !== null ? pressOrTactics : undefined;
@@ -2846,6 +3221,7 @@ export function calculateMatchFatigueDelta(
   const defensiveLine = context?.defensiveLine || instructionsObj?.defensiveLine || '標準';
   const attackingStyle = context?.attackingStyle || instructionsObj?.attackingStyle || 'ポゼッション・パス';
   const tempo = context?.tempo || instructionsObj?.tempo || '標準';
+  const counterUrgency = context?.counterUrgency || instructionsObj?.counterUrgency || '一度落ち着いて組み立て';
 
   let pressMultiplier = 1.0;
   if (pressIntensity === '非常に激しい' || pressIntensity === '相手CB・GK限定猛プレス') {
@@ -2883,6 +3259,12 @@ export function calculateMatchFatigueDelta(
     styleMult *= 0.96;
   }
 
+  if (counterUrgency === 'ボール奪取時即カウンター' || counterUrgency === 'サイド高速展開カウンター') {
+    styleMult *= 1.04;
+  } else if (counterUrgency === 'ファウルストップ警戒・ボールキープ') {
+    styleMult *= 0.95;
+  }
+
   let sprintWorkloadMult = 1.0;
   const styleStr = player.playstyle || '';
   if (['ボックストゥボックス', 'スピードスター', '俊足ドリブラー', '攻撃的SB', 'ハードタックラー', 'ラインブレイカー'].includes(styleStr)) {
@@ -2892,16 +3274,18 @@ export function calculateMatchFatigueDelta(
   }
   const paceVal = player.pace || 75;
   if (effectivePos !== 'GK') {
-    sprintWorkloadMult += (paceVal - 75) * 0.0018;
+    sprintWorkloadMult += (paceVal - 75) * 0.002;
   }
 
   // Individual micro-variance seeded cleanly on player.id so identical teammates still diverge realistically
   const idHash = (player.id || 'p').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  const microVariance = 0.96 + (idHash % 9) * 0.01; // 0.96 .. 1.04
+  const microVariance = 0.95 + (idHash % 11) * 0.01; // 0.95 .. 1.05
 
   const congestionMult = 1 + Math.min(0.24, (context?.congestionMatches || 0) * 0.10);
   const timeFactor = Math.min(1.4, Math.max(0, minutesPlayed) / 90);
   const subFreshMult = isSubbedIn && minutesPlayed <= 45 ? 0.94 : 1.0;
+  const preMatchPenaltyMult = (player.fatigue || 0) >= 50 ? 1.07 : 1.0;
+  const rateMult = context?.fatigueRateMultiplier ?? 1.0;
 
   const skillMods = getPlayerSkillMatchModifiers(player, {
     minute: minutesPlayed,
@@ -2909,7 +3293,7 @@ export function calculateMatchFatigueDelta(
   });
 
   const rawDelta =
-    (29 *
+    (30 *
       staminaFactor *
       ageFactor *
       positionWorkrate *
@@ -2919,10 +3303,12 @@ export function calculateMatchFatigueDelta(
       microVariance *
       congestionMult *
       subFreshMult *
+      preMatchPenaltyMult *
+      rateMult *
       timeFactor) /
     Math.max(1.0, skillMods.staminaRetentionMult);
 
-  return Math.max(1, Math.min(75, Math.round(rawDelta)));
+  return Math.max(1, Math.min(82, Math.round(rawDelta)));
 }
 
 export interface PreMatchTacticalAnalysisOption {
@@ -2953,8 +3339,11 @@ export function buildPreMatchTacticalAnalysis(params: {
   userTactics: TeamTactics;
   oppTactics: TeamTactics;
   players: Record<string, Player>;
+  language?: 'ja' | 'en' | 'es';
 }): PreMatchTacticalAnalysisOption[] {
-  const { userClub, oppClub, userTactics, oppTactics, players } = params;
+  const { userClub, oppClub, userTactics, oppTactics, players, language = 'ja' } = params;
+  const pick = (ja: string, en: string, es: string) =>
+    language === 'en' ? en : language === 'es' ? es : ja;
 
   const getStarterPlayers = (club: Club, tac: TeamTactics): Player[] => {
     const ids = (tac.lineup?.starters || []).map(s => s.playerId).filter(Boolean);
@@ -2986,6 +3375,27 @@ export function buildPreMatchTacticalAnalysis(params: {
   const oppDefStyle = oppTactics.instructions?.defensiveStyle || 'ミドルブロック';
   const oppDefLine = oppTactics.instructions?.defensiveLine || '標準';
 
+  const locStyle = (v: string): string => {
+    if (language === 'ja') return v;
+    const map: Record<string, [string, string]> = {
+      'ポゼッション・パス': ['Possession & Passing', 'Posesión y Pase Corto'],
+      'ダイレクト・カウンター': ['Direct Counter', 'Contraataque Directo'],
+      'サイド攻撃・クロス': ['Wing Play & Crosses', 'Bandas y Centros'],
+      '中央突破': ['Central Penetration', 'Juego Interior'],
+      'ロングボール': ['Long Ball', 'Balón Largo'],
+      'ハイプレス': ['High Press', 'Presión Alta'],
+      'ミドルブロック': ['Mid Block', 'Bloque Medio'],
+      'ローブロック': ['Low Block', 'Bloque Bajo'],
+      'ゲーゲンプレス': ['Gegenpress', 'Gegenpressing'],
+      'ハイライン': ['High Line', 'Línea Alta'],
+      '標準': ['Standard', 'Estándar'],
+      'ディープライン': ['Deep Line', 'Línea Baja']
+    };
+    const hit = map[v];
+    if (hit) return language === 'en' ? hit[0] : hit[1];
+    return v;
+  };
+
   const oppStrength = oppClub.reputation || 75;
   const userStrength = userClub.reputation || 75;
 
@@ -2993,15 +3403,33 @@ export function buildPreMatchTacticalAnalysis(params: {
     {
       id: 'opp_def_weakness',
       category: 'opp_defense_weakness',
-      title: '相手の守備ラインの弱点分析',
-      badge: '守備攻略',
-      questionPrompt: `${oppClub.name}の守備組織で狙うべき弱点はどこか？`,
-      analysisReport: `${oppClub.name}の最終ライン平均評価は${avgOppDef}前後、ライン設定は「${oppDefLine}」です。${
-        oppSlowDef
-          ? `${oppSlowDef.name}（SPD ${oppSlowDef.pace} / DEF ${oppSlowDef.defending}）周辺の背後のスペースが狙い目となります。`
-          : '横スライドの遅れから発生するハーフスペースの攻略が有効です。'
-      }`,
-      tacticalProposalLabel: oppDefLine.includes('ハイ') ? '縦に速いカウンターで背後を突く' : 'サイドからの揺さぶりでブロックを崩す',
+      title: pick('相手の守備ラインの弱点分析', 'Backline Vulnerability', 'Debilidad Defensiva Rival'),
+      badge: pick('守備攻略', 'Defense Crack', 'Ataque a Línea'),
+      questionPrompt: pick(
+        `${oppClub.name}の守備組織で狙うべき弱点はどこか？`,
+        `Where can we exploit ${oppClub.name}'s defensive structure?`,
+        `¿Dónde podemos atacar la defensa de ${oppClub.name}?`
+      ),
+      analysisReport: pick(
+        `${oppClub.name}の最終ライン平均評価は${avgOppDef}前後、ライン設定は「${oppDefLine}」です。${
+          oppSlowDef
+            ? `${oppSlowDef.name}（SPD ${oppSlowDef.pace} / DEF ${oppSlowDef.defending}）周辺の背後のスペースが狙い目となります。`
+            : '横スライドの遅れから発生するハーフスペースの攻略が有効です。'
+        }`,
+        `${oppClub.name}'s backline averages ~${avgOppDef} OVR with a "${locStyle(oppDefLine)}" line height. ${
+          oppSlowDef
+            ? `Targeting space behind ${oppSlowDef.name} (PAC ${oppSlowDef.pace} / DEF ${oppSlowDef.defending}) looks highly promising.`
+            : 'Exploiting half-spaces during horizontal defensive shifts is our cleanest route.'
+        }`,
+        `La zaga de ${oppClub.name} promedia ${avgOppDef} de media con altura "${locStyle(oppDefLine)}". ${
+          oppSlowDef
+            ? `Atacar la espalda de ${oppSlowDef.name} (RIT ${oppSlowDef.pace} / DEF ${oppSlowDef.defending}) ofrece claras ventajas.`
+            : 'Aprovechar los pasillos interiores en las basculaciones será clave.'
+        }`
+      ),
+      tacticalProposalLabel: oppDefLine.includes('ハイ')
+        ? pick('縦に速いカウンターで背後を突く', 'Fast Direct Counter Behind High Line', 'Contraataque Directo a la Espalda')
+        : pick('サイドからの揺さぶりでブロックを崩す', 'Stretch the Block via Wide Flanks', 'Abrir la Defensa por Bandas'),
       recommendedAdjustment: oppDefLine.includes('ハイ')
         ? { attackingStyle: 'ダイレクト・カウンター', counterUrgency: 'ボール奪取時即カウンター' }
         : { attackingStyle: 'サイド攻撃・クロス', tempo: '高速テンポ' }
@@ -3009,11 +3437,21 @@ export function buildPreMatchTacticalAnalysis(params: {
     {
       id: 'opp_attack_trait',
       category: 'opp_attack_trait',
-      title: '相手の攻撃パターン警戒',
-      badge: '攻撃対策',
-      questionPrompt: `${oppClub.name}が最も得意とする攻撃ルートと対策は？`,
-      analysisReport: `${oppClub.name}の攻撃スタイルは「${oppAttackStyle}」（${oppForm}）。奪った直後の縦への意識が高く、ペナルティエリア付近でのファーストタッチに警戒が必要です。`,
-      tacticalProposalLabel: oppAttackStyle.includes('サイド') ? 'サイド誘導トラップでクロス封じ' : 'ミドルブロックで中央ルート閉鎖',
+      title: pick('相手の攻撃パターン警戒', 'Attacking Threat Warning', 'Amenaza Ofensiva Rival'),
+      badge: pick('攻撃対策', 'Containment', 'Contención'),
+      questionPrompt: pick(
+        `${oppClub.name}が最も得意とする攻撃ルートと対策は？`,
+        `What is ${oppClub.name}'s primary attacking pattern and how do we stop it?`,
+        `¿Cuál es el principal patrón ofensivo de ${oppClub.name}?`
+      ),
+      analysisReport: pick(
+        `${oppClub.name}の攻撃スタイルは「${oppAttackStyle}」（${oppForm}）。奪った直後の縦への意識が高く、ペナルティエリア付近でのファーストタッチに警戒が必要です。`,
+        `${oppClub.name} favors "${locStyle(oppAttackStyle)}" (${oppForm}). They progress vertically after winning possession and punish loose marking around the box.`,
+        `${oppClub.name} apuesta por "${locStyle(oppAttackStyle)}" (${oppForm}). Buscan progresar rápido tras robo y castigan cualquier espacio en el área.`
+      ),
+      tacticalProposalLabel: oppAttackStyle.includes('サイド')
+        ? pick('サイド誘導トラップでクロス封じ', 'Force Wide & Deny Crosses', 'Cerrar Bandas y Evitar Centros')
+        : pick('ミドルブロックで中央ルート閉鎖', 'Mid-Block Central Containment', 'Bloque Medio para Cerrar el Centro'),
       recommendedAdjustment: oppAttackStyle.includes('サイド')
         ? { defensiveStyle: 'サイド誘導トラップ', defensiveLine: '標準' }
         : { defensiveStyle: 'ミドルブロック', pressIntensity: '標準的' }
@@ -3021,25 +3459,55 @@ export function buildPreMatchTacticalAnalysis(params: {
     {
       id: 'ace_countermeasure',
       category: 'ace_countermeasure',
-      title: '相手エース選手の封じ込め策',
-      badge: 'キーマン対策',
-      questionPrompt: `${oppAce ? `${oppAce.name}（${oppAce.position} / OVR ${oppAce.ovr}）` : '相手主力'}をどう封じるか？`,
+      title: pick('相手エース選手の封じ込め策', 'Stopping Opponent Star', 'Frenar al Jugador Clave'),
+      badge: pick('キーマン対策', 'Key Threat', 'Marcaje Clave'),
+      questionPrompt: pick(
+        `${oppAce ? `${oppAce.name}（${oppAce.position} / OVR ${oppAce.ovr}）` : '相手主力'}をどう封じるか？`,
+        `How should we neutralize ${oppAce ? `${oppAce.name} (${oppAce.position} / OVR ${oppAce.ovr})` : 'their key player'}?`,
+        `¿Cómo neutralizar a ${oppAce ? `${oppAce.name} (${oppAce.position} / OVR ${oppAce.ovr})` : 'su estrella'}?`
+      ),
       analysisReport: oppAce
-        ? `相手最大の脅威は${oppAce.name}（シュート${oppAce.shooting}・ドリブル${oppAce.dribbling}）。ボールが入る前のパスコース遮断と、ダブルチームでの即時ケアが失点抑止の鍵です。`
-        : `相手前線の中心選手へ自由な前向きターンを許さない距離感の維持が不可欠です。`,
-      tacticalProposalLabel: '中盤と最終ラインで挟み込み徹底監視',
+        ? pick(
+            `相手最大の脅威は${oppAce.name}（シュート${oppAce.shooting}・ドリブル${oppAce.dribbling}）。ボールが入る前のパスコース遮断と、ダブルチームでの即時ケアが失点抑止の鍵です。`,
+            `Their biggest threat is ${oppAce.name} (SHO ${oppAce.shooting} / DRI ${oppAce.dribbling}). Cutting supply lanes early and doubling up when he receives is essential.`,
+            `Su mayor peligro es ${oppAce.name} (TIR ${oppAce.shooting} / REG ${oppAce.dribbling}). Cortar líneas de pase y hacer ayudas rápidas evitará ocasiones.`
+          )
+        : pick(
+            '相手前線の中心選手へ自由な前向きターンを許さない距離感の維持が不可欠です。',
+            'Maintain compact spacing so their main forward cannot turn freely between the lines.',
+            'Mantener líneas juntas para impedir que su referente reciba cómodo de cara.'
+          ),
+      tacticalProposalLabel: pick(
+        '中盤と最終ラインで挟み込み徹底監視',
+        'Trap Between Midfield & Backline',
+        'Encerrar Entre Líneas'
+      ),
       recommendedAdjustment: { pressIntensity: 'セカンドボール回収特化', counterUrgency: 'ファウルストップ警戒・ボールキープ' }
     },
     {
       id: 'flank_vs_center',
       category: 'flank_vs_center',
-      title: 'サイド攻撃 vs 中央突破の比較',
-      badge: '攻撃ルート',
-      questionPrompt: `${oppClub.name}の陣形（${oppForm}）にはサイドと中央のどちらが有効か？`,
+      title: pick('サイド攻撃 vs 中央突破の比較', 'Flanks vs Central Corridor', 'Bandas vs Juego Interior'),
+      badge: pick('攻撃ルート', 'Attack Route', 'Ruta Ofensiva'),
+      questionPrompt: pick(
+        `${oppClub.name}の陣形（${oppForm}）にはサイドと中央のどちらが有効か？`,
+        `Against ${oppForm}, should we attack wide flanks or central corridors?`,
+        `Ante el ${oppForm} de ${oppClub.name}, ¿es mejor atacar por banda o por dentro?`
+      ),
       analysisReport: oppIs3Back
-        ? `相手は「${oppForm}」で中央にCBを3枚揃えています。中央に人数をかけすぎるより、ウイングバック背後のタッチライン際・ワイドエリアを突くサイド攻撃が効果的です。`
-        : `相手は4バック布陣（${oppForm}）を採用。SBとCBの間のポケット、またはアンカー脇のハーフスペースを活用した中央突破〜ワンツーが刺さりやすい配置です。`,
-      tacticalProposalLabel: oppIs3Back ? 'サイド攻撃・クロス主軸に切替' : '中央突破・ハーフスペース攻略に切替',
+        ? pick(
+            `相手は「${oppForm}」で中央にCBを3枚揃えています。中央に人数をかけすぎるより、ウイングバック背後のタッチライン際・ワイドエリアを突くサイド攻撃が効果的です。`,
+            `With ${oppForm} packing three CBs centrally, overloading wide areas behind their wing-backs will stretch their backline far more effectively.`,
+            `Con el ${oppForm} y tres centrales en el eje, atacar la espalda de sus carrileros por banda es mucho más efectivo.`
+          )
+        : pick(
+            `相手は4バック布陣（${oppForm}）を採用。SBとCBの間のポケット、またはアンカー脇のハーフスペースを活用した中央突破〜ワンツーが刺さりやすい配置です。`,
+            `Their back-four (${oppForm}) leaves gaps in the fullback-CB channels and beside the holding midfielder for sharp central combinations.`,
+            `Su defensa de cuatro (${oppForm}) deja espacios entre lateral y central ideales para paredes y rupturas interiores.`
+          ),
+      tacticalProposalLabel: oppIs3Back
+        ? pick('サイド攻撃・クロス主軸に切替', 'Switch to Wing Play & Crosses', 'Cambiar a Bandas y Centros')
+        : pick('中央突破・ハーフスペース攻略に切替', 'Exploit Half-Spaces Centrally', 'Atacar Pasillos Interiores'),
       recommendedAdjustment: oppIs3Back
         ? { attackingStyle: 'サイド攻撃・クロス', counterUrgency: 'サイド高速展開カウンター' }
         : { attackingStyle: 'ポジショナルプレー・ハーフスペース攻略', tempo: '高速テンポ' }
@@ -3047,33 +3515,71 @@ export function buildPreMatchTacticalAnalysis(params: {
     {
       id: 'set_piece',
       category: 'set_piece',
-      title: 'セットプレー攻防ポイント',
-      badge: 'セットプレー',
-      questionPrompt: `FK・CKなどセットプレーでの優位性と注意点は？`,
-      analysisReport: `均衡した展開ではセットプレー1本が勝敗を分けます。${userClub.name}はキッカー精度を活かしたニアサイドへの速いボール、守備時はゾーン＋マンツーマンの併用が推奨されます。`,
-      tacticalProposalLabel: '攻守の集中維持・規律あるライン管理',
+      title: pick('セットプレー攻防ポイント', 'Set-Piece Edge & Focus', 'Balón Parado'),
+      badge: pick('セットプレー', 'Set Pieces', 'Estrategia'),
+      questionPrompt: pick(
+        'FK・CKなどセットプレーでの優位性と注意点は？',
+        'What are our set-piece advantages and defensive priorities?',
+        '¿Qué ventajas y riesgos hay a balón parado?'
+      ),
+      analysisReport: pick(
+        `均衡した展開ではセットプレー1本が勝敗を分けます。${userClub.name}はキッカー精度を活かしたニアサイドへの速いボール、守備時はゾーン＋マンツーマンの併用が推奨されます。`,
+        `In tight matches, one set piece decides everything. ${userClub.name} should attack the near post with pace while defending with a hybrid zonal-man system.`,
+        `En partidos cerrados, el balón parado decide. ${userClub.name} debe buscar el primer palo y defender con marcaje mixto.`
+      ),
+      tacticalProposalLabel: pick(
+        '攻守の集中維持・規律あるライン管理',
+        'Disciplined Line & Game Control',
+        'Control y Disciplina Táctica'
+      ),
       recommendedAdjustment: { defensiveLine: '標準', tempo: '緩急コントロール・ゲーム支配' }
     },
     {
       id: 'formation_matchup',
       category: 'formation_matchup',
-      title: 'フォーメーション相性と噛み合わせ',
-      badge: '陣形相性',
-      questionPrompt: `自陣「${userTactics.formation}」と相手「${oppForm}」の相性は？`,
-      analysisReport: `${userTactics.formation} 対 ${oppForm} の構図では、中盤の数的優位をどちらが握れるかが焦点です。アンカー・インサイドハーフの立ち位置調整でビルドアップ出口を確保できます。`,
-      tacticalProposalLabel: 'ポゼッション重視で中盤の主導権掌握',
+      title: pick('フォーメーション相性と噛み合わせ', 'Formation Matchup', 'Duelo de Esquemas'),
+      badge: pick('陣形相性', 'Matchup', 'Esquema'),
+      questionPrompt: pick(
+        `自陣「${userTactics.formation}」と相手「${oppForm}」の相性は？`,
+        `How does our ${userTactics.formation} match up against their ${oppForm}?`,
+        `¿Cómo encaja nuestro ${userTactics.formation} frente a su ${oppForm}?`
+      ),
+      analysisReport: pick(
+        `${userTactics.formation} 対 ${oppForm} の構図では、中盤の数的優位をどちらが握れるかが焦点です。アンカー・インサイドハーフの立ち位置調整でビルドアップ出口を確保できます。`,
+        `In ${userTactics.formation} vs ${oppForm}, midfield superiority is decisive. Smart positioning from our holding and central midfielders guarantees clean progression.`,
+        `En ${userTactics.formation} contra ${oppForm}, dominar la medular es decisivo. Ajustar los apoyos interiores asegurará la salida de balón.`
+      ),
+      tacticalProposalLabel: pick(
+        'ポゼッション重視で中盤の主導権掌握',
+        'Possession Focus to Control Midfield',
+        'Posesión para Dominar el Centro'
+      ),
       recommendedAdjustment: { attackingStyle: 'ポゼッション・パス', tempo: 'じっくりビルドアップ' }
     },
     {
       id: 'pressing_counter',
       category: 'pressing_counter',
-      title: '相手のプレスへの回避策',
-      badge: 'ビルドアップ',
-      questionPrompt: `相手（${oppDefStyle}）のプレッシャーをどう剥がすか？`,
+      title: pick('相手のプレスへの回避策', 'Beating Their Press', 'Superar la Presión'),
+      badge: pick('ビルドアップ', 'Build-Up', 'Salida'),
+      questionPrompt: pick(
+        `相手（${oppDefStyle}）のプレッシャーをどう剥がすか？`,
+        `How do we bypass their "${locStyle(oppDefStyle)}" defensive pressure?`,
+        `¿Cómo superar su presión "${locStyle(oppDefStyle)}"?`
+      ),
       analysisReport: oppDefStyle.includes('プレス') || oppDefStyle.includes('マン')
-        ? `相手は積極的な前線プレス（${oppDefStyle}）を仕掛けてきます。無理な自陣パス回しは危険なロストにつながるため、素早い縦パスかGKからのミドルレンジ配球が安全かつ有効です。`
-        : `相手は比較的ブロックを敷く傾向（${oppDefStyle}）。焦らずボランチを経由して左右に振り、相手を動かしてギャップを作りましょう。`,
-      tacticalProposalLabel: oppDefStyle.includes('プレス') ? '奪取即カウンター・縦への逃がし徹底' : '丁寧なパス回しで相手守備を引き出す',
+        ? pick(
+            `相手は積極的な前線プレス（${oppDefStyle}）を仕掛けてきます。無理な自陣パス回しは危険なロストにつながるため、素早い縦パスかGKからのミドルレンジ配球が安全かつ有効です。`,
+            `They press aggressively (${locStyle(oppDefStyle)}). Avoid risky short passes inside our box; direct vertical outlets or mid-range keeper distribution bypass the trap.`,
+            `Presionan muy arriba (${locStyle(oppDefStyle)}). Evita pérdidas cerca del área y busca salidas directas hacia referencias ofensivas.`
+          )
+        : pick(
+            `相手は比較的ブロックを敷く傾向（${oppDefStyle}）。焦らずボランチを経由して左右に振り、相手を動かしてギャップを作りましょう。`,
+            `They prefer a structured block (${locStyle(oppDefStyle)}). Switch play patiently through midfield to pull markers out of shape.`,
+            `Esperan en bloque (${locStyle(oppDefStyle)}). Mueve el balón de lado a lado con paciencia para abrir huecos.`
+          ),
+      tacticalProposalLabel: oppDefStyle.includes('プレス')
+        ? pick('奪取即カウンター・縦への逃がし徹底', 'Direct Outlets & Fast Counter', 'Salidas Directas y Contraataque')
+        : pick('丁寧なパス回しで相手守備を引き出す', 'Patient Passing to Pull Markers', 'Posesión Pausada para Abrir Espacios'),
       recommendedAdjustment: oppDefStyle.includes('プレス')
         ? { attackingStyle: 'ロングボール・ターゲットマン', counterUrgency: 'ボール奪取時即カウンター' }
         : { attackingStyle: 'ティキタカ・超近距離パス回し', tempo: 'じっくりビルドアップ' }
@@ -3081,23 +3587,49 @@ export function buildPreMatchTacticalAnalysis(params: {
     {
       id: 'self_balance',
       category: 'self_balance',
-      title: '自チームの強み・弱みチェック',
-      badge: '戦力診断',
-      questionPrompt: `現在の自クラブ構成における最大の武器と注意点は？`,
-      analysisReport: `${userBestForm ? `好調の${userBestForm.name}（${userBestForm.position} / OVR ${userBestForm.ovr}）を中心とした攻撃参加` : '中盤からの推進力'}が今日のストロングポイントです。反面、攻守切替時のカウンター被弾スペースには要注意。`,
-      tacticalProposalLabel: '攻守バランス最適化（標準プレス＋奪還）',
+      title: pick('自チームの強み・弱みチェック', 'Our Strengths & Risks', 'Fortalezas y Riesgos'),
+      badge: pick('戦力診断', 'Squad Check', 'Balance'),
+      questionPrompt: pick(
+        '現在の自クラブ構成における最大の武器と注意点は？',
+        'What are our main strengths and tactical watchouts today?',
+        '¿Cuáles son nuestras mayores armas y precauciones hoy?'
+      ),
+      analysisReport: pick(
+        `${userBestForm ? `好調の${userBestForm.name}（${userBestForm.position} / OVR ${userBestForm.ovr}）を中心とした攻撃参加` : '中盤からの推進力'}が今日のストロングポイントです。反面、攻守切替時のカウンター被弾スペースには要注意。`,
+        `${userBestForm ? `In-form ${userBestForm.name} (${userBestForm.position} / OVR ${userBestForm.ovr}) spearheading attacks` : 'Midfield thrust'} is our top weapon, though we must guard against counters during transitions.`,
+        `${userBestForm ? `El gran momento de ${userBestForm.name} (${userBestForm.position} / OVR ${userBestForm.ovr})` : 'La llegada desde segunda línea'} es nuestro punto fuerte, vigilando las transiciones rivales.`
+      ),
+      tacticalProposalLabel: pick(
+        '攻守バランス最適化（標準プレス＋奪還）',
+        'Balanced Mid-Block & Press',
+        'Equilibrio con Bloque Medio'
+      ),
       recommendedAdjustment: { defensiveStyle: 'ミドルブロック', pressIntensity: '標準的' }
     },
     {
       id: 'condition_check',
       category: 'condition_check',
-      title: '選手コンディション・疲労警戒レポート',
-      badge: '疲労診断',
-      questionPrompt: `試合開始時点でのスタミナ・疲労面の懸念点は？`,
+      title: pick('選手コンディション・疲労警戒レポート', 'Fitness & Fatigue Check', 'Estado Físico y Fatiga'),
+      badge: pick('疲労診断', 'Fatigue', 'Fatiga'),
+      questionPrompt: pick(
+        '試合開始時点でのスタミナ・疲労面の懸念点は？',
+        'Are there stamina or fatigue concerns heading into kickoff?',
+        '¿Hay alertas de fatiga antes del inicio?'
+      ),
       analysisReport: userTired.length > 0
-        ? `先発メンバーのうち${userTired.slice(0, 2).map(p => `${p.name}(疲労${p.fatigue}%)`).join('・')}らに疲労蓄積が見られます。激しいプレスを90分続けると終盤の失速・怪我リスクが高まるため、省エネ管理か60分前後での交代を推奨。`
-        : `先発メンバーの疲労値は良好な範囲内に収まっています。序盤から主導権を握るアグレッシブな入りが可能です。`,
-      tacticalProposalLabel: userTired.length > 0 ? '自陣引き気味・体力温存プランへ調整' : 'ハイプレスで序盤から圧倒',
+        ? pick(
+            `先発メンバーのうち${userTired.slice(0, 2).map(p => `${p.name}(疲労${p.fatigue}%)`).join('・')}らに疲労蓄積が見られます。激しいプレスを90分続けると終盤の失速・怪我リスクが高まるため、省エネ管理か60分前後での交代を推奨。`,
+            `Starters including ${userTired.slice(0, 2).map(p => `${p.name} (Fatigue ${p.fatigue}%)`).join(', ')} carry elevated fatigue. Conserve energy or plan substitutions around 60'.`,
+            `Titulares como ${userTired.slice(0, 2).map(p => `${p.name} (Fatiga ${p.fatigue}%)`).join(', ')} acumulan cansancio. Conviene dosificar esfuerzos o cambiar en el 60'.`
+          )
+        : pick(
+            '先発メンバーの疲労値は良好な範囲内に収まっています。序盤から主導権を握るアグレッシブな入りが可能です。',
+            'Starting XI fatigue levels are healthy across the board — we can press aggressively from the opening whistle.',
+            'El nivel físico del once titular es óptimo; podemos salir a presionar con intensidad desde el inicio.'
+          ),
+      tacticalProposalLabel: userTired.length > 0
+        ? pick('自陣引き気味・体力温存プランへ調整', 'Energy-Saving Deep Block Plan', 'Plan Conservador para Ahorrar Energía')
+        : pick('ハイプレスで序盤から圧倒', 'Aggressive High Press Start', 'Presión Alta Desde el Inicio'),
       recommendedAdjustment: userTired.length > 0
         ? { pressIntensity: '自陣引き気味', defensiveStyle: 'ローブロック・堅守', tempo: 'じっくりビルドアップ' }
         : { pressIntensity: '非常に激しい', defensiveStyle: 'ハイプレス' }
@@ -3105,15 +3637,33 @@ export function buildPreMatchTacticalAnalysis(params: {
     {
       id: 'match_flow',
       category: 'match_flow',
-      title: '試合展開予想・勝敗分岐シナリオ',
-      badge: '展開予測',
-      questionPrompt: `この一戦の予想される流れと勝負の時間帯は？`,
+      title: pick('試合展開予想・勝敗分岐シナリオ', 'Match Flow Forecast', 'Guion Previsto del Partido'),
+      badge: pick('展開予測', 'Forecast', 'Previsión'),
+      questionPrompt: pick(
+        'この一戦の予想される流れと勝負の時間帯は？',
+        'How is this match likely to unfold and when will it be decided?',
+        '¿Cómo se desarrollará el partido y en qué fase se decidirá?'
+      ),
       analysisReport: userStrength >= oppStrength + 4
-        ? `${userClub.name}がボールを支配し押し込む時間帯が長くなる予想です。引いた相手を前に焦れず、前半1点・後半追加点のゲームメイクが理想。`
+        ? pick(
+            `${userClub.name}がボールを支配し押し込む時間帯が長くなる予想です。引いた相手を前に焦れず、前半1点・後半追加点のゲームメイクが理想。`,
+            `${userClub.name} should dominate possession for long spells. Stay patient against a low block and strike clinically across both halves.`,
+            `${userClub.name} llevará la iniciativa. Paciencia ante un bloque bajo y eficacia para sentenciar.`
+          )
         : oppStrength >= userStrength + 4
-          ? `実力上位の${oppClub.name}（戦力評価${oppStrength}）が攻勢に出る展開が濃厚。前半を無失点で耐え、60分以降のカウンターで一刺しする現実的プランが勝利への近道です。`
-          : `力関係が拮抗した好勝負。60〜75分の選手交代と戦術チェンジが勝点3の行方を左右します。`,
-      tacticalProposalLabel: oppStrength >= userStrength + 4 ? '堅守速攻プラン適用' : 'ゲーム支配コントロール適用',
+          ? pick(
+              `実力上位の${oppClub.name}（戦力評価${oppStrength}）が攻勢に出る展開が濃厚。前半を無失点で耐え、60分以降のカウンターで一刺しする現実的プランが勝利への近道です。`,
+              `Stronger ${oppClub.name} (Rating ${oppStrength}) will likely control territory. Stay compact early and hit on the break after 60'.`,
+              `Un ${oppClub.name} superior (Valoración ${oppStrength}) dominará al principio. Resistir sin encajar y contragolpear tras el 60'.`
+            )
+          : pick(
+              '力関係が拮抗した好勝負。60〜75分の選手交代と戦術チェンジが勝点3の行方を左右します。',
+              'A finely balanced contest where substitutions and tactical adjustments between 60\' and 75\' will decide the three points.',
+              'Duelo muy igualado donde los cambios y ajustes tácticos entre el 60\' y el 75\' decidirán los tres puntos.'
+            ),
+      tacticalProposalLabel: oppStrength >= userStrength + 4
+        ? pick('堅守速攻プラン適用', 'Apply Compact Counter Plan', 'Aplicar Bloque Compacto y Contra')
+        : pick('ゲーム支配コントロール適用', 'Apply Controlled Tempo Plan', 'Aplicar Control de Ritmo'),
       recommendedAdjustment: oppStrength >= userStrength + 4
         ? { defensiveStyle: 'ローブロック・堅守', counterUrgency: 'ボール奪取時即カウンター' }
         : { tempo: '緩急コントロール・ゲーム支配' }
@@ -3144,6 +3694,7 @@ export function fastForwardRemainingMatch(
     skipAutoSubsForClubId?: string;
     subbedOutPlayerIds?: string[];
     forceResimulateRemaining?: boolean;
+    fatigueRateMultiplier?: number;
   }
 ): {
   fixture: MatchFixture;
@@ -3171,7 +3722,8 @@ export function fastForwardRemainingMatch(
         skipAutoSubsForClubId: options?.skipAutoSubsForClubId,
         initialHomeStarterIds,
         initialAwayStarterIds,
-        subbedOutPlayerIds: options?.subbedOutPlayerIds
+        subbedOutPlayerIds: options?.subbedOutPlayerIds,
+        fatigueRateMultiplier: options?.fatigueRateMultiplier
       }
     );
   }
@@ -3186,7 +3738,7 @@ export function fastForwardRemainingMatch(
 
   const finalHomeScore = currentScore[0] + remainingHomeGoals;
   const finalAwayScore = currentScore[1] + remainingAwayGoals;
-  const allFinalEvents = [...lockedEvents, ...remainingEvents].sort((a, b) => a.minute - b.minute);
+  let allFinalEvents = [...lockedEvents, ...remainingEvents].sort((a, b) => a.minute - b.minute);
 
   let extraTimePlayed = fullResult.fixture.extraTimePlayed || false;
   let penaltyShootout = fullResult.fixture.penaltyShootout;
@@ -3208,7 +3760,11 @@ export function fastForwardRemainingMatch(
     hashStringToNumber(`${fixture.id}_${homeClub.id}_${awayClub.id}_${fixture.date || '2026-08-01'}`);
   const rng = createPRNG(effectiveSeed + 17);
 
-  if (isTiedForDecider && !penaltyShootout) {
+  if (!isTiedForDecider) {
+    // Ensure no stale pre-simulated PK result or PK event remains if match was decided in 90'/120'
+    penaltyShootout = undefined;
+    allFinalEvents = allFinalEvents.filter(e => !(e.type === 'penalty' && e.description?.includes('PK戦')));
+  } else if (!penaltyShootout) {
     extraTimePlayed = true;
     let liveHomeTac = homeTactics;
     let liveAwayTac = awayTactics;
@@ -3219,6 +3775,15 @@ export function fastForwardRemainingMatch(
     const hStarters = (liveHomeTac.lineup?.starters || []).map(s => playersRegistry[s.playerId]).filter(Boolean);
     const aStarters = (liveAwayTac.lineup?.starters || []).map(s => playersRegistry[s.playerId]).filter(Boolean);
     penaltyShootout = simulatePenaltyShootoutKickers(homeClub, awayClub, hStarters, aStarters, rng);
+    const pkWinnerClub = penaltyShootout.winnerClubId === homeClub.id ? homeClub : awayClub;
+    allFinalEvents.push({
+      minute: 120,
+      type: 'penalty',
+      clubId: pkWinnerClub.id,
+      playerId: pkWinnerClub.id === homeClub.id ? hStarters[0]?.id : aStarters[0]?.id,
+      playerName: pkWinnerClub.name,
+      description: `【PK戦決着】PK戦 (${penaltyShootout.homeScore} - ${penaltyShootout.awayScore}) により${pkWinnerClub.name}の勝利が決定！`
+    });
   }
 
   return finalizeMatchResultAndPlayerStats({
@@ -3244,6 +3809,7 @@ export function fastForwardRemainingMatch(
     homeCorners: fullResult.fixture.stats?.corners?.[0],
     awayCorners: fullResult.fixture.stats?.corners?.[1],
     homeFouls: fullResult.fixture.stats?.fouls?.[0],
-    awayFouls: fullResult.fixture.stats?.fouls?.[1]
+    awayFouls: fullResult.fixture.stats?.fouls?.[1],
+    fatigueRateMultiplier: options?.fatigueRateMultiplier
   });
 }

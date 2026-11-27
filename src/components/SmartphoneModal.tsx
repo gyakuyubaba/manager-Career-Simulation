@@ -1,21 +1,28 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
-  AiConnectionStatus,
-  AiProviderType,
-  FrontOfficeMessageRecord,
+  FrontOfficeTemplateCategory,
+  FrontOfficeTemplateOption,
   GameWorldState,
   ManagerJobOffer,
   SmartphoneEmail
 } from '../types/game';
 import {
-  analyzeFrontOfficeSquadContext,
   applyFrontOfficeProposedAction,
-  buildDeterministicFrontOfficeReply,
   ensureSmartphoneState,
   getUnreadSmartphoneCount,
   respondToManagerJobOffer,
   respondToPlayerEmail
 } from '../engine/smartphoneEngine';
+import {
+  FRONT_OFFICE_CATEGORY_META,
+  getAvailableFrontOfficeTemplates,
+  sendFrontOfficeTemplateMessage
+} from '../engine/frontOfficeTemplateEngine';
+import {
+  acceptNationalTeamOffer,
+  declineNationalTeamOffer,
+  answerNationalInterview
+} from '../engine/nationalTeamEngine';
 import { formatDateJP } from '../engine/dateEngine';
 import {
   ArrowLeft,
@@ -24,6 +31,7 @@ import {
   Building2,
   Calendar,
   Check,
+  Globe,
   Heart,
   Home,
   Mail,
@@ -31,16 +39,14 @@ import {
   Mic,
   Newspaper,
   Repeat2,
-  Send,
   Shield,
-  ThumbsUp,
-  Trophy,
-  UserCheck,
   Users,
   X
 } from 'lucide-react';
 import { ensureTransferPolicyInterview, getPendingTransferInterviews } from '../engine/interviewEngine';
 import { resolveTransferInterview } from '../engine/socialRumorEngine';
+import { useI18n } from '../i18n/LanguageContext';
+import { localizeFrontOfficeCategory } from '../i18n/translations';
 
 type SmartphoneAppId =
   | 'launcher'
@@ -61,69 +67,13 @@ interface Props {
   onClose: () => void;
 }
 
-const AI_PROVIDER_STORAGE_KEY = 'soccer_mgr_ai_provider_v1';
-
-function readStoredAiProvider(): AiProviderType | null {
-  try {
-    const raw = window.localStorage.getItem(AI_PROVIDER_STORAGE_KEY);
-    return raw === 'gemini' || raw === 'openai' ? raw : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveStoredAiProvider(provider: AiProviderType): void {
-  try {
-    window.localStorage.setItem(AI_PROVIDER_STORAGE_KEY, provider);
-  } catch {
-    // ignore storage restriction
-  }
-}
-
-async function safeParseJsonResponse(res: Response): Promise<any | null> {
-  const ct = res.headers.get('content-type') || '';
-  if (!ct.toLowerCase().includes('application/json')) return null;
-  try {
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
-
-async function fetchApiJson(
-  url: string,
-  options: RequestInit = {},
-  timeoutMs: number = 12000
-): Promise<{
-  ok: boolean;
-  status: number;
-  data: any | null;
-  isStaticHostHtml: boolean;
-  isTimeout: boolean;
-}> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { ...options, signal: controller.signal });
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    const isJson = ct.includes('application/json');
-    const data = isJson ? await safeParseJsonResponse(res) : null;
-    const isStaticHostHtml = !isJson && ct.includes('text/html');
-    return { ok: res.ok && Boolean(data), status: res.status, data, isStaticHostHtml, isTimeout: false };
-  } catch (err) {
-    const isAbort = err instanceof Error && err.name === 'AbortError';
-    return { ok: false, status: 0, data: null, isStaticHostHtml: false, isTimeout: isAbort };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export const SmartphoneModal: React.FC<Props> = ({
   state,
   onUpdateState,
   onOpenTeamHub,
   onClose
 }) => {
+  const { t, tx, tr, localizeComp, localizeNewsCat, language } = useI18n();
   const safeState = useMemo(() => ensureSmartphoneState(state), [state]);
   const sp = safeState.smartphone!;
   const userClub = safeState.userClubId ? safeState.clubs[safeState.userClubId] : null;
@@ -136,171 +86,21 @@ export const SmartphoneModal: React.FC<Props> = ({
   const [newsCategoryFilter, setNewsCategoryFilter] = useState<'all' | 'rumor' | 'match'>('all');
   const [snsFilter, setSnsFilter] = useState<'all' | 'positive' | 'critical' | 'analysis' | 'banter'>('all');
   const [selectedInterviewId, setSelectedInterviewId] = useState<string | null>(null);
-  const [foInput, setFoInput] = useState<string>('');
-  const [isSendingFo, setIsSendingFo] = useState<boolean>(false);
+  const [selectedFoCategory, setSelectedFoCategory] = useState<FrontOfficeTemplateCategory>('transfer');
   const [actionBanner, setActionBanner] = useState<string | null>(null);
-  const [selectedProvider, setSelectedProvider] = useState<AiProviderType>(
-    () => readStoredAiProvider() || 'gemini'
+
+  const availableFoTemplates = useMemo(
+    () => getAvailableFrontOfficeTemplates(safeState)[selectedFoCategory] || [],
+    [safeState, selectedFoCategory]
   );
-  const [aiStatusState, setAiStatusState] = useState<{
-    activeProvider: AiProviderType;
-    providers: Record<
-      AiProviderType,
-      {
-        configured: boolean;
-        model: string;
-        status: AiConnectionStatus;
-        statusLabel: string;
-        lastError?: string;
-      }
-    >;
-    logs: Array<{
-      id: string;
-      timestamp: string;
-      provider: AiProviderType;
-      endpoint: string;
-      status: AiConnectionStatus;
-      statusLabel: string;
-      message: string;
-    }>;
-  } | null>(null);
-  const [isTestingAi, setIsTestingAi] = useState<boolean>(false);
-  const [isSwitchingAi, setIsSwitchingAi] = useState<boolean>(false);
-  const [showAiDiagnostics, setShowAiDiagnostics] = useState<boolean>(false);
-  const [aiTestFeedback, setAiTestFeedback] = useState<string | null>(null);
-
-  const switchSeqRef = useRef<number>(0);
-  const userTouchedProviderRef = useRef<boolean>(false);
-
-  const effectiveActiveProvider: AiProviderType = selectedProvider;
-
-  const refreshAiStatus = async () => {
-    const seqAtStart = switchSeqRef.current;
-    const result = await fetchApiJson('/api/ai-status', { method: 'GET' }, 8000);
-    if (!result.ok || !result.data?.providers) return;
-    const data = result.data;
-    if (seqAtStart !== switchSeqRef.current || userTouchedProviderRef.current) {
-      setAiStatusState({ ...data, activeProvider: selectedProvider });
-      return;
-    }
-
-    const storedPref = readStoredAiProvider();
-    if (storedPref && data.activeProvider !== storedPref) {
-      const syncRes = await fetchApiJson(
-        '/api/ai-provider',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ provider: storedPref })
-        },
-        8000
-      );
-      if (syncRes.ok && syncRes.data?.providers) {
-        setAiStatusState(syncRes.data);
-        setSelectedProvider(storedPref);
-        return;
-      }
-      setAiStatusState({ ...data, activeProvider: storedPref });
-      setSelectedProvider(storedPref);
-      return;
-    }
-
-    let nextProvider: AiProviderType = storedPref || data.activeProvider || 'gemini';
-    if (!storedPref) {
-      const gemConf = Boolean(data.providers.gemini?.configured);
-      const oaiConf = Boolean(data.providers.openai?.configured);
-      if (!gemConf && oaiConf) nextProvider = 'openai';
-      else if (gemConf && !oaiConf) nextProvider = 'gemini';
-    }
-    setAiStatusState({ ...data, activeProvider: nextProvider });
-    setSelectedProvider(nextProvider);
-  };
-
-  useEffect(() => {
-    if (activeApp === 'front_office') {
-      refreshAiStatus();
-    }
-  }, [activeApp]);
-
-  const handleSwitchAiProvider = async (provider: AiProviderType) => {
-    const nextSeq = ++switchSeqRef.current;
-    userTouchedProviderRef.current = true;
-
-    setSelectedProvider(provider);
-    saveStoredAiProvider(provider);
-    setAiStatusState(prev => (prev ? { ...prev, activeProvider: provider } : prev));
-    setIsSwitchingAi(true);
-
-    const providerLabel = provider === 'gemini' ? 'Gemini' : 'OpenAI (ChatGPT)';
-
-    try {
-      const result = await fetchApiJson(
-        '/api/ai-provider',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ provider })
-        },
-        8000
-      );
-      if (nextSeq !== switchSeqRef.current) return;
-
-      if (result.ok && result.data?.providers) {
-        setAiStatusState(result.data);
-        const provConfigured = result.data.providers?.[provider]?.configured;
-        setAiTestFeedback(
-          provConfigured
-            ? `AIプロバイダーを ${providerLabel} に切り替えました。`
-            : `AIプロバイダーを ${providerLabel} に切り替えました（※サーバー側APIキー未設定のためローカル分析フォールバックで動作します）。`
-        );
-      } else if (result.isStaticHostHtml) {
-        setAiTestFeedback(
-          `${providerLabel} を選択しました（※静的配信環境のためバックエンドAI APIが利用できずローカル戦力分析で動作します）。`
-        );
-      } else {
-        setAiTestFeedback(
-          `${providerLabel} を選択しました（※サーバーAPI未接続環境のためローカル戦力分析で動作します）。`
-        );
-      }
-    } finally {
-      if (nextSeq === switchSeqRef.current) {
-        setIsSwitchingAi(false);
-      }
-    }
-  };
-
-  const handleRunAiConnectionTest = async () => {
-    setIsTestingAi(true);
-    setAiTestFeedback(null);
-    try {
-      const provider = effectiveActiveProvider;
-      const result = await fetchApiJson(
-        '/api/ai-test',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ provider })
-        },
-        20000
-      );
-      if (result.ok && result.data) {
-        if (result.data.state) setAiStatusState({ ...result.data.state, activeProvider: provider });
-        setAiTestFeedback(result.data.message || result.data.statusLabel || '接続確認完了');
-      } else if (result.isStaticHostHtml) {
-        setAiTestFeedback('接続不可: 静的サイト配信（GitHub Pages等）では /api/* サーバーが動作しないためローカル戦力分析モードとなります。');
-      } else if (result.isTimeout) {
-        setAiTestFeedback('接続タイムアウト: サーバーの応答が20秒以内に返りませんでした。');
-      } else {
-        setAiTestFeedback(`接続テスト不可 (HTTP ${result.status || '通信失敗'} / バックエンドAPI未応答)`);
-      }
-    } finally {
-      setIsTestingAi(false);
-    }
-  };
 
   const unreadTotal = getUnreadSmartphoneCount(safeState);
   const unreadPlayerDms = sp.emails.filter(e => e.senderType === 'player' && !e.isRead).length;
   const pendingJobOffers = (safeState.managerJobOffers || []).filter(o => o.status === 'pending');
+  const pendingNtOffers = (safeState.nationalOffers || []).filter(o => o.status === 'pending');
+  const pendingNtInterviews = (safeState.nationalInterviews || []).filter(i => i.status === 'pending');
+
+  // Cleanly replaced AI provider switching & connection test hooks with deterministic template consultation
 
   const markNewsRead = (postId: string) => {
     setSelectedPostId(postId);
@@ -393,189 +193,66 @@ export const SmartphoneModal: React.FC<Props> = ({
   const handleAnswerTransferInterview = (interviewId: string, choiceId: string) => {
     const res = resolveTransferInterview(safeState, interviewId, choiceId);
     onUpdateState(res.updatedState);
-    setActionBanner(`取材回答を公開しました（${res.effectSummary}）`);
+    setActionBanner(
+      `${tx('取材回答を公開しました', 'Interview published', 'Entrevista publicada')} (${tr(res.effectSummary)})`
+    );
     setTimeout(() => setActionBanner(null), 4000);
   };
 
   const handleReplyPlayerEmail = (emailId: string, optionId: string) => {
     const next = respondToPlayerEmail(safeState, emailId, optionId);
     onUpdateState(next);
-    setActionBanner('選手へ返信を送信しました。信頼度・満足度に反映されています。');
+    setActionBanner(
+      tx(
+        '選手へ返信を送信しました。信頼度・満足度に反映されています。',
+        'Reply sent to player. Trust and morale updated.',
+        'Respuesta enviada al jugador. Confianza y moral actualizadas.'
+      )
+    );
     setTimeout(() => setActionBanner(null), 3500);
   };
 
   const handleJobOfferAction = (offerId: string, action: 'accept' | 'decline' | 'negotiate') => {
     const res = respondToManagerJobOffer(safeState, offerId, action);
     onUpdateState(res.state);
-    setActionBanner(res.message);
+    setActionBanner(tr(res.message));
     setTimeout(() => setActionBanner(null), 4000);
   };
 
-  const handleSendFrontOfficeMessage = async (customText?: string) => {
-    const msgText = (customText ?? foInput).trim();
-    if (!msgText || isSendingFo) return;
-
-    setFoInput('');
-    setIsSendingFo(true);
-
-    const userMsg: FrontOfficeMessageRecord = {
-      id: `fo_user_${Date.now()}`,
-      date: safeState.currentDate,
-      sender: 'manager',
-      text: msgText
-    };
-
-    const withUserMsg: GameWorldState = {
-      ...safeState,
-      smartphone: {
-        ...sp,
-        frontOfficeThread: [...sp.frontOfficeThread, userMsg]
-      }
-    };
-    onUpdateState(withUserMsg);
-
-    const foContext = analyzeFrontOfficeSquadContext(safeState);
-
-    const recentMatchesSummary = safeState.fixtures
-      .filter(f => f.status === 'finished' && (f.homeClubId === safeState.userClubId || f.awayClubId === safeState.userClubId))
-      .slice(-5)
-      .reverse()
-      .map(f => {
-        const isHome = f.homeClubId === safeState.userClubId;
-        const oppId = isHome ? f.awayClubId : f.homeClubId;
-        const myScore = isHome ? (f.homeScore ?? 0) : (f.awayScore ?? 0);
-        const oppScore = isHome ? (f.awayScore ?? 0) : (f.homeScore ?? 0);
-        return {
-          date: f.date,
-          competition: f.competitionName || f.competition,
-          opponent: safeState.clubs[oppId]?.name || oppId,
-          score: `${myScore}-${oppScore}`,
-          result: myScore > oppScore ? '勝' : myScore < oppScore ? '敗' : '分'
-        };
-      });
-
-    const recentTransfersSummary = (safeState.transferHistory || [])
-      .filter(t => t.buyerClubId === safeState.userClubId || t.sellerClubId === safeState.userClubId)
-      .slice(0, 5)
-      .map(t => ({
-        date: t.date,
-        playerName: t.playerName,
-        fee: t.fee,
-        direction: t.buyerClubId === safeState.userClubId ? '加入' : '放出'
-      }));
-
-    const leagueTable = userClub ? (safeState.standings[userClub.league] || []) : [];
-    const tableIdx = userClub ? leagueTable.findIndex(r => r.clubId === userClub.id) : -1;
-    const standingsPosition = tableIdx >= 0
-      ? {
-          rank: tableIdx + 1,
-          played: leagueTable[tableIdx].played,
-          points: leagueTable[tableIdx].points,
-          goalDiff: leagueTable[tableIdx].goalDiff
-        }
-      : null;
-
-    const threadHistorySummary = withUserMsg.smartphone!.frontOfficeThread
-      .slice(-8)
-      .map(m => ({ sender: m.sender, text: m.text }));
-
-    let replyText = '';
-    let proposedAction = undefined;
-    let analysisSummary: string | undefined = undefined;
-    let recommendations: FrontOfficeMessageRecord['recommendations'] = undefined;
-    let modelUsed: string | undefined = undefined;
-    let providerUsed: AiProviderType | undefined = effectiveActiveProvider;
-    let isAiGenerated: boolean | undefined = undefined;
-    let connectionStatus: AiConnectionStatus | undefined = undefined;
-    let errorDetail: string | undefined = undefined;
-
-    const result = await fetchApiJson(
-      '/api/front-office-message',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userMessage: msgText,
-          provider: effectiveActiveProvider,
-          clubContext: {
-            clubName: userClub?.name || 'クラブ',
-            currentLeague: userClub?.league || 'league',
-            leagueName: userClub?.league || 'league',
-            formation: foContext.formation,
-            weaknessesSummary: foContext.weaknessesSummary,
-            boardConfidence: safeState.boardConfidence,
-            transferBudget: userClub?.transferBudget || 0,
-            wageBudget: userClub?.wageBudget || 0,
-            currentWageSpend: userClub?.currentWageSpend || 0,
-            target: userClub?.target || '上位進出'
-          },
-          squadSummary: foContext.squadSummary,
-          recentMatches: recentMatchesSummary,
-          recentTransfers: recentTransfersSummary,
-          standingsPosition,
-          marketTargets: foContext.marketTargets,
-          threadHistory: threadHistorySummary
-        })
-      },
-      22000
+  const handleSendFrontOfficeTemplate = (option: FrontOfficeTemplateOption) => {
+    const res = sendFrontOfficeTemplateMessage(safeState, option);
+    onUpdateState(res.updatedState);
+    setActionBanner(
+      `${tx('フロント連絡', 'Front Office', 'Directiva')}: ${tr(option.title || option.label)}`
     );
+    setTimeout(() => setActionBanner(null), 3500);
+  };
 
-    if (result.ok && result.data) {
-      const data = result.data;
-      replyText = data.reply;
-      proposedAction = data.proposedAction;
-      analysisSummary = data.analysisSummary;
-      recommendations = Array.isArray(data.recommendations) ? data.recommendations : undefined;
-      modelUsed = data.modelUsed;
-      providerUsed = data.providerUsed || effectiveActiveProvider;
-      isAiGenerated = Boolean(data.isAiGenerated);
-      connectionStatus = data.connectionStatus;
-      errorDetail = data.errorDetail;
-      refreshAiStatus();
-    } else {
-      const fallback = buildDeterministicFrontOfficeReply(withUserMsg, msgText);
-      replyText = fallback.reply;
-      analysisSummary = fallback.analysisSummary;
-      recommendations = fallback.recommendations;
-      proposedAction = fallback.proposedAction;
-      isAiGenerated = false;
-      connectionStatus = 'network_error';
-      errorDetail = result.isStaticHostHtml
-        ? '静的ホスティング環境のためバックエンドAPIが未接続です。ローカル戦力分析で応答しました。'
-        : result.isTimeout
-          ? 'AI応答がタイムアウトしたためローカル戦力分析で応答しました。'
-          : `サーバーとの通信に失敗したためローカル戦力分析で応答しました (${result.status || 'network'})。`;
-    }
+  const handleAcceptNtOffer = (offerId: string, mode: 'sole' | 'dual') => {
+    const res = acceptNationalTeamOffer(safeState, offerId, mode);
+    onUpdateState(res.state);
+    setActionBanner(tr(res.message));
+    setTimeout(() => setActionBanner(null), 4000);
+  };
 
-    const foMsg: FrontOfficeMessageRecord = {
-      id: `fo_rep_${Date.now()}`,
-      date: withUserMsg.currentDate,
-      sender: 'front_office',
-      text: replyText,
-      analysisSummary,
-      recommendations,
-      proposedAction,
-      modelUsed,
-      providerUsed,
-      isAiGenerated,
-      connectionStatus,
-      errorDetail
-    };
+  const handleDeclineNtOffer = (offerId: string) => {
+    const next = declineNationalTeamOffer(safeState, offerId);
+    onUpdateState(next);
+    setActionBanner(tx('代表監督オファーを辞退しました。', 'Declined national team offer.', 'Oferta de selección rechazada.'));
+    setTimeout(() => setActionBanner(null), 3500);
+  };
 
-    onUpdateState({
-      ...withUserMsg,
-      smartphone: {
-        ...withUserMsg.smartphone!,
-        frontOfficeThread: [...withUserMsg.smartphone!.frontOfficeThread, foMsg].slice(-40)
-      }
-    });
-    setIsSendingFo(false);
+  const handleAnswerNtInterview = (interviewId: string, choiceId: string) => {
+    const next = answerNationalInterview(safeState, interviewId, choiceId);
+    onUpdateState(next);
+    setActionBanner(tx('代表関連の記者会見に回答しました。', 'Responded to national team press question.', 'Respuesta de prensa internacional publicada.'));
+    setTimeout(() => setActionBanner(null), 3500);
   };
 
   const handleApplyProposedAction = (messageId: string) => {
     const res = applyFrontOfficeProposedAction(safeState, messageId);
     onUpdateState(res.state);
-    setActionBanner(res.message);
+    setActionBanner(tr(res.message));
     setTimeout(() => setActionBanner(null), 4000);
   };
 
@@ -617,28 +294,28 @@ export const SmartphoneModal: React.FC<Props> = ({
                     }
                   }}
                   className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
-                  aria-label="戻る"
+                  aria-label={tx('戻る', 'Back', 'Volver')}
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
               )}
               <div className="truncate">
-                <span className="font-mono font-bold text-emerald-400 tabular-nums">{formatDateJP(safeState.currentDate)}</span>
-                <span className="text-[11px] text-slate-400 block truncate">{userClub?.name || '監督携帯'}</span>
+                <span className="font-mono font-bold text-emerald-400 tabular-nums">{language === 'ja' ? formatDateJP(safeState.currentDate) : safeState.currentDate}</span>
+                <span className="text-[11px] text-slate-400 block truncate">{userClub?.name || tx('監督携帯', 'Manager Phone', 'Móvil')}</span>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
               {unreadTotal > 0 && (
                 <span className="px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-mono font-bold tabular-nums">
-                  未読 {unreadTotal}
+                  {tx('未読', 'Unread', 'Sin leer')} {unreadTotal}
                 </span>
               )}
               <button
                 type="button"
                 onClick={onClose}
                 className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
-                aria-label="スマホを閉じる"
+                aria-label={tx('スマホを閉じる', 'Close Phone', 'Cerrar móvil')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -650,7 +327,7 @@ export const SmartphoneModal: React.FC<Props> = ({
         {actionBanner && (
           <div className="mx-3 mt-2.5 px-3 py-2 rounded-xl bg-emerald-950/90 border border-emerald-500/50 text-emerald-200 text-xs font-semibold flex items-center gap-2 shrink-0">
             <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{actionBanner}</span>
+            <span>{tr(actionBanner)}</span>
           </div>
         )}
 
@@ -663,13 +340,13 @@ export const SmartphoneModal: React.FC<Props> = ({
               {/* Mini Club Summary Widget */}
               <div className="p-3.5 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 border border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>{safeState.manager.name} 監督</span>
-                  <span className="font-mono text-emerald-400 font-bold tabular-nums">信頼度 {safeState.boardConfidence}%</span>
+                  <span>{safeState.manager.name} {tx('監督', 'Manager', 'Mánager')}</span>
+                  <span className="font-mono text-emerald-400 font-bold tabular-nums">{t.boardConfidence} {safeState.boardConfidence}%</span>
                 </div>
-                <div className="text-sm font-bold text-white">{userClub?.name || 'クラブ未所属'}</div>
+                <div className="text-sm font-bold text-white">{userClub?.name || tx('クラブ未所属', 'Unattached', 'Sin club')}</div>
                 <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 tabular-nums">
-                  <span>移籍予算 €{((userClub?.transferBudget || 0) / 1000000).toFixed(1)}M</span>
-                  <span>監督オファー {pendingJobOffers.length}件</span>
+                  <span>{t.transferBudget} €{((userClub?.transferBudget || 0) / 1000000).toFixed(1)}M</span>
+                  <span>{tx('監督オファー', 'Job Offers', 'Ofertas')} {pendingJobOffers.length}</span>
                 </div>
                 {(() => {
                   const pendingIntCount = getPendingTransferInterviews(safeState).length;
@@ -687,10 +364,10 @@ export const SmartphoneModal: React.FC<Props> = ({
                     >
                       <span className="flex items-center gap-1.5">
                         <Mic className="w-3.5 h-3.5" />
-                        <span>移籍メディア取材ルーム</span>
+                        <span>{tx('移籍メディア取材ルーム', 'Transfer Media Room', 'Sala de Prensa')}</span>
                       </span>
                       <span className="font-mono text-emerald-400 tabular-nums">
-                        {pendingIntCount > 0 ? `待機 ${pendingIntCount}件 →` : '開く →'}
+                        {pendingIntCount > 0 ? `${tx('待機', 'Pending', 'Pendientes')} ${pendingIntCount} →` : `${tx('開く', 'Open', 'Abrir')} →`}
                       </span>
                     </button>
                   );
@@ -702,64 +379,64 @@ export const SmartphoneModal: React.FC<Props> = ({
                 {[
                   {
                     id: 'news' as const,
-                    label: 'ニュース',
-                    sub: 'みんなの反応',
+                    label: tx('ニュース', 'News', 'Noticias'),
+                    sub: tx('みんなの反応', 'Fan SNS', 'Redes'),
                     badge: 0,
                     color: 'bg-sky-500/15 border-sky-500/35 text-sky-300',
                     icon: Newspaper
                   },
                   {
                     id: 'mail' as const,
-                    label: 'メール',
-                    sub: '返信・オファー',
-                    badge: unreadPlayerDms + pendingJobOffers.length,
+                    label: tx('メール', 'Mail', 'Correo'),
+                    sub: tx('返信・オファー', 'Inbox & Offers', 'Ofertas'),
+                    badge: unreadPlayerDms + pendingJobOffers.length + pendingNtOffers.length,
                     color: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300',
                     icon: Mail
                   },
                   {
                     id: 'front_office' as const,
-                    label: 'フロント連絡',
-                    sub: '補強・リスト相談',
+                    label: tx('フロント連絡', 'Front Office', 'Directiva'),
+                    sub: tx('6カテゴリ定型相談', '6-Theme Choices', '6 Categorías'),
                     badge: 0,
                     color: 'bg-indigo-500/15 border-indigo-500/35 text-indigo-300',
                     icon: Building2
                   },
                   {
                     id: 'player_dm' as const,
-                    label: '選手DM',
-                    sub: '個人メッセージ',
+                    label: tx('選手DM', 'Player DMs', 'Mensajes'),
+                    sub: tx('個人メッセージ', 'Direct Talks', 'Charlas'),
                     badge: unreadPlayerDms,
                     color: 'bg-amber-500/15 border-amber-500/35 text-amber-300',
                     icon: MessageSquare
                   },
                   {
                     id: 'notices' as const,
-                    label: 'お知らせ',
-                    sub: 'クラブ公式通達',
+                    label: tx('お知らせ', 'Notices', 'Avisos'),
+                    sub: tx('クラブ公式通達', 'Club Updates', 'Comunicados'),
                     badge: 0,
                     color: 'bg-purple-500/15 border-purple-500/35 text-purple-300',
                     icon: Shield
                   },
                   {
                     id: 'notifications' as const,
-                    label: '監督通知',
-                    sub: 'スキル・査定',
+                    label: tx('監督通知', 'Alerts', 'Alertas'),
+                    sub: tx('スキル・査定', 'Skills & Reviews', 'Notif.'),
                     badge: 0,
                     color: 'bg-rose-500/15 border-rose-500/35 text-rose-300',
                     icon: Bell
                   },
                   {
                     id: 'transfers' as const,
-                    label: '移籍情報',
-                    sub: '市場・オファー',
+                    label: tx('移籍情報', 'Transfers', 'Fichajes'),
+                    sub: tx('市場・オファー', 'Market & Bids', 'Mercado'),
                     badge: 0,
                     color: 'bg-teal-500/15 border-teal-500/35 text-teal-300',
                     icon: Briefcase
                   },
                   {
                     id: 'matches' as const,
-                    label: '試合情報',
-                    sub: '日程・結果',
+                    label: tx('試合情報', 'Matches', 'Partidos'),
+                    sub: tx('日程・結果', 'Schedule & Results', 'Calendario'),
                     badge: 0,
                     color: 'bg-cyan-500/15 border-cyan-500/35 text-cyan-300',
                     icon: Calendar
@@ -792,20 +469,22 @@ export const SmartphoneModal: React.FC<Props> = ({
                 })}
 
                 {/* Team Hub App Shortcut */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenTeamHub();
-                  }}
-                  className="relative min-h-[92px] p-2.5 rounded-2xl bg-emerald-950/50 hover:bg-emerald-900/50 border border-emerald-500/40 flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer active:scale-[0.97]"
-                >
-                  <div className="w-10 h-10 rounded-xl border bg-emerald-500/20 border-emerald-500/40 text-emerald-300 flex items-center justify-center">
-                    <Users className="w-5 h-5" />
-                  </div>
-                  <span className="text-xs font-bold text-emerald-200 leading-tight">チームハブ</span>
-                  <span className="text-[9px] text-emerald-400/80 leading-tight">契約・年俸交渉</span>
-                </button>
+                {Boolean(state.userClubId) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenTeamHub();
+                    }}
+                    className="relative min-h-[92px] p-2.5 rounded-2xl bg-emerald-950/50 hover:bg-emerald-900/50 border border-emerald-500/40 flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer active:scale-[0.97]"
+                  >
+                    <div className="w-10 h-10 rounded-xl border bg-emerald-500/20 border-emerald-500/40 text-emerald-300 flex items-center justify-center">
+                      <Users className="w-5 h-5" />
+                    </div>
+                    <span className="text-xs font-bold text-emerald-200 leading-tight">{tx('チームハブ', 'Team Hub', 'Gestión Equipo')}</span>
+                    <span className="text-[9px] text-emerald-400/80 leading-tight">{tx('契約・年俸交渉', 'Contracts & Wages', 'Contratos')}</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -814,8 +493,8 @@ export const SmartphoneModal: React.FC<Props> = ({
           {activeApp === 'news' && !selectedPost && (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-white">ニュース・移籍SNSタイムライン</span>
-                <span className="text-[10px] text-slate-400 font-mono tabular-nums">{sp.newsFeed.length}件</span>
+                <span className="text-xs font-bold text-white">{tx('ニュース・移籍SNSタイムライン', 'News & Transfer SNS Feed', 'Noticias y Redes Sociales')}</span>
+                <span className="text-[10px] text-slate-400 font-mono tabular-nums">{sp.newsFeed.length}</span>
               </div>
 
               {/* Quick Interview Bar */}
@@ -835,10 +514,10 @@ export const SmartphoneModal: React.FC<Props> = ({
                   >
                     <span className="flex items-center gap-2 font-bold text-sky-300">
                       <Mic className="w-4 h-4 shrink-0" />
-                      <span>移籍報道・監督インタビュー対応</span>
+                      <span>{tx('移籍報道・監督インタビュー対応', 'Transfer Media Interviews', 'Entrevistas de Mercado')}</span>
                     </span>
                     <span className="font-mono text-[11px] text-emerald-400 font-bold tabular-nums">
-                      {pendingInts.length > 0 ? `待機 ${pendingInts.length}件 →` : '補強方針を語る →'}
+                      {pendingInts.length > 0 ? `${tx('待機', 'Pending', 'Pend.')} ${pendingInts.length} →` : `${tx('補強方針を語る', 'Give Briefing', 'Declarar')} →`}
                     </span>
                   </button>
                 );
@@ -847,9 +526,9 @@ export const SmartphoneModal: React.FC<Props> = ({
               {/* Category Filter */}
               <div className="grid grid-cols-3 gap-1.5">
                 {[
-                  { id: 'all' as const, label: 'すべて' },
-                  { id: 'rumor' as const, label: '移籍の噂・決定' },
-                  { id: 'match' as const, label: '試合・クラブ' }
+                  { id: 'all' as const, label: tx('すべて', 'All', 'Todo') },
+                  { id: 'rumor' as const, label: tx('移籍の噂・決定', 'Rumors & Deals', 'Mercado') },
+                  { id: 'match' as const, label: tx('試合・クラブ', 'Matches & Club', 'Partidos') }
                 ].map(tab => (
                   <button
                     key={tab.id}
@@ -897,13 +576,13 @@ export const SmartphoneModal: React.FC<Props> = ({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono">
                         <span className="text-sky-400 uppercase font-bold">
-                          {post.isTransferRumor ? '移籍SNS' : post.category}
-                          {post.mediaSource ? ` · ${post.mediaSource}` : ''}
+                          {post.isTransferRumor ? tx('移籍SNS', 'TRANSFER SNS', 'MERCADO SNS') : localizeNewsCat(post.category)}
+                          {post.mediaSource ? ` · ${tr(post.mediaSource)}` : ''}
                         </span>
                         <span className="text-slate-400 tabular-nums">{post.date}</span>
                       </div>
-                      <div className="text-xs font-bold text-white leading-snug">{post.title}</div>
-                      <p className="text-[11px] text-slate-400 line-clamp-2">{post.summary}</p>
+                      <div className="text-xs font-bold text-white leading-snug">{tr(post.title)}</div>
+                      <p className="text-[11px] text-slate-400 line-clamp-2">{tr(post.summary)}</p>
                       {post.isTransferRumor && (
                         <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono pt-0.5">
                           <span className={
@@ -915,19 +594,19 @@ export const SmartphoneModal: React.FC<Props> = ({
                                   ? 'text-emerald-400 font-bold'
                                   : 'text-amber-300'
                           }>
-                            {post.transferStatusLabel || (post.hasFormalOffer ? '正式オファーあり' : '関心・噂段階')}
+                            {post.transferStatusLabel ? tr(post.transferStatusLabel) : (post.hasFormalOffer ? tx('正式オファーあり', 'Formal Bid', 'Oferta Formal') : tx('関心・噂段階', 'Interest / Rumor', 'Interés / Rumor'))}
                           </span>
                           {post.rumorCredibility && (
                             <>
                               <span className="text-slate-600">·</span>
-                              <span className={`font-bold ${credColor}`}>信頼度: {post.rumorCredibility}</span>
+                              <span className={`font-bold ${credColor}`}>{tx('信頼度', 'Credibility', 'Fiabilidad')}: {tr(post.rumorCredibility)}</span>
                             </>
                           )}
                         </div>
                       )}
                       <div className="text-[10px] text-emerald-400 font-semibold flex items-center justify-between">
-                        <span>💬 SNS反応 {post.comments.length}件を見る →</span>
-                        {post.managerStatement && <span className="text-sky-300">🎤 監督コメント反映済</span>}
+                        <span>💬 {tx(`SNS反応 ${post.comments.length}件を見る →`, `View ${post.comments.length} SNS Replies →`, `Ver ${post.comments.length} comentarios →`)}</span>
+                        {post.managerStatement && <span className="text-sky-300">🎤 {tx('監督コメント反映済', 'Quote Live', 'Cita Activa')}</span>}
                       </div>
                     </button>
                   );
@@ -940,23 +619,23 @@ export const SmartphoneModal: React.FC<Props> = ({
               <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
                 <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
                   <span className="text-sky-400 uppercase font-bold">
-                    {selectedPost.isTransferRumor ? '移籍SNS報道' : selectedPost.category}
-                    {selectedPost.mediaSource ? ` · ${selectedPost.mediaSource}` : ''}
+                    {selectedPost.isTransferRumor ? tx('移籍SNS報道', 'TRANSFER SNS REPORT', 'REPORTE MERCADO') : localizeNewsCat(selectedPost.category)}
+                    {selectedPost.mediaSource ? ` · ${tr(selectedPost.mediaSource)}` : ''}
                   </span>
                   <span className="tabular-nums">{selectedPost.date}</span>
                 </div>
-                <h4 className="text-sm font-bold text-white leading-snug">{selectedPost.title}</h4>
-                <p className="text-xs text-slate-300 leading-relaxed">{selectedPost.summary}</p>
+                <h4 className="text-sm font-bold text-white leading-snug">{tr(selectedPost.title)}</h4>
+                <p className="text-xs text-slate-300 leading-relaxed">{tr(selectedPost.summary)}</p>
                 {selectedPost.isTransferRumor && (
                   <div className="pt-2 border-t border-slate-800/80 space-y-1.5 text-[11px] font-mono">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={selectedPost.hasFormalOffer || selectedPost.transferStatusLabel === '移籍成立' ? 'text-emerald-400 font-bold' : 'text-amber-300 font-semibold'}>
-                        状態: {selectedPost.transferStatusLabel || (selectedPost.hasFormalOffer ? '正式オファー／クラブ間協議あり' : '正式オファーなし（関心・検討段階）')}
+                        {tx('状態', 'Status', 'Estado')}: {selectedPost.transferStatusLabel ? tr(selectedPost.transferStatusLabel) : (selectedPost.hasFormalOffer ? tx('正式オファー／クラブ間協議あり', 'Formal Bid / Club Talks', 'Oferta Formal / Negociación') : tx('正式オファーなし（関心・検討段階）', 'No Formal Bid (Interest Stage)', 'Sin Oferta Formal (Solo Interés)'))}
                       </span>
                       {selectedPost.rumorCredibility && (
                         <>
                           <span className="text-slate-600">·</span>
-                          <span className="text-slate-200 font-bold">信頼度: {selectedPost.rumorCredibility}</span>
+                          <span className="text-slate-200 font-bold">{tx('信頼度', 'Credibility', 'Fiabilidad')}: {tr(selectedPost.rumorCredibility)}</span>
                         </>
                       )}
                     </div>
@@ -968,13 +647,13 @@ export const SmartphoneModal: React.FC<Props> = ({
                           </span>
                         )}
                         {selectedPost.transferMeta.transferTypeLabel && (
-                          <span>· {selectedPost.transferMeta.transferTypeLabel}</span>
+                          <span>· {tr(selectedPost.transferMeta.transferTypeLabel)}</span>
                         )}
                         {selectedPost.transferMeta.feeDisplay && (
-                          <span className="text-emerald-300 font-semibold">· {selectedPost.transferMeta.feeDisplay}</span>
+                          <span className="text-emerald-300 font-semibold">· {tr(selectedPost.transferMeta.feeDisplay)}</span>
                         )}
                         {selectedPost.transferMeta.contractYears !== undefined && (
-                          <span>· {selectedPost.transferMeta.contractYears}年契約</span>
+                          <span>· {selectedPost.transferMeta.contractYears}{tx('年契約', ' yr deal', ' años')}</span>
                         )}
                       </div>
                     )}
@@ -983,9 +662,9 @@ export const SmartphoneModal: React.FC<Props> = ({
                 {selectedPost.managerStatement && (
                   <div className="mt-2 p-2.5 rounded-xl bg-sky-950/40 border border-sky-500/35 space-y-1 text-xs">
                     <div className="text-[10px] font-bold text-sky-300">
-                      🎤 {safeState.manager.name}監督の公式コメント（{selectedPost.managerStatement.date}）
+                      🎤 {safeState.manager.name} ({selectedPost.managerStatement.date})
                     </div>
-                    <p className="text-slate-200 leading-relaxed">「{selectedPost.managerStatement.quote}」</p>
+                    <p className="text-slate-200 leading-relaxed">「{tr(selectedPost.managerStatement.quote)}」</p>
                   </div>
                 )}
                 {(() => {
@@ -1006,7 +685,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                       className="w-full min-h-[44px] mt-1 px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Mic className="w-4 h-4" />
-                      <span>この報道についての記者インタビューに回答する</span>
+                      <span>{tx('この報道についての記者インタビューに回答する', 'Respond to Press Question on This Story', 'Responder a Prensa sobre esta Noticia')}</span>
                     </button>
                   );
                 })()}
@@ -1015,11 +694,11 @@ export const SmartphoneModal: React.FC<Props> = ({
               {/* SNS Perspective Filter */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[10px]">
                 {[
-                  { id: 'all' as const, label: `すべて (${selectedPost.comments.length})` },
-                  { id: 'positive' as const, label: '肯定・期待' },
-                  { id: 'critical' as const, label: '批判・疑問' },
-                  { id: 'analysis' as const, label: '戦術・経営' },
-                  { id: 'banter' as const, label: 'ネタ・他サポ' }
+                  { id: 'all' as const, label: `${tx('すべて', 'All', 'Todo')} (${selectedPost.comments.length})` },
+                  { id: 'positive' as const, label: tx('肯定・期待', 'Positive', 'Positivo') },
+                  { id: 'critical' as const, label: tx('批判・疑問', 'Critical', 'Crítico') },
+                  { id: 'analysis' as const, label: tx('戦術・経営', 'Tactical/Fin', 'Táctica/Fin') },
+                  { id: 'banter' as const, label: tx('ネタ・他サポ', 'Banter/Rivals', 'Humor/Rivales') }
                 ].map(f => (
                   <button
                     key={f.id}
@@ -1038,8 +717,8 @@ export const SmartphoneModal: React.FC<Props> = ({
 
               <div className="space-y-2">
                 <div className="text-xs font-bold text-slate-300 px-1 flex items-center justify-between">
-                  <span>💬 SNSのみんなの反応</span>
-                  <span className="text-[10px] font-mono text-slate-400 tabular-nums">{selectedPost.comments.length}件投稿</span>
+                  <span>💬 {tx('SNSのみんなの反応', 'Fan & Media Reactions', 'Reacciones en Redes')}</span>
+                  <span className="text-[10px] font-mono text-slate-400 tabular-nums">{selectedPost.comments.length}</span>
                 </div>
                 {selectedPost.comments
                   .filter(cmt => {
@@ -1072,22 +751,22 @@ export const SmartphoneModal: React.FC<Props> = ({
                               {cmt.avatar?.emoji || '💬'}
                             </span>
                             <div className="min-w-0">
-                              <div className="font-bold text-white truncate">{cmt.author}</div>
+                              <div className="font-bold text-white truncate">{tr(cmt.author)}</div>
                               <div className="text-[10px] text-slate-400 font-mono truncate">
-                                {cmt.handle} · {cmt.authorRole || 'サポ'} · {cmt.postedAt || '数分後'}
+                                {cmt.handle} · {tr(cmt.authorRole || tx('サポ', 'Fan', 'Afición'))} · {tr(cmt.postedAt || tx('数分後', 'Just now', 'Ahora'))}
                               </div>
                             </div>
                           </div>
                           <span className={`text-[10px] font-bold shrink-0 ${roleColor}`}>
-                            {cmt.perspectiveLabel || cmt.authorRole || 'サポ反応'}
+                            {tr(cmt.perspectiveLabel || cmt.authorRole || tx('サポ反応', 'Fan Reaction', 'Opinión'))}
                           </span>
                         </div>
                         {cmt.replyToAuthor && (
                           <div className="text-[10px] text-sky-400 font-mono">
-                            返信先: {cmt.replyToAuthor}
+                            {tx('返信先', 'Replying to', 'Respondiendo a')}: {tr(cmt.replyToAuthor)}
                           </div>
                         )}
-                        <p className="text-xs text-slate-200 leading-relaxed">{cmt.text}</p>
+                        <p className="text-xs text-slate-200 leading-relaxed">{tr(cmt.text)}</p>
                         <div className="flex items-center gap-2 pt-0.5">
                           <button
                             type="button"
@@ -1110,7 +789,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                             <span className="tabular-nums">{cmt.reposts ?? 0}</span>
                           </button>
                           {cmt.wave && cmt.wave > 1 && (
-                            <span className="text-[10px] text-sky-400 font-semibold ml-auto">続報・会見後</span>
+                            <span className="text-[10px] text-sky-400 font-semibold ml-auto">{tx('続報・会見後', 'Follow-Up', 'Post-Rueda')}</span>
                           )}
                         </div>
                       </div>
@@ -1126,7 +805,7 @@ export const SmartphoneModal: React.FC<Props> = ({
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-white flex items-center gap-1.5">
                   <Mic className="w-4 h-4 text-sky-400" />
-                  <span>移籍報道・監督インタビュー</span>
+                  <span>{tx('移籍報道・監督インタビュー', 'Transfer Media Briefings', 'Entrevistas de Fichajes')}</span>
                 </span>
                 <button
                   type="button"
@@ -1136,19 +815,43 @@ export const SmartphoneModal: React.FC<Props> = ({
                   }}
                   className="text-[11px] text-sky-400 font-bold cursor-pointer"
                 >
-                  SNSニュースへ →
+                  {tx('SNSニュースへ →', 'To News Feed →', 'Ir a Noticias →')}
                 </button>
               </div>
 
-              {(safeState.transferInterviews || []).length === 0 ? (
+              {pendingNtInterviews.length > 0 && (
+                <div className="space-y-2">
+                  {pendingNtInterviews.map(nv => (
+                    <div key={nv.id} className="p-3.5 rounded-2xl bg-sky-950/35 border border-sky-500/40 space-y-2">
+                      <div className="text-[10px] font-mono text-sky-300 font-bold">{tr(nv.mediaSource)} · {tx('代表会見', 'NT Press', 'Prensa Selección')}</div>
+                      <p className="text-xs font-bold text-white">「{tr(nv.question)}」</p>
+                      <div className="space-y-1.5">
+                        {nv.choices.map(ch => (
+                          <button
+                            key={ch.id}
+                            type="button"
+                            onClick={() => handleAnswerNtInterview(nv.id, ch.id)}
+                            className="w-full text-left min-h-[40px] p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 cursor-pointer"
+                          >
+                            <div className="text-[11px] font-bold text-sky-300">{tr(ch.label)}</div>
+                            <div className="text-[11px] text-slate-300">{tr(ch.quote)}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(safeState.transferInterviews || []).length === 0 && pendingNtInterviews.length === 0 ? (
                 <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-3">
-                  <p className="text-xs text-slate-400">現在待機中の移籍関連メディア取材はありません。</p>
+                  <p className="text-xs text-slate-400">{tx('現在待機中の移籍関連メディア取材はありません。', 'No pending transfer media questions.', 'No hay preguntas pendientes.')}</p>
                   <button
                     type="button"
                     onClick={() => onUpdateState(ensureTransferPolicyInterview(safeState))}
                     className="min-h-[44px] px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs cursor-pointer"
                   >
-                    補強方針の囲み取材を受ける
+                    {tx('補強方針の囲み取材を受ける', 'Start Transfer Policy Briefing', 'Atender a Prensa')}
                   </button>
                 </div>
               ) : (
@@ -1158,16 +861,16 @@ export const SmartphoneModal: React.FC<Props> = ({
                   .map(inv => (
                     <div key={inv.id} className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
                       <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
-                        <span className="text-sky-400 font-bold">{inv.mediaSource} · {inv.scenarioLabel}</span>
+                        <span className="text-sky-400 font-bold">{tr(inv.mediaSource)} · {tr(inv.scenarioLabel)}</span>
                         <span className="tabular-nums">{inv.createdDate}</span>
                       </div>
                       <div className="text-[11px] font-mono text-slate-400">
                         <span className={inv.hasFormalOffer ? 'text-emerald-400 font-bold' : 'text-amber-300'}>
-                          {inv.hasFormalOffer ? '正式オファー確認済' : '噂・関心段階'}
+                          {inv.hasFormalOffer ? tx('正式オファー確認済', 'Formal Offer Confirmed', 'Oferta Formal') : tx('噂・関心段階', 'Rumor / Interest', 'Rumor / Interés')}
                         </span>
-                        {inv.credibility ? ` · 信頼度: ${inv.credibility}` : ''}
+                        {inv.credibility ? ` · ${tx('信頼度', 'Credibility', 'Fiabilidad')}: ${tr(inv.credibility)}` : ''}
                       </div>
-                      <p className="text-xs font-bold text-white leading-relaxed">「{inv.question}」</p>
+                      <p className="text-xs font-bold text-white leading-relaxed">「{tr(inv.question)}」</p>
 
                       {inv.status === 'pending' ? (
                         <div className="space-y-1.5 pt-1">
@@ -1178,15 +881,15 @@ export const SmartphoneModal: React.FC<Props> = ({
                               onClick={() => handleAnswerTransferInterview(inv.id, ch.id)}
                               className="w-full text-left min-h-[44px] p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700/80 hover:border-emerald-500/50 transition-colors cursor-pointer space-y-0.5"
                             >
-                              <div className="text-[11px] font-bold text-emerald-300">{ch.label}</div>
-                              <div className="text-[11px] text-slate-300 leading-snug">{ch.text}</div>
+                              <div className="text-[11px] font-bold text-emerald-300">{tr(ch.label)}</div>
+                              <div className="text-[11px] text-slate-300 leading-snug">{tr(ch.text)}</div>
                             </button>
                           ))}
                         </div>
                       ) : (
                         <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-[11px] space-y-1">
-                          <div className="text-emerald-300 font-bold">✓ 回答済み ({inv.answeredDate})</div>
-                          <div className="text-slate-200">「{inv.answerText}」</div>
+                          <div className="text-emerald-300 font-bold">✓ {tx('回答済み', 'Answered', 'Respondido')} ({inv.answeredDate})</div>
+                          <div className="text-slate-200">「{tr(inv.answerText)}」</div>
                           {inv.linkedNewsPostId && (
                             <button
                               type="button"
@@ -1197,7 +900,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                               }}
                               className="text-sky-400 font-bold text-[10px] pt-1 cursor-pointer"
                             >
-                              連動したSNS反応を見る →
+                              {tx('連動したSNS反応を見る →', 'View SNS Reactions →', 'Ver Reacciones →')}
                             </button>
                           )}
                         </div>
@@ -1211,7 +914,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                   onClick={() => setSelectedInterviewId(null)}
                   className="w-full min-h-[40px] rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 font-bold cursor-pointer"
                 >
-                  すべての取材リストを表示
+                  {tx('すべての取材リストを表示', 'Show All Briefings', 'Mostrar Todas')}
                 </button>
               )}
             </div>
@@ -1220,21 +923,66 @@ export const SmartphoneModal: React.FC<Props> = ({
           {/* APP 2 & 4: MAIL & PLAYER DM */}
           {(activeApp === 'mail' || activeApp === 'player_dm') && !selectedEmail && (
             <div className="space-y-3">
+              {/* Pending National Team Manager Offers */}
+              {activeApp === 'mail' && pendingNtOffers.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5" />
+                    <span>{tx(`届いている代表監督オファー (${pendingNtOffers.length}件)`, `National Team Offers (${pendingNtOffers.length})`, `Ofertas de Selección (${pendingNtOffers.length})`)}</span>
+                  </div>
+                  {pendingNtOffers.map(offer => (
+                    <div key={offer.id} className="p-3.5 rounded-2xl bg-sky-950/35 border border-sky-500/40 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-white">{offer.flag} {offer.nationName}</span>
+                        <span className="text-[10px] font-mono text-sky-300">FIFA #{offer.fifaRank} · {offer.confederation}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 leading-relaxed">{tr(offer.offerReason)}</p>
+                      <div className="text-[11px] font-mono text-emerald-300">
+                        {tx('目標', 'Target', 'Objetivo')}: {tr(offer.targetObjective)}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleAcceptNtOffer(offer.id, 'dual')}
+                          className="min-h-[40px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] cursor-pointer"
+                        >
+                          {tx('クラブ兼任', 'Dual Role', 'Doble Cargo')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAcceptNtOffer(offer.id, 'sole')}
+                          className="min-h-[40px] rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-[11px] cursor-pointer"
+                        >
+                          {tx('代表専念', 'Sole NT', 'Solo Selección')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeclineNtOffer(offer.id)}
+                          className="min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-[11px] cursor-pointer"
+                        >
+                          {tx('辞退', 'Decline', 'Rechazar')}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {/* Pending Manager Job Offers Highlight */}
               {activeApp === 'mail' && pendingJobOffers.length > 0 && (
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-amber-300">
-                    🏆 届いている監督就任オファー ({pendingJobOffers.length}件)
+                    🏆 {tx(`届いているクラブ監督オファー (${pendingJobOffers.length}件)`, `Club Manager Job Offers (${pendingJobOffers.length})`, `Ofertas de Clubes (${pendingJobOffers.length})`)}
                   </div>
                   {pendingJobOffers.map((offer: ManagerJobOffer) => (
                     <div key={offer.id} className="p-3.5 rounded-2xl bg-amber-950/30 border border-amber-500/40 space-y-2">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-bold text-white">{offer.clubName}</span>
-                        <span className="text-[10px] font-mono text-amber-300">{offer.leagueName}</span>
+                        <span className="text-[10px] font-mono text-amber-300">{localizeComp(offer.leagueName || (offer as any).league || '')}</span>
                       </div>
-                      <p className="text-[11px] text-slate-300 leading-relaxed">{offer.message}</p>
+                      <p className="text-[11px] text-slate-300 leading-relaxed">{tr(offer.message || '')}</p>
                       <div className="text-[11px] font-mono text-emerald-300 tabular-nums">
-                        契約{offer.contractYears}年 / 週給 €{offer.weeklyWage.toLocaleString()} / 予算 €{(offer.transferBudget / 1000000).toFixed(1)}M
+                        {offer.contractYears || 2} {tx('年', 'yr', 'años')} / €{((offer.weeklyWage ?? (offer as any).weeklySalary ?? 0)).toLocaleString()} {tx('/週', '/wk', '/sem')} / {tx('予算', 'Budget', 'Presupuesto')} €{(((offer.transferBudget ?? 0)) / 1000000).toFixed(1)}M
                       </div>
                       <div className="grid grid-cols-3 gap-1.5 pt-1">
                         <button
@@ -1242,21 +990,21 @@ export const SmartphoneModal: React.FC<Props> = ({
                           onClick={() => handleJobOfferAction(offer.id, 'accept')}
                           className="min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer"
                         >
-                          受諾して就任
+                          {tx('受諾して就任', 'Accept Job', 'Aceptar')}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleJobOfferAction(offer.id, 'negotiate')}
                           className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer"
                         >
-                          条件交渉
+                          {tx('条件交渉', 'Negotiate', 'Negociar')}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleJobOfferAction(offer.id, 'decline')}
                           className="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs cursor-pointer"
                         >
-                          辞退
+                          {tx('辞退', 'Decline', 'Rechazar')}
                         </button>
                       </div>
                     </div>
@@ -1265,7 +1013,7 @@ export const SmartphoneModal: React.FC<Props> = ({
               )}
 
               <div className="text-xs font-bold text-white">
-                {activeApp === 'player_dm' ? '選手からの個別メッセージ' : '受信メールボックス'}
+                {activeApp === 'player_dm' ? tx('選手からの個別メッセージ', 'Player Direct Messages', 'Mensajes de Jugadores') : tx('受信メールボックス', 'Inbox', 'Bandeja de Entrada')}
               </div>
               {sp.emails
                 .filter(e => activeApp === 'mail' || e.senderType === 'player')
@@ -1281,13 +1029,13 @@ export const SmartphoneModal: React.FC<Props> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between text-[10px]">
-                      <span className="font-bold text-emerald-400">{email.senderName}</span>
+                      <span className="font-bold text-emerald-400">{tr(email.senderName)}</span>
                       <span className="text-slate-400 font-mono tabular-nums">{email.date}</span>
                     </div>
-                    <div className="text-xs font-bold text-white">{email.subject}</div>
-                    <p className="text-[11px] text-slate-400 line-clamp-2">{email.body}</p>
+                    <div className="text-xs font-bold text-white">{tr(email.subject)}</div>
+                    <p className="text-[11px] text-slate-400 line-clamp-2">{tr(email.body)}</p>
                     <div className="text-[10px] font-semibold text-slate-500">
-                      {email.isReplied ? `✓ 返信済み (${email.replyChosenLabel || '対応済'})` : email.replyOptions ? '💬 返信選択あり' : 'タップして詳細を見る'}
+                      {email.isReplied ? `✓ ${tx('返信済み', 'Replied', 'Respondido')} (${tr(email.replyChosenLabel || tx('対応済', 'Handled', 'Atendido'))})` : email.replyOptions ? `💬 ${tx('返信選択あり', 'Reply Options Available', 'Opciones de Respuesta')}` : tx('タップして詳細を見る', 'Tap to read', 'Toca para leer')}
                     </div>
                   </button>
                 ))}
@@ -1299,25 +1047,25 @@ export const SmartphoneModal: React.FC<Props> = ({
               <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
                 <div className="flex items-center justify-between text-[11px]">
                   <div>
-                    <span className="font-bold text-emerald-400 block">{selectedEmail.senderName}</span>
-                    <span className="text-slate-500">{selectedEmail.senderRole}</span>
+                    <span className="font-bold text-emerald-400 block">{tr(selectedEmail.senderName)}</span>
+                    <span className="text-slate-500">{tr(selectedEmail.senderRole)}</span>
                   </div>
                   <span className="text-slate-400 font-mono tabular-nums">{selectedEmail.date}</span>
                 </div>
-                <h4 className="text-sm font-bold text-white">{selectedEmail.subject}</h4>
-                <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line">{selectedEmail.body}</p>
+                <h4 className="text-sm font-bold text-white">{tr(selectedEmail.subject)}</h4>
+                <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line">{tr(selectedEmail.body)}</p>
               </div>
 
               {selectedEmail.isReplied && selectedEmail.replyText && (
                 <div className="p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 text-xs space-y-1 ml-4">
-                  <div className="text-[10px] font-bold text-emerald-400">あなたの返信 ({selectedEmail.replyDate})</div>
-                  <p className="text-emerald-100 leading-relaxed">{selectedEmail.replyText}</p>
+                  <div className="text-[10px] font-bold text-emerald-400">{tx('あなたの返信', 'Your Reply', 'Tu Respuesta')} ({selectedEmail.replyDate})</div>
+                  <p className="text-emerald-100 leading-relaxed">{tr(selectedEmail.replyText)}</p>
                 </div>
               )}
 
               {!selectedEmail.isReplied && selectedEmail.replyOptions && selectedEmail.replyOptions.length > 0 && (
                 <div className="space-y-2">
-                  <div className="text-xs font-bold text-slate-300">返信を選択してください:</div>
+                  <div className="text-xs font-bold text-slate-300">{tx('返信を選択してください:', 'Choose a reply:', 'Elige una respuesta:')}</div>
                   {selectedEmail.replyOptions.map(opt => (
                     <button
                       key={opt.id}
@@ -1325,9 +1073,9 @@ export const SmartphoneModal: React.FC<Props> = ({
                       onClick={() => handleReplyPlayerEmail(selectedEmail.id, opt.id)}
                       className="w-full min-h-[48px] text-left p-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-emerald-500/30 space-y-1 cursor-pointer transition-colors"
                     >
-                      <div className="text-xs font-bold text-emerald-300">{opt.label}</div>
-                      <div className="text-[11px] text-slate-300">「{opt.replyPreview}」</div>
-                      <div className="text-[10px] text-slate-500">{opt.outcomeDescription}</div>
+                      <div className="text-xs font-bold text-emerald-300">{tr(opt.label)}</div>
+                      <div className="text-[11px] text-slate-300">「{tr(opt.replyPreview)}」</div>
+                      <div className="text-[10px] text-slate-500">{tr(opt.outcomeDescription)}</div>
                     </button>
                   ))}
                 </div>
@@ -1335,163 +1083,87 @@ export const SmartphoneModal: React.FC<Props> = ({
             </div>
           )}
 
-          {/* APP 3: FRONT OFFICE CHAT (AI + ACTION BUTTONS + PROVIDER ADMIN) */}
+          {/* APP 3: FRONT OFFICE TEMPLATE COMMUNICATION */}
           {activeApp === 'front_office' && (
             <div className="flex flex-col h-full space-y-2.5">
-              <div className="text-xs text-slate-300 bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+              {/* Header */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <strong className="text-white">強化部・フロントAIホットライン</strong>
-                  {(() => {
-                    const ap = effectiveActiveProvider;
-                    const pState = aiStatusState?.providers?.[ap];
-                    const isOk = pState?.status === 'connected';
-                    const isMissing = pState?.status === 'api_key_missing';
-                    const statusLabel = pState?.statusLabel || (aiStatusState ? '未検証' : 'ローカル分析待機');
+                  <strong className="text-xs text-white">{t.frontOfficeTitle}</strong>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    {tx('6カテゴリ選択式', '6 Categories', '6 Categorías')}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  {t.frontOfficeNoAutoWarning}
+                </p>
+
+                {/* 6 Category Tabs */}
+                <div className="grid grid-cols-3 gap-1.5 pt-1">
+                  {FRONT_OFFICE_CATEGORY_META.map(cat => {
+                    const active = selectedFoCategory === cat.id;
+                    const localizedLabel = localizeFrontOfficeCategory(cat.id, cat.label, language);
                     return (
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                          isOk
-                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                            : isMissing
-                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                              : 'bg-slate-800 text-slate-300 border-slate-700'
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setSelectedFoCategory(cat.id)}
+                        title={localizedLabel}
+                        className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer truncate ${
+                          active
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
                         }`}
                       >
-                        {ap === 'gemini' ? 'Gemini' : 'OpenAI'} · {statusLabel}
-                      </span>
+                        {localizedLabel}
+                      </button>
                     );
-                  })()}
+                  })}
                 </div>
-
-                {/* Admin AI Provider Toggle & Connection Check */}
-                <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-800/80">
-                  <div className="flex items-center gap-1" role="group" aria-label="AIプロバイダー選択">
-                    {(['gemini', 'openai'] as AiProviderType[]).map(prov => {
-                      const active = effectiveActiveProvider === prov;
-                      const configured = aiStatusState?.providers?.[prov]?.configured;
-                      return (
-                        <button
-                          key={prov}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => handleSwitchAiProvider(prov)}
-                          className={`min-h-[36px] px-3 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-indigo-500/30 border-indigo-400 text-indigo-100 shadow-sm'
-                              : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                          }`}
-                        >
-                          {prov === 'gemini' ? 'Gemini' : 'OpenAI'}
-                          {aiStatusState ? (configured ? ' ●' : ' ○') : active ? ' ✓' : ''}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={isTestingAi}
-                      onClick={handleRunAiConnectionTest}
-                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-emerald-300 border border-slate-700 cursor-pointer disabled:opacity-50"
-                    >
-                      {isTestingAi ? '確認中...' : '接続テスト'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowAiDiagnostics(v => !v)}
-                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 border border-slate-700 cursor-pointer"
-                    >
-                      ログ
-                    </button>
-                  </div>
-                </div>
-
-                {aiTestFeedback && (
-                  <div className="text-[10px] text-amber-200 bg-slate-950/90 border border-slate-800 rounded-xl px-2.5 py-1.5">
-                    {aiTestFeedback}
-                  </div>
-                )}
-
-                {showAiDiagnostics && aiStatusState && (
-                  <div className="text-[10px] bg-slate-950 border border-slate-800 rounded-xl p-2 space-y-1 max-h-28 overflow-y-auto">
-                    <div className="text-slate-400 font-bold">
-                      AI接続診断 (Gemini: {aiStatusState.providers.gemini.statusLabel} / OpenAI: {aiStatusState.providers.openai.statusLabel})
-                    </div>
-                    {aiStatusState.logs.length === 0 ? (
-                      <div className="text-slate-500">まだ診断ログはありません。「接続テスト」を実行できます。</div>
-                    ) : (
-                      aiStatusState.logs.slice(0, 6).map(l => (
-                        <div key={l.id} className="text-slate-300 border-t border-slate-900 pt-1">
-                          <span className="font-mono text-indigo-300">[{l.provider}]</span>{' '}
-                          <span className="font-bold">{l.statusLabel}:</span> {l.message}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
               </div>
 
-              {/* Quick Suggestions */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px]">
-                {[
-                  '今のチームの弱点は？',
-                  '若手のCBを探して',
-                  '50M以内でSTを補強したい',
-                  '誰を放出した方がいい？',
-                  '現在の予算と週給枠を再配分したい'
-                ].map(q => (
+              {/* Clickable Template Options for Selected Category */}
+              <div className="space-y-1.5 bg-slate-900/70 border border-slate-800 rounded-2xl p-2.5 max-h-44 overflow-y-auto">
+                <div className="text-[10px] font-bold text-slate-400 px-1">
+                  {t.frontOfficeReplyBtn}:
+                </div>
+                {availableFoTemplates.map(opt => (
                   <button
-                    key={q}
+                    key={opt.id}
                     type="button"
-                    onClick={() => handleSendFrontOfficeMessage(q)}
-                    className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 whitespace-nowrap cursor-pointer"
+                    onClick={() => handleSendFrontOfficeTemplate(opt)}
+                    className="w-full text-left min-h-[42px] p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/50 transition-colors cursor-pointer space-y-0.5"
                   >
-                    {q}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-emerald-300">{tr(opt.title || opt.label)}</span>
+                      <span className="text-[10px] font-mono text-slate-500 shrink-0">{t.frontOfficeSendBtn} →</span>
+                    </div>
+                    <div className="text-[11px] text-slate-300 leading-snug">{tr(opt.text || opt.promptText)}</div>
                   </button>
                 ))}
               </div>
 
-              {/* Chat Thread */}
-              <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5 rounded-2xl bg-slate-900/70 border border-slate-800 min-h-[200px]">
+              {/* Communication History Thread */}
+              <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5 rounded-2xl bg-slate-900/70 border border-slate-800 min-h-[180px]">
                 {sp.frontOfficeThread.map(msg => {
                   const isUser = msg.sender === 'manager';
                   return (
                     <div key={msg.id} className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
                       <div
-                        className={`max-w-[90%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
+                        className={`max-w-[92%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
                           isUser
                             ? 'rounded-tr-sm bg-emerald-600/25 border border-emerald-500/40 text-emerald-100'
                             : 'rounded-tl-sm bg-slate-950 border border-slate-800 text-slate-200'
                         }`}
                       >
                         <div className="text-[10px] font-bold text-slate-400 mb-0.5 flex items-center justify-between gap-2">
-                          <span>{isUser ? 'あなた（監督）' : '強化部・フロント'} · {msg.date}</span>
-                          {!isUser && msg.isAiGenerated && (
-                            <span className="px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono text-[9px]">
-                              {msg.providerUsed === 'openai' ? 'OpenAI' : 'Gemini'} AI
-                            </span>
-                          )}
-                          {!isUser && msg.isAiGenerated === false && msg.connectionStatus && msg.connectionStatus !== 'connected' && (
-                            <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono text-[9px]">
-                              {msg.connectionStatus === 'api_key_missing'
-                                ? 'APIキー未設定/ローカル分析'
-                                : msg.connectionStatus === 'network_error'
-                                  ? '通信エラー/ローカル分析'
-                                  : '接続失敗/ローカル分析'}
-                            </span>
-                          )}
+                          <span>{isUser ? tx('あなた（監督）', 'You (Manager)', 'Tú (Mánager)') : tx('強化部・フロント', 'Front Office', 'Directiva')} · {msg.date}</span>
                         </div>
-                        <p>{msg.text}</p>
-                        {!isUser && msg.errorDetail && (
-                          <div className="mt-1.5 px-2 py-1 rounded-lg bg-amber-950/40 border border-amber-500/30 text-[10px] text-amber-300">
-                            診断情報: {msg.errorDetail}
-                          </div>
-                        )}
+                        <p>{tr(msg.text)}</p>
                         {!isUser && msg.analysisSummary && (
                           <div className="mt-2 p-2 rounded-xl bg-slate-900/90 border border-slate-800 text-[11px] text-slate-300">
-                            <span className="text-[10px] font-bold text-sky-400 block mb-0.5">現状分析</span>
-                            <span>{msg.analysisSummary}</span>
+                            <span className="text-[10px] font-bold text-sky-400 block mb-0.5">{tx('現状分析', 'Situation Analysis', 'Análisis')}</span>
+                            <span>{tr(msg.analysisSummary)}</span>
                           </div>
                         )}
                         {!isUser && msg.recommendations && msg.recommendations.length > 0 && (
@@ -1500,11 +1172,11 @@ export const SmartphoneModal: React.FC<Props> = ({
                               <div key={rIdx} className="p-2 rounded-xl bg-slate-900/80 border border-indigo-500/25 text-[11px]">
                                 <div className="flex items-center gap-1.5 font-bold text-indigo-300">
                                   <span className="text-[9px] px-1 py-0.2 rounded bg-indigo-500/20 uppercase font-mono">
-                                    {rec.category || rec.position || '提案'}
+                                    {tr(rec.category || rec.position || tx('提案', 'IDEA', 'IDEA'))}
                                   </span>
-                                  <span>{rec.title || rec.playerName || 'フロント提案'}</span>
+                                  <span>{tr(rec.title || rec.playerName || tx('フロント提案', 'Front Office Proposal', 'Propuesta Directiva'))}</span>
                                 </div>
-                                <p className="text-slate-300 mt-0.5 leading-snug">{rec.detail || rec.reason || rec.merit || ''}</p>
+                                <p className="text-slate-300 mt-0.5 leading-snug">{tr(rec.detail || rec.reason || rec.merit || '')}</p>
                               </div>
                             ))}
                           </div>
@@ -1512,11 +1184,11 @@ export const SmartphoneModal: React.FC<Props> = ({
                         {msg.proposedAction && msg.proposedAction.type !== 'none' && (
                           <div className="mt-2 pt-2 border-t border-slate-800 space-y-1.5">
                             <div className="text-[11px] font-bold text-amber-300">
-                              提案: {msg.proposedAction.summary}
+                              {tx('提案', 'Proposal', 'Propuesta')}: {tr(msg.proposedAction.summary)}
                             </div>
                             {msg.proposedAction.applied ? (
                               <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-bold">
-                                <Check className="w-3.5 h-3.5" /> 実行済み
+                                <Check className="w-3.5 h-3.5" /> {tx('実行済み', 'Applied', 'Aplicado')}
                               </span>
                             ) : (
                               <button
@@ -1524,7 +1196,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                                 onClick={() => handleApplyProposedAction(msg.id)}
                                 className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer"
                               >
-                                この提案を承認・実行する
+                                {tx('この提案を承認・実行する', 'Approve & Execute Action', 'Aprobar y Ejecutar')}
                               </button>
                             )}
                           </div>
@@ -1533,32 +1205,6 @@ export const SmartphoneModal: React.FC<Props> = ({
                     </div>
                   );
                 })}
-                {isSendingFo && (
-                  <div className="text-xs text-slate-400 px-2">フロントが回答を作成中...</div>
-                )}
-              </div>
-
-              {/* Input Row */}
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="text"
-                  value={foInput}
-                  onChange={e => setFoInput(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') handleSendFrontOfficeMessage();
-                  }}
-                  placeholder="補強条件・選手放出・予算相談などを入力..."
-                  className="flex-1 min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 text-xs text-white focus:outline-none focus:border-emerald-500"
-                />
-                <button
-                  type="button"
-                  disabled={!foInput.trim() || isSendingFo}
-                  onClick={() => handleSendFrontOfficeMessage()}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 cursor-pointer"
-                  aria-label="送信"
-                >
-                  <Send className="w-4 h-4" />
-                </button>
               </div>
             </div>
           )}
@@ -1568,19 +1214,19 @@ export const SmartphoneModal: React.FC<Props> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-white">
-                  {activeApp === 'notices' ? 'クラブからの公式お知らせ' : '監督の通知（成長・衰退・査定）'}
+                  {activeApp === 'notices' ? tx('クラブからの公式お知らせ', 'Official Club Notices', 'Comunicados Oficiales') : tx('監督の通知（成長・衰退・査定）', 'Manager Alerts & Reviews', 'Notificaciones')}
                 </span>
                 <button
                   type="button"
                   onClick={() => markAllNotificationsRead(activeApp)}
                   className="min-h-[36px] px-2.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-emerald-400 font-bold cursor-pointer"
                 >
-                  すべて既読にする
+                  {tx('すべて既読にする', 'Mark All Read', 'Marcar Leído')}
                 </button>
               </div>
               {(activeApp === 'notices' ? sp.clubNotices : sp.notifications).length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500 bg-slate-900/50 rounded-2xl border border-slate-800">
-                  新しい通知はまだありません。
+                  {tx('新しい通知はまだありません。', 'No new notifications yet.', 'Sin notificaciones nuevas.')}
                 </div>
               ) : (
                 (activeApp === 'notices' ? sp.clubNotices : sp.notifications).map(item => (
@@ -1591,11 +1237,11 @@ export const SmartphoneModal: React.FC<Props> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between text-[10px] font-mono">
-                      <span className="text-emerald-400 uppercase font-bold">{item.type}</span>
+                      <span className="text-emerald-400 uppercase font-bold">{localizeNewsCat(item.type)}</span>
                       <span className="text-slate-400 tabular-nums">{item.date}</span>
                     </div>
-                    <div className="text-xs font-bold text-white">{item.title}</div>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">{item.message}</p>
+                    <div className="text-xs font-bold text-white">{tr(item.title)}</div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">{tr(item.message)}</p>
                   </div>
                 ))
               )}
@@ -1605,11 +1251,11 @@ export const SmartphoneModal: React.FC<Props> = ({
           {/* APP 7: TRANSFERS FEED */}
           {activeApp === 'transfers' && (
             <div className="space-y-3">
-              <div className="text-xs font-bold text-white">最新移籍・オファー動向</div>
+              <div className="text-xs font-bold text-white">{tx('最新移籍・オファー動向', 'Latest Transfers & Bids', 'Últimos Fichajes y Ofertas')}</div>
               {(safeState.incomingOffers || []).filter(o => o.status === 'pending').length > 0 && (
                 <div className="p-3 rounded-2xl bg-emerald-950/30 border border-emerald-500/40 space-y-1.5">
                   <div className="text-xs font-bold text-emerald-300">
-                    届いている獲得オファー（移籍市場タブで回答可能）
+                    {tx('届いている獲得オファー（移籍市場タブで回答可能）', 'Incoming Offers (Respond in Transfer Market)', 'Ofertas Recibidas (Ver Mercado)')}
                   </div>
                   {(safeState.incomingOffers || [])
                     .filter(o => o.status === 'pending')
@@ -1628,19 +1274,19 @@ export const SmartphoneModal: React.FC<Props> = ({
 
               {(safeState.transferHistory || []).length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500 bg-slate-900/50 rounded-2xl border border-slate-800">
-                  成立した移籍取引はまだありません。
+                  {tx('成立した移籍取引はまだありません。', 'No completed transfers yet.', 'Sin traspasos completados aún.')}
                 </div>
               ) : (
-                (safeState.transferHistory || []).slice(0, 20).map(tr => (
-                  <div key={tr.id} className="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-xs flex items-center justify-between gap-2">
+                (safeState.transferHistory || []).slice(0, 20).map(trItem => (
+                  <div key={trItem.id} className="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-xs flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="font-bold text-white truncate">{tr.playerName}</div>
+                      <div className="font-bold text-white truncate">{trItem.playerName}</div>
                       <div className="text-[10px] text-slate-400">
-                        {safeState.clubs[tr.sellerClubId]?.shortName || tr.sellerClubId} → {safeState.clubs[tr.buyerClubId]?.shortName || tr.buyerClubId}
+                        {safeState.clubs[trItem.sellerClubId]?.shortName || trItem.sellerClubId} → {safeState.clubs[trItem.buyerClubId]?.shortName || trItem.buyerClubId}
                       </div>
                     </div>
                     <div className="text-right shrink-0 font-mono text-emerald-400 font-bold tabular-nums">
-                      €{(tr.fee / 1000000).toFixed(1)}M
+                      €{(trItem.fee / 1000000).toFixed(1)}M
                     </div>
                   </div>
                 ))
@@ -1651,16 +1297,16 @@ export const SmartphoneModal: React.FC<Props> = ({
           {/* APP 8: MATCHES FEED */}
           {activeApp === 'matches' && (
             <div className="space-y-3">
-              <div className="text-xs font-bold text-white">直近の試合結果</div>
+              <div className="text-xs font-bold text-white">{tx('直近の試合結果', 'Recent Results', 'Últimos Resultados')}</div>
               {recentPlayedMatches.length === 0 ? (
                 <div className="p-4 text-xs text-slate-500 bg-slate-900/50 rounded-2xl border border-slate-800">
-                  消化済みの公式戦はまだありません。
+                  {tx('消化済みの公式戦はまだありません。', 'No completed official matches yet.', 'Aún no hay partidos jugados.')}
                 </div>
               ) : (
                 recentPlayedMatches.map(m => (
                   <div key={m.id} className="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-xs flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="text-[10px] text-slate-400 font-mono block tabular-nums">{m.date} · {m.competitionName}</span>
+                      <span className="text-[10px] text-slate-400 font-mono block tabular-nums">{m.date} · {localizeComp(m.competitionName)}</span>
                       <span className="font-bold text-white truncate block">
                         {safeState.clubs[m.homeClubId]?.shortName || m.homeClubId} vs {safeState.clubs[m.awayClubId]?.shortName || m.awayClubId}
                       </span>
@@ -1672,16 +1318,16 @@ export const SmartphoneModal: React.FC<Props> = ({
                 ))
               )}
 
-              <div className="text-xs font-bold text-white pt-1">今後の試合予定</div>
+              <div className="text-xs font-bold text-white pt-1">{tx('今後の試合予定', 'Upcoming Fixtures', 'Próximos Partidos')}</div>
               {upcomingMatches.map(m => (
                 <div key={m.id} className="p-3 rounded-2xl bg-slate-900/70 border border-slate-800 text-xs flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="text-[10px] text-slate-400 font-mono block tabular-nums">{m.date} · {m.competitionName}</span>
+                    <span className="text-[10px] text-slate-400 font-mono block tabular-nums">{m.date} · {localizeComp(m.competitionName)}</span>
                     <span className="font-semibold text-slate-200 truncate block">
                       {safeState.clubs[m.homeClubId]?.shortName || m.homeClubId} vs {safeState.clubs[m.awayClubId]?.shortName || m.awayClubId}
                     </span>
                   </div>
-                  <span className="text-[10px] font-mono text-amber-300 shrink-0">予定</span>
+                  <span className="text-[10px] font-mono text-amber-300 shrink-0">{tx('予定', 'Scheduled', 'Previsto')}</span>
                 </div>
               ))}
             </div>
@@ -1700,7 +1346,7 @@ export const SmartphoneModal: React.FC<Props> = ({
             className="min-h-[40px] px-4 rounded-xl hover:bg-slate-800 text-slate-300 hover:text-white flex items-center gap-1.5 text-xs font-bold cursor-pointer"
           >
             <Home className="w-4 h-4" />
-            <span>ホーム</span>
+            <span>{t.tabHome}</span>
           </button>
           <button
             type="button"
@@ -1712,7 +1358,7 @@ export const SmartphoneModal: React.FC<Props> = ({
             className="min-h-[40px] px-4 rounded-xl hover:bg-slate-800 text-slate-300 hover:text-white flex items-center gap-1.5 text-xs font-bold cursor-pointer"
           >
             <Mail className="w-4 h-4" />
-            <span>メール</span>
+            <span>{tx('メール', 'Mail', 'Correo')}</span>
           </button>
           <button
             type="button"
@@ -1724,7 +1370,7 @@ export const SmartphoneModal: React.FC<Props> = ({
             className="min-h-[40px] px-4 rounded-xl hover:bg-slate-800 text-slate-300 hover:text-white flex items-center gap-1.5 text-xs font-bold cursor-pointer"
           >
             <Building2 className="w-4 h-4" />
-            <span>フロント</span>
+            <span>{tx('フロント', 'Front Office', 'Directiva')}</span>
           </button>
         </div>
 

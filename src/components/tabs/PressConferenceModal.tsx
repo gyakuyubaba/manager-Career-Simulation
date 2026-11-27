@@ -7,6 +7,7 @@ import {
   InterviewChoice
 } from '../../engine/interviewEngine';
 import { MessageSquare, Send, CheckCircle, ThumbsUp, Activity, Sparkles, ChevronRight } from 'lucide-react';
+import { useI18n } from '../../i18n/LanguageContext';
 
 export interface CompletedInterviewRecord {
   id: string;
@@ -33,6 +34,7 @@ interface Props {
 }
 
 export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComplete, onClose }) => {
+  const { language, tx, tr, localizeComp } = useI18n();
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
   const isUserHome = fixture.homeClubId === state.userClubId;
   const oppClub = state.clubs[isUserHome ? fixture.awayClubId : fixture.homeClubId];
@@ -131,7 +133,12 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
     if (finalTranscript.length === 0 || isSubmitting) return;
     setIsSubmitting(true);
 
-    const matchOutcomeStr = userScore > oppScore ? '勝利' : userScore === oppScore ? '引き分け' : '敗戦';
+    const matchOutcomeStr =
+      userScore > oppScore
+        ? tx('勝利', 'Win', 'Victoria')
+        : userScore === oppScore
+          ? tx('引き分け', 'Draw', 'Empate')
+          : tx('敗戦', 'Defeat', 'Derrota');
     const matchContext = `${userClub?.name} (${userScore} - ${oppScore}, ${matchOutcomeStr}) vs ${oppClub?.name}`;
 
     const choiceTrustSum = finalTranscript.reduce((sum, item) => sum + item.trustDelta, 0);
@@ -189,7 +196,13 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
       const generatedNews: NewsItem = {
         id: `news_press_${Date.now()}`,
         date: state.currentDate,
-        headline: data.headline || `【記者会見】${state.manager.name}監督、${oppClub?.name}戦後に語る`,
+        headline:
+          data.headline ||
+          tx(
+            `【記者会見】${state.manager.name}監督、${oppClub?.name}戦後に語る`,
+            `[PRESS] Manager ${state.manager.name} reflects after ${oppClub?.name} clash`,
+            `[PRENSA] ${state.manager.name} analiza el partido ante ${oppClub?.name}`
+          ),
         body: `${data.article || latestAnswer}\n\n${qaDigest}`,
         category: 'press',
         relatedClubId: userClub?.id,
@@ -200,7 +213,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
         id: interviewId,
         fixtureId: fixture.id,
         date: state.currentDate,
-        opponentName: oppClub?.name || '対戦相手',
+        opponentName: oppClub?.name || tx('対戦相手', 'Opponent', 'Rival'),
         scoreStr,
         qa: finalTranscript.map(x => ({ question: x.question, answer: x.answer, category: x.category })),
         headline: generatedNews.headline,
@@ -213,12 +226,26 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
       console.warn('API error, using local fallback:', err);
       const totalTrustDelta = Math.max(-5, Math.min(8, choiceTrustSum));
       const totalBoardDelta = Math.max(-5, Math.min(8, choiceBoardSum));
-      const qaDigest = finalTranscript.map((x, idx) => `【Q${idx + 1}: ${x.category}】「${x.answer}」`).join(' ');
+      const qaDigest = finalTranscript
+        .map((x, idx) =>
+          language === 'ja'
+            ? `【Q${idx + 1}: ${x.category}】「${x.answer}」`
+            : `[Q${idx + 1}: ${tr(x.category)}] "${tr(x.answer)}"`
+        )
+        .join(' ');
       const fallbackNews: NewsItem = {
         id: `news_press_${Date.now()}`,
         date: state.currentDate,
-        headline: `【公式会見】${state.manager.name}監督、${oppClub?.name}戦（${scoreStr}）後に見解を語る`,
-        body: `「${latestAnswer}」と語った${state.manager.name}監督の発言に、クラブ内外から大きな関心が集まった。\n\n${qaDigest}`,
+        headline: tx(
+          `【公式会見】${state.manager.name}監督、${oppClub?.name}戦（${scoreStr}）後に見解を語る`,
+          `[OFFICIAL PRESS] ${state.manager.name} addresses media after ${oppClub?.name} (${scoreStr})`,
+          `[RUEDA OFICIAL] ${state.manager.name} habla tras el duelo ante ${oppClub?.name} (${scoreStr})`
+        ),
+        body: tx(
+          `「${latestAnswer}」と語った${state.manager.name}監督の発言に、クラブ内外から大きな関心が集まった。\n\n${qaDigest}`,
+          `"${tr(latestAnswer)}" — ${state.manager.name}'s post-match remarks drew keen attention around the club.\n\n${qaDigest}`,
+          `"${tr(latestAnswer)}" — Las palabras de ${state.manager.name} despertaron gran interés en el entorno del club.\n\n${qaDigest}`
+        ),
         category: 'press',
         relatedClubId: userClub?.id,
         importance: 'high'
@@ -226,7 +253,18 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
       setAnalysisResult({
         headline: fallbackNews.headline,
         article: fallbackNews.body,
-        fanReaction: totalTrustDelta >= 0 ? 'サポーターは指揮官の言葉に前向きな反応を示しています。' : 'SNS上では様々な議論が交わされています。',
+        fanReaction:
+          totalTrustDelta >= 0
+            ? tx(
+                'サポーターは指揮官の言葉に前向きな反応を示しています。',
+                'Supporters reacted positively to the manager’s remarks.',
+                'La afición reaccionó positivamente a las palabras del técnico.'
+              )
+            : tx(
+                'SNS上では様々な議論が交わされています。',
+                'Mixed reactions and heated debate continue across fan social feeds.',
+                'Las redes sociales debaten con intensidad las declaraciones del técnico.'
+              ),
         playerTrustDelta: totalTrustDelta,
         boardConfidenceDelta: totalBoardDelta,
         mediaGrade: totalTrustDelta >= 3 ? 'A' : 'B+'
@@ -235,7 +273,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
         id: interviewId,
         fixtureId: fixture.id,
         date: state.currentDate,
-        opponentName: oppClub?.name || '対戦相手',
+        opponentName: oppClub?.name || tx('対戦相手', 'Opponent', 'Rival'),
         scoreStr,
         qa: finalTranscript.map(x => ({ question: x.question, answer: x.answer, category: x.category })),
         headline: fallbackNews.headline,
@@ -274,19 +312,19 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
   const getToneBadge = (tone: InterviewChoice['tone']) => {
     switch (tone) {
       case 'positive':
-        return { text: '称賛・鼓舞', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+        return { text: tx('称賛・鼓舞', 'Praise & Inspire', 'Elogio y Ánimo'), cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
       case 'tactical':
-        return { text: '戦術分析', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
+        return { text: tx('戦術分析', 'Tactical Analysis', 'Análisis Táctico'), cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
       case 'protective':
-        return { text: '選手擁護', cls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' };
+        return { text: tx('選手擁護', 'Protect Players', 'Proteger Jugadores'), cls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' };
       case 'ambitious':
-        return { text: '野心・闘志', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+        return { text: tx('野心・闘志', 'Ambitious', 'Ambicioso'), cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
       case 'accountable':
-        return { text: '責任・反省', cls: 'bg-slate-500/20 text-slate-300 border-slate-500/30' };
+        return { text: tx('責任・反省', 'Accountable', 'Autocrítico'), cls: 'bg-slate-500/20 text-slate-300 border-slate-500/30' };
       case 'critical':
-        return { text: '厳しい注文', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' };
+        return { text: tx('厳しい注文', 'Demanding', 'Exigente'), cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' };
       default:
-        return { text: 'コメント', cls: 'bg-slate-800 text-slate-300 border-slate-700' };
+        return { text: tx('コメント', 'Comment', 'Comentario'), cls: 'bg-slate-800 text-slate-300 border-slate-700' };
     }
   };
 
@@ -316,10 +354,14 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-bold text-white font-display">
-                {userClub?.name} 公式試合後記者会見
+                {userClub?.name} {tx('公式試合後記者会見', 'Post-Match Press Conference', 'Rueda de Prensa Pospartido')}
               </h2>
               <div className="text-xs text-slate-300 mt-0.5">
-                出席: {state.manager.name} 監督 · {formatDateJP(state.currentDate)} · {fixture.competitionName}
+                {tx(
+                  `出席: ${state.manager.name} 監督 · ${formatDateJP(state.currentDate)} · ${fixture.competitionName}`,
+                  `Manager: ${state.manager.name} · ${state.currentDate} · ${localizeComp(fixture.competitionName)}`,
+                  `Técnico: ${state.manager.name} · ${state.currentDate} · ${localizeComp(fixture.competitionName)}`
+                )}
               </div>
             </div>
           </div>
@@ -330,7 +372,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
               <>
                 {/* Question Progress Indicator */}
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     {questions.map((q, idx) => (
                       <span
                         key={q.id}
@@ -342,22 +384,24 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                               : 'bg-slate-950 text-slate-500 border-slate-800'
                         }`}
                       >
-                        Q{idx + 1} · {q.category}
+                        Q{idx + 1} · {tr(q.category)}
                       </span>
                     ))}
                   </div>
-                  <span className="text-[11px] text-slate-400 font-mono">
-                    {currentQuestionIndex + 1} / {questions.length} 問目
+                  <span className="text-[11px] text-slate-400 font-mono shrink-0">
+                    {tx(`${currentQuestionIndex + 1} / ${questions.length} 問目`, `Question ${currentQuestionIndex + 1} / ${questions.length}`, `Pregunta ${currentQuestionIndex + 1} / ${questions.length}`)}
                   </span>
                 </div>
 
                 {/* Previous Answers Summary */}
                 {qaTranscript.length > 0 && (
                   <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 space-y-1.5">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">これまでの回答ログ</div>
+                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      {tx('これまでの回答ログ', 'Previous Answers Log', 'Respuestas Anteriores')}
+                    </div>
                     {qaTranscript.map((item, idx) => (
                       <div key={idx} className="text-[11px] text-slate-300 border-l-2 border-emerald-500/60 pl-2">
-                        <span className="text-emerald-400 font-bold">[{item.category}]</span> 「{item.answer}」
+                        <span className="text-emerald-400 font-bold">[{tr(item.category)}]</span> "{tr(item.answer)}"
                       </div>
                     ))}
                   </div>
@@ -368,14 +412,14 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                   <div className="bg-slate-950/85 border border-emerald-500/30 rounded-2xl p-4 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-bold text-emerald-400 uppercase tracking-wider">
-                        {activeQuestion.reporterRole}からの質問:
+                        {tx(`${activeQuestion.reporterRole}からの質問:`, `Question from ${tr(activeQuestion.reporterRole)}:`, `Pregunta de ${tr(activeQuestion.reporterRole)}:`)}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] text-slate-300 font-bold">
-                        {activeQuestion.category}
+                        {tr(activeQuestion.category)}
                       </span>
                     </div>
                     <p className="text-sm font-semibold text-white leading-relaxed">
-                      「{activeQuestion.question}」
+                      "{tr(activeQuestion.question)}"
                     </p>
                   </div>
                 )}
@@ -385,7 +429,13 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                   <div>
                     <span className="text-[11px] text-slate-300 block mb-2 font-bold flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>回答スタンスを選択（{activeQuestion.choices.length}択）:</span>
+                      <span>
+                        {tx(
+                          `回答スタンスを選択（${activeQuestion.choices.length}択）:`,
+                          `Choose Response Stance (${activeQuestion.choices.length} options):`,
+                          `Elige tu postura (${activeQuestion.choices.length} opciones):`
+                        )}
+                      </span>
                     </span>
                     <div className="space-y-2">
                       {activeQuestion.choices.map((choice) => {
@@ -401,14 +451,14 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-bold text-white group-hover:text-emerald-300 flex items-center gap-1.5">
                                 <ChevronRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                                <span>{choice.label}</span>
+                                <span>{tr(choice.label)}</span>
                               </span>
                               <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${badge.cls}`}>
                                 {badge.text}
                               </span>
                             </div>
                             <p className="text-xs text-slate-300 leading-relaxed pl-5">
-                              「{choice.text}」
+                              "{tr(choice.text)}"
                             </p>
                           </button>
                         );
@@ -420,14 +470,18 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                 {/* Free-Text Input Area */}
                 <div>
                   <label className="text-xs font-semibold text-slate-300 block mb-1.5 flex items-center justify-between">
-                    <span>または自由記述で直接コメントする</span>
-                    <span className="text-[10px] text-emerald-400">※記事内容と信頼度に反映</span>
+                    <span>{tx('または自由記述で直接コメントする', 'Or enter a custom statement', 'O escribe un comentario propio')}</span>
+                    <span className="text-[10px] text-emerald-400">{tx('※記事内容と信頼度に反映', '*Affects press coverage & trust', '*Influye en prensa y confianza')}</span>
                   </label>
                   <textarea
                     rows={2}
                     value={managerInput}
                     onChange={e => setManagerInput(e.target.value)}
-                    placeholder="例: 試合終盤まで選手たちがハードワークを貫いてくれた。次節に向けてまた良い準備をしたい。"
+                    placeholder={tx(
+                      '例: 試合終盤まで選手たちがハードワークを貫いてくれた。次節に向けてまた良い準備をしたい。',
+                      'e.g., The players worked relentlessly until the final whistle. Now we focus on the next match.',
+                      'Ej.: Los jugadores trabajaron duro hasta el final. Ahora toca preparar el próximo partido.'
+                    )}
                     className="w-full bg-slate-950 border border-slate-800 rounded-2xl p-3 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -439,7 +493,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                     onClick={onClose}
                     className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-700 cursor-pointer"
                   >
-                    会見をスキップして退室
+                    {tx('会見をスキップして退室', 'Skip Press Conference', 'Saltar Rueda de Prensa')}
                   </button>
 
                   <div className="flex items-center gap-2">
@@ -450,7 +504,9 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                         disabled={isSubmitting}
                         className="px-4 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/50 text-sky-200 text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
-                        {isSubmitting ? '記事生成中...' : `ここまでの${qaTranscript.length}問で会見を締める`}
+                        {isSubmitting
+                          ? tx('記事生成中...', 'Publishing...', 'Publicando...')
+                          : tx(`ここまでの${qaTranscript.length}問で会見を締める`, `Conclude with ${qaTranscript.length} Answers`, `Cerrar con ${qaTranscript.length} Respuestas`)}
                       </button>
                     )}
 
@@ -463,10 +519,10 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                       <Send className="w-3.5 h-3.5" />
                       <span>
                         {isSubmitting
-                          ? '会見記事生成中...'
+                          ? tx('会見記事生成中...', 'Publishing...', 'Publicando...')
                           : currentQuestionIndex + 1 < questions.length
-                            ? '自由コメントで次の質問へ'
-                            : '自由コメントで会見完了'}
+                            ? tx('自由コメントで次の質問へ', 'Submit Custom & Next', 'Enviar y Siguiente')
+                            : tx('自由コメントで会見完了', 'Submit & Finish', 'Enviar y Finalizar')}
                       </span>
                     </button>
                   </div>
@@ -477,20 +533,28 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
               <div className="space-y-5 animate-in fade-in">
                 <div className="bg-emerald-950/20 border border-emerald-500/30 rounded-2xl p-4 text-xs text-emerald-300 flex items-center gap-2">
                   <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>全{qaTranscript.length}問の記者会見が完了し、各メディアへ記事が配信されました！</span>
+                  <span>
+                    {tx(
+                      `全${qaTranscript.length}問の記者会見が完了し、各メディアへ記事が配信されました！`,
+                      `All ${qaTranscript.length} press questions completed and syndicated to sports media!`,
+                      `¡Se completaron ${qaTranscript.length} preguntas y se publicó la crónica en los medios!`
+                    )}
+                  </span>
                 </div>
 
                 {/* Newspaper Clip */}
                 <div className="bg-slate-950 border border-slate-800 rounded-2xl p-5 space-y-3">
                   <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono border-b border-slate-800 pb-2">
                     <span>FOOTBALL DAILY NEWSWIRE</span>
-                    <span className="text-emerald-400 font-bold">メディア評価: {analysisResult.mediaGrade}</span>
+                    <span className="text-emerald-400 font-bold">
+                      {tx('メディア評価:', 'Media Grade:', 'Nota de Prensa:')} {analysisResult.mediaGrade}
+                    </span>
                   </div>
                   <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
-                    {analysisResult.headline}
+                    {tr(analysisResult.headline)}
                   </h3>
                   <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
-                    {analysisResult.article}
+                    {tr(analysisResult.article)}
                   </p>
                 </div>
 
@@ -499,27 +563,27 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                   <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300 mb-1">
                       <ThumbsUp className="w-3.5 h-3.5 text-blue-400" />
-                      <span>サポーター・SNSの反応</span>
+                      <span>{tx('サポーター・SNSの反応', 'Supporter & SNS Reaction', 'Reacción de la Afición y Redes')}</span>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                      {analysisResult.fanReaction}
+                      {tr(analysisResult.fanReaction)}
                     </p>
                   </div>
 
                   <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300 mb-1">
                       <Activity className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>クラブ内インパクト</span>
+                      <span>{tx('クラブ内インパクト', 'Club Internal Impact', 'Impacto en el Club')}</span>
                     </div>
                     <div className="text-xs text-slate-300 space-y-1">
                       <div>
-                        選手からの信頼度:{' '}
+                        {tx('選手からの信頼度:', 'Squad Trust:', 'Confianza del Vestuario:')}{' '}
                         <strong className={`font-mono ${analysisResult.playerTrustDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                           {analysisResult.playerTrustDelta >= 0 ? `+${analysisResult.playerTrustDelta}` : analysisResult.playerTrustDelta}
                         </strong>
                       </div>
                       <div>
-                        理事会・フロント評価:{' '}
+                        {tx('理事会・フロント評価:', 'Board Confidence:', 'Confianza de la Directiva:')}{' '}
                         <strong className={`font-mono ${analysisResult.boardConfidenceDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                           {analysisResult.boardConfidenceDelta >= 0 ? `+${analysisResult.boardConfidenceDelta}` : analysisResult.boardConfidenceDelta}
                         </strong>
@@ -534,7 +598,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                     onClick={onClose}
                     className="w-full sm:w-auto px-8 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 cursor-pointer"
                   >
-                    会見を終了してホームに戻る
+                    {tx('会見を終了してホームに戻る', 'Finish & Return Home', 'Finalizar y Volver al Inicio')}
                   </button>
                 </div>
               </div>

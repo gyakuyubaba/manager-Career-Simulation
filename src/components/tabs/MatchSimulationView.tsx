@@ -1,9 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { MatchFixture, GameWorldState, TeamTactics, MatchEvent, Player, CompetitionCategory, FormationName, AutoPlacementMode, Position } from '../../types/game';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  MatchFixture,
+  GameWorldState,
+  TeamTactics,
+  MatchEvent,
+  Player,
+  FormationName,
+  AutoPlacementMode,
+  Position,
+  PlayerMatchStatSummary,
+  MatchAwardsSummary
+} from '../../types/game';
 import {
   simulateFullMatch,
   generateAssistantCoachAdvice,
   finalMatchEligibilityCheck,
+  isPlayerSuspendedForCompetition,
   MatchEligibilityCheckResult,
   fastForwardRemainingMatch,
   isMatchRequiringDecider,
@@ -29,9 +41,14 @@ import {
   getPositionFitOvr
 } from '../../engine/tacticsEngine';
 import { determineMatchOutcome } from '../../engine/dateEngine';
+import { buildMatchEntitiesForNationalFixture, isPlayerUnavailableDueToNationalDuty } from '../../engine/nationalTeamEngine';
+import { generateOpponentAnalysis } from '../../engine/opponentAnalysisEngine';
+import { computeLiveMatchRatings, computeMatchStandouts } from '../../engine/matchRatingEngine';
 import { FatigueGauge, ConditionDot } from '../common/FatigueGauge';
 import { PlayerReplacementModal } from '../PlayerReplacementModal';
 import { useI18n } from '../../i18n/LanguageContext';
+import { localizeRecoveryState } from '../../i18n/translations';
+import { deriveRecoveryStateLabel } from '../../data/realPlayersDatabase';
 import { 
   Play, 
   Pause, 
@@ -71,11 +88,60 @@ export const MatchSimulationView: React.FC<Props> = ({
   onOpenPressConference,
   onClose 
 }) => {
-  const { t } = useI18n();
+  const { t, tx, tr, localizeComp, localizeStyle, localizeInjury, localizeTactic, language } = useI18n();
+  const fatigueRateSetting = state.settings?.career?.fatigueAccumulationRate;
+  const fatigueRateMultiplier =
+    fatigueRateSetting === 'low' ? 0.78 : fatigueRateSetting === 'high' ? 1.25 : 1.0;
 
-  const homeClub = state.clubs[fixture.homeClubId];
-  const awayClub = state.clubs[fixture.awayClubId];
-  const isUserHome = fixture.homeClubId === state.userClubId;
+  const isNationalMatch = Boolean(fixture.isNationalTeamMatch || fixture.competitionType === 'international');
+  const ntEntities = useMemo(
+    () => (isNationalMatch ? buildMatchEntitiesForNationalFixture(state, fixture) : null),
+    [isNationalMatch, state, fixture]
+  );
+
+  const homeClub = ntEntities ? ntEntities.homeClub : state.clubs[fixture.homeClubId];
+  const awayClub = ntEntities ? ntEntities.awayClub : state.clubs[fixture.awayClubId];
+  const effectiveUserClubId = isNationalMatch
+    ? (state.nationalManager?.activeNationCode ? `nt_${state.nationalManager.activeNationCode}` : (state.userClubId || ''))
+    : (state.userClubId || '');
+  const isUserHome = fixture.homeClubId === effectiveUserClubId;
+  const simPlayers: Record<string, Player> = ntEntities ? ntEntities.mergedPlayers : state.players;
+  const userNationCalledUpIds = useMemo(
+    () => (ntEntities ? Array.from(ntEntities.calledUpUserIds) : []),
+    [ntEntities]
+  );
+  const calledUpNationalIdsSet = useMemo(() => {
+    const set = new Set<string>();
+    Object.keys(state.players).forEach(pid => {
+      if (isPlayerUnavailableDueToNationalDuty(state, pid, state.currentDate, isNationalMatch)) {
+        set.add(pid);
+      }
+    });
+    return set;
+  }, [state, isNationalMatch]);
+  const eligibilityOptions = useMemo(
+    () => ({
+      isNationalMatch,
+      calledUpNationalIds: calledUpNationalIdsSet,
+      maxBenchSize: isNationalMatch ? 15 : 9
+    }),
+    [isNationalMatch, calledUpNationalIdsSet]
+  );
+  const fallbackMatchClub = homeClub || awayClub || Object.values(state.clubs)[0];
+  const baseUserTactics: TeamTactics =
+    isNationalMatch && state.nationalManager?.tactics
+      ? state.nationalManager.tactics
+      : (state.tactics || (fallbackMatchClub ? getDefaultTacticsForClub(fallbackMatchClub, simPlayers) : {
+          formation: '4-3-3',
+          mentality: 'バランス',
+          instructions: { attackingStyle: 'バランス', defensiveStyle: 'ミドルブロック', passingStyle: 'ミックス', pressIntensity: '標準的', defensiveLine: '標準' },
+          lineup: { starters: [], bench: [], reserves: [] }
+        }));
+
+  const opponentAnalysis = useMemo(
+    () => generateOpponentAnalysis(state, fixture, language),
+    [state, fixture, language]
+  );
 
   // Manual player replacement modal target (Requirement 1, 2, 3)
   const [manualReplaceTarget, setManualReplaceTarget] = useState<Player | null>(null);
@@ -86,7 +152,10 @@ export const MatchSimulationView: React.FC<Props> = ({
   >('pre');
   const [minute, setMinute] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [simSpeed, setSimSpeed] = useState<number>(1); // 1x, 2x, 4x, or instant
+  const [simSpeed, setSimSpeed] = useState<number>(() => {
+    const def = state.settings?.match?.defaultMatchSpeed as unknown;
+    return def === 4 || def === '4x' ? 4 : def === 2 || def === '2x' ? 2 : 1;
+  }); // 1x, 2x, 4x
   
   // Highlight overlay for dramatic events (Goal, Red Card, Penalty)
   const [activeHighlightEvent, setActiveHighlightEvent] = useState<MatchEvent | null>(null);
@@ -94,7 +163,7 @@ export const MatchSimulationView: React.FC<Props> = ({
   // Active view tab in match view
   const [activeTab, setActiveTab] = useState<'formation' | 'pitch' | 'events' | 'stats' | 'subs' | 'tactics'>('formation');
   // Dedicated pre-match preparation tab
-  const [preMatchTab, setPreMatchTab] = useState<'formation' | 'squad' | 'tactics' | 'preview'>('formation');
+  const [preMatchTab, setPreMatchTab] = useState<'formation' | 'squad' | 'tactics' | 'analysis' | 'preview'>('formation');
   const [inMatchTacticsToast, setInMatchTacticsToast] = useState<string | null>(null);
   const [preMatchToast, setPreMatchToast] = useState<string | null>(null);
   const [autoPlacementMode, setAutoPlacementMode] = useState<AutoPlacementMode>('balanced');
@@ -111,20 +180,25 @@ export const MatchSimulationView: React.FC<Props> = ({
   const latestDragTacticsRef = useRef<TeamTactics | null>(null);
   const [selectedPrePitchPlayerId, setSelectedPrePitchPlayerId] = useState<string | null>(null);
   const [selectedLivePitchPlayerId, setSelectedLivePitchPlayerId] = useState<string | null>(null);
+  const [savedPreMatchFormation, setSavedPreMatchFormation] = useState<boolean>(false);
   const [livePitchInteractionMode, setLivePitchInteractionMode] = useState<'sub' | 'swap' | 'free'>(() =>
-    state.tactics.placementMode === 'free' ? 'free' : 'sub'
+    baseUserTactics?.placementMode === 'free' ? 'free' : 'sub'
   );
 
   // Track players who have already been subbed off to strictly forbid re-entry
   const [subbedOutPlayerIds, setSubbedOutPlayerIds] = useState<string[]>([]);
 
-  // Persisted Auto-Substitution toggle (default ON)
+  // Persisted Auto-Substitution toggle (synced with Match Settings & Career Tactics)
   const [autoSubEnabled, setAutoSubEnabled] = useState<boolean>(
-    () => state.autoSubstitutionEnabled ?? state.tactics?.autoSubstitutionEnabled ?? true
+    () =>
+      state.settings?.match?.defaultAutoSub ??
+      state.autoSubstitutionEnabled ??
+      baseUserTactics?.autoSubstitutionEnabled ??
+      true
   );
   const autoSubEnabledRef = useRef<boolean>(autoSubEnabled);
   const getSkipAutoSubsClubId = (enabled: boolean = autoSubEnabledRef.current): string | undefined =>
-    !enabled ? (state.userClubId || undefined) : undefined;
+    !enabled ? (effectiveUserClubId || undefined) : undefined;
 
   // Helper: Deep clone TeamTactics so match-only mutations (B) NEVER touch permanent club tactics (A)
   const cloneTacticsDeep = (src: TeamTactics): TeamTactics => ({
@@ -142,12 +216,12 @@ export const MatchSimulationView: React.FC<Props> = ({
   });
 
   // In-match user tactical instructions & live pitch state (B: Match-Only Live Tactics, isolated from A: state.tactics)
-  const [tactics, setTactics] = useState<TeamTactics>(() => cloneTacticsDeep(state.tactics));
+  const [tactics, setTactics] = useState<TeamTactics>(() => cloneTacticsDeep(baseUserTactics));
   const [homeLiveTactics, setHomeLiveTactics] = useState<TeamTactics>(() =>
-    cloneTacticsDeep(isUserHome ? state.tactics : (homeClub ? getDefaultTacticsForClub(homeClub, state.players) : state.tactics))
+    cloneTacticsDeep(ntEntities ? ntEntities.homeTactics : (isUserHome ? baseUserTactics : (homeClub ? getDefaultTacticsForClub(homeClub, simPlayers) : baseUserTactics)))
   );
   const [awayLiveTactics, setAwayLiveTactics] = useState<TeamTactics>(() =>
-    cloneTacticsDeep(!isUserHome ? state.tactics : (awayClub ? getDefaultTacticsForClub(awayClub, state.players) : state.tactics))
+    cloneTacticsDeep(ntEntities ? ntEntities.awayTactics : (!isUserHome ? baseUserTactics : (awayClub ? getDefaultTacticsForClub(awayClub, simPlayers) : baseUserTactics)))
   );
   const homeLiveTacticsRef = useRef<TeamTactics>(homeLiveTactics);
   const awayLiveTacticsRef = useRef<TeamTactics>(awayLiveTactics);
@@ -200,6 +274,10 @@ export const MatchSimulationView: React.FC<Props> = ({
     tacticsOrPress: string | TeamTactics['instructions'] = '標準的',
     matchPosition?: Position | string
   ): number => {
+    // Prevent double-adding post-match delta once the match has already finalized fatigue on state.players
+    if (matchPhase === 'finished' || p.lastFatigueAppliedFixtureId === fixture.id) {
+      return Math.min(100, Math.round(p.fatigue ?? 0));
+    }
     const subInEv = eventsList.find(
       e => e.type === 'sub' && e.clubId === clubId && e.subInPlayerId === p.id
     );
@@ -218,23 +296,26 @@ export const MatchSimulationView: React.FC<Props> = ({
       playedMins,
       tacticsOrPress,
       Boolean(subInEv),
-      matchPosition ? { matchPosition } : undefined
+      {
+        ...(matchPosition ? { matchPosition } : {}),
+        fatigueRateMultiplier
+      }
     );
     return Math.min(100, Math.round((p.fatigue ?? 0) + delta));
   };
 
   const applyPreMatchTacticsUpdate = (nextTac: TeamTactics, toastText: string) => {
+    // Match-specific change ONLY updates B (tactics / live tactics), NEVER auto-mutates permanent club tactics A.
     syncUserAndLiveTactics(nextTac, true);
-    if (matchPhase === 'pre' && onUpdateTactics) {
-      onUpdateTactics(cloneTacticsDeep(nextTac));
-    }
+    setSavedPreMatchFormation(false);
     const newCheck = finalMatchEligibilityCheck(
       nextTac.lineup.starters.map(s => s.playerId),
       nextTac.lineup.bench,
-      state.userClubId || '',
-      state.players,
+      effectiveUserClubId,
+      simPlayers,
       state.currentDate,
-      fixture.competition
+      fixture.competition,
+      eligibilityOptions
     );
     setEligibilityResult(newCheck.isEligible ? null : newCheck);
 
@@ -245,12 +326,13 @@ export const MatchSimulationView: React.FC<Props> = ({
         awayClub,
         isUserHome ? nextTac : homeLiveTacticsRef.current,
         !isUserHome ? nextTac : awayLiveTacticsRef.current,
-        state.players,
+        simPlayers,
         undefined,
         {
           skipAutoSubsForClubId: getSkipAutoSubsClubId(),
           initialHomeStarterIds: initialHomeStarterIdsRef.current,
-          initialAwayStarterIds: initialAwayStarterIdsRef.current
+          initialAwayStarterIds: initialAwayStarterIdsRef.current,
+          fatigueRateMultiplier
         }
       );
       simulatedResultRef.current = nextRes;
@@ -261,20 +343,39 @@ export const MatchSimulationView: React.FC<Props> = ({
   };
 
   const handlePreMatchPitchSwap = (playerAId: string, playerBId: string) => {
-    if (!state.userClubId || playerAId === playerBId) {
+    if (!effectiveUserClubId || playerAId === playerBId) {
       setSelectedPrePitchPlayerId(null);
       return;
     }
-    const res = executePlayerReplacement(tactics, state.players, state.userClubId, playerAId, playerBId);
+    const res = executePlayerReplacement(
+      tactics,
+      simPlayers,
+      effectiveUserClubId,
+      playerAId,
+      playerBId,
+      fixture.competition,
+      isNationalMatch ? { isNationalMatch: true, eligiblePoolIds: ntEntities?.calledUpUserIds } : undefined
+    );
     setSelectedPrePitchPlayerId(null);
     if (!res.success) {
-      setPreMatchToast(res.message || 'ポジションを入れ替えられませんでした');
+      setPreMatchToast(
+        res.message
+          ? tr(res.message)
+          : tx('ポジションを入れ替えられませんでした', 'Could not swap positions', 'No se pudieron intercambiar las posiciones')
+      );
       setTimeout(() => setPreMatchToast(null), 3200);
       return;
     }
-    const pA = state.players[playerAId];
-    const pB = state.players[playerBId];
-    applyPreMatchTacticsUpdate(res.newTactics, `ポジション入替: ${pA?.name || '選手'} ⇄ ${pB?.name || '選手'}`);
+    const pA = simPlayers[playerAId];
+    const pB = simPlayers[playerBId];
+    applyPreMatchTacticsUpdate(
+      res.newTactics,
+      tx(
+        `ポジション入替: ${pA?.name || '選手'} ⇄ ${pB?.name || '選手'}`,
+        `Position swap: ${pA?.name || 'Player'} ⇄ ${pB?.name || 'Player'}`,
+        `Cambio de posición: ${pA?.name || 'Jugador'} ⇄ ${pB?.name || 'Jugador'}`
+      )
+    );
   };
 
   const applyEventsToLiveTactics = (eventsToApply: MatchEvent[]) => {
@@ -302,7 +403,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         }
       }
       if (ev.type === 'sub') {
-        if (ev.clubId === state.userClubId) {
+        if (ev.clubId === effectiveUserClubId) {
           userSubEventsAdded++;
         }
         const outId = ev.subOutPlayerId || ev.playerId;
@@ -347,12 +448,13 @@ export const MatchSimulationView: React.FC<Props> = ({
       awayClub,
       homeLiveTacticsRef.current,
       awayLiveTacticsRef.current,
-      state.players,
+      simPlayers,
       {
         skipAutoSubsForClubId: getSkipAutoSubsClubId(),
         subbedOutPlayerIds: subbedOutPlayerIdsRef.current,
         initialHomeStarterIds: initialHomeStarterIdsRef.current,
-        initialAwayStarterIds: initialAwayStarterIdsRef.current
+        initialAwayStarterIds: initialAwayStarterIdsRef.current,
+        fatigueRateMultiplier
       }
     );
     simulatedResultRef.current = resim;
@@ -361,6 +463,8 @@ export const MatchSimulationView: React.FC<Props> = ({
 
   // Pause modals (Requirements 1 & 2)
   const [showHalftimeModal, setShowHalftimeModal] = useState<boolean>(false);
+  const [pausedByInstantSkip, setPausedByInstantSkip] = useState<boolean>(false);
+  const pausedByInstantSkipRef = useRef<boolean>(false);
   const [showFulltimeModal, setShowFulltimeModal] = useState<boolean>(false);
   const [showEtHalftimeModal, setShowEtHalftimeModal] = useState<boolean>(false);
   const [showEtFulltimeModal, setShowEtFulltimeModal] = useState<boolean>(false);
@@ -454,8 +558,9 @@ export const MatchSimulationView: React.FC<Props> = ({
         fixture.round === 'Final' ||
         (fixture.round && fixture.round.endsWith('決勝') && !fixture.round.includes('準'))
       );
-      const finalPk = customPenaltyShootout || activeSim.fixture.penaltyShootout;
-      
+      // Only attach penalty shootout data if an actual PK shootout took place and finished
+      const finalPk = customPenaltyShootout;
+
       const outcome = determineMatchOutcome({
         homeClubId: homeClub.id,
         awayClubId: awayClub.id,
@@ -470,7 +575,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         hashStringToNumber(`${fixture.id}_${homeClub.id}_${awayClub.id}_${fixture.date || '2026-08-01'}`);
 
       // Prepare clean base players preserving any explicit in-match medical injury diagnosis recorded live
-      const registryForFinal: Record<string, Player> = { ...state.players };
+      const registryForFinal: Record<string, Player> = { ...simPlayers };
       Object.entries(activeSim.updatedPlayers || {}).forEach(([pId, up]: [string, any]) => {
         if (up?.injury?.isInjured && registryForFinal[pId] && !registryForFinal[pId].injury?.isInjured) {
           registryForFinal[pId] = {
@@ -509,7 +614,8 @@ export const MatchSimulationView: React.FC<Props> = ({
         homeCorners: activeSim.fixture.stats?.corners?.[0],
         awayCorners: activeSim.fixture.stats?.corners?.[1],
         homeFouls: activeSim.fixture.stats?.fouls?.[0],
-        awayFouls: activeSim.fixture.stats?.fouls?.[1]
+        awayFouls: activeSim.fixture.stats?.fouls?.[1],
+        fatigueRateMultiplier
       });
 
       const finalFixture: MatchFixture = {
@@ -532,7 +638,7 @@ export const MatchSimulationView: React.FC<Props> = ({
       onFinishMatch(finalFixture, finalized.updatedPlayers);
 
       if (isFinal) {
-        if (outcome.winnerClubId === state.userClubId) {
+        if (outcome.winnerClubId === effectiveUserClubId) {
           setShowChampionshipCelebration(true);
         } else if (outcome.winnerClubId) {
           setShowRunnerUpModal(true);
@@ -547,10 +653,11 @@ export const MatchSimulationView: React.FC<Props> = ({
     const homeTac = homeLiveTacticsRef.current;
     const awayTac = awayLiveTacticsRef.current;
 
-    const result = simulateFullMatch(fixture, homeClub, awayClub, homeTac, awayTac, state.players, undefined, {
+    const result = simulateFullMatch(fixture, homeClub, awayClub, homeTac, awayTac, simPlayers, undefined, {
       skipAutoSubsForClubId: getSkipAutoSubsClubId(),
       initialHomeStarterIds: initialHomeStarterIdsRef.current,
-      initialAwayStarterIds: initialAwayStarterIdsRef.current
+      initialAwayStarterIds: initialAwayStarterIdsRef.current,
+      fatigueRateMultiplier
     });
     simulatedResultRef.current = result;
     setSimulatedResult(result);
@@ -567,11 +674,11 @@ export const MatchSimulationView: React.FC<Props> = ({
     isHighlightPausedRef.current = false;
     setIsPlaying(false);
 
-    const isUserTeam = e.clubId === state.userClubId;
-    const targetClub = state.clubs[e.clubId] || (e.clubId === homeClub.id ? homeClub : awayClub);
-    const p = state.players[e.playerId || ''] || simulatedResult?.updatedPlayers?.[e.playerId || ''] || {
+    const isUserTeam = e.clubId === effectiveUserClubId;
+    const targetClub = (e.clubId === homeClub.id ? homeClub : e.clubId === awayClub.id ? awayClub : state.clubs[e.clubId]);
+    const p = simPlayers[e.playerId || ''] || simulatedResult?.updatedPlayers?.[e.playerId || ''] || {
       id: e.playerId || 'unknown',
-      name: e.playerName || '選手',
+      name: e.playerName || tx('選手', 'Player', 'Jugador'),
       position: 'MF',
       shirtNumber: 10,
       clubId: e.clubId
@@ -581,7 +688,7 @@ export const MatchSimulationView: React.FC<Props> = ({
     if (e.type === 'injury') {
       const injuryType = updatedP?.injury?.type || '足首捻挫';
       const recoveryDays = updatedP?.injury?.recoveryDays || 14;
-      const returnDate = updatedP?.injury?.returnDate || updatedP?.injuryReturnDate || '未定';
+      const returnDate = updatedP?.injury?.returnDate || tx('未定', 'TBD', 'Por definir');
 
       setActiveIncidentNotice({
         id: key,
@@ -589,7 +696,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         type: 'injury',
         player: p,
         clubId: e.clubId,
-        clubName: targetClub?.name || 'チーム',
+        clubName: targetClub?.name || tx('チーム', 'Team', 'Equipo'),
         isUserClub: isUserTeam,
         injuryDetails: {
           type: injuryType,
@@ -603,7 +710,9 @@ export const MatchSimulationView: React.FC<Props> = ({
       return true;
     } else if (e.type === 'red_card' || e.type === 'second_yellow') {
       const isSecondYellow = e.type === 'second_yellow';
-      const reason = isSecondYellow ? '累積警告（イエローカード2枚目）による退場' : '危険なプレーによる直接レッドカード';
+      const reason = isSecondYellow
+        ? tx('累積警告（イエローカード2枚目）による退場', 'Sent off for a second yellow card', 'Expulsado por doble tarjeta amarilla')
+        : tx('危険なプレーによる直接レッドカード', 'Direct red card for a dangerous challenge', 'Tarjeta roja directa por entrada peligrosa');
 
       setActiveIncidentNotice({
         id: key,
@@ -611,7 +720,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         type: e.type,
         player: p,
         clubId: e.clubId,
-        clubName: targetClub?.name || 'チーム',
+        clubName: targetClub?.name || tx('チーム', 'Team', 'Equipo'),
         isUserClub: isUserTeam,
         redCardDetails: {
           isSecondYellow,
@@ -757,10 +866,11 @@ export const MatchSimulationView: React.FC<Props> = ({
     return finalMatchEligibilityCheck(
       tactics.lineup.starters.map(s => s.playerId),
       tactics.lineup.bench,
-      state.userClubId || '',
-      state.players,
+      effectiveUserClubId,
+      simPlayers,
       state.currentDate,
-      fixture.competition
+      fixture.competition,
+      eligibilityOptions
     );
   });
   const [dateAlert, setDateAlert] = useState<string | null>(null);
@@ -769,9 +879,12 @@ export const MatchSimulationView: React.FC<Props> = ({
     const res = autoReplaceIneligiblePlayers(
       tactics.lineup.starters.map(s => s.playerId),
       tactics.lineup.bench,
-      state.userClubId || '',
-      state.players,
-      state.currentDate
+      effectiveUserClubId,
+      simPlayers,
+      state.currentDate,
+      fixture.competition,
+      calledUpNationalIdsSet,
+      isNationalMatch ? { isNationalMatch: true, eligiblePoolIds: ntEntities?.calledUpUserIds, maxBenchSize: 15 } : undefined
     );
 
     const newStarters = res.starters.map((pId, idx) => ({
@@ -788,7 +901,9 @@ export const MatchSimulationView: React.FC<Props> = ({
       }
     };
 
+    // Match-specific change updates B only; permanent A stays untouched unless explicitly saved.
     syncUserAndLiveTactics(newTactics, matchPhase === 'pre');
+    setSavedPreMatchFormation(false);
 
     if (matchPhase === 'pre' && homeClub && awayClub) {
       const resSim = simulateFullMatch(
@@ -797,12 +912,13 @@ export const MatchSimulationView: React.FC<Props> = ({
         awayClub,
         homeLiveTacticsRef.current,
         awayLiveTacticsRef.current,
-        state.players,
+        simPlayers,
         undefined,
         {
           skipAutoSubsForClubId: getSkipAutoSubsClubId(),
           initialHomeStarterIds: initialHomeStarterIdsRef.current,
-          initialAwayStarterIds: initialAwayStarterIdsRef.current
+          initialAwayStarterIds: initialAwayStarterIdsRef.current,
+          fatigueRateMultiplier
         }
       );
       simulatedResultRef.current = resSim;
@@ -812,9 +928,11 @@ export const MatchSimulationView: React.FC<Props> = ({
     const check = finalMatchEligibilityCheck(
       res.starters,
       res.bench,
-      state.userClubId || '',
-      state.players,
-      state.currentDate
+      effectiveUserClubId,
+      simPlayers,
+      state.currentDate,
+      fixture.competition,
+      eligibilityOptions
     );
     setEligibilityResult(check.isEligible ? null : check);
   };
@@ -822,7 +940,13 @@ export const MatchSimulationView: React.FC<Props> = ({
   const handleStartKickoff = () => {
     // 1. Match date check (Requirement 12)
     if (fixture.date > state.currentDate) {
-      setDateAlert(`この試合はまだ開始できません。(試合予定日: ${fixture.date} / 現在ゲーム日: ${state.currentDate})`);
+      setDateAlert(
+        tx(
+          `この試合はまだ開始できません。(試合予定日: ${fixture.date} / 現在ゲーム日: ${state.currentDate})`,
+          `This match cannot start yet. (Scheduled: ${fixture.date} / Current Date: ${state.currentDate})`,
+          `Este partido aún no puede comenzar. (Fecha programada: ${fixture.date} / Fecha actual: ${state.currentDate})`
+        )
+      );
       return;
     }
     setDateAlert(null);
@@ -831,10 +955,11 @@ export const MatchSimulationView: React.FC<Props> = ({
     const check = finalMatchEligibilityCheck(
       tactics.lineup.starters.map(s => s.playerId),
       tactics.lineup.bench,
-      state.userClubId || '',
-      state.players,
+      effectiveUserClubId,
+      simPlayers,
       state.currentDate,
-      fixture.competition
+      fixture.competition,
+      eligibilityOptions
     );
 
     if (!check.isEligible) {
@@ -847,10 +972,17 @@ export const MatchSimulationView: React.FC<Props> = ({
     setIsPlaying(true);
   };
 
-  const handleResumeSecondHalf = () => {
+  const handleResumeSecondHalf = (resumeSkipIfActive: boolean = true) => {
+    const shouldResumeSkip = resumeSkipIfActive && pausedByInstantSkipRef.current;
+    pausedByInstantSkipRef.current = false;
+    setPausedByInstantSkip(false);
     setShowHalftimeModal(false);
     setMatchPhase('second_half');
-    setIsPlaying(true);
+    if (shouldResumeSkip) {
+      handleInstantSkip({ overrideMinute: 45, resumeFromHalftime: true });
+    } else {
+      setIsPlaying(true);
+    }
   };
 
   const handleStartExtraFirstHalf = () => {
@@ -868,9 +1000,14 @@ export const MatchSimulationView: React.FC<Props> = ({
   const handleStartPenaltyShootout = () => {
     setShowEtFulltimeModal(false);
     setMatchPhase('penalty_shootout');
-    const homeShooters = tactics.lineup.starters.map(s => state.players[s.playerId]?.name || '選手').slice(0, 5);
-    const oppPlayers = (isUserHome ? awayClub : homeClub)?.playerIds || [];
-    const awayShooters = oppPlayers.slice(0, 5).map(id => state.players[id]?.name || '相手選手');
+    const homePlayersOnPitch = homeLiveTacticsRef.current.lineup.starters
+      .map(s => simPlayers[s.playerId])
+      .filter(p => p && p.position !== 'GK');
+    const awayPlayersOnPitch = awayLiveTacticsRef.current.lineup.starters
+      .map(s => simPlayers[s.playerId])
+      .filter(p => p && p.position !== 'GK');
+    const homeShooters = homePlayersOnPitch.map(p => p.name).slice(0, 5);
+    const awayShooters = awayPlayersOnPitch.map(p => p.name).slice(0, 5);
     setPkState({
       homeKicks: [null, null, null, null, null],
       awayKicks: [null, null, null, null, null],
@@ -888,24 +1025,72 @@ export const MatchSimulationView: React.FC<Props> = ({
     let pAway = 0;
     const hKicks: boolean[] = [];
     const aKicks: boolean[] = [];
+    const homeKickersPool = homeLiveTacticsRef.current.lineup.starters
+      .map(s => simPlayers[s.playerId])
+      .filter(p => p && p.position !== 'GK');
+    const awayKickersPool = awayLiveTacticsRef.current.lineup.starters
+      .map(s => simPlayers[s.playerId])
+      .filter(p => p && p.position !== 'GK');
+    const kickers: Array<{ clubId: string; playerId: string; playerName: string; scored: boolean }> = [];
+
+    const recordKick = (isHome: boolean, idx: number, scored: boolean) => {
+      const pool = isHome ? homeKickersPool : awayKickersPool;
+      const fallbackNames = isHome ? pkState.homeKickers : pkState.awayKickers;
+      const p = pool[idx % Math.max(1, pool.length)];
+      kickers.push({
+        clubId: isHome ? homeClub.id : awayClub.id,
+        playerId: p?.id || `${isHome ? 'h' : 'a'}_pk_${idx}`,
+        playerName: p?.name || fallbackNames[idx] || tx(`キッカー ${idx + 1}`, `Taker ${idx + 1}`, `Lanzador ${idx + 1}`),
+        scored
+      });
+    };
+
     for (let k = 0; k < 5; k++) {
       const hSucc = Math.random() < 0.76;
-      const aSucc = Math.random() < 0.76;
       if (hSucc) pHome++;
-      if (aSucc) pAway++;
       hKicks.push(hSucc);
+      recordKick(true, k, hSucc);
+
+      const remainingH = 4 - k;
+      const remainingA = 5 - k;
+      if (pAway > pHome + remainingH || pHome > pAway + remainingA) {
+        break;
+      }
+
+      const aSucc = Math.random() < 0.76;
+      if (aSucc) pAway++;
       aKicks.push(aSucc);
+      recordKick(false, k, aSucc);
+
+      if (pHome > pAway + (4 - k) || pAway > pHome + (4 - k)) {
+        break;
+      }
     }
+    let sdRound = 5;
     while (pHome === pAway) {
       const hSucc = Math.random() < 0.70;
-      const aSucc = Math.random() < 0.70;
+      const aSucc = sdRound > 20 && hSucc ? false : Math.random() < 0.70;
       if (hSucc) pHome++;
       if (aSucc) pAway++;
       hKicks.push(hSucc);
       aKicks.push(aSucc);
+      recordKick(true, sdRound, hSucc);
+      recordKick(false, sdRound, aSucc);
+      sdRound++;
       if (pHome !== pAway) break;
-      if (pHome > 20) { pHome++; hKicks.push(true); aKicks.push(false); break; }
     }
+
+    const pkWinnerClubId = pHome > pAway ? homeClub.id : awayClub.id;
+    const pkWinnerClub = pHome > pAway ? homeClub : awayClub;
+    const pkSummaryEvent: MatchEvent = {
+      minute: 120,
+      type: 'penalty',
+      clubId: pkWinnerClubId,
+      playerName: pkWinnerClub.name,
+      description: `【PK戦決着】PK戦 (${pHome} - ${pAway}) により${pkWinnerClub.name}の勝利が決定！`
+    };
+    const finalEventsWithPk = [...revealedEventsRef.current, pkSummaryEvent];
+
     setPkState({
       homeKicks: hKicks,
       awayKicks: aKicks,
@@ -916,21 +1101,53 @@ export const MatchSimulationView: React.FC<Props> = ({
       awayScore: pAway,
       isFinished: true
     });
-    handleCompleteMatch(scoreRef.current, revealedEventsRef.current, { 
-      homeScore: pHome, 
-      awayScore: pAway, 
-      winnerClubId: pHome > pAway ? homeClub.id : awayClub.id 
+    handleCompleteMatch(scoreRef.current, finalEventsWithPk, {
+      homeScore: pHome,
+      awayScore: pAway,
+      winnerClubId: pkWinnerClubId,
+      kickers
     });
   };
 
-  // Skip simulation to end of current phase (Pause points at 90m, 105m, 120m respected!)
-  const handleInstantSkip = () => {
+  // Skip simulation to end of current phase (respects instantSkipStopAtHalftime & auto-sub setting)
+  const handleInstantSkip = (skipOpts?: { overrideMinute?: number; resumeFromHalftime?: boolean }) => {
     if (!homeClub || !awayClub) return;
+    const effectiveMin = skipOpts?.overrideMinute ?? minute;
 
+    if (matchPhase === 'pre' && !skipOpts?.resumeFromHalftime) {
+      if (fixture.date > state.currentDate) {
+        setDateAlert(
+          tx(
+            `この試合はまだ開始できません。(試合予定日: ${fixture.date} / 現在ゲーム日: ${state.currentDate})`,
+            `This match cannot start yet. (Scheduled: ${fixture.date} / Current Date: ${state.currentDate})`,
+            `Este partido aún no puede comenzar. (Fecha programada: ${fixture.date} / Fecha actual: ${state.currentDate})`
+          )
+        );
+        return;
+      }
+      const check = finalMatchEligibilityCheck(
+        tactics.lineup.starters.map(s => s.playerId),
+        tactics.lineup.bench,
+        effectiveUserClubId,
+        simPlayers,
+        state.currentDate,
+        fixture.competition,
+        eligibilityOptions
+      );
+      if (!check.isEligible) {
+        setEligibilityResult(check);
+        return;
+      }
+      setEligibilityResult(null);
+      setDateAlert(null);
+      setMatchPhase('first_half');
+    }
+
+    const stopAtHalftime = state.settings?.match?.instantSkipStopAtHalftime ?? true;
     let targetMin = 45;
-    if (minute < 45) targetMin = 45;
-    else if (minute < 90) targetMin = 90;
-    else if (minute < 105) targetMin = 105;
+    if (effectiveMin < 45) targetMin = stopAtHalftime ? 45 : 90;
+    else if (effectiveMin < 90) targetMin = 90;
+    else if (effectiveMin < 105) targetMin = 105;
     else targetMin = 120;
 
     const currentSim = simulatedResultRef.current || simulatedResult;
@@ -939,7 +1156,7 @@ export const MatchSimulationView: React.FC<Props> = ({
     // Search ahead for any unhandled incident
     const upcomingIncidents = allEvents.filter(
       (e: MatchEvent) =>
-        e.minute > minute &&
+        e.minute > effectiveMin &&
         e.minute <= targetMin &&
         (e.type === 'injury' || e.type === 'red_card' || e.type === 'second_yellow') &&
         !handledIncidentsRef.current.has(`${e.minute}_${e.type}_${e.playerId || 'unknown'}`)
@@ -948,7 +1165,7 @@ export const MatchSimulationView: React.FC<Props> = ({
     if (upcomingIncidents.length > 0) {
       const incident = upcomingIncidents[0];
       const stopMin = incident.minute;
-      const newlyRevealed = allEvents.filter((e: MatchEvent) => e.minute > minute && e.minute <= stopMin);
+      const newlyRevealed = allEvents.filter((e: MatchEvent) => e.minute > effectiveMin && e.minute <= stopMin);
       const eventsUpToStop = [...revealedEventsRef.current, ...newlyRevealed];
       
       let hScore = 0;
@@ -972,18 +1189,22 @@ export const MatchSimulationView: React.FC<Props> = ({
 
     const homeTac = homeLiveTacticsRef.current;
     const awayTac = awayLiveTacticsRef.current;
-    // スキップ時も設定（自動交代 ON / 手動のみ）に連動させる
+    // スキップ時も設定（自動交代 ON / 手動のみ）と疲労倍率に完全連動させる
     const ffOptions = {
       skipAutoSubsForClubId: getSkipAutoSubsClubId(),
       initialHomeStarterIds: initialHomeStarterIdsRef.current,
       initialAwayStarterIds: initialAwayStarterIdsRef.current,
       subbedOutPlayerIds: subbedOutPlayerIdsRef.current,
-      forceResimulateRemaining: true
+      forceResimulateRemaining: true,
+      fatigueRateMultiplier
     };
 
-    if (minute < 45) {
+    const isNonPkMatchEvent = (e: MatchEvent) =>
+      !(e.type === 'penalty' && e.description && e.description.includes('PK戦決着'));
+
+    if (effectiveMin < 45 && stopAtHalftime) {
       const res = fastForwardRemainingMatch(
-        minute,
+        effectiveMin,
         revealedEventsRef.current,
         scoreRef.current,
         fixture,
@@ -991,15 +1212,15 @@ export const MatchSimulationView: React.FC<Props> = ({
         awayClub,
         homeTac,
         awayTac,
-        state.players,
+        simPlayers,
         currentSim,
         ffOptions
       );
 
       simulatedResultRef.current = res;
       setSimulatedResult(res);
-      const firstHalfEvents = (res.fixture.events || []).filter((e: MatchEvent) => e.minute <= 45);
-      const newlyRevealed = firstHalfEvents.filter((e: MatchEvent) => e.minute > minute);
+      const firstHalfEvents = (res.fixture.events || []).filter((e: MatchEvent) => e.minute <= 45 && isNonPkMatchEvent(e));
+      const newlyRevealed = firstHalfEvents.filter((e: MatchEvent) => e.minute > effectiveMin);
       applyEventsToLiveTactics(newlyRevealed);
       let hScore = 0;
       let aScore = 0;
@@ -1015,11 +1236,13 @@ export const MatchSimulationView: React.FC<Props> = ({
       setRevealedEvents(firstHalfEvents);
       setMinute(45);
       setIsPlaying(false);
+      pausedByInstantSkipRef.current = true;
+      setPausedByInstantSkip(true);
       setMatchPhase('halftime');
       setShowHalftimeModal(true);
-    } else if (minute < 90) {
+    } else if (effectiveMin < 90) {
       const res = fastForwardRemainingMatch(
-        minute,
+        effectiveMin,
         revealedEventsRef.current,
         scoreRef.current,
         fixture,
@@ -1027,15 +1250,15 @@ export const MatchSimulationView: React.FC<Props> = ({
         awayClub,
         homeTac,
         awayTac,
-        state.players,
+        simPlayers,
         currentSim,
         ffOptions
       );
 
       simulatedResultRef.current = res;
       setSimulatedResult(res);
-      const events90 = (res.fixture.events || []).filter((e: MatchEvent) => e.minute <= 90);
-      const newlyRevealed = events90.filter((e: MatchEvent) => e.minute > minute);
+      const events90 = (res.fixture.events || []).filter((e: MatchEvent) => e.minute <= 90 && isNonPkMatchEvent(e));
+      const newlyRevealed = events90.filter((e: MatchEvent) => e.minute > effectiveMin);
       applyEventsToLiveTactics(newlyRevealed);
       let hScore = 0;
       let aScore = 0;
@@ -1070,14 +1293,14 @@ export const MatchSimulationView: React.FC<Props> = ({
       } else {
         handleCompleteMatch([hScore, aScore], events90);
       }
-    } else if (minute < 105) {
+    } else if (effectiveMin < 105) {
       setMinute(105);
       setIsPlaying(false);
       setMatchPhase('et_halftime');
       setShowEtHalftimeModal(true);
     } else {
       const res = fastForwardRemainingMatch(
-        minute,
+        effectiveMin,
         revealedEventsRef.current,
         scoreRef.current,
         fixture,
@@ -1085,15 +1308,15 @@ export const MatchSimulationView: React.FC<Props> = ({
         awayClub,
         homeTac,
         awayTac,
-        state.players,
+        simPlayers,
         currentSim,
         ffOptions
       );
 
       simulatedResultRef.current = res;
       setSimulatedResult(res);
-      const events120 = (res.fixture.events || []).filter((e: MatchEvent) => e.minute <= 120);
-      const newlyRevealed = events120.filter((e: MatchEvent) => e.minute > minute);
+      const events120 = (res.fixture.events || []).filter((e: MatchEvent) => e.minute <= 120 && isNonPkMatchEvent(e));
+      const newlyRevealed = events120.filter((e: MatchEvent) => e.minute > effectiveMin);
       applyEventsToLiveTactics(newlyRevealed);
       let hScore = 0;
       let aScore = 0;
@@ -1136,12 +1359,12 @@ export const MatchSimulationView: React.FC<Props> = ({
     if (!subPlayerOffId || !subPlayerOnId || subCount >= 5) return;
     if (subbedOutPlayerIdsRef.current.includes(subPlayerOnId)) return; // Strictly forbid re-entry of subbed off player
 
-    const offPlayer = state.players[subPlayerOffId];
-    const onPlayer = state.players[subPlayerOnId];
+    const offPlayer = simPlayers[subPlayerOffId];
+    const onPlayer = simPlayers[subPlayerOnId];
     const subEvent: MatchEvent = {
       minute,
       type: 'sub',
-      clubId: state.userClubId || '',
+      clubId: effectiveUserClubId,
       playerId: offPlayer?.id || subPlayerOffId,
       playerName: offPlayer?.name || '',
       subOutPlayerId: offPlayer?.id || subPlayerOffId,
@@ -1190,11 +1413,11 @@ export const MatchSimulationView: React.FC<Props> = ({
         }
 
         if (injurySubChoiceId && subCount < 5) {
-          const subInPlayer = state.players[injurySubChoiceId];
+          const subInPlayer = simPlayers[injurySubChoiceId];
           const subEvent: MatchEvent = {
             minute: inc.minute,
             type: 'sub',
-            clubId: state.userClubId || '',
+            clubId: effectiveUserClubId,
             playerId: injuredPlayer.id,
             playerName: injuredPlayer.name,
             subOutPlayerId: injuredPlayer.id,
@@ -1215,7 +1438,7 @@ export const MatchSimulationView: React.FC<Props> = ({
           const tenManEvent: MatchEvent = {
             minute: inc.minute,
             type: 'sub',
-            clubId: state.userClubId || '',
+            clubId: effectiveUserClubId,
             playerId: injuredPlayer.id,
             playerName: injuredPlayer.name,
             subOutPlayerId: injuredPlayer.id,
@@ -1272,24 +1495,86 @@ export const MatchSimulationView: React.FC<Props> = ({
   const awayGoals = revealedEvents.filter(e => isRegularGoal(e) && e.clubId === awayClub.id);
 
   // User club and opponent starters for lineup and fatigue view (always live)
-  const userStarters = tactics.lineup.starters.map(s => state.players[s.playerId]).filter(Boolean);
-  const userBench = tactics.lineup.bench.map(id => state.players[id]).filter(Boolean);
+  const userStarters = tactics.lineup.starters.map(s => simPlayers[s.playerId]).filter(Boolean);
+  const userBench = tactics.lineup.bench.map(id => simPlayers[id]).filter(Boolean);
 
   const homeTactics = homeLiveTactics;
   const awayTactics = awayLiveTactics;
 
   const homeStartersList = homeTactics.lineup.starters.map(s => ({
     ...s,
-    player: state.players[s.playerId]
+    player: simPlayers[s.playerId]
   })).filter(s => Boolean(s.player));
 
   const awayStartersList = awayTactics.lineup.starters.map(s => ({
     ...s,
-    player: state.players[s.playerId]
+    player: simPlayers[s.playerId]
   })).filter(s => Boolean(s.player));
 
-  const homeBenchList = (homeTactics.lineup.bench || []).map(id => state.players[id]).filter(Boolean);
-  const awayBenchList = (awayTactics.lineup.bench || []).map(id => state.players[id]).filter(Boolean);
+  const homeBenchList = (homeTactics.lineup.bench || []).map(id => simPlayers[id]).filter(Boolean);
+  const awayBenchList = (awayTactics.lineup.bench || []).map(id => simPlayers[id]).filter(Boolean);
+
+  // Live Match Ratings (0.0 - 10.0) updated dynamically during live play
+  const liveMatchRatings = useMemo(() => {
+    if (matchPhase === 'pre' || !homeClub || !awayClub) return {};
+    const homeActive = new Set(homeTactics.lineup.starters.map(s => s.playerId).filter(Boolean));
+    const awayActive = new Set(awayTactics.lineup.starters.map(s => s.playerId).filter(Boolean));
+    const activePlayerIds = new Set<string>([...homeActive, ...awayActive]);
+    const starterIds = new Set<string>([
+      ...initialHomeStarterIdsRef.current,
+      ...initialAwayStarterIdsRef.current
+    ]);
+    const playedPositionMap: Record<string, Position> = {};
+    const playedMinutesMap: Record<string, number> = {};
+    const ratingPlayersMap: Record<string, Player> = {};
+
+    const allParticipants = new Set<string>([...activePlayerIds, ...starterIds]);
+    revealedEvents.forEach(ev => {
+      if (ev.playerId) allParticipants.add(ev.playerId);
+      if (ev.subInPlayerId) allParticipants.add(ev.subInPlayerId);
+      if (ev.subOutPlayerId) allParticipants.add(ev.subOutPlayerId);
+    });
+
+    homeTactics.lineup.starters.forEach(s => {
+      if (s.playerId && s.position) playedPositionMap[s.playerId] = s.position;
+    });
+    awayTactics.lineup.starters.forEach(s => {
+      if (s.playerId && s.position) playedPositionMap[s.playerId] = s.position;
+    });
+
+    allParticipants.forEach(pid => {
+      const baseP = simPlayers[pid];
+      if (!baseP) return;
+      const inHome = homeActive.has(pid) || initialHomeStarterIdsRef.current.includes(pid) ||
+        revealedEvents.some(e => e.clubId === homeClub.id && (e.playerId === pid || e.subInPlayerId === pid));
+      const teamCid = inHome ? homeClub.id : awayClub.id;
+      ratingPlayersMap[pid] = baseP.clubId === teamCid ? baseP : { ...baseP, clubId: teamCid };
+
+      const subInEv = revealedEvents.find(e => e.type === 'sub' && e.subInPlayerId === pid);
+      const exitEv = revealedEvents.find(
+        e =>
+          (e.type === 'sub' && (e.subOutPlayerId === pid || e.playerId === pid)) ||
+          ((e.type === 'red_card' || e.type === 'second_yellow') && e.playerId === pid)
+      );
+      const startM = starterIds.has(pid) ? 0 : (subInEv ? subInEv.minute : 0);
+      const endM = exitEv ? Math.min(minute, exitEv.minute) : minute;
+      playedMinutesMap[pid] = Math.max(0, endM - startM);
+    });
+
+    return computeLiveMatchRatings({
+      minute: Math.max(1, minute),
+      homeClubId: homeClub.id,
+      awayClubId: awayClub.id,
+      homeScore: currentScore[0],
+      awayScore: currentScore[1],
+      events: revealedEvents,
+      activePlayerIds,
+      playedMinutesMap,
+      playedPositionMap,
+      starterIds,
+      players: ratingPlayersMap
+    });
+  }, [matchPhase, minute, currentScore, revealedEvents, homeClub, awayClub, homeTactics, awayTactics, simPlayers]);
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/90 backdrop-blur-md flex flex-col text-slate-100">
@@ -1326,17 +1611,21 @@ export const MatchSimulationView: React.FC<Props> = ({
               <span className={currentScore[1] > currentScore[0] ? 'text-emerald-400' : 'text-white'}>{currentScore[1]}</span>
             </div>
             
-            {/* Penalty Shootout Score Centerpiece Display */}
-            {simulatedResult?.fixture?.penaltyShootout && (
+            {/* Penalty Shootout Score Centerpiece Display (ONLY during PK shootout or finished matches that went to PK) */}
+            {matchPhase === 'penalty_shootout' ? (
               <div className="text-xs font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-500/40 my-0.5 shadow-xs">
-                (PK {simulatedResult.fixture.penaltyShootout.homeScore} - {simulatedResult.fixture.penaltyShootout.awayScore})
+                (PK {pkState.homeScore} - {pkState.awayScore})
               </div>
-            )}
+            ) : matchPhase === 'finished' && completedFinalFixtureRef.current?.penaltyShootout ? (
+              <div className="text-xs font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-500/40 my-0.5 shadow-xs">
+                (PK {completedFinalFixtureRef.current.penaltyShootout.homeScore} - {completedFinalFixtureRef.current.penaltyShootout.awayScore})
+              </div>
+            ) : null}
 
             {/* 2-Legged Aggregate / 1st Leg Display */}
             {simulatedResult?.fixture?.firstLegScore && (
               <div className="text-[10px] text-cyan-400 font-mono font-bold mt-0.5">
-                (1st: {simulatedResult.fixture.firstLegScore} / 合計: {simulatedResult.fixture.aggregateScore})
+                (1st: {simulatedResult.fixture.firstLegScore} / {tx('合計', 'Agg', 'Global')}: {simulatedResult.fixture.aggregateScore})
               </div>
             )}
 
@@ -1348,14 +1637,14 @@ export const MatchSimulationView: React.FC<Props> = ({
               <span className="text-slate-500">·</span>
                 {matchPhase === 'pre' ? t.matchDay : 
                  matchPhase === 'halftime' ? t.halftime : 
-                 matchPhase === 'fulltime_pause' ? '90分終了 (延長戦)' :
-                 matchPhase === 'extra_first' ? '延長前半' :
-                 matchPhase === 'et_halftime' ? '延長ハーフタイム' :
-                 matchPhase === 'extra_second' ? '延長後半' :
-                 matchPhase === 'et_fulltime' ? '延長120分終了 (PK前)' :
-                 matchPhase === 'penalty_shootout' ? 'PK戦 (PENALTIES)' :
+                 matchPhase === 'fulltime_pause' ? tx('90分終了 (延長戦)', 'Full Time (Extra Time)', 'Fin 90\' (Prórroga)') :
+                 matchPhase === 'extra_first' ? tx('延長前半', 'ET 1st Half', 'Prórroga 1.ª P') :
+                 matchPhase === 'et_halftime' ? tx('延長ハーフタイム', 'ET Halftime', 'Descanso Prórroga') :
+                 matchPhase === 'extra_second' ? tx('延長後半', 'ET 2nd Half', 'Prórroga 2.ª P') :
+                 matchPhase === 'et_fulltime' ? tx('延長120分終了 (PK前)', 'After ET 120\' (Penalties)', 'Fin Prórroga (Penaltis)') :
+                 matchPhase === 'penalty_shootout' ? tx('PK戦 (PENALTIES)', 'PENALTY SHOOTOUT', 'TANDA DE PENALTIS') :
                  matchPhase === 'finished' ? t.matchFinished : 
-                 minute <= 45 ? '1st Half' : '2nd Half'}
+                 minute <= 45 ? tx('前半', '1st Half', '1.ª Parte') : tx('後半', '2nd Half', '2.ª Parte')}
             </div>
           </div>
 
@@ -1400,13 +1689,13 @@ export const MatchSimulationView: React.FC<Props> = ({
               <span className="text-4xl animate-bounce shrink-0">⚽</span>
               <div>
                 <div className="text-xs sm:text-sm font-black tracking-widest uppercase opacity-90">
-                  【GOAL!! GOAL!! GOAL!!】 {activeHighlightEvent.minute}&apos; ({String(activeHighlightEvent.minute).padStart(2, '0')}:00)
+                  {tx('【GOAL!! GOAL!! GOAL!!】', 'GOAL!! GOAL!! GOAL!!', '¡GOOOOL!! ¡GOOOOL!!')} {activeHighlightEvent.minute}&apos; ({String(activeHighlightEvent.minute).padStart(2, '0')}:00)
                 </div>
                 <div className="text-lg sm:text-xl font-black">
-                  得点者: {activeHighlightEvent.playerName} {activeHighlightEvent.assistPlayerName ? `(アシスト: ${activeHighlightEvent.assistPlayerName})` : ''}
+                  {tx('得点者', 'Scorer', 'Autor del gol')}: {activeHighlightEvent.playerName} {activeHighlightEvent.assistPlayerName ? `(${tx('アシスト', 'Assist', 'Asistencia')}: ${activeHighlightEvent.assistPlayerName})` : ''}
                 </div>
                 <p className="text-xs sm:text-sm font-bold text-slate-950 mt-1 leading-snug line-clamp-2">
-                  {activeHighlightEvent.description}
+                  {tr(activeHighlightEvent.description)}
                 </p>
               </div>
             </div>
@@ -1415,10 +1704,14 @@ export const MatchSimulationView: React.FC<Props> = ({
               <span className="text-3xl">🟥</span>
               <div>
                 <div className="text-xs uppercase font-extrabold tracking-wider">
-                  一発退場！ RED CARD ({activeHighlightEvent.minute}&apos;)
+                  {tx('一発退場！ RED CARD', 'RED CARD!', '¡TARJETA ROJA!')} ({activeHighlightEvent.minute}&apos;)
                 </div>
                 <div className="font-black text-base sm:text-lg">
-                  {activeHighlightEvent.playerName} にレッドカード提示
+                  {tx(
+                    `${activeHighlightEvent.playerName} にレッドカード提示`,
+                    `Red card shown to ${activeHighlightEvent.playerName}`,
+                    `Tarjeta roja para ${activeHighlightEvent.playerName}`
+                  )}
                 </div>
               </div>
             </div>
@@ -1430,7 +1723,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                   VAR REVIEW ({activeHighlightEvent.minute}&apos;)
                 </div>
                 <div className="font-black text-sm sm:text-base">
-                  {activeHighlightEvent.description}
+                  {tr(activeHighlightEvent.description)}
                 </div>
               </div>
             </div>
@@ -1439,10 +1732,10 @@ export const MatchSimulationView: React.FC<Props> = ({
               <span className="text-3xl">🧤</span>
               <div>
                 <div className="text-xs uppercase font-extrabold tracking-wider text-sky-200">
-                  決定機阻止 / BIG CHANCE ({activeHighlightEvent.minute}&apos;)
+                  {tx('決定機阻止 / BIG CHANCE', 'BIG SAVE / BIG CHANCE', '¡GRAN PARADA / OCASIÓN!')} ({activeHighlightEvent.minute}&apos;)
                 </div>
                 <div className="font-black text-sm sm:text-base">
-                  {activeHighlightEvent.description}
+                  {tr(activeHighlightEvent.description)}
                 </div>
               </div>
             </div>
@@ -1468,15 +1761,19 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <div className="flex items-center gap-2.5">
                   <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
                   <span className="text-xs sm:text-sm font-semibold">
-                    {dateAlert || `この試合はまだ開始できません。試合予定日: ${fixture.date} (現在ゲーム日: ${state.currentDate})`}
+                    {dateAlert || tx(
+                      `この試合はまだ開始できません。試合予定日: ${fixture.date} (現在ゲーム日: ${state.currentDate})`,
+                      `Match cannot start yet. Scheduled date: ${fixture.date} (Current Date: ${state.currentDate})`,
+                      `El partido aún no puede empezar. Fecha programada: ${fixture.date} (Fecha actual: ${state.currentDate})`
+                    )}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shrink-0 cursor-pointer"
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shrink-0 whitespace-nowrap cursor-pointer"
                 >
-                  日程に戻る
+                  {tx('日程に戻る', 'Back to Schedule', 'Volver al calendario')}
                 </button>
               </div>
             )}
@@ -1486,52 +1783,58 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-red-800/60 pb-2.5">
                   <div className="flex items-center gap-2.5 text-red-400 font-bold text-sm sm:text-base">
                     <AlertCircle className="w-5 h-5 shrink-0" />
-                    <span>出場できない選手が含まれています</span>
+                    <span>{tx('出場できない選手が含まれています', 'Ineligible players detected in squad', 'Hay jugadores no elegibles en la convocatoria')}</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <button
                       type="button"
                       onClick={() => {
                         const firstIneligible = eligibilityResult.ineligibleStarters[0]?.player || eligibilityResult.ineligibleBench[0]?.player;
                         if (firstIneligible) setManualReplaceTarget(firstIneligible);
                       }}
-                      className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 text-xs font-black shadow-md shadow-amber-500/30 cursor-pointer shrink-0 transition-transform flex items-center justify-center gap-1.5"
+                      className="min-h-[38px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 text-xs font-black shadow-md shadow-amber-500/30 cursor-pointer shrink-0 whitespace-nowrap transition-transform flex items-center justify-center gap-1.5"
                     >
-                      <ArrowLeftRight className="w-3.5 h-3.5" />
-                      <span>選手を変更</span>
+                      <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                      <span>{tx('選手を変更', 'Replace Player', 'Cambiar jugador')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleAutoReplaceIneligible}
-                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 cursor-pointer shrink-0 transition-colors"
+                      className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 cursor-pointer shrink-0 whitespace-nowrap transition-colors"
                     >
-                      <span>自動最適化</span>
+                      <span>{tx('自動最適化', 'Auto-Fix Lineup', 'Auto-optimizar')}</span>
                     </button>
                   </div>
                 </div>
                 
                 <p className="text-xs text-red-300">
-                  ※負傷中・出場停止処分中の選手は試合への出場・ベンチ入りが禁止されています。「選手を変更」から交代選手を直接選択してください。
+                  {tx(
+                    '※負傷中・出場停止処分中の選手は試合への出場・ベンチ入りが禁止されています。「選手を変更」から交代選手を直接選択してください。',
+                    'Note: Injured or suspended players cannot be in the starting XI or bench. Use "Replace Player" to select a replacement.',
+                    'Nota: Los jugadores lesionados o sancionados no pueden jugar ni ir al banquillo. Usa "Cambiar jugador" para sustituirlos.'
+                  )}
                 </p>
 
                 <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                   {eligibilityResult.ineligibleAll.map((item, idx) => (
-                    <div key={idx} className="flex items-center justify-between bg-black/40 px-3 py-2 rounded-xl text-xs border border-red-900/50">
-                      <div className="flex items-center gap-2">
+                    <div key={idx} className="flex items-center justify-between gap-2 bg-black/40 px-3 py-2 rounded-xl text-xs border border-red-900/50">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span className="px-2 py-0.5 rounded bg-red-900 text-red-200 font-bold text-[10px] shrink-0">
-                          {item.badge}
+                          {tr(item.badge)}
                         </span>
                         <span className="font-bold text-white">{item.player.name}</span>
-                        <span className="text-slate-400 text-[11px]">({item.role === 'STARTER' ? 'スタメン' : 'ベンチ'})</span>
-                        <span className="text-red-300 text-[11px] font-medium ml-2">{item.reason}</span>
+                        <span className="text-slate-400 text-[11px]">
+                          ({item.role === 'STARTER' ? tx('スタメン', 'Starter', 'Titular') : tx('ベンチ', 'Bench', 'Banquillo')})
+                        </span>
+                        <span className="text-red-300 text-[11px] font-medium ml-1">{tr(item.reason)}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setManualReplaceTarget(item.player)}
-                        className="px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-bold border border-amber-500/40 cursor-pointer transition-colors flex items-center gap-1"
+                        className="min-h-[34px] px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-bold border border-amber-500/40 cursor-pointer transition-colors flex items-center gap-1 shrink-0 whitespace-nowrap"
                       >
-                        <ArrowLeftRight className="w-3 h-3" />
-                        <span>選手を変更</span>
+                        <ArrowLeftRight className="w-3 h-3 shrink-0" />
+                        <span>{tx('選手を変更', 'Replace', 'Cambiar')}</span>
                       </button>
                     </div>
                   ))}
@@ -1544,24 +1847,24 @@ export const MatchSimulationView: React.FC<Props> = ({
         {/* Speed & Timeline Playback Controls (Requirement 3) */}
         <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-3 shadow-md">
           {/* Play / Pause / Kickoff Button */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {matchPhase === 'pre' && (
               <button
                 type="button"
                 onClick={handleStartKickoff}
                 disabled={fixture.date > state.currentDate || (eligibilityResult !== null && !eligibilityResult.isEligible)}
-                className={`px-5 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-lg transition-all cursor-pointer ${
+                className={`min-h-[40px] px-5 py-2 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   fixture.date > state.currentDate || (eligibilityResult !== null && !eligibilityResult.isEligible)
                     ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
                     : 'bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 shadow-emerald-500/20'
                 }`}
               >
-                <Play className="w-4 h-4 fill-current" />
+                <Play className="w-4 h-4 fill-current shrink-0" />
                 <span>
                   {fixture.date > state.currentDate 
-                    ? `この試合はまだ開始できません (${fixture.date})` 
+                    ? tx(`開始不可 (${fixture.date})`, `Unavailable (${fixture.date})`, `No disponible (${fixture.date})`)
                     : (eligibilityResult && !eligibilityResult.isEligible)
-                    ? '出場資格エラー（選手を入れ替えてください）'
+                    ? tx('出場資格エラー（選手を変更）', 'Ineligible Squad (Replace Players)', 'Plantilla no elegible')
                     : t.kickoff}
                 </span>
               </button>
@@ -1571,36 +1874,52 @@ export const MatchSimulationView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsPlaying(!isPlaying)}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer transition-all ${
+                className={`min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-all whitespace-nowrap shrink-0 ${
                   isPlaying 
                     ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20' 
                     : 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
                 }`}
               >
-                {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
-                <span>{isPlaying ? '一時停止 (Pause)' : '再開 (Resume)'}</span>
+                {isPlaying ? <Pause className="w-4 h-4 shrink-0" /> : <Play className="w-4 h-4 fill-current shrink-0" />}
+                <span>{isPlaying ? tx('一時停止', 'Pause', 'Pausar') : tx('再開', 'Resume', 'Reanudar')}</span>
               </button>
             )}
 
             {matchPhase === 'halftime' && (
-              <button
-                type="button"
-                onClick={handleResumeSecondHalf}
-                className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm flex items-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/20"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                <span>{t.secondHalf}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleResumeSecondHalf(true)}
+                  className="min-h-[40px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/20 whitespace-nowrap shrink-0"
+                >
+                  <Play className="w-4 h-4 fill-current shrink-0" />
+                  <span>
+                    {pausedByInstantSkip
+                      ? tx('後半開始（スキップ再開）', 'Start 2nd Half (Resume Skip)', 'Iniciar 2.ª parte (Reanudar salto)')
+                      : t.secondHalf}
+                  </span>
+                </button>
+                {pausedByInstantSkip && (
+                  <button
+                    type="button"
+                    onClick={() => handleResumeSecondHalf(false)}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Play className="w-3.5 h-3.5 shrink-0" />
+                    <span>{tx('後半を通常進行', 'Play 2nd Half Live', 'Jugar 2.ª parte en vivo')}</span>
+                  </button>
+                )}
+              </div>
             )}
 
             {matchPhase === 'fulltime_pause' && (
               <button
                 type="button"
                 onClick={handleStartExtraFirstHalf}
-                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm flex items-center gap-2 cursor-pointer shadow-lg shadow-amber-500/20"
+                className="min-h-[40px] px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-amber-500/20 whitespace-nowrap shrink-0"
               >
-                <Play className="w-4 h-4 fill-current" />
-                <span>延長戦を開始する (延長前半へ)</span>
+                <Play className="w-4 h-4 fill-current shrink-0" />
+                <span>{tx('延長戦を開始する', 'Start Extra Time', 'Iniciar prórroga')}</span>
               </button>
             )}
 
@@ -1608,10 +1927,10 @@ export const MatchSimulationView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleStartExtraSecondHalf}
-                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm flex items-center gap-2 cursor-pointer shadow-lg shadow-amber-500/20"
+                className="min-h-[40px] px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-amber-500/20 whitespace-nowrap shrink-0"
               >
-                <Play className="w-4 h-4 fill-current" />
-                <span>延長後半を開始する</span>
+                <Play className="w-4 h-4 fill-current shrink-0" />
+                <span>{tx('延長後半を開始する', 'Start ET 2nd Half', 'Iniciar 2.ª parte prórroga')}</span>
               </button>
             )}
 
@@ -1619,14 +1938,14 @@ export const MatchSimulationView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleStartPenaltyShootout}
-                className="px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 active:scale-[0.98] text-white font-extrabold text-xs sm:text-sm flex items-center gap-2 cursor-pointer shadow-lg shadow-rose-500/20 animate-pulse"
+                className="min-h-[40px] px-5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 active:scale-[0.98] text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-rose-500/20 animate-pulse whitespace-nowrap shrink-0"
               >
-                <Zap className="w-4 h-4 fill-current" />
-                <span>PK戦を開始する</span>
+                <Zap className="w-4 h-4 fill-current shrink-0" />
+                <span>{tx('PK戦を開始する', 'Start Penalties', 'Iniciar penaltis')}</span>
               </button>
             )}
 
-            {/* Auto-Substitution Persisted Toggle */}
+            {/* Auto-Substitution Match-Only Toggle (B) */}
             {matchPhase !== 'finished' && (
               <button
                 type="button"
@@ -1634,13 +1953,6 @@ export const MatchSimulationView: React.FC<Props> = ({
                   const nextVal = !autoSubEnabled;
                   autoSubEnabledRef.current = nextVal;
                   setAutoSubEnabled(nextVal);
-                  const nextPersistentTac: TeamTactics = {
-                    ...state.tactics,
-                    autoSubstitutionEnabled: nextVal
-                  };
-                  if (onUpdateTactics) {
-                    onUpdateTactics(cloneTacticsDeep(nextPersistentTac));
-                  }
                   if (matchPhase === 'pre' && homeClub && awayClub) {
                     const nextRes = simulateFullMatch(
                       fixture,
@@ -1648,12 +1960,13 @@ export const MatchSimulationView: React.FC<Props> = ({
                       awayClub,
                       homeLiveTacticsRef.current,
                       awayLiveTacticsRef.current,
-                      state.players,
+                      simPlayers,
                       undefined,
                       {
                         skipAutoSubsForClubId: getSkipAutoSubsClubId(nextVal),
                         initialHomeStarterIds: initialHomeStarterIdsRef.current,
-                        initialAwayStarterIds: initialAwayStarterIdsRef.current
+                        initialAwayStarterIds: initialAwayStarterIdsRef.current,
+                        fatigueRateMultiplier
                       }
                     );
                     simulatedResultRef.current = nextRes;
@@ -1662,18 +1975,22 @@ export const MatchSimulationView: React.FC<Props> = ({
                     triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
                   }
                   setInMatchTacticsToast(
-                    nextVal ? '自動交代: ON（疲労・警告時に自動交代）' : '自動交代: OFF（手動交代のみ）'
+                    nextVal
+                      ? tx('自動交代: ON（疲労・警告時に自動交代）', 'Auto-Sub: ON (Automatic fatigue & card subs)', 'Cambios automáticos: ON (por fatiga o tarjetas)')
+                      : tx('自動交代: OFF（手動交代のみ）', 'Auto-Sub: OFF (Manual subs only)', 'Cambios automáticos: OFF (solo manual)')
                   );
                   setTimeout(() => setInMatchTacticsToast(null), 2600);
                 }}
-                className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold cursor-pointer border whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer border whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 transition-colors ${
                   autoSubEnabled
                     ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
                     : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
                 }`}
-                title="自クラブの自動交代のON/OFFを切り替えます"
+                title={tx('この試合の自動交代ON/OFFを切り替えます', 'Toggle automatic substitutions for this match', 'Activar/desactivar cambios automáticos para este partido')}
               >
-                {autoSubEnabled ? '自動交代: ON' : '自動交代: 手動のみ'}
+                <span>
+                  {t.matchAutoSubLabel}: {autoSubEnabled ? t.onLabel : t.offLabel}
+                </span>
               </button>
             )}
 
@@ -1681,19 +1998,19 @@ export const MatchSimulationView: React.FC<Props> = ({
             {matchPhase !== 'finished' && (
               <button
                 type="button"
-                onClick={handleInstantSkip}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer border border-slate-700 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                title="即時シミュレーション"
+                onClick={() => handleInstantSkip()}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer border border-slate-700 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                title={t.speedInstant}
               >
-                <FastForward className="w-3.5 h-3.5 text-blue-400" />
+                <FastForward className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                 <span>{t.speedInstant}</span>
               </button>
             )}
           </div>
 
           {/* Simulation Speed Toggles: 1x (Normal), 2x (Fast), 4x (Very Fast) */}
-          <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
-            <span className="text-[10px] text-slate-500 font-semibold px-2">{t.speed}:</span>
+          <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full">
+            <span className="text-[10px] text-slate-500 font-semibold px-2 whitespace-nowrap shrink-0">{t.speed}:</span>
             {[
               { val: 1, label: t.speedNormal },
               { val: 2, label: t.speedFast },
@@ -1703,7 +2020,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 key={s.val}
                 type="button"
                 onClick={() => setSimSpeed(s.val)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   simSpeed === s.val
                     ? 'bg-emerald-500 text-slate-950'
                     : 'text-slate-400 hover:text-white'
@@ -1722,46 +2039,57 @@ export const MatchSimulationView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setPreMatchTab('formation')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
                   preMatchTab === 'formation'
                     ? 'bg-emerald-500 text-slate-950 shadow-md'
                     : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
                 }`}
               >
-                🏟️ 両チームフォーメーション図
+                <span>🏟️ {t.matchTabFormations}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPreMatchTab('squad')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
                   preMatchTab === 'squad'
                     ? 'bg-emerald-500 text-slate-950 shadow-md'
                     : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
                 }`}
               >
-                📋 メンバー表＆コンディション一覧
+                <span>📋 {t.matchTabSquadCondition}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPreMatchTab('tactics')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
                   preMatchTab === 'tactics'
                     ? 'bg-emerald-500 text-slate-950 shadow-md'
                     : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
                 }`}
               >
-                ⚙️ チーム戦術情報
+                <span>⚙️ {tx('チーム戦術情報', 'Team Tactics', 'Táctica del equipo')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreMatchTab('analysis')}
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
+                  preMatchTab === 'analysis'
+                    ? 'bg-emerald-500 text-slate-950 shadow-md'
+                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                }`}
+              >
+                <span>🔍 {t.matchOpponentAnalysisBtn}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPreMatchTab('preview')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
                   preMatchTab === 'preview'
                     ? 'bg-emerald-500 text-slate-950 shadow-md'
                     : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
                 }`}
               >
-                ℹ️ 試合・会場情報
+                <span>ℹ️ {tx('試合・会場情報', 'Match Info', 'Información del partido')}</span>
               </button>
             </div>
 
@@ -1779,16 +2107,24 @@ export const MatchSimulationView: React.FC<Props> = ({
 
               return (
                 <div className="bg-gradient-to-r from-purple-950/40 via-slate-900 to-indigo-950/40 border border-purple-500/40 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3 animate-in fade-in">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="text-xl">🎙️</span>
                       <div>
-                        <span className="text-[10px] font-bold text-purple-300 uppercase tracking-wider">古巣対戦前 特別メディア会見</span>
-                        <h4 className="text-sm font-bold text-white">「かつて指揮した古巣 {oppClub?.name} との激突。監督、今の心境は？」</h4>
+                        <span className="text-[10px] font-bold text-purple-300 uppercase tracking-wider">
+                          {tx('古巣対戦前 特別メディア会見', 'Pre-Match Former Club Press Briefing', 'Rueda de prensa previa ante tu exequipo')}
+                        </span>
+                        <h4 className="text-sm font-bold text-white">
+                          {tx(
+                            `「かつて指揮した古巣 ${oppClub?.name} との激突。監督、今の心境は？」`,
+                            `"Facing your former club ${oppClub?.name}. How are you feeling ahead of kickoff?"`,
+                            `"Te enfrentas a tu exclub ${oppClub?.name}. ¿Qué sensaciones tienes antes del partido?"`
+                          )}
+                        </h4>
                       </div>
                     </div>
-                    <span className="text-[10px] bg-purple-500/20 text-purple-300 px-2.5 py-0.5 rounded-full border border-purple-500/30 font-bold">
-                      古巣対決
+                    <span className="text-[10px] bg-purple-500/20 text-purple-300 px-2.5 py-0.5 rounded-full border border-purple-500/30 font-bold shrink-0 whitespace-nowrap">
+                      {tx('古巣対決', 'Former Club', 'Exclub')}
                     </span>
                   </div>
                   {formerClubInterviewAnswer === null ? (
@@ -1798,18 +2134,38 @@ export const MatchSimulationView: React.FC<Props> = ({
                         onClick={() => setFormerClubInterviewAnswer(1)}
                         className="p-3 rounded-2xl bg-slate-950/80 hover:bg-purple-950/50 border border-slate-800 hover:border-purple-500/50 text-left cursor-pointer transition-all space-y-1"
                       >
-                        <div className="text-xs font-bold text-purple-300">① 恩義と全力勝負</div>
-                        <div className="text-[11px] text-slate-300">「古巣への恩義とリスペクトを胸に、今日持てる全力を尽くして勝利を掴む」</div>
-                        <div className="text-[10px] text-emerald-400 font-mono">効果: フロント＆ファン信頼度UP</div>
+                        <div className="text-xs font-bold text-purple-300">
+                          {tx('① 恩義と全力勝負', '1. Respect & Full Effort', '1. Respeto y entrega total')}
+                        </div>
+                        <div className="text-[11px] text-slate-300">
+                          {tx(
+                            '「古巣への恩義とリスペクトを胸に、今日持てる全力を尽くして勝利を掴む」',
+                            '"With deep gratitude and respect for my former club, we will give everything to win today."',
+                            '"Con gratitud y respeto hacia mi exclub, hoy lo daremos todo para llevarnos la victoria."'
+                          )}
+                        </div>
+                        <div className="text-[10px] text-emerald-400 font-mono">
+                          {tx('効果: フロント＆ファン信頼度UP', 'Effect: Board & Fan Confidence +', 'Efecto: Confianza Directiva y Afición +')}
+                        </div>
                       </button>
                       <button
                         type="button"
                         onClick={() => setFormerClubInterviewAnswer(2)}
                         className="p-3 rounded-2xl bg-slate-950/80 hover:bg-purple-950/50 border border-slate-800 hover:border-purple-500/50 text-left cursor-pointer transition-all space-y-1"
                       >
-                        <div className="text-xs font-bold text-purple-300">② 闘志と集中力</div>
-                        <div className="text-[11px] text-slate-300">「感傷に浸るつもりはない。我々の目標は勝ち点3のみ。弱点は把握している」</div>
-                        <div className="text-[10px] text-cyan-400 font-mono">効果: チーム闘志＆サポーター熱気UP</div>
+                        <div className="text-xs font-bold text-purple-300">
+                          {tx('② 闘志と集中力', '2. Fierce Focus', '2. Máxima ambición')}
+                        </div>
+                        <div className="text-[11px] text-slate-300">
+                          {tx(
+                            '「感傷に浸るつもりはない。我々の目標は勝ち点3のみ。弱点は把握している」',
+                            '"No room for sentiment. Our sole target is three points, and we know their weaknesses."',
+                            '"Sin sentimentalismos. Nuestro único objetivo son los tres puntos y conocemos sus puntos débiles."'
+                          )}
+                        </div>
+                        <div className="text-[10px] text-cyan-400 font-mono">
+                          {tx('効果: チーム闘志＆サポーター熱気UP', 'Effect: Team Fire & Fan Passion +', 'Efecto: Moral y Pasión de Grada +')}
+                        </div>
                       </button>
                       <button
                         type="button"
@@ -1818,17 +2174,33 @@ export const MatchSimulationView: React.FC<Props> = ({
                         }}
                         className="p-3 rounded-2xl bg-slate-950/80 hover:bg-purple-950/50 border border-slate-800 hover:border-purple-500/50 text-left cursor-pointer transition-all space-y-1"
                       >
-                        <div className="text-xs font-bold text-purple-300">③ 冷静沈着</div>
-                        <div className="text-[11px] text-slate-300">「特別な感情はない。1シーズンの中の重要な1試合として普段通り戦うだけだ」</div>
-                        <div className="text-[10px] text-slate-400 font-mono">効果: 選手の重圧緩和</div>
+                        <div className="text-xs font-bold text-purple-300">
+                          {tx('③ 冷静沈着', '3. Calm & Composed', '3. Calma profesional')}
+                        </div>
+                        <div className="text-[11px] text-slate-300">
+                          {tx(
+                            '「特別な感情はない。1シーズンの中の重要な1試合として普段通り戦うだけだ」',
+                            '"It is business as usual. We approach this as another vital match in a long season."',
+                            '"Es un partido importante más dentro de la temporada. Competiremos con total normalidad."'
+                          )}
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          {tx('効果: 選手の重圧緩和', 'Effect: Reduces Player Pressure', 'Efecto: Reduce presión del vestuario')}
+                        </div>
                       </button>
                     </div>
                   ) : (
-                    <div className="p-3 bg-purple-950/30 rounded-2xl border border-purple-500/30 text-xs text-purple-200 flex items-center justify-between">
+                    <div className="p-3 bg-purple-950/30 rounded-2xl border border-purple-500/30 text-xs text-purple-200 flex items-center justify-between gap-2">
                       <span>
-                        会見での発言がメディアで大きく報じられ、チームとサポーターの結束が高まりました。
+                        {tx(
+                          '会見での発言がメディアで大きく報じられ、チームとサポーターの結束が高まりました。',
+                          'Your remarks made headlines and boosted unity across the squad and supporters.',
+                          'Tus declaraciones tuvieron gran eco mediático y reforzaron la unión entre equipo y afición.'
+                        )}
                       </span>
-                      <span className="text-emerald-400 font-bold shrink-0">会見終了 ✓</span>
+                      <span className="text-emerald-400 font-bold shrink-0 whitespace-nowrap">
+                        {tx('会見終了 ✓', 'Completed ✓', 'Finalizada ✓')}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -1841,15 +2213,24 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold text-slate-300">試合前フォーメーション変更:</span>
+                      <span className="text-xs font-bold text-slate-300">
+                        {tx('試合前フォーメーション変更:', 'Pre-Match Formation:', 'Formación previa:')}
+                      </span>
                       <select
                         value={tactics.formation}
                         onChange={e => {
                           const newForm = e.target.value as FormationName;
-                          const updated = updateTacticsFormation(tactics, newForm, state.players);
+                          const updated = updateTacticsFormation(tactics, newForm, simPlayers);
                           setSelectedPrePitchPlayerId(null);
                           setLivePitchInteractionMode('sub');
-                          applyPreMatchTacticsUpdate(updated, `試合前フォーメーションを【${newForm}】に変更しました`);
+                          applyPreMatchTacticsUpdate(
+                            updated,
+                            tx(
+                              `試合前フォーメーションを【${newForm}】に変更しました`,
+                              `Pre-match formation changed to ${newForm}`,
+                              `Formación previa cambiada a ${newForm}`
+                            )
+                          );
                         }}
                         className="bg-slate-800 border border-emerald-500/50 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none cursor-pointer"
                       >
@@ -1865,42 +2246,56 @@ export const MatchSimulationView: React.FC<Props> = ({
                         onChange={e => setAutoPlacementMode(e.target.value as AutoPlacementMode)}
                         className="bg-slate-950 border border-blue-500/40 rounded-lg px-2 py-1.5 text-xs font-bold text-cyan-200 cursor-pointer"
                       >
-                        <option value="overall">総合能力重視</option>
-                        <option value="tactical">戦術適性重視</option>
-                        <option value="condition">コンディション重視</option>
-                        <option value="balanced">バランス重視</option>
+                        <option value="overall">{tx('総合能力重視', 'Best OVR', 'Mejor OVR')}</option>
+                        <option value="tactical">{tx('戦術適性重視', 'Tactical Fit', 'Ajuste táctico')}</option>
+                        <option value="condition">{tx('コンディション重視', 'Condition/Freshness', 'Estado físico')}</option>
+                        <option value="balanced">{tx('バランス重視', 'Balanced', 'Equilibrado')}</option>
                       </select>
                       <button
                         type="button"
                         onClick={() => {
-                          const userClubObj = state.userClubId ? state.clubs[state.userClubId] : null;
-                          if (!userClubObj) return;
+                          const poolIds = isNationalMatch
+                            ? userNationCalledUpIds
+                            : (effectiveUserClubId && state.clubs[effectiveUserClubId] ? state.clubs[effectiveUserClubId].playerIds : []);
+                          if (poolIds.length === 0) return;
                           const arranged = autoArrangeTacticsLineup(
                             tactics,
-                            userClubObj.playerIds,
-                            state.players,
-                            autoPlacementMode
+                            poolIds,
+                            simPlayers,
+                            autoPlacementMode,
+                            {
+                              currentDate: state.currentDate,
+                              competition: fixture.competition,
+                              excludedPlayerIds: isNationalMatch ? [] : Array.from(calledUpNationalIdsSet)
+                            }
                           );
                           const modeNames: Record<AutoPlacementMode, string> = {
-                            overall: '総合能力重視',
-                            tactical: '戦術適性重視',
-                            condition: 'コンディション重視',
-                            balanced: 'バランス重視'
+                            overall: tx('総合能力重視', 'Best OVR', 'Mejor OVR'),
+                            tactical: tx('戦術適性重視', 'Tactical Fit', 'Ajuste táctico'),
+                            condition: tx('コンディション重視', 'Condition Focus', 'Estado físico'),
+                            balanced: tx('バランス重視', 'Balanced', 'Equilibrado')
                           };
                           setSelectedPrePitchPlayerId(null);
-                          applyPreMatchTacticsUpdate(arranged, `【${modeNames[autoPlacementMode]}】で自動配置を実行しました`);
+                          applyPreMatchTacticsUpdate(
+                            arranged,
+                            tx(
+                              `【${modeNames[autoPlacementMode]}】で自動配置を実行しました`,
+                              `Auto-picked lineup (${modeNames[autoPlacementMode]})`,
+                              `Alineación automática aplicada (${modeNames[autoPlacementMode]})`
+                            )
+                          );
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-blue-600/90 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg bg-blue-600/90 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                       >
-                        <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
-                        <span>自動配置実行</span>
+                        <Sparkles className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                        <span>{tx('自動配置実行', 'Auto Pick', 'Autoalinear')}</span>
                       </button>
                     </div>
                   </div>
 
                   {/* Pre-Match Placement Mode Bar (フォーメーション配置 / 自由配置 / リセット) */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
-                    <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
+                    <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 overflow-x-auto max-w-full">
                       <button
                         type="button"
                         onClick={() => {
@@ -1908,111 +2303,171 @@ export const MatchSimulationView: React.FC<Props> = ({
                           setLivePitchInteractionMode('sub');
                           applyPreMatchTacticsUpdate(
                             { ...tactics, placementMode: 'formation' },
-                            '「フォーメーション配置」モードに切り替えました'
+                            tx('「フォーメーション配置」モードに切り替えました', 'Switched to Formation Grid mode', 'Modo Formación estándar activado')
                           );
                         }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                           (tactics.placementMode || 'formation') === 'formation'
                             ? 'bg-emerald-500 text-slate-950 shadow-sm'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        フォーメーション配置
+                        {tx('フォーメーション配置', 'Formation Grid', 'Formación fija')}
                       </button>
                       <button
                         type="button"
                         onClick={() => {
                           setSelectedPrePitchPlayerId(null);
                           setLivePitchInteractionMode('free');
-                          const customPositions = syncCustomPositionsFromStarters(tactics, state.players);
+                          const customPositions = syncCustomPositionsFromStarters(tactics, simPlayers);
                           applyPreMatchTacticsUpdate(
                             { ...tactics, placementMode: 'free', customPositions },
-                            '「自由配置」モードに切り替えました。ピッチ上の選手をドラッグして自由な座標へ配置できます！'
+                            tx(
+                              '「自由配置」モードに切り替えました。ピッチ上の選手をドラッグして自由な座標へ配置できます！',
+                              'Free Placement enabled! Drag any player on the pitch to customize coordinates.',
+                              '¡Colocación libre activada! Arrastra a los jugadores por el campo para ajustar sus posiciones.'
+                            )
                           );
                         }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                        className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                           tactics.placementMode === 'free'
                             ? 'bg-indigo-500 text-white shadow-sm'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        <Move className="w-3.5 h-3.5" />
-                        <span>自由配置</span>
+                        <Move className="w-3.5 h-3.5 shrink-0" />
+                        <span>{tx('自由配置', 'Free Placement', 'Colocación libre')}</span>
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[11px] text-slate-400 hidden sm:inline">
                         {tactics.placementMode === 'free'
-                          ? '✋ 選手をドラッグで自由移動 / 2名タップで入替'
-                          : '💡 2名タップでスタメン入替 / 「自由配置」で任意座標へ'}
+                          ? tx('✋ 選手をドラッグで自由移動 / 2名タップで入替', 'Drag players freely / Tap 2 to swap', 'Arrastra jugadores / Toca 2 para intercambiar')
+                          : tx('💡 2名タップでスタメン入替 / 「自由配置」で任意座標へ', 'Tap 2 starters to swap / Switch to Free mode to drag', 'Toca 2 titulares para cambiarlos / Usa Libre para arrastrar')}
                       </span>
                       <button
                         type="button"
                         onClick={() => {
                           setSelectedPrePitchPlayerId(null);
-                          const resetTac = resetFreePlacementToFormation(tactics, state.players);
-                          applyPreMatchTacticsUpdate(resetTac, `フォーメーション【${tactics.formation}】の標準位置にリセットしました`);
+                          const resetTac = resetFreePlacementToFormation(tactics, simPlayers);
+                          applyPreMatchTacticsUpdate(
+                            resetTac,
+                            tx(
+                              `フォーメーション【${tactics.formation}】の標準位置にリセットしました`,
+                              `Reset positions to default ${tactics.formation} layout`,
+                              `Posiciones restablecidas a ${tactics.formation}`
+                            )
+                          );
                         }}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-slate-700"
-                        title="標準フォーメーション座標にリセット"
+                        className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-slate-700 whitespace-nowrap shrink-0"
+                        title={tx('標準フォーメーション座標にリセット', 'Reset to standard formation coordinates', 'Restablecer posiciones estándar')}
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>標準位置へリセット</span>
+                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                        <span>{tx('標準位置へリセット', 'Reset Positions', 'Restablecer')}</span>
                       </button>
                     </div>
                   </div>
 
-                  {preMatchToast && (
-                    <div className="text-xs font-bold text-emerald-300 bg-emerald-950/60 border border-emerald-500/40 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
-                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      <span>{preMatchToast}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Home Pitch */}
-                  {(() => {
-                    const isEditableHome = isUserHome;
-                    const isFree = isEditableHome && tactics.placementMode === 'free';
-                    return (
-                      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3">
-                        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                          <div className="flex items-center gap-2">
-                            <div className="w-4 h-4 rounded-full" style={{ backgroundColor: homeClub?.primaryColor }} />
-                            <span className="font-bold text-white text-sm">{homeClub?.name}</span>
-                            {isUserHome && <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold px-1 rounded">YOU</span>}
-                            {isFree && (
-                              <span className="text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold px-1.5 py-0.5 rounded">
-                                自由配置中
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-500/30">
-                            {homeTactics.formation}
-                          </span>
-                        </div>
-                        {isEditableHome && (
-                          <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
-                            <span>
-                              {isFree
-                                ? '✋ ドラッグで自由配置（GK枠制限・重なり自動回避）'
-                                : selectedPrePitchPlayerId
-                                  ? '🔄 入替先の選手をタップしてください'
-                                  : '💡 選手を2名タップでポジション入替'}
-                            </span>
-                            {selectedPrePitchPlayerId && (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedPrePitchPlayerId(null)}
-                                className="text-amber-400 font-bold hover:underline cursor-pointer"
-                              >
-                                選択解除 ✕
-                              </button>
-                            )}
-                          </div>
+                  {/* Pre-Match Lineup Separation Banner (A: Permanent Squad vs B: Match-Specific Squad) */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-xs">
+                    <span className="text-slate-400">
+                      {tx(
+                        '※ここでの配置変更はこの試合専用（通常編成には自動上書きされません）',
+                        '※ Match-only lineup: permanent club formation is NOT overwritten automatically.',
+                        '※ Alineación solo para este partido: no sobrescribe la táctica habitual.'
+                      )}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const resetB = cloneTacticsDeep(baseUserTactics);
+                            setSelectedPrePitchPlayerId(null);
+                            applyPreMatchTacticsUpdate(
+                              resetB,
+                              tx('通常のチーム編成（基本設定）に戻しました', 'Restored permanent team lineup', 'Alineación habitual restaurada')
+                            );
+                          }}
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer border border-slate-700 whitespace-nowrap"
+                        >
+                          {tx('通常編成に戻す', 'Restore Permanent', 'Restaurar habitual')}
+                        </button>
+                        {onUpdateTactics && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateTactics(cloneTacticsDeep(tactics));
+                              setSavedPreMatchFormation(true);
+                              setPreMatchToast(
+                                tx('この設定を通常のチーム編成にも保存しました', 'Saved this lineup to permanent team tactics', 'Guardado también en la táctica habitual del club')
+                              );
+                              setTimeout(() => setPreMatchToast(null), 3200);
+                            }}
+                            className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border whitespace-nowrap transition-colors ${
+                              savedPreMatchFormation
+                                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                                : 'bg-cyan-950/50 hover:bg-cyan-900/60 text-cyan-300 border-cyan-500/40'
+                            }`}
+                          >
+                            {savedPreMatchFormation
+                              ? tx('✓ 通常編成にも保存済み', '✓ Saved to Permanent', '✓ Guardado en habitual')
+                              : tx('通常のチーム編成にも保存', 'Save to Permanent Squad', 'Guardar en táctica habitual')}
+                          </button>
                         )}
+                      </div>
+                    </div>
+
+                    {preMatchToast && (
+                      <div className="text-xs font-bold text-emerald-300 bg-emerald-950/60 border border-emerald-500/40 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span>{preMatchToast}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Home Pitch */}
+                    {(() => {
+                      const isEditableHome = isUserHome;
+                      const isFree = isEditableHome && tactics.placementMode === 'free';
+                      return (
+                        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3">
+                          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                            <div className="flex items-center gap-2">
+                              <div className="w-4 h-4 rounded-full" style={{ backgroundColor: homeClub?.primaryColor }} />
+                              <span className="font-bold text-white text-sm">{homeClub?.name}</span>
+                              {isUserHome && <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold px-1 rounded">YOU</span>}
+                              {isFree && (
+                                <span className="text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold px-1.5 py-0.5 rounded">
+                                  {tx('自由配置中', 'Free Mode', 'Libre')}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-500/30">
+                              {homeTactics.formation}
+                            </span>
+                          </div>
+                          {isEditableHome && (
+                            <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
+                              <span>
+                                {isFree
+                                  ? tx('✋ ドラッグで自由配置（GK枠制限・重なり自動回避）', 'Drag players freely (GK box & spacing guarded)', 'Arrastra libremente (portero y separación protegidos)')
+                                  : selectedPrePitchPlayerId
+                                    ? tx('🔄 入替先の選手をタップしてください', 'Tap another player to swap positions', 'Toca al otro jugador para intercambiar')
+                                    : tx('💡 選手を2名タップでポジション入替', 'Tap 2 players to swap positions', 'Toca 2 jugadores para intercambiarlos')}
+                              </span>
+                              {selectedPrePitchPlayerId && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedPrePitchPlayerId(null)}
+                                  className="text-amber-400 font-bold hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                  {tx('選択解除 ✕', 'Clear ✕', 'Deseleccionar ✕')}
+                                </button>
+                              )}
+                            </div>
+                          )}
                         <div
                           ref={isEditableHome ? preUserPitchRef : undefined}
                           style={{ touchAction: isFree ? 'none' : 'auto' }}
@@ -2067,7 +2522,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                                     normX,
                                     normY,
                                     p.position === 'GK' || s.position === 'GK',
-                                    state.players
+                                    simPlayers
                                   );
                                   latestDragTacticsRef.current = updated;
                                   syncUserAndLiveTactics(updated, true);
@@ -2086,7 +2541,11 @@ export const MatchSimulationView: React.FC<Props> = ({
                                     const movedSlot = committed.lineup.starters.find(st => st.playerId === p.id);
                                     applyPreMatchTacticsUpdate(
                                       committed,
-                                      `自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}）`
+                                      tx(
+                                        `自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}）`,
+                                        `Updated free position (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`,
+                                        `Posición libre actualizada (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`
+                                      )
                                     );
                                   }
                                 }}
@@ -2174,7 +2633,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                             {!isUserHome && <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold px-1 rounded">YOU</span>}
                             {isFree && (
                               <span className="text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold px-1.5 py-0.5 rounded">
-                                自由配置中
+                                {tx('自由配置中', 'Free Mode', 'Libre')}
                               </span>
                             )}
                           </div>
@@ -2186,18 +2645,18 @@ export const MatchSimulationView: React.FC<Props> = ({
                           <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
                             <span>
                               {isFree
-                                ? '✋ ドラッグで自由配置（GK枠制限・重なり自動回避）'
+                                ? tx('✋ ドラッグで自由配置（GK枠制限・重なり自動回避）', 'Drag players freely (GK box & spacing guarded)', 'Arrastra libremente (portero y separación protegidos)')
                                 : selectedPrePitchPlayerId
-                                  ? '🔄 入替先の選手をタップしてください'
-                                  : '💡 選手を2名タップでポジション入替'}
+                                  ? tx('🔄 入替先の選手をタップしてください', 'Tap another player to swap positions', 'Toca al otro jugador para intercambiar')
+                                  : tx('💡 選手を2名タップでポジション入替', 'Tap 2 players to swap positions', 'Toca 2 jugadores para intercambiarlos')}
                             </span>
                             {selectedPrePitchPlayerId && (
                               <button
                                 type="button"
                                 onClick={() => setSelectedPrePitchPlayerId(null)}
-                                className="text-amber-400 font-bold hover:underline cursor-pointer"
+                                className="text-amber-400 font-bold hover:underline cursor-pointer whitespace-nowrap shrink-0"
                               >
-                                選択解除 ✕
+                                {tx('選択解除 ✕', 'Clear ✕', 'Deseleccionar ✕')}
                               </button>
                             )}
                           </div>
@@ -2256,7 +2715,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                                     normX,
                                     normY,
                                     p.position === 'GK' || s.position === 'GK',
-                                    state.players
+                                    simPlayers
                                   );
                                   latestDragTacticsRef.current = updated;
                                   syncUserAndLiveTactics(updated, true);
@@ -2275,7 +2734,11 @@ export const MatchSimulationView: React.FC<Props> = ({
                                     const movedSlot = committed.lineup.starters.find(st => st.playerId === p.id);
                                     applyPreMatchTacticsUpdate(
                                       committed,
-                                      `自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}）`
+                                      tx(
+                                        `自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}）`,
+                                        `Updated free position (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`,
+                                        `Posición libre actualizada (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`
+                                      )
                                     );
                                   }
                                 }}
@@ -2360,53 +2823,48 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-3">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <span>⚽ {isUserHome ? homeClub?.name : awayClub?.name} 先発メンバー (11名)</span>
+                      <span>⚽ {isUserHome ? homeClub?.name : awayClub?.name} {tx('先発メンバー (11名)', 'Starting XI (11)', 'Once Inicial (11)')}</span>
                     </h3>
-                    <span className="text-xs font-mono text-emerald-400 font-bold">先発 XI</span>
+                    <span className="text-xs font-mono text-emerald-400 font-bold">{tx('先発 XI', 'Starting XI', 'Titulares')}</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {userStarters.map(p => {
-                      const compId = (fixture.competition || '').toLowerCase();
-                      const compCat: CompetitionCategory = (compId.includes('pre-season') || compId.includes('preseason')) ? 'preseason' :
-                        (compId.includes('ucl') || compId.includes('champions')) ? 'ucl' :
-                        (compId.includes('uel') || (compId.includes('europa') && !compId.includes('conference'))) ? 'uel' :
-                        (compId.includes('uecl') || compId.includes('conference')) ? 'uecl' :
-                        (compId.includes('cup') || compId.includes('fa') || compId.includes('carabao') || compId.includes('copa') || compId.includes('coppa') || compId.includes('dfb')) ? 'domestic_cup' : 'league';
-                      const catRemaining = p.suspension?.competitionSuspensions ? p.suspension.competitionSuspensions[compCat] : undefined;
-                      const isSuspended = p.suspension && (
-                        ((catRemaining ?? 0) > 0) ||
-                        (p.suspension.matchesRemaining > 0 && p.suspension.isSuspended)
-                      );
+                      const isSuspended = isPlayerSuspendedForCompetition(p, fixture.competition).isSuspended;
                       const isInjured = p.injuryStatus === 'INJURED' || p.injury?.isInjured;
+                      const isNtAway = calledUpNationalIdsSet.has(p.id);
 
                       return (
                         <div key={p.id} className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               <span className="text-[10px] text-slate-500 font-mono">#{p.shirtNumber}</span>
-                              <span className="text-xs font-bold text-blue-400 font-mono w-7">{p.position}</span>
-                              <span className="text-xs font-bold text-white">{p.name}</span>
+                              <span className="text-xs font-bold text-blue-400 font-mono w-7 shrink-0">{p.position}</span>
+                              <span className="text-xs font-bold text-white truncate">{p.name}</span>
                             </div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 shrink-0">
                               {isSuspended ? (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-red-900/80 text-red-200 border border-red-700 font-bold">
-                                  出場停止
+                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-red-900/80 text-red-200 border border-red-700 font-bold whitespace-nowrap">
+                                  {tx('出場停止', 'Suspended', 'Sancionado')}
                                 </span>
                               ) : isInjured ? (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-rose-900/80 text-rose-200 border border-rose-700 font-bold">
-                                  負傷
+                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-rose-900/80 text-rose-200 border border-rose-700 font-bold whitespace-nowrap">
+                                  {tx('負傷', 'Injured', 'Lesionado')}
+                                </span>
+                              ) : isNtAway ? (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-sky-900/80 text-sky-200 border border-sky-700 font-bold whitespace-nowrap">
+                                  {tx('代表招集中', 'Int\'l Duty', 'Con su selección')}
                                 </span>
                               ) : (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 font-semibold">
-                                  出場可
+                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 font-semibold whitespace-nowrap">
+                                  {tx('出場可', 'Available', 'Disponible')}
                                 </span>
                               )}
                               <button
                                 type="button"
                                 onClick={() => setManualReplaceTarget(p)}
-                                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700 cursor-pointer"
+                                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700 cursor-pointer whitespace-nowrap"
                               >
-                                変更
+                                {tx('変更', 'Swap', 'Cambiar')}
                               </button>
                             </div>
                           </div>
@@ -2428,46 +2886,48 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-3">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <span>💺 ベンチ入りメンバー ({userBench.length}名)</span>
+                      <span>💺 {tx(`ベンチ入りメンバー (${userBench.length}名)`, `Bench (${userBench.length})`, `Banquillo (${userBench.length})`)}</span>
                     </h3>
-                    <span className="text-xs font-mono text-slate-400">控え</span>
+                    <span className="text-xs font-mono text-slate-400">{tx('控え', 'Subs', 'Suplentes')}</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {userBench.map(p => {
-                      const isSuspended = p.suspension && (
-                        (((p.suspension.competitionSuspensions as any)?.[fixture.competition] || 0) > 0) ||
-                        (p.suspension.matchesRemaining > 0 && p.suspension.isSuspended)
-                      );
+                      const isSuspended = isPlayerSuspendedForCompetition(p, fixture.competition).isSuspended;
                       const isInjured = p.injuryStatus === 'INJURED' || p.injury?.isInjured;
+                      const isNtAway = calledUpNationalIdsSet.has(p.id);
 
                       return (
                         <div key={p.id} className="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               <span className="text-[10px] text-slate-500 font-mono">#{p.shirtNumber}</span>
-                              <span className="text-xs font-bold text-slate-400 font-mono w-7">{p.position}</span>
-                              <span className="text-xs font-bold text-slate-200">{p.name}</span>
+                              <span className="text-xs font-bold text-slate-400 font-mono w-7 shrink-0">{p.position}</span>
+                              <span className="text-xs font-bold text-slate-200 truncate">{p.name}</span>
                             </div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 shrink-0">
                               {isSuspended ? (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-red-900/80 text-red-200 border border-red-700 font-bold">
-                                  出場停止
+                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-red-900/80 text-red-200 border border-red-700 font-bold whitespace-nowrap">
+                                  {tx('出場停止', 'Suspended', 'Sancionado')}
                                 </span>
                               ) : isInjured ? (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-rose-900/80 text-rose-200 border border-rose-700 font-bold">
-                                  負傷
+                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-rose-900/80 text-rose-200 border border-rose-700 font-bold whitespace-nowrap">
+                                  {tx('負傷', 'Injured', 'Lesionado')}
+                                </span>
+                              ) : isNtAway ? (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-sky-900/80 text-sky-200 border border-sky-700 font-bold whitespace-nowrap">
+                                  {tx('代表招集中', 'Int\'l Duty', 'Con su selección')}
                                 </span>
                               ) : (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 font-semibold">
-                                  出場可
+                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 font-semibold whitespace-nowrap">
+                                  {tx('出場可', 'Available', 'Disponible')}
                                 </span>
                               )}
                               <button
                                 type="button"
                                 onClick={() => setManualReplaceTarget(p)}
-                                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700 cursor-pointer"
+                                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700 cursor-pointer whitespace-nowrap"
                               >
-                                変更
+                                {tx('変更', 'Swap', 'Cambiar')}
                               </button>
                             </div>
                           </div>
@@ -2492,8 +2952,16 @@ export const MatchSimulationView: React.FC<Props> = ({
               <div className="space-y-4">
                 <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
                   <div className="border-b border-slate-800 pb-2">
-                    <h3 className="text-sm font-bold text-white">チーム戦術詳細比較</h3>
-                    <p className="text-xs text-slate-400 mt-0.5">両チームのフォーメーション、攻撃・守備スタイル、プレス強度です。</p>
+                    <h3 className="text-sm font-bold text-white">
+                      {tx('チーム戦術詳細比較', 'Team Tactical Comparison', 'Comparativa Táctica de Equipos')}
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {tx(
+                        '両チームのフォーメーション、攻撃・守備スタイル、プレス強度です。',
+                        'Formations, attacking/defensive styles, and pressing intensity for both sides.',
+                        'Formaciones, estilos ofensivos/defensivos e intensidad de presión de ambos equipos.'
+                      )}
+                    </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* Home Club */}
@@ -2504,20 +2972,20 @@ export const MatchSimulationView: React.FC<Props> = ({
                       </div>
                       <div className="space-y-2 text-xs">
                         <div className="flex justify-between py-1 border-b border-slate-800/40">
-                          <span className="text-slate-400">攻撃スタイル</span>
-                          <span className="font-bold text-slate-200">{homeTactics.instructions?.attackingStyle || 'ポゼッション・パス'}</span>
+                          <span className="text-slate-400">{t.attackingStyle}</span>
+                          <span className="font-bold text-slate-200">{localizeTactic(homeTactics.instructions?.attackingStyle || 'ポゼッション・パス')}</span>
                         </div>
                         <div className="flex justify-between py-1 border-b border-slate-800/40">
-                          <span className="text-slate-400">守備スタイル</span>
-                          <span className="font-bold text-slate-200">{homeTactics.instructions?.defensiveStyle || 'ハイプレス'}</span>
+                          <span className="text-slate-400">{t.defensiveStyle}</span>
+                          <span className="font-bold text-slate-200">{localizeTactic(homeTactics.instructions?.defensiveStyle || 'ハイプレス')}</span>
                         </div>
                         <div className="flex justify-between py-1 border-b border-slate-800/40">
-                          <span className="text-slate-400">プレス強度</span>
-                          <span className="font-bold text-slate-200">{homeTactics.instructions?.pressIntensity || '非常に激しい'}</span>
+                          <span className="text-slate-400">{t.pressIntensity}</span>
+                          <span className="font-bold text-slate-200">{localizeTactic(homeTactics.instructions?.pressIntensity || '非常に激しい')}</span>
                         </div>
                         <div className="flex justify-between py-1">
-                          <span className="text-slate-400">ディフェンスライン</span>
-                          <span className="font-bold text-slate-200">{homeTactics.instructions?.defensiveLine || 'ハイライン'}</span>
+                          <span className="text-slate-400">{t.defensiveLine}</span>
+                          <span className="font-bold text-slate-200">{localizeTactic(homeTactics.instructions?.defensiveLine || 'ハイライン')}</span>
                         </div>
                       </div>
                     </div>
@@ -2530,20 +2998,20 @@ export const MatchSimulationView: React.FC<Props> = ({
                       </div>
                       <div className="space-y-2 text-xs">
                         <div className="flex justify-between py-1 border-b border-slate-800/40">
-                          <span className="text-slate-400">攻撃スタイル</span>
-                          <span className="font-bold text-slate-200">{awayTactics.instructions?.attackingStyle || 'ダイレクト・カウンター'}</span>
+                          <span className="text-slate-400">{t.attackingStyle}</span>
+                          <span className="font-bold text-slate-200">{localizeTactic(awayTactics.instructions?.attackingStyle || 'ダイレクト・カウンター')}</span>
                         </div>
                         <div className="flex justify-between py-1 border-b border-slate-800/40">
-                          <span className="text-slate-400">守備スタイル</span>
-                          <span className="font-bold text-slate-200">{awayTactics.instructions?.defensiveStyle || 'ミドルブロック'}</span>
+                          <span className="text-slate-400">{t.defensiveStyle}</span>
+                          <span className="font-bold text-slate-200">{localizeTactic(awayTactics.instructions?.defensiveStyle || 'ミドルブロック')}</span>
                         </div>
                         <div className="flex justify-between py-1 border-b border-slate-800/40">
-                          <span className="text-slate-400">プレス強度</span>
-                          <span className="font-bold text-slate-200">{awayTactics.instructions?.pressIntensity || '標準的'}</span>
+                          <span className="text-slate-400">{t.pressIntensity}</span>
+                          <span className="font-bold text-slate-200">{localizeTactic(awayTactics.instructions?.pressIntensity || '標準的')}</span>
                         </div>
                         <div className="flex justify-between py-1">
-                          <span className="text-slate-400">ディフェンスライン</span>
-                          <span className="font-bold text-slate-200">{awayTactics.instructions?.defensiveLine || '標準'}</span>
+                          <span className="text-slate-400">{t.defensiveLine}</span>
+                          <span className="font-bold text-slate-200">{localizeTactic(awayTactics.instructions?.defensiveLine || '標準')}</span>
                         </div>
                       </div>
                     </div>
@@ -2561,7 +3029,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                     oppClub: oppClubObj,
                     userTactics: tactics,
                     oppTactics: oppTacObj,
-                    players: state.players
+                    players: simPlayers,
+                    language
                   });
                   const activeOption = analysisOptions.find(o => o.id === selectedAnalysisId) || analysisOptions[0];
 
@@ -2571,10 +3040,20 @@ export const MatchSimulationView: React.FC<Props> = ({
                         <div>
                           <h3 className="text-sm font-bold text-white flex items-center gap-2">
                             <Sparkles className="w-4 h-4 text-emerald-400" />
-                            <span>試合前 戦術アナリスト分析（全10観点・戦術反映可）</span>
+                            <span>
+                              {tx(
+                                '試合前 戦術アナリスト分析（全10観点・戦術反映可）',
+                                'Pre-Match Tactical Analyst Brief (10 Angles · One-Click Apply)',
+                                'Informe del Analista Táctico (10 Claves · Aplicable)'
+                              )}
+                            </span>
                           </h3>
                           <p className="text-xs text-slate-400 mt-0.5">
-                            相手データ・自チームの疲労や相性から確認したい分析項目を選択してください。
+                            {tx(
+                              '相手データ・自チームの疲労や相性から確認したい分析項目を選択してください。',
+                              'Select an analysis topic to inspect matchup edges, fatigue risks, and recommended adjustments.',
+                              'Selecciona un punto de análisis para revisar emparejamientos, fatiga y ajustes tácticos.'
+                            )}
                           </p>
                         </div>
                         {preMatchToast && (
@@ -2618,7 +3097,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                           <p className="text-xs text-slate-200 leading-relaxed">{activeOption.analysisReport}</p>
                           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
                             <div className="text-xs text-slate-300">
-                              推奨戦術プラン: <strong className="text-amber-300">{activeOption.tacticalProposalLabel}</strong>
+                              {tx('推奨戦術プラン', 'Recommended Plan', 'Plan Recomendado')}: <strong className="text-amber-300">{activeOption.tacticalProposalLabel}</strong>
                             </div>
                             {activeOption.recommendedAdjustment && (
                               <button
@@ -2633,12 +3112,16 @@ export const MatchSimulationView: React.FC<Props> = ({
                                   };
                                   applyPreMatchTacticsUpdate(
                                     nextTac,
-                                    `分析提案「${activeOption.tacticalProposalLabel}」を戦術へ適用しました`
+                                    tx(
+                                      `分析提案「${activeOption.tacticalProposalLabel}」を戦術へ適用しました`,
+                                      `Applied plan: "${activeOption.tacticalProposalLabel}"`,
+                                      `Plan aplicado: "${activeOption.tacticalProposalLabel}"`
+                                    )
                                   );
                                 }}
-                                className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer shadow-sm"
+                                className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer shadow-sm whitespace-nowrap"
                               >
-                                この提案を戦術に反映
+                                {tx('この提案を戦術に反映', 'Apply Plan to Tactics', 'Aplicar a la táctica')}
                               </button>
                             )}
                           </div>
@@ -2650,31 +3133,257 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
             )}
 
-            {/* PRE-MATCH TAB 4: MATCH PREVIEW */}
+            {/* PRE-MATCH TAB 4: OPPONENT TACTICAL SCOUTING REPORT (6 SECTIONS, NO PREDICTED XI) */}
+            {preMatchTab === 'analysis' && opponentAnalysis && (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <span>{t.oaTitle} · {opponentAnalysis.opponentName}</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">{t.oaSubtitle}</p>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2.5 py-1 rounded bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-emerald-400 tabular-nums">
+                      {tx('分析信頼度', 'Report Confidence', 'Fiabilidad del informe')}: {opponentAnalysis.confidenceScore}% ({opponentAnalysis.confidenceLabel})
+                    </span>
+                    <span className="px-2.5 py-1 rounded bg-slate-950 border border-slate-700 text-xs font-mono text-cyan-300">
+                      {opponentAnalysis.confirmedInfo?.[1] || `${t.oaRecentFormLabel}: ${opponentAnalysis.updatedDate}`}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 1 & 2: Basic Tactics + Attack Analysis */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-950/80 border border-emerald-500/30 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-emerald-400">{t.oaSecBasicTactics}</div>
+                      <span className="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/30 text-[10px] font-mono text-emerald-300">
+                        {(opponentAnalysis.basicTactics?.possessionVsDirect || '').split('（')[0].split(' (')[0] || 'Tactical Profile'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                        <span className="text-slate-500 block text-[10px]">{t.attackingStyle}</span>
+                        <span className="text-white font-semibold">{opponentAnalysis.basicTactics?.attackingStyle}</span>
+                      </div>
+                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                        <span className="text-slate-500 block text-[10px]">{t.defensiveStyle}</span>
+                        <span className="text-white font-semibold">{opponentAnalysis.basicTactics?.defensiveStyle}</span>
+                      </div>
+                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                        <span className="text-slate-500 block text-[10px]">{t.tempo}</span>
+                        <span className="text-white font-semibold">{opponentAnalysis.basicTactics?.transitionTendency}</span>
+                      </div>
+                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                        <span className="text-slate-500 block text-[10px]">{t.defensiveLine}</span>
+                        <span className="text-white font-semibold">{opponentAnalysis.basicTactics?.defensiveLineHeight}</span>
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">{opponentAnalysis.basicTactics?.summary}</p>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-slate-950/80 border border-cyan-500/30 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-cyan-300">{t.oaSecAttackAnalysis}</div>
+                      <span className="px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/30 text-[10px] font-mono text-cyan-200 max-w-[60%] truncate">
+                        {(opponentAnalysis.attackAnalysis?.centerVsFlank || '').split('（')[0].split(' (')[0]}
+                      </span>
+                    </div>
+                    <div className="text-[11px] space-y-1.5 text-slate-300">
+                      <div>
+                        <span className="text-slate-400 font-semibold">{tx('ビルドアップ', 'Build-Up', 'Salida de balón')}: </span>
+                        <span>{opponentAnalysis.attackAnalysis?.buildUpRoute}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 font-semibold">{tx('崩し・フィニッシュ', 'Chance Creation', 'Creación de ocasiones')}: </span>
+                        <span>{opponentAnalysis.attackAnalysis?.fastBreakVsPossession}</span>
+                      </div>
+                      <div className="pt-1">
+                        <span className="text-cyan-300 font-semibold block mb-1">{t.oaKeyAttackingZones}:</span>
+                        <ul className="space-y-1">
+                          {(opponentAnalysis.attackAnalysis?.highlights || []).map((zone, idx) => (
+                            <li key={idx} className="flex items-start gap-1.5">
+                              <span className="text-cyan-400 font-mono">•</span>
+                              <span>{zone}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="pt-1 border-t border-slate-800/80 text-slate-400">
+                        {tx('クロス・裏狙い傾向', 'Cross & Direct Threat', 'Centros y juego directo')}: {opponentAnalysis.attackAnalysis?.crossFrequency}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3 & 4: Defense Analysis + In-Match Tactical Shifts */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-950/80 border border-amber-500/30 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-amber-300">{t.oaSecDefenseAnalysis}</div>
+                      <span className="px-2 py-0.5 rounded bg-amber-950/80 border border-amber-500/30 text-[10px] font-mono text-amber-200 max-w-[60%] truncate">
+                        {opponentAnalysis.defenseAnalysis?.markType?.split('（')[0].split(' (')[0]}
+                      </span>
+                    </div>
+                    <div className="text-[11px] space-y-1.5 text-slate-300">
+                      <div>
+                        <span className="text-slate-400 font-semibold">{tx('プレストリガー', 'Press Trigger', 'Detonante de presión')}: </span>
+                        <span>{opponentAnalysis.defenseAnalysis?.pressTrigger}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 font-semibold">{tx('ブロック形状', 'Block Shape', 'Altura del bloque')}: </span>
+                        <span>{opponentAnalysis.defenseAnalysis?.blockHeight}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 font-semibold">{tx('ネガティブトランジション', 'Transition Defense', 'Transición defensiva')}: </span>
+                        <span>{opponentAnalysis.defenseAnalysis?.counterVulnerability}</span>
+                      </div>
+                      <div className="pt-1">
+                        <span className="text-amber-300 font-semibold block mb-1">{t.oaDefensiveWeakPoints}:</span>
+                        <ul className="space-y-1">
+                          {(opponentAnalysis.defenseAnalysis?.highlights || []).map((wk, idx) => (
+                            <li key={idx} className="flex items-start gap-1.5">
+                              <span className="text-amber-400 font-mono">•</span>
+                              <span>{wk}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-slate-950/80 border border-indigo-500/30 space-y-2.5">
+                    <div className="text-xs font-bold text-indigo-300">{t.oaSecInMatchShifts}</div>
+                    <div className="space-y-2 text-[11px] text-slate-300">
+                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                        <span className="text-rose-300 font-bold block">{t.oaTrailingPlan}</span>
+                        <span>{opponentAnalysis.inMatchTacticalShifts?.whenTrailing}</span>
+                      </div>
+                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                        <span className="text-emerald-300 font-bold block">{t.oaLeadingPlan}</span>
+                        <span>{opponentAnalysis.inMatchTacticalShifts?.whenLeading}</span>
+                      </div>
+                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                        <span className="text-sky-300 font-bold block">{t.oaBalancedPlan}</span>
+                        <span>{opponentAnalysis.inMatchTacticalShifts?.balanceChanges}</span>
+                      </div>
+                      {opponentAnalysis.inMatchTacticalShifts?.secondHalfPressShift && (
+                        <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
+                          {opponentAnalysis.inMatchTacticalShifts.secondHalfPressShift}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 5 & 6: Second-Half Sub Predictions + Weaknesses & Counters */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-950/80 border border-purple-500/30 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-purple-300">{t.oaSecSecondHalfSubs}</div>
+                      <span className="px-2 py-0.5 rounded bg-purple-950/80 border border-purple-500/30 text-[10px] font-mono text-purple-200 shrink-0">
+                        60&apos; - 85&apos;
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      {opponentAnalysis.secondHalfSubPredictions?.headline}
+                    </p>
+                    <ul className="space-y-1.5 text-[11px] text-slate-300">
+                      {(opponentAnalysis.secondHalfSubPredictions?.predictedImpactProfiles || []).map((item, idx) => (
+                        <li key={idx} className="flex items-start gap-1.5">
+                          <span className="text-purple-400 font-mono">•</span>
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="pt-1.5 border-t border-slate-800 text-[10px] text-slate-400">
+                      {opponentAnalysis.secondHalfSubPredictions?.fatigueCoverTendency}
+                    </div>
+                    <div className="p-2 rounded-lg bg-purple-950/30 border border-purple-500/20 text-[10px] text-purple-200/90">
+                      {opponentAnalysis.secondHalfSubPredictions?.noteDisclaimer || t.oaDisclaimerPrediction}
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-slate-950/80 border border-emerald-500/40 space-y-2.5">
+                    <div className="text-xs font-bold text-emerald-300">{t.oaSecWeaknessesCounters}</div>
+                    <div>
+                      <span className="text-[11px] font-bold text-rose-300 block mb-1">
+                        {tx('突くべき弱点', 'Exploitable Weaknesses', 'Puntos débiles explotables')}
+                      </span>
+                      <ul className="space-y-1 text-[11px] text-slate-300">
+                        {(opponentAnalysis.weaknessesAndCounters?.weaknesses || []).map((w, idx) => (
+                          <li key={idx} className="flex items-start gap-1.5">
+                            <span className="text-rose-400 font-mono">•</span>
+                            <span>{w}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="pt-1">
+                      <span className="text-[11px] font-bold text-emerald-300 block mb-1">{t.oaCounterMeasures}</span>
+                      <ul className="space-y-1 text-[11px] text-slate-200">
+                        {[
+                          ...(opponentAnalysis.weaknessesAndCounters?.recommendedAttackRoutes || []),
+                          ...(opponentAnalysis.weaknessesAndCounters?.recommendedTacticalCounters || [])
+                        ].map((c, idx) => (
+                          <li key={idx} className="flex items-start gap-1.5">
+                            <span className="text-emerald-400 font-mono">✓</span>
+                            <span>{c}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-emerald-950/40 border border-emerald-500/30 text-[11px] text-emerald-200 space-y-1">
+                      <strong className="block text-[10px] text-emerald-400">{t.oaMatchupFocus}</strong>
+                      {(opponentAnalysis.weaknessesAndCounters?.defensivePrecautions || []).map((p, idx) => (
+                        <div key={idx}>• {p}</div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PRE-MATCH TAB 5: MATCH PREVIEW */}
             {preMatchTab === 'preview' && (
               <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
                 <div className="border-b border-slate-800 pb-2">
-                  <h3 className="text-sm font-bold text-white">試合・会場インフォメーション</h3>
+                  <h3 className="text-sm font-bold text-white">
+                    {tx('試合・会場インフォメーション', 'Match & Venue Information', 'Información del Partido y Estadio')}
+                  </h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-1">
-                    <span className="text-slate-500 font-mono text-[11px] block">大会 / ラウンド</span>
-                    <span className="text-white font-bold">{fixture.competitionName} · {fixture.round || '公式戦'}</span>
-                  </div>
-                  <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-1">
-                    <span className="text-slate-500 font-mono text-[11px] block">試合日程</span>
-                    <span className="text-emerald-400 font-mono font-bold">{fixture.date} ({fixture.time || '15:00'})</span>
-                  </div>
-                  <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-1">
-                    <span className="text-slate-500 font-mono text-[11px] block">スタジアム / 会場</span>
+                    <span className="text-slate-500 font-mono text-[11px] block">
+                      {tx('大会 / ラウンド', 'Competition / Round', 'Competición / Ronda')}
+                    </span>
                     <span className="text-white font-bold">
-                      {fixture.isNeutralVenue ? '中立地スタジアム' : (homeClub?.stadiumName || `${homeClub?.name} スタジアム`)}
+                      {localizeComp(fixture.competitionName || fixture.competition)} · {fixture.round ? tr(fixture.round) : tx('公式戦', 'Official Match', 'Partido Oficial')}
                     </span>
                   </div>
                   <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-1">
-                    <span className="text-slate-500 font-mono text-[11px] block">天候 / 主審</span>
+                    <span className="text-slate-500 font-mono text-[11px] block">
+                      {tx('試合日程', 'Kickoff Schedule', 'Fecha y Hora')}
+                    </span>
+                    <span className="text-emerald-400 font-mono font-bold">{fixture.date} ({fixture.time || '15:00'})</span>
+                  </div>
+                  <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-1">
+                    <span className="text-slate-500 font-mono text-[11px] block">
+                      {tx('スタジアム / 会場', 'Stadium / Venue', 'Estadio / Sede')}
+                    </span>
+                    <span className="text-white font-bold">
+                      {fixture.isNeutralVenue
+                        ? tx('中立地スタジアム', 'Neutral Venue', 'Estadio Neutral')
+                        : (homeClub?.stadiumName || tx(`${homeClub?.name} スタジアム`, `${homeClub?.name} Stadium`, `Estadio ${homeClub?.name}`))}
+                    </span>
+                  </div>
+                  <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-1">
+                    <span className="text-slate-500 font-mono text-[11px] block">
+                      {tx('天候 / 主審', 'Weather / Referee', 'Clima / Árbitro')}
+                    </span>
                     <span className="text-slate-200 font-medium">
-                      {fixture.weather || '晴れ (微風)'} · 主審: {fixture.referee || '公式担当審判'}
+                      {fixture.weather ? tr(fixture.weather) : tx('晴れ (微風)', 'Clear (Light Breeze)', 'Despejado (Brisa suave)')} · {tx('主審', 'Referee', 'Árbitro')}: {fixture.referee || tx('公式担当審判', 'Official Match Referee', 'Árbitro Oficial')}
                     </span>
                   </div>
                 </div>
@@ -2689,71 +3398,71 @@ export const MatchSimulationView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setActiveTab('formation')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'formation'
                   ? 'bg-emerald-500 text-slate-950 shadow-md'
                   : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
               }`}
             >
-              <span>🏟️ フォーメーション</span>
+              <span>🏟️ {t.matchNavFormation}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('pitch')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'pitch'
                   ? 'bg-emerald-500 text-slate-950'
                   : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
               }`}
             >
-              📋 選手・疲労一覧
+              <span>📋 {t.matchNavPlayersFatigue}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('events')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer relative ${
+              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 relative ${
                 activeTab === 'events'
                   ? 'bg-emerald-500 text-slate-950'
                   : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
               }`}
             >
-              ⏱️ {t.matchEvents} ({revealedEvents.length})
+              <span>⏱️ {t.matchNavEvents} ({revealedEvents.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('stats')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'stats'
                   ? 'bg-emerald-500 text-slate-950'
                   : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
               }`}
             >
-              📊 試合スタッツ
+              <span>📊 {t.matchNavStats}</span>
             </button>
             {matchPhase !== 'finished' && (
               <button
                 type="button"
                 onClick={() => setActiveTab('subs')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                   activeTab === 'subs'
                     ? 'bg-emerald-500 text-slate-950'
                     : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
                 }`}
               >
-                🔄 選手交代 ({subCount}/5)
+                <span>🔄 {t.matchNavSubs} ({subCount}/5)</span>
               </button>
             )}
             {matchPhase !== 'finished' && (
               <button
                 type="button"
                 onClick={() => setActiveTab('tactics')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                   activeTab === 'tactics'
                     ? 'bg-emerald-500 text-slate-950 shadow-md'
                     : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
                 }`}
               >
-                <span>⚙️ 試合中戦術変更</span>
+                <span>⚙️ {t.matchNavTactics}</span>
               </button>
             )}
           </div>
@@ -2766,49 +3475,49 @@ export const MatchSimulationView: React.FC<Props> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <span>🏟️ 試合中フォーメーション・自由配置</span>
-                    <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                      {minute}&apos; リアルタイム連動
+                    <span>🏟️ {tx('試合中フォーメーション・自由配置', 'Live Formations & Free Placement')}</span>
+                    <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+                      {minute}&apos; {tx('リアルタイム連動', 'Live')}
                     </span>
                   </h3>
                   <p className="text-[11px] text-slate-400 mt-0.5">
                     {matchPhase === 'finished'
-                      ? '試合終了後の最終布陣を表示しています。'
+                      ? tx('試合終了後の最終布陣を表示しています。', 'Displaying final post-match lineups.')
                       : livePitchInteractionMode === 'free'
-                        ? '✋ 自由配置中: 選手をドラッグで好きな位置へ移動・即時再計算（通常チームの編成は維持）'
+                        ? tx('✋ 自由配置中: 選手をドラッグで好きな位置へ移動・即時再計算（通常チームの編成は維持）', 'Free Move: drag players to reposition dynamically for this match only.')
                         : livePitchInteractionMode === 'swap'
-                          ? '🔀 入替モード: スタメン2名をタップしてポジション入替（交代枠消費なし）'
-                          : `🔄 交代モード: 自クラブ選手をタップしてベンチ選手と交代（交代枠: 残り ${5 - subCount}名）`}
+                          ? tx('🔀 入替モード: スタメン2名をタップしてポジション入替（交代枠消費なし）', 'Swap Mode: tap two starters to swap roles without using a sub.')
+                          : tx(`🔄 交代モード: 自クラブ選手をタップしてベンチ選手と交代（交代枠: 残り ${5 - subCount}名）`, `Sub Mode: tap a player to substitute (${5 - subCount} remaining).`)}
                   </p>
                 </div>
                 {matchPhase !== 'finished' && subCount < 5 && (
                   <button
                     type="button"
                     onClick={() => setActiveTab('subs')}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-all cursor-pointer shadow-md flex items-center gap-1.5"
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-all cursor-pointer shadow-md flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
-                    <ArrowLeftRight className="w-3.5 h-3.5" />
-                    <span>選手交代リストを開く</span>
+                    <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                    <span>{tx('選手交代リストを開く', 'Open Sub List')}</span>
                   </button>
                 )}
               </div>
 
               {matchPhase !== 'finished' && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
-                  <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 overflow-x-auto max-w-full">
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedLivePitchPlayerId(null);
                         setLivePitchInteractionMode('sub');
                       }}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
                         livePitchInteractionMode === 'sub'
                           ? 'bg-emerald-500 text-slate-950 shadow-sm'
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      🔄 タップ交代
+                      <span>🔄 {t.matchModeTapSub}</span>
                     </button>
                     <button
                       type="button"
@@ -2816,37 +3525,43 @@ export const MatchSimulationView: React.FC<Props> = ({
                         setSelectedLivePitchPlayerId(null);
                         setLivePitchInteractionMode('swap');
                       }}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
                         livePitchInteractionMode === 'swap'
                           ? 'bg-cyan-500 text-slate-950 shadow-sm'
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      🔀 ポジション入替
+                      <span>🔀 {t.matchModeSwapPos}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedLivePitchPlayerId(null);
                         setLivePitchInteractionMode('free');
-                        const customPositions = syncCustomPositionsFromStarters(tactics, state.players);
+                        const customPositions = syncCustomPositionsFromStarters(tactics, simPlayers);
                         const nextFree: TeamTactics = {
                           ...tactics,
                           placementMode: 'free',
                           customPositions
                         };
                         syncUserAndLiveTactics(nextFree, false);
-                        setInMatchTacticsToast('試合中「自由配置」を有効にしました。自クラブ選手をドラッグして任意座標へ移動できます');
+                        setInMatchTacticsToast(
+                          tx(
+                            '試合中「自由配置」を有効にしました。自クラブ選手をドラッグして任意座標へ移動できます',
+                            'Live Free Placement enabled! Drag your players anywhere on the pitch.',
+                            '¡Colocación libre en vivo activada! Arrastra a tus jugadores por el campo.'
+                          )
+                        );
                         setTimeout(() => setInMatchTacticsToast(null), 3200);
                       }}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                      className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                         livePitchInteractionMode === 'free'
                           ? 'bg-indigo-500 text-white shadow-sm'
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      <Move className="w-3.5 h-3.5" />
-                      <span>自由配置</span>
+                      <Move className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.matchModeFreePos}</span>
                     </button>
                   </div>
 
@@ -2855,12 +3570,18 @@ export const MatchSimulationView: React.FC<Props> = ({
                       value={tactics.formation}
                       onChange={e => {
                         const newForm = e.target.value as FormationName;
-                        const updated = updateTacticsFormation(tactics, newForm, state.players);
+                        const updated = updateTacticsFormation(tactics, newForm, simPlayers);
                         setSelectedLivePitchPlayerId(null);
                         setLivePitchInteractionMode('sub');
                         syncUserAndLiveTactics(updated, false);
                         triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                        setInMatchTacticsToast(`この試合のフォーメーションを ${newForm} に変更しました`);
+                        setInMatchTacticsToast(
+                          tx(
+                            `この試合のフォーメーションを ${newForm} に変更しました`,
+                            `Live formation changed to ${newForm}`,
+                            `Formación en vivo cambiada a ${newForm}`
+                          )
+                        );
                         setTimeout(() => setInMatchTacticsToast(null), 3000);
                       }}
                       className="bg-slate-800 border border-emerald-500/40 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white cursor-pointer"
@@ -2873,17 +3594,23 @@ export const MatchSimulationView: React.FC<Props> = ({
                       type="button"
                       onClick={() => {
                         setSelectedLivePitchPlayerId(null);
-                        const resetTac = resetFreePlacementToFormation(tactics, state.players);
+                        const resetTac = resetFreePlacementToFormation(tactics, simPlayers);
                         syncUserAndLiveTactics(resetTac, false);
                         triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                        setInMatchTacticsToast(`試合中配置を【${tactics.formation}】標準位置にリセットしました`);
+                        setInMatchTacticsToast(
+                          tx(
+                            `試合中配置を【${tactics.formation}】標準位置にリセットしました`,
+                            `Reset live positions to ${tactics.formation} defaults`,
+                            `Posiciones en vivo restablecidas a ${tactics.formation}`
+                          )
+                        );
                         setTimeout(() => setInMatchTacticsToast(null), 3000);
                       }}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-slate-700"
-                      title="現在フォーメーションの標準位置へリセット"
+                      className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-slate-700 whitespace-nowrap shrink-0"
+                      title={tx('現在フォーメーションの標準位置へリセット', 'Reset to default formation coordinates', 'Restablecer posiciones estándar')}
                     >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>標準位置リセット</span>
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                      <span>{tx('標準位置リセット', 'Reset Positions', 'Restablecer')}</span>
                     </button>
                   </div>
                 </div>
@@ -2912,11 +3639,11 @@ export const MatchSimulationView: React.FC<Props> = ({
                         {isUserHome && <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold px-1 rounded">YOU</span>}
                         {isFree && (
                           <span className="text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold px-1.5 py-0.5 rounded">
-                            自由配置
+                            {tx('自由配置', 'Free', 'Libre')}
                           </span>
                         )}
                         <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${homeStartersList.length < 11 ? 'bg-red-900/70 text-red-300' : 'bg-slate-800 text-slate-300'}`}>
-                          {homeStartersList.length}人
+                          {tx(`${homeStartersList.length}人`, `${homeStartersList.length}`, `${homeStartersList.length}`)}
                         </span>
                       </div>
                       <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-500/30">
@@ -2925,13 +3652,19 @@ export const MatchSimulationView: React.FC<Props> = ({
                     </div>
                     {isEditableHome && selectedLivePitchPlayerId && (isFree || isSwap) && (
                       <div className="flex items-center justify-between text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-lg px-2.5 py-1">
-                        <span>🔄 入替先の選手をタップしてください（{state.players[selectedLivePitchPlayerId]?.name} を選択中）</span>
+                        <span>
+                          {tx(
+                            `🔄 入替先の選手をタップしてください（${simPlayers[selectedLivePitchPlayerId]?.name} を選択中）`,
+                            `Tap target player to swap with ${simPlayers[selectedLivePitchPlayerId]?.name}`,
+                            `Toca al jugador para intercambiar con ${simPlayers[selectedLivePitchPlayerId]?.name}`
+                          )}
+                        </span>
                         <button
                           type="button"
                           onClick={() => setSelectedLivePitchPlayerId(null)}
-                          className="font-bold hover:underline cursor-pointer"
+                          className="font-bold hover:underline cursor-pointer whitespace-nowrap shrink-0"
                         >
-                          解除 ✕
+                          {tx('解除 ✕', 'Clear ✕', 'Quitar ✕')}
                         </button>
                       </div>
                     )}
@@ -2991,128 +3724,163 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 p.id,
                                 normX,
                                 normY,
-                                p.position === 'GK' || s.position === 'GK',
-                                state.players
-                              );
-                              latestDragTacticsRef.current = updated;
-                              syncUserAndLiveTactics(updated, false);
-                            }}
-                            onPointerUp={(e) => {
-                              if (!isEditableHome || draggingLivePlayerId !== p.id) return;
-                              try {
-                                e.currentTarget.releasePointerCapture(e.pointerId);
-                              } catch {
-                                // ignore
-                              }
-                              setDraggingLivePlayerId(null);
-                              if (liveDragMovedRef.current && latestDragTacticsRef.current) {
-                                const committed = latestDragTacticsRef.current;
-                                latestDragTacticsRef.current = null;
-                                syncUserAndLiveTactics(committed, false);
-                                triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                                const movedSlot = committed.lineup.starters.find(st => st.playerId === p.id);
-                                setInMatchTacticsToast(
-                                  `試合中自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}・残り試合へ反映）`
+                                  p.position === 'GK' || s.position === 'GK',
+                                  simPlayers
                                 );
-                                setTimeout(() => setInMatchTacticsToast(null), 3000);
-                              }
-                            }}
-                            onPointerCancel={() => {
-                              if (isEditableHome && draggingLivePlayerId === p.id) {
+                                latestDragTacticsRef.current = updated;
+                                syncUserAndLiveTactics(updated, false);
+                              }}
+                              onPointerUp={(e) => {
+                                if (!isEditableHome || draggingLivePlayerId !== p.id) return;
+                                try {
+                                  e.currentTarget.releasePointerCapture(e.pointerId);
+                                } catch {
+                                  // ignore
+                                }
                                 setDraggingLivePlayerId(null);
-                                latestDragTacticsRef.current = null;
-                              }
-                            }}
-                            onClick={() => {
-                              if (!isUserPlayer || matchPhase === 'finished') return;
-                              if (isFree && liveDragMovedRef.current) {
-                                liveDragMovedRef.current = false;
-                                return;
-                              }
-                              if (livePitchInteractionMode === 'sub') {
-                                setSubPlayerOffId(p.id);
-                                setActiveTab('subs');
-                                return;
-                              }
-                              if (!selectedLivePitchPlayerId) {
-                                setSelectedLivePitchPlayerId(p.id);
-                              } else if (selectedLivePitchPlayerId === p.id) {
-                                setSelectedLivePitchPlayerId(null);
-                              } else if (state.userClubId) {
-                                const res = executePlayerReplacement(tactics, state.players, state.userClubId, selectedLivePitchPlayerId, p.id);
-                                setSelectedLivePitchPlayerId(null);
-                                if (!res.success) {
-                                  setInMatchTacticsToast(res.message || 'ポジションを入替できませんでした');
+                                if (liveDragMovedRef.current && latestDragTacticsRef.current) {
+                                  const committed = latestDragTacticsRef.current;
+                                  latestDragTacticsRef.current = null;
+                                  syncUserAndLiveTactics(committed, false);
+                                  triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
+                                  const movedSlot = committed.lineup.starters.find(st => st.playerId === p.id);
+                                  setInMatchTacticsToast(
+                                    tx(
+                                      `試合中自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}・残り試合へ反映）`,
+                                      `Live free position updated (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`,
+                                      `Posición libre actualizada (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`
+                                    )
+                                  );
                                   setTimeout(() => setInMatchTacticsToast(null), 3000);
+                                }
+                              }}
+                              onPointerCancel={() => {
+                                if (isEditableHome && draggingLivePlayerId === p.id) {
+                                  setDraggingLivePlayerId(null);
+                                  latestDragTacticsRef.current = null;
+                                }
+                              }}
+                              onClick={() => {
+                                if (!isUserPlayer || matchPhase === 'finished') return;
+                                if (isFree && liveDragMovedRef.current) {
+                                  liveDragMovedRef.current = false;
                                   return;
                                 }
-                                syncUserAndLiveTactics(res.newTactics, false);
-                                triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                                setInMatchTacticsToast(
-                                  `ポジション入替完了: ${state.players[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`
-                                );
-                                setTimeout(() => setInMatchTacticsToast(null), 3000);
-                              }
-                            }}
-                            className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
-                              isDraggingThis ? 'z-40 scale-115 drop-shadow-2xl' : isSelected ? 'z-30 scale-110' : 'z-10'
-                            } ${
-                              isFree
-                                ? 'cursor-grab active:cursor-grabbing'
-                                : isUserPlayer && matchPhase !== 'finished'
-                                  ? 'cursor-pointer group hover:scale-110 transition-transform'
-                                  : ''
-                            }`}
-                          >
-                            {isEditableHome && fit && (
-                              <div className="flex items-center gap-0.5 mb-0.5 shadow-sm">
-                                <span className="px-1 rounded-l text-[8px] font-black bg-slate-950/95 text-emerald-400 border-l border-y border-slate-700">
-                                  {s.position}
-                                </span>
-                                <span className={`px-1 rounded-r text-[8px] font-black border-r border-y border-slate-700 ${
-                                  fit.fitGrade === 'S' ? 'bg-emerald-600 text-white' :
-                                  fit.fitGrade === 'A' ? 'bg-blue-600 text-white' :
-                                  fit.fitGrade === 'B' ? 'bg-amber-600 text-white' :
-                                  fit.fitGrade === 'C' ? 'bg-orange-600 text-white' : 'bg-red-700 text-white'
-                                }`}>
-                                  {fit.fitGrade}
-                                </span>
-                              </div>
-                            )}
-                            <div
-                              className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-[10px] text-white border-2 shadow-md relative ${
-                                isSelected
-                                  ? 'border-amber-300 ring-2 ring-amber-400'
-                                  : isDraggingThis
-                                    ? 'border-indigo-300 ring-2 ring-indigo-400'
-                                    : isSubIn
-                                      ? 'border-amber-300 ring-2 ring-amber-400/50'
-                                      : 'border-white/80'
+                                if (livePitchInteractionMode === 'sub') {
+                                  setSubPlayerOffId(p.id);
+                                  setActiveTab('subs');
+                                  return;
+                                }
+                                if (!selectedLivePitchPlayerId) {
+                                  setSelectedLivePitchPlayerId(p.id);
+                                } else if (selectedLivePitchPlayerId === p.id) {
+                                  setSelectedLivePitchPlayerId(null);
+                                } else if (effectiveUserClubId) {
+                                  const res = executePlayerReplacement(
+                                    tactics,
+                                    simPlayers,
+                                    effectiveUserClubId,
+                                    selectedLivePitchPlayerId,
+                                    p.id,
+                                    fixture.competition,
+                                    isNationalMatch ? { isNationalMatch: true, eligiblePoolIds: ntEntities?.calledUpUserIds } : undefined
+                                  );
+                                  setSelectedLivePitchPlayerId(null);
+                                  if (!res.success) {
+                                    setInMatchTacticsToast(
+                                      res.message
+                                        ? tr(res.message)
+                                        : tx('ポジションを入替できませんでした', 'Could not swap positions', 'No se pudieron intercambiar las posiciones')
+                                    );
+                                    setTimeout(() => setInMatchTacticsToast(null), 3000);
+                                    return;
+                                  }
+                                  syncUserAndLiveTactics(res.newTactics, false);
+                                  triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
+                                  setInMatchTacticsToast(
+                                    tx(
+                                      `ポジション入替完了: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`,
+                                      `Position swap: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`,
+                                      `Cambio de posición: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`
+                                    )
+                                  );
+                                  setTimeout(() => setInMatchTacticsToast(null), 3000);
+                                }
+                              }}
+                              className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
+                                isDraggingThis ? 'z-40 scale-115 drop-shadow-2xl' : isSelected ? 'z-30 scale-110' : 'z-10'
+                              } ${
+                                isFree
+                                  ? 'cursor-grab active:cursor-grabbing'
+                                  : isUserPlayer && matchPhase !== 'finished'
+                                    ? 'cursor-pointer group hover:scale-110 transition-transform'
+                                    : ''
                               }`}
-                              style={{ backgroundColor: homeClub?.primaryColor || '#10b981' }}
                             >
-                              {p.shirtNumber || s.position}
-                              {isUserPlayer && matchPhase !== 'finished' && livePitchInteractionMode === 'sub' && (
-                                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-slate-950 animate-pulse" />
+                              {isEditableHome && fit && (
+                                <div className="flex items-center gap-0.5 mb-0.5 shadow-sm">
+                                  <span className="px-1 rounded-l text-[8px] font-black bg-slate-950/95 text-emerald-400 border-l border-y border-slate-700">
+                                    {s.position}
+                                  </span>
+                                  <span className={`px-1 rounded-r text-[8px] font-black border-r border-y border-slate-700 ${
+                                    fit.fitGrade === 'S' ? 'bg-emerald-600 text-white' :
+                                    fit.fitGrade === 'A' ? 'bg-blue-600 text-white' :
+                                    fit.fitGrade === 'B' ? 'bg-amber-600 text-white' :
+                                    fit.fitGrade === 'C' ? 'bg-orange-600 text-white' : 'bg-red-700 text-white'
+                                  }`}>
+                                    {fit.fitGrade}
+                                  </span>
+                                </div>
                               )}
-                              {isSubIn && (
-                                <span className="absolute -bottom-1 -right-1 px-1 rounded bg-amber-400 text-slate-950 text-[7px] font-black">IN</span>
-                              )}
+                              <div
+                                className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-[10px] text-white border-2 shadow-md relative ${
+                                  isSelected
+                                    ? 'border-amber-300 ring-2 ring-amber-400'
+                                    : isDraggingThis
+                                      ? 'border-indigo-300 ring-2 ring-indigo-400'
+                                      : isSubIn
+                                        ? 'border-amber-300 ring-2 ring-amber-400/50'
+                                        : 'border-white/80'
+                                }`}
+                                style={{ backgroundColor: homeClub?.primaryColor || '#10b981' }}
+                              >
+                                {p.shirtNumber || s.position}
+                                {isUserPlayer && matchPhase !== 'finished' && livePitchInteractionMode === 'sub' && (
+                                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-slate-950 animate-pulse" />
+                                )}
+                                {isSubIn && (
+                                  <span className="absolute -bottom-1 -right-1 px-1 rounded bg-amber-400 text-slate-950 text-[7px] font-black">IN</span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-0.5 mt-0.5">
+                                <div className="bg-slate-950/95 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 truncate max-w-[60px] text-center shadow-xs">
+                                  {p.name.split(' ').pop()}
+                                </div>
+                                {liveMatchRatings[p.id] !== undefined && (
+                                  <span className={`px-1 rounded text-[8px] font-mono font-black tabular-nums border ${
+                                    liveMatchRatings[p.id] >= 7.5
+                                      ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                      : liveMatchRatings[p.id] >= 6.5
+                                        ? 'bg-sky-600 text-white border-sky-500'
+                                        : liveMatchRatings[p.id] >= 5.8
+                                          ? 'bg-slate-800 text-slate-200 border-slate-600'
+                                          : 'bg-rose-700 text-white border-rose-500'
+                                  }`}>
+                                    {liveMatchRatings[p.id].toFixed(1)}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="w-11 mt-0.5">
+                                <FatigueGauge fatigue={dynamicFatigue} size="xs" showLabel={false} />
+                              </div>
                             </div>
-                            <div className="bg-slate-950/95 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 mt-0.5 truncate max-w-[70px] text-center shadow-xs">
-                              {p.name.split(' ').pop()}
-                            </div>
-                            <div className="w-11 mt-0.5">
-                              <FatigueGauge fatigue={dynamicFatigue} size="xs" showLabel={false} />
-                            </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
                     </div>
                     <div className="text-[10px] text-slate-400 flex items-center justify-between pt-1">
-                      <span>控え待機: {homeBenchList.length}名</span>
+                      <span>{tx(`控え待機: ${homeBenchList.length}名`, `Bench: ${homeBenchList.length}`, `Banquillo: ${homeBenchList.length}`)}</span>
                       <span>
-                        交代: {revealedEvents.filter(e => e.type === 'sub' && e.clubId === homeClub?.id && e.subInPlayerId).length}/5
+                        {tx('交代', 'Subs', 'Cambios')}: {revealedEvents.filter(e => e.type === 'sub' && e.clubId === homeClub?.id && e.subInPlayerId).length}/5
                       </span>
                     </div>
                   </div>
@@ -3133,11 +3901,11 @@ export const MatchSimulationView: React.FC<Props> = ({
                         {!isUserHome && <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold px-1 rounded">YOU</span>}
                         {isFree && (
                           <span className="text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold px-1.5 py-0.5 rounded">
-                            自由配置
+                            {tx('自由配置', 'Free', 'Libre')}
                           </span>
                         )}
                         <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${awayStartersList.length < 11 ? 'bg-red-900/70 text-red-300' : 'bg-slate-800 text-slate-300'}`}>
-                          {awayStartersList.length}人
+                          {tx(`${awayStartersList.length}人`, `${awayStartersList.length}`, `${awayStartersList.length}`)}
                         </span>
                       </div>
                       <span className="text-xs font-mono font-bold text-blue-400 bg-blue-950/60 px-2 py-0.5 rounded-lg border border-blue-500/30">
@@ -3146,13 +3914,19 @@ export const MatchSimulationView: React.FC<Props> = ({
                     </div>
                     {isEditableAway && selectedLivePitchPlayerId && (isFree || isSwap) && (
                       <div className="flex items-center justify-between text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-lg px-2.5 py-1">
-                        <span>🔄 入替先の選手をタップしてください（{state.players[selectedLivePitchPlayerId]?.name} を選択中）</span>
+                        <span>
+                          {tx(
+                            `🔄 入替先の選手をタップしてください（${simPlayers[selectedLivePitchPlayerId]?.name} を選択中）`,
+                            `Tap target player to swap with ${simPlayers[selectedLivePitchPlayerId]?.name}`,
+                            `Toca al jugador para intercambiar con ${simPlayers[selectedLivePitchPlayerId]?.name}`
+                          )}
+                        </span>
                         <button
                           type="button"
                           onClick={() => setSelectedLivePitchPlayerId(null)}
-                          className="font-bold hover:underline cursor-pointer"
+                          className="font-bold hover:underline cursor-pointer whitespace-nowrap shrink-0"
                         >
-                          解除 ✕
+                          {tx('解除 ✕', 'Clear ✕', 'Quitar ✕')}
                         </button>
                       </div>
                     )}
@@ -3213,7 +3987,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 normX,
                                 normY,
                                 p.position === 'GK' || s.position === 'GK',
-                                state.players
+                                simPlayers
                               );
                               latestDragTacticsRef.current = updated;
                               syncUserAndLiveTactics(updated, false);
@@ -3233,7 +4007,11 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
                                 const movedSlot = committed.lineup.starters.find(st => st.playerId === p.id);
                                 setInMatchTacticsToast(
-                                  `試合中自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}・残り試合へ反映）`
+                                  tx(
+                                    `試合中自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}・残り試合へ反映）`,
+                                    `Live free position updated (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`,
+                                    `Posición libre actualizada (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`
+                                  )
                                 );
                                 setTimeout(() => setInMatchTacticsToast(null), 3000);
                               }
@@ -3259,18 +4037,34 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 setSelectedLivePitchPlayerId(p.id);
                               } else if (selectedLivePitchPlayerId === p.id) {
                                 setSelectedLivePitchPlayerId(null);
-                              } else if (state.userClubId) {
-                                const res = executePlayerReplacement(tactics, state.players, state.userClubId, selectedLivePitchPlayerId, p.id);
+                              } else if (effectiveUserClubId) {
+                                const res = executePlayerReplacement(
+                                  tactics,
+                                  simPlayers,
+                                  effectiveUserClubId,
+                                  selectedLivePitchPlayerId,
+                                  p.id,
+                                  fixture.competition,
+                                  isNationalMatch ? { isNationalMatch: true, eligiblePoolIds: ntEntities?.calledUpUserIds } : undefined
+                                );
                                 setSelectedLivePitchPlayerId(null);
                                 if (!res.success) {
-                                  setInMatchTacticsToast(res.message || 'ポジションを入替できませんでした');
+                                  setInMatchTacticsToast(
+                                    res.message
+                                      ? tr(res.message)
+                                      : tx('ポジションを入替できませんでした', 'Could not swap positions', 'No se pudieron intercambiar las posiciones')
+                                  );
                                   setTimeout(() => setInMatchTacticsToast(null), 3000);
                                   return;
                                 }
                                 syncUserAndLiveTactics(res.newTactics, false);
                                 triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
                                 setInMatchTacticsToast(
-                                  `ポジション入替完了: ${state.players[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`
+                                  tx(
+                                    `ポジション入替完了: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`,
+                                    `Position swap: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`,
+                                    `Cambio de posición: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`
+                                  )
                                 );
                                 setTimeout(() => setInMatchTacticsToast(null), 3000);
                               }
@@ -3320,8 +4114,23 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 <span className="absolute -bottom-1 -right-1 px-1 rounded bg-amber-400 text-slate-950 text-[7px] font-black">IN</span>
                               )}
                             </div>
-                            <div className="bg-slate-950/95 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 mt-0.5 truncate max-w-[70px] text-center shadow-xs">
-                              {p.name.split(' ').pop()}
+                            <div className="flex items-center gap-0.5 mt-0.5">
+                              <div className="bg-slate-950/95 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 truncate max-w-[60px] text-center shadow-xs">
+                                {p.name.split(' ').pop()}
+                              </div>
+                              {liveMatchRatings[p.id] !== undefined && (
+                                <span className={`px-1 rounded text-[8px] font-mono font-black tabular-nums border ${
+                                  liveMatchRatings[p.id] >= 7.5
+                                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                    : liveMatchRatings[p.id] >= 6.5
+                                      ? 'bg-sky-600 text-white border-sky-500'
+                                      : liveMatchRatings[p.id] >= 5.8
+                                        ? 'bg-slate-800 text-slate-200 border-slate-600'
+                                        : 'bg-rose-700 text-white border-rose-500'
+                                }`}>
+                                  {liveMatchRatings[p.id].toFixed(1)}
+                                </span>
+                              )}
                             </div>
                             <div className="w-11 mt-0.5">
                               <FatigueGauge fatigue={dynamicFatigue} size="xs" showLabel={false} />
@@ -3331,9 +4140,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                       })}
                     </div>
                     <div className="text-[10px] text-slate-400 flex items-center justify-between pt-1">
-                      <span>控え待機: {awayBenchList.length}名</span>
+                      <span>{tx(`控え待機: ${awayBenchList.length}名`, `Bench: ${awayBenchList.length}`, `Banquillo: ${awayBenchList.length}`)}</span>
                       <span>
-                        交代: {revealedEvents.filter(e => e.type === 'sub' && e.clubId === awayClub?.id && e.subInPlayerId).length}/5
+                        {tx('交代', 'Subs', 'Cambios')}: {revealedEvents.filter(e => e.type === 'sub' && e.clubId === awayClub?.id && e.subInPlayerId).length}/5
                       </span>
                     </div>
                   </div>
@@ -3348,9 +4157,15 @@ export const MatchSimulationView: React.FC<Props> = ({
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div>
-                <h3 className="text-sm font-bold text-white">出場選手の疲労ゲージ＆コンディション一覧</h3>
+                <h3 className="text-sm font-bold text-white">
+                  {tx('出場選手のスタミナ・疲労・回復状態一覧', 'Player Stamina, Fatigue & Recovery Status', 'Resistencia, Fatiga y Recuperación')}
+                </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  ※疲労が高まると後半の決定力・反応速度が低下し、負傷リスクが上昇します。
+                  {tx(
+                    '※選手ごとの基礎スタミナ・役割・出場時間に応じて消耗し、試合終了直後から全画面へ即時反映されます。',
+                    'Stamina drains individually by base stamina, role, tactics & minutes played, syncing immediately after full-time.',
+                    'La resistencia disminuye según atributos, rol y minutos jugados, sincronizándose al final del partido.'
+                  )}
                 </p>
               </div>
               <span className="text-xs font-mono text-emerald-400 font-bold">{userStarters.length} Players</span>
@@ -3358,26 +4173,37 @@ export const MatchSimulationView: React.FC<Props> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-1">
               {tactics.lineup.starters.map(slot => {
-                const p = state.players[slot.playerId];
+                const baseP = simPlayers[slot.playerId];
+                const postP = completedUpdatedPlayersRef.current?.[slot.playerId];
+                const p = matchPhase === 'finished' && postP ? postP : baseP;
                 if (!p) return null;
-                // Dynamic in-match fatigue: balanced calculation from actual minutes played & role
-                const dynamicFatigue = getLiveInMatchFatigue(p, state.userClubId || '', minute, revealedEvents, tactics.instructions, slot.position);
+                const dynamicFatigue = getLiveInMatchFatigue(p, effectiveUserClubId, minute, revealedEvents, tactics.instructions, slot.position);
+                const remainingStamina = Math.max(0, Math.min(100, Math.round(100 - dynamicFatigue)));
+                const preStamina = p.matchStartStamina ?? Math.max(0, Math.round(100 - (baseP?.fatigue ?? 0)));
+                const naturalSta = p.stamina ?? 75;
+                const recState = localizeRecoveryState(p.recoveryState || deriveRecoveryStateLabel(dynamicFatigue), language);
 
                 return (
                   <div key={p.id} className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <span className="text-[10px] text-slate-500 font-mono">#{p.shirtNumber}</span>
-                        <span className="text-xs font-bold text-blue-400 font-mono w-7">{p.position}</span>
-                        <span className="text-xs font-bold text-white">{p.name}</span>
+                        <span className="text-xs font-bold text-blue-400 font-mono w-7 shrink-0">{p.position}</span>
+                        <span className="text-xs font-bold text-white truncate">{p.name}</span>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
                         <ConditionDot condition={p.condition} showLabel />
-                        <span className="text-xs font-mono font-bold text-slate-300">OVR {p.ovr}</span>
+                        <span className="text-xs font-mono font-bold text-slate-300 tabular-nums">OVR {p.ovr}</span>
                       </div>
                     </div>
 
-                    {/* Fatigue Gauge Component */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-400">
+                      <span>{t.naturalStaminaLabel}: <strong className="text-slate-200">{naturalSta}</strong></span>
+                      <span>{t.remainingStaminaLabel}: <strong className="text-emerald-300">{remainingStamina}%</strong></span>
+                      <span>{t.preMatchStaminaLabel} {preStamina}% → {remainingStamina}%</span>
+                      <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">{recState}</span>
+                    </div>
+
                     <FatigueGauge 
                       fatigue={dynamicFatigue}
                       size="sm"
@@ -3403,7 +4229,7 @@ export const MatchSimulationView: React.FC<Props> = ({
             <div className="space-y-2.5 max-h-96 overflow-y-auto pr-2">
               {revealedEvents.length === 0 ? (
                 <div className="py-12 text-center text-xs text-slate-500">
-                  キックオフ後に試合イベントが順次記録されます...
+                  {tx('キックオフ後に試合イベントが順次記録されます...', 'Match events will appear here after kickoff...', 'Los eventos del partido aparecerán tras el saque inicial...')}
                 </div>
               ) : (
                 revealedEvents.map((e, idx) => {
@@ -3455,11 +4281,11 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 )}
                               </div>
                               <p className="text-xs text-slate-300 leading-relaxed bg-black/40 p-2.5 rounded-xl border border-emerald-900/40">
-                                {e.description}
+                                {tr(e.description)}
                               </p>
                             </div>
                           ) : (
-                            <div>{e.description}</div>
+                            <div>{tr(e.description)}</div>
                           )}
                         </div>
                       </div>
@@ -3476,7 +4302,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         {activeTab === 'stats' && (
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
             <h3 className="text-sm font-bold text-white pb-2 border-b border-slate-800">
-              📊 試合統計 (Match Statistics)
+              📊 {tx('試合統計 (Match Statistics)', 'Match Statistics', 'Estadísticas del Partido')}
             </h3>
 
             <div className="space-y-4 max-w-lg mx-auto py-2 text-xs">
@@ -3529,24 +4355,34 @@ export const MatchSimulationView: React.FC<Props> = ({
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <div>
-                <h3 className="text-sm font-bold text-white">戦術介入・選手交代 (Substitutions)</h3>
+                <h3 className="text-sm font-bold text-white">
+                  {tx('戦術介入・選手交代 (Substitutions)', 'Tactical Substitutions', 'Sustituciones Tácticas')}
+                </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  交代枠: 残り {5 - subCount}名 / OUT選手とIN選手を選択して交代を実行します。
+                  {tx(
+                    `交代枠: 残り ${5 - subCount}名 / OUT選手とIN選手を選択して交代を実行します。`,
+                    `Remaining subs: ${5 - subCount} / Select a player OUT and a player IN to confirm.`,
+                    `Cambios disponibles: ${5 - subCount} / Selecciona jugador que sale y jugador que entra.`
+                  )}
                 </p>
               </div>
-              <span className="text-xs font-bold text-emerald-400">{subCount} / 5 完了</span>
+              <span className="text-xs font-bold text-emerald-400 whitespace-nowrap shrink-0">
+                {subCount} / 5 {tx('完了', 'Used', 'Usados')}
+              </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Select Player to Sub OFF (from Starters) */}
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-red-400">OUT (ベンチへ下げる選手)</label>
+                <label className="text-xs font-semibold text-red-400">
+                  {tx('OUT (ベンチへ下げる選手)', 'OUT (Player Off)', 'SALE (Al banquillo)')}
+                </label>
                 <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
                   {tactics.lineup.starters.map(slot => {
-                    const p = state.players[slot.playerId];
+                    const p = simPlayers[slot.playerId];
                     if (!p) return null;
                     const isSelected = subPlayerOffId === p.id;
-                    const dynamicFatigue = getLiveInMatchFatigue(p, state.userClubId || '', minute, revealedEvents, tactics.instructions, slot.position);
+                    const dynamicFatigue = getLiveInMatchFatigue(p, effectiveUserClubId, minute, revealedEvents, tactics.instructions, slot.position);
 
                     return (
                       <button
@@ -3575,7 +4411,9 @@ export const MatchSimulationView: React.FC<Props> = ({
 
               {/* Select Player to Sub ON (from Bench) */}
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-emerald-400">IN (ピッチへ投入する選手)</label>
+                <label className="text-xs font-semibold text-emerald-400">
+                  {tx('IN (ピッチへ投入する選手)', 'IN (Player On)', 'ENTRA (Al campo)')}
+                </label>
                 <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
                   {userBench.map(p => {
                     const isSelected = subPlayerOnId === p.id;
@@ -3604,17 +4442,17 @@ export const MatchSimulationView: React.FC<Props> = ({
                             <span className="text-xs font-bold text-white">{p.name}</span>
                             {isInjured && (
                               <span className="px-1.5 py-0.2 rounded bg-red-900 text-red-200 text-[9px] font-bold">
-                                【負傷】
+                                {tx('【負傷】', '[INJ]', '[LES]')}
                               </span>
                             )}
                             {isSuspended && (
                               <span className="px-1.5 py-0.2 rounded bg-amber-900 text-amber-200 text-[9px] font-bold">
-                                【停止】
+                                {tx('【停止】', '[SUSP]', '[SANC]')}
                               </span>
                             )}
                             {isSubbedOff && (
                               <span className="px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 text-[9px] font-bold">
-                                【交代済】
+                                {tx('【交代済】', '[SUBBED]', '[CAMBIADO]')}
                               </span>
                             )}
                           </div>
@@ -3634,9 +4472,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                 type="button"
                 onClick={handleExecuteSub}
                 disabled={!subPlayerOffId || !subPlayerOnId || subCount >= 5}
-                className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer shadow-lg shadow-emerald-500/20"
+                className="min-h-[40px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer shadow-lg shadow-emerald-500/20 whitespace-nowrap"
               >
-                交代を実行する (Confirm Substitution)
+                {tx('交代を実行する', 'Confirm Substitution', 'Confirmar cambio')}
               </button>
             </div>
           </div>
@@ -3647,22 +4485,26 @@ export const MatchSimulationView: React.FC<Props> = ({
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-800 gap-3">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span>⚙️ 試合中戦術・フォーメーション即時変更</span>
-                  <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                    {minute}&apos; リアルタイム反映
+                <h3 className="text-base font-bold text-white flex items-center gap-2 flex-wrap">
+                  <span>⚙️ {tx('試合中戦術・フォーメーション即時変更', 'Live Match Tactics & Formation', 'Tácticas y Formación en Vivo')}</span>
+                  <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+                    {minute}&apos; {tx('リアルタイム反映', 'Live Sync', 'Tiempo real')}
                   </span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  スコアや相手の出方に合わせ、試合中にフォーメーションや戦術指示を即座に切り替えます（※通常チームのフォーメーション・自由配置は変更されません）。
+                  {tx(
+                    'スコアや相手の出方に合わせ、試合中にフォーメーションや戦術指示を即座に切り替えます（※通常チームのフォーメーション・自由配置は変更されません）。',
+                    'Switch formation and tactical instructions dynamically during the match (permanent club tactics remain unchanged).',
+                    'Cambia formación e instrucciones durante el partido (la táctica habitual del club no se modifica).'
+                  )}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab('formation')}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700/80 transition-colors flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700/80 transition-colors flex items-center gap-1.5 self-start sm:self-auto cursor-pointer whitespace-nowrap shrink-0"
               >
-                <span>🏟️ ピッチ配置を確認</span>
+                <span>🏟️ {tx('ピッチ配置を確認', 'View Pitch', 'Ver campo')}</span>
               </button>
             </div>
 
@@ -3677,94 +4519,110 @@ export const MatchSimulationView: React.FC<Props> = ({
             <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-300">フォーメーション変更:</span>
+                  <span className="text-xs font-bold text-slate-300">
+                    {tx('フォーメーション変更:', 'Formation:', 'Formación:')}
+                  </span>
                   <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-500/30">
-                    現在: {tactics.formation}
+                    {tx('現在:', 'Current:', 'Actual:')} {tactics.formation}
                   </span>
                 </div>
                 <select
                   value={tactics.formation}
                   onChange={e => {
                     const newForm = e.target.value as FormationName;
-                    const updated = updateTacticsFormation(tactics, newForm, state.players);
+                    const updated = updateTacticsFormation(tactics, newForm, simPlayers);
                     setSelectedLivePitchPlayerId(null);
                     setLivePitchInteractionMode('sub');
                     syncUserAndLiveTactics(updated, false);
                     triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                    setInMatchTacticsToast(`この試合のフォーメーションを ${newForm} に変更しました（クラブ基本戦術は維持）`);
+                    setInMatchTacticsToast(
+                      tx(
+                        `この試合のフォーメーションを ${newForm} に変更しました（クラブ基本戦術は維持）`,
+                        `Match formation changed to ${newForm} (club base tactics kept)`,
+                        `Formación del partido cambiada a ${newForm} (táctica base intacta)`
+                      )
+                    );
                     setTimeout(() => setInMatchTacticsToast(null), 3000);
                   }}
                   className="bg-slate-800 border border-emerald-500/50 hover:border-emerald-400 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none cursor-pointer"
                 >
-                  <optgroup label="名将モデル・現代戦術系" className="bg-slate-900 text-slate-300 font-bold">
-                    <option value="3-2-2-3 (WM・ボックスMF)">3-2-2-3 (WM・ボックスMF / シティ型)</option>
-                    <option value="4-3-3 偽9番 (ゼロトップ)">4-3-3 偽9番 (ゼロトップ / スペイン流動型)</option>
-                    <option value="4-2-4 電撃カウンター型">4-2-4 電撃カウンター型 (超攻撃2トップ)</option>
-                    <option value="5-2-1-2 堅守速攻 (カテナチオ)">5-2-1-2 堅守速攻 (カテナチオ / 5バック堅守)</option>
-                    <option value="3-3-3-1 全方位プレス (ビエルサ流)">3-3-3-1 全方位プレス (ビエルサ流マンマーク)</option>
+                  <optgroup label={tx('名将モデル・現代戦術系', 'Modern Masterclass Systems', 'Sistemas Modernos')} className="bg-slate-900 text-slate-300 font-bold">
+                    <option value="3-2-2-3 (WM・ボックスMF)">{tx('3-2-2-3 (WM・ボックスMF / シティ型)', '3-2-2-3 (Box Midfield / WM)', '3-2-2-3 (Cuadrado en medio / WM)')}</option>
+                    <option value="4-3-3 偽9番 (ゼロトップ)">{tx('4-3-3 偽9番 (ゼロトップ / スペイン流動型)', '4-3-3 False 9 (Fluid Zero-Top)', '4-3-3 Falso 9 (Fluido)')}</option>
+                    <option value="4-2-4 電撃カウンター型">{tx('4-2-4 電撃カウンター型 (超攻撃2トップ)', '4-2-4 Blitz Counter (Ultra Attack)', '4-2-4 Contra Relámpago')}</option>
+                    <option value="5-2-1-2 堅守速攻 (カテナチオ)">{tx('5-2-1-2 堅守速攻 (カテナチオ / 5バック堅守)', '5-2-1-2 Catenaccio (5-Back Counter)', '5-2-1-2 Catenaccio (5 defensas)')}</option>
+                    <option value="3-3-3-1 全方位プレス (ビエルサ流)">{tx('3-3-3-1 全方位プレス (ビエルサ流マンマーク)', '3-3-3-1 Total Press (Man-Oriented)', '3-3-3-1 Presión Total (Marcaje al hombre)')}</option>
                   </optgroup>
-                  <optgroup label="4バック系（標準・バランス）" className="bg-slate-900 text-slate-300 font-bold">
-                    <option value="4-3-3">4-3-3（標準・ウイング）</option>
-                    <option value="4-3-3 Holding">4-3-3 Holding（ダブルボランチ）</option>
-                    <option value="4-3-3 Attacking">4-3-3 Attacking（攻撃的インサイドハーフ）</option>
-                    <option value="4-2-3-1">4-2-3-1（トップ下司令塔型）</option>
-                    <option value="4-4-2">4-4-2（クラシック2トップ）</option>
-                    <option value="4-1-2-3">4-1-2-3（アンカー＋2インサイド）</option>
-                    <option value="4-5-1">4-5-1（中盤密集型）</option>
-                    <option value="4-2-4">4-2-4（4トップ急襲型）</option>
+                  <optgroup label={tx('4バック系（標準・バランス）', '4-Back Systems (Balanced)', 'Sistemas de 4 Defensas')} className="bg-slate-900 text-slate-300 font-bold">
+                    <option value="4-3-3">{tx('4-3-3（標準・ウイング）', '4-3-3 (Standard Wings)', '4-3-3 (Extremos estándar)')}</option>
+                    <option value="4-3-3 Holding">{tx('4-3-3 Holding（ダブルボランチ）', '4-3-3 Holding (Anchor Pivot)', '4-3-3 Contención')}</option>
+                    <option value="4-3-3 Attacking">{tx('4-3-3 Attacking（攻撃的インサイドハーフ）', '4-3-3 Attacking (CAM)', '4-3-3 Ofensivo (MCO)')}</option>
+                    <option value="4-2-3-1">{tx('4-2-3-1（トップ下司令塔型）', '4-2-3-1 (Playmaker #10)', '4-2-3-1 (Mediapunta)')}</option>
+                    <option value="4-4-2">{tx('4-4-2（クラシック2トップ）', '4-4-2 (Classic Two Strikers)', '4-4-2 (Clásico 2 Puntas)')}</option>
+                    <option value="4-1-2-3">{tx('4-1-2-3（アンカー＋2インサイド）', '4-1-2-3 (Anchor + 2 Mezzalas)', '4-1-2-3 (Pivote + Interiores)')}</option>
+                    <option value="4-5-1">{tx('4-5-1（中盤密集型）', '4-5-1 (Compact Midfield)', '4-5-1 (Mediocampo compacto)')}</option>
+                    <option value="4-2-4">{tx('4-2-4（4トップ急襲型）', '4-2-4 (4-Forward Blitz)', '4-2-4 (Ataque directo)')}</option>
                   </optgroup>
-                  <optgroup label="3バック系（攻撃的・幅広展開）" className="bg-slate-900 text-slate-300 font-bold">
-                    <option value="3-5-2">3-5-2（幅広ウイングバック＋2トップ）</option>
-                    <option value="3-4-3">3-4-3（ダイナミック3トップ）</option>
-                    <option value="3-4-2-1">3-4-2-1（シャドー2枚）</option>
-                    <option value="3-2-4-1">3-2-4-1（中盤4枚支配型）</option>
+                  <optgroup label={tx('3バック系（攻撃的・幅広展開）', '3-Back Systems (Wide Attack)', 'Sistemas de 3 Defensas')} className="bg-slate-900 text-slate-300 font-bold">
+                    <option value="3-5-2">{tx('3-5-2（幅広ウイングバック＋2トップ）', '3-5-2 (Wing-Backs + 2 Strikers)', '3-5-2 (Carrileros + 2 Puntas)')}</option>
+                    <option value="3-4-3">{tx('3-4-3（ダイナミック3トップ）', '3-4-3 (Dynamic Front 3)', '3-4-3 (Tridente dinámico)')}</option>
+                    <option value="3-4-2-1">{tx('3-4-2-1（シャドー2枚）', '3-4-2-1 (Dual #10 Shadows)', '3-4-2-1 (Doble mediapunta)')}</option>
+                    <option value="3-2-4-1">{tx('3-2-4-1（中盤4枚支配型）', '3-2-4-1 (Box Midfield Control)', '3-2-4-1 (Dominio interior)')}</option>
                   </optgroup>
-                  <optgroup label="5バック系（堅守速攻・逃げ切り）" className="bg-slate-900 text-slate-300 font-bold">
-                    <option value="5-3-2">5-3-2（強固な中央封鎖）</option>
-                    <option value="5-4-1">5-4-1（ペナルティエリア鉄壁ブロック）</option>
-                    <option value="5-2-3">5-2-3（5バック＋3トップ速攻）</option>
+                  <optgroup label={tx('5バック系（堅守速攻・逃げ切り）', '5-Back Systems (Park the Bus)', 'Sistemas de 5 Defensas')} className="bg-slate-900 text-slate-300 font-bold">
+                    <option value="5-3-2">{tx('5-3-2（強固な中央封鎖）', '5-3-2 (Central Lockdown)', '5-3-2 (Cerrojo central)')}</option>
+                    <option value="5-4-1">{tx('5-4-1（ペナルティエリア鉄壁ブロック）', '5-4-1 (Ultra Low Block)', '5-4-1 (Bloque bajo férreo)')}</option>
+                    <option value="5-2-3">{tx('5-2-3（5バック＋3トップ速攻）', '5-2-3 (5-Back Counter Front 3)', '5-2-3 (5 defensas + contragolpe)')}</option>
                   </optgroup>
-                  <optgroup label="変則戦術系" className="bg-slate-900 text-slate-300 font-bold">
-                    <option value="非対称4-3-3">非対称4-3-3（片側偏重型）</option>
-                    <option value="ダイヤモンド型4-4-2">ダイヤモンド型4-4-2（中盤中央支配）</option>
+                  <optgroup label={tx('変則戦術系', 'Asymmetric / Specialist', 'Sistemas Especiales')} className="bg-slate-900 text-slate-300 font-bold">
+                    <option value="非対称4-3-3">{tx('非対称4-3-3（片側偏重型）', 'Asymmetric 4-3-3 (Flank Overload)', '4-3-3 Asimétrico')}</option>
+                    <option value="ダイヤモンド型4-4-2">{tx('ダイヤモンド型4-4-2（中盤中央支配）', '4-4-2 Diamond (Narrow Control)', '4-4-2 en Rombo')}</option>
                   </optgroup>
                 </select>
               </div>
 
               {/* Quick Preset Buttons */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
-                <span className="text-[11px] text-slate-400 shrink-0 font-semibold mr-1">ワンタッチ切替:</span>
+                <span className="text-[11px] text-slate-400 shrink-0 font-semibold mr-1">
+                  {tx('ワンタッチ切替:', 'Quick Presets:', 'Atajos:')}
+                </span>
                 {[
-                  '4-3-3',
-                  '3-2-2-3 (WM・ボックスMF)',
-                  '4-2-3-1',
-                  '4-4-2',
-                  '4-3-3 偽9番 (ゼロトップ)',
-                  '5-4-1',
-                  '5-2-1-2 堅守速攻 (カテナチオ)',
-                  '4-2-4 電撃カウンター型'
+                  { key: '4-3-3', label: '4-3-3' },
+                  { key: '3-2-2-3 (WM・ボックスMF)', label: tx('3-2-2-3 (WM・ボックスMF)', '3-2-2-3 (WM)', '3-2-2-3 (WM)') },
+                  { key: '4-2-3-1', label: '4-2-3-1' },
+                  { key: '4-4-2', label: '4-4-2' },
+                  { key: '4-3-3 偽9番 (ゼロトップ)', label: tx('4-3-3 偽9番 (ゼロトップ)', '4-3-3 False 9', '4-3-3 Falso 9') },
+                  { key: '5-4-1', label: '5-4-1' },
+                  { key: '5-2-1-2 堅守速攻 (カテナチオ)', label: tx('5-2-1-2 堅守速攻 (カテナチオ)', '5-2-1-2 Catenaccio', '5-2-1-2 Catenaccio') },
+                  { key: '4-2-4 電撃カウンター型', label: tx('4-2-4 電撃カウンター型', '4-2-4 Blitz', '4-2-4 Relámpago') }
                 ].map(preset => {
-                  const isCurrent = tactics.formation === preset;
+                  const isCurrent = tactics.formation === preset.key;
                   return (
                     <button
-                      key={preset}
+                      key={preset.key}
                       type="button"
                       onClick={() => {
-                        const updated = updateTacticsFormation(tactics, preset as FormationName, state.players);
+                        const updated = updateTacticsFormation(tactics, preset.key as FormationName, simPlayers);
                         setSelectedLivePitchPlayerId(null);
                         setLivePitchInteractionMode('sub');
                         syncUserAndLiveTactics(updated, false);
                         triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                        setInMatchTacticsToast(`この試合のフォーメーションを ${preset} に変更しました`);
+                        setInMatchTacticsToast(
+                          tx(
+                            `この試合のフォーメーションを ${preset.key} に変更しました`,
+                            `Match formation changed to ${preset.label}`,
+                            `Formación cambiada a ${preset.label}`
+                          )
+                        );
                         setTimeout(() => setInMatchTacticsToast(null), 3000);
                       }}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer whitespace-nowrap ${
                         isCurrent
                           ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
                           : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/60'
                       }`}
                     >
-                      {preset}
+                      {preset.label}
                     </button>
                   );
                 })}
@@ -3773,38 +4631,55 @@ export const MatchSimulationView: React.FC<Props> = ({
               {/* In-match 4-Mode Auto-Placement on active on-pitch players */}
               <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-cyan-300">
-                  ピッチ内メンバー自動最適再配置（現在の出場選手のみ・交代枠消費なし）:
+                  {tx(
+                    'ピッチ内メンバー自動最適再配置（現在の出場選手のみ・交代枠消費なし）:',
+                    'Auto-optimize current XI positions (no sub used):',
+                    'Reubicación automática de los 11 en campo (sin gastar cambios):'
+                  )}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {([
-                    { mode: 'overall', label: '総合能力重視' },
-                    { mode: 'tactical', label: '戦術適性重視' },
-                    { mode: 'condition', label: 'コンディション重視' },
-                    { mode: 'balanced', label: 'バランス重視' }
+                    { mode: 'overall', label: tx('総合能力重視', 'Best OVR', 'Mejor OVR') },
+                    { mode: 'tactical', label: tx('戦術適性重視', 'Tactical Fit', 'Ajuste táctico') },
+                    { mode: 'condition', label: tx('コンディション重視', 'Condition Focus', 'Estado físico') },
+                    { mode: 'balanced', label: tx('バランス重視', 'Balanced', 'Equilibrado') }
                   ] as const).map(item => (
                     <button
                       key={item.mode}
                       type="button"
                       onClick={() => {
-                        const userClubObj = state.userClubId ? state.clubs[state.userClubId] : null;
-                        if (!userClubObj) return;
+                        const poolIds = isNationalMatch
+                          ? userNationCalledUpIds
+                          : (effectiveUserClubId && state.clubs[effectiveUserClubId] ? state.clubs[effectiveUserClubId].playerIds : []);
+                        if (poolIds.length === 0) return;
                         const arranged = autoArrangeTacticsLineup(
                           tactics,
-                          userClubObj.playerIds,
-                          state.players,
+                          poolIds,
+                          simPlayers,
                           item.mode,
                           {
                             liveMatchPitchOnly: true,
-                            excludedPlayerIds: subbedOutPlayerIdsRef.current
+                            excludedPlayerIds: [
+                              ...subbedOutPlayerIdsRef.current,
+                              ...(isNationalMatch ? [] : Array.from(calledUpNationalIdsSet))
+                            ],
+                            currentDate: state.currentDate,
+                            competition: fixture.competition
                           }
                         );
                         setSelectedLivePitchPlayerId(null);
                         syncUserAndLiveTactics(arranged, false);
                         triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                        setInMatchTacticsToast(`ピッチ上の出場選手を【${item.label}】で最適再配置しました`);
+                        setInMatchTacticsToast(
+                          tx(
+                            `ピッチ上の出場選手を【${item.label}】で最適再配置しました`,
+                            `Re-arranged active XI (${item.label})`,
+                            `Once reordenado automáticamente (${item.label})`
+                          )
+                        );
                         setTimeout(() => setInMatchTacticsToast(null), 3000);
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-blue-600/80 hover:bg-blue-500 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                      className="px-2.5 py-1 rounded-lg bg-blue-600/80 hover:bg-blue-500 text-white text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap"
                     >
                       {item.label}
                     </button>
@@ -3817,7 +4692,7 @@ export const MatchSimulationView: React.FC<Props> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {/* Attacking Style */}
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
-                <label className="text-xs font-bold text-slate-300">攻撃スタイル (Build-up)</label>
+                <label className="text-xs font-bold text-slate-300">{t.attackingStyle}</label>
                 <select
                   value={tactics.instructions.attackingStyle}
                   onChange={e => {
@@ -3827,25 +4702,31 @@ export const MatchSimulationView: React.FC<Props> = ({
                     };
                     syncUserAndLiveTactics(updated, false);
                     triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                    setInMatchTacticsToast(`攻撃スタイルを「${e.target.value}」に変更`);
+                    setInMatchTacticsToast(
+                      tx(
+                        `攻撃スタイルを「${e.target.value}」に変更`,
+                        `Attacking style set to ${localizeTactic(e.target.value)}`,
+                        `Estilo ofensivo: ${localizeTactic(e.target.value)}`
+                      )
+                    );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="ポゼッション・パス">ポゼッション・パス（ショートパス主体）</option>
-                  <option value="ダイレクト・カウンター">ダイレクト・カウンター（即座に縦へ）</option>
-                  <option value="サイド攻撃・クロス">サイド攻撃・クロス（ウイングから放り込む）</option>
-                  <option value="中央突破">中央突破（バイタルワンツー）</option>
-                  <option value="偽9番・流動的ゼロトップ">偽9番・流動的ゼロトップ（CF引いて優位）</option>
-                  <option value="ポジショナルプレー・ハーフスペース攻略">ポジショナルプレー・ハーフスペース攻略</option>
-                  <option value="ティキタカ・超近距離パス回し">ティキタカ・超近距離パス回し</option>
-                  <option value="ロングボール・ターゲットマン">ロングボール・ターゲットマン</option>
+                  <option value="ポゼッション・パス">{tx('ポゼッション・パス（ショートパス主体）', 'Possession & Short Passing', 'Posesión y Pase Corto')}</option>
+                  <option value="ダイレクト・カウンター">{tx('ダイレクト・カウンター（即座に縦へ）', 'Direct Counter-Attack', 'Contraataque Directo')}</option>
+                  <option value="サイド攻撃・クロス">{tx('サイド攻撃・クロス（ウイングから放り込む）', 'Wing Play & Crosses', 'Juego por Bandas y Centros')}</option>
+                  <option value="中央突破">{tx('中央突破（バイタルワンツー）', 'Central Penetration', 'Juego Interior')}</option>
+                  <option value="偽9番・流動的ゼロトップ">{tx('偽9番・流動的ゼロトップ（CF引いて優位）', 'False 9 Fluid Overloads', 'Falso 9 y Movilidad')}</option>
+                  <option value="ポジショナルプレー・ハーフスペース攻略">{tx('ポジショナルプレー・ハーフスペース攻略', 'Positional Half-Space Play', 'Juego de Posición')}</option>
+                  <option value="ティキタカ・超近距離パス回し">{tx('ティキタカ・超近距離パス回し', 'Tiki-Taka Tight Triangles', 'Tiki-Taka')}</option>
+                  <option value="ロングボール・ターゲットマン">{tx('ロングボール・ターゲットマン', 'Long Ball Target Man', 'Balón Largo al Referente')}</option>
                 </select>
               </div>
 
               {/* Defensive Style */}
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
-                <label className="text-xs font-bold text-slate-300">守備スタイル (Defensive Approach)</label>
+                <label className="text-xs font-bold text-slate-300">{t.defensiveStyle}</label>
                 <select
                   value={tactics.instructions.defensiveStyle}
                   onChange={e => {
@@ -3855,24 +4736,30 @@ export const MatchSimulationView: React.FC<Props> = ({
                     };
                     syncUserAndLiveTactics(updated, false);
                     triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                    setInMatchTacticsToast(`守備スタイルを「${e.target.value}」に変更`);
+                    setInMatchTacticsToast(
+                      tx(
+                        `守備スタイルを「${e.target.value}」に変更`,
+                        `Defensive style set to ${localizeTactic(e.target.value)}`,
+                        `Estilo defensivo: ${localizeTactic(e.target.value)}`
+                      )
+                    );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="ハイプレス">ハイプレス（敵陣深くからボール狩り）</option>
-                  <option value="ミドルブロック">ミドルブロック（中盤で網を張り奪還）</option>
-                  <option value="ローブロック・堅守">ローブロック・堅守（自陣PA前を固める）</option>
-                  <option value="ゲーゲンプレス">ゲーゲンプレス（5秒以内全力即時奪還）</option>
-                  <option value="オールコート・マンツーマン">オールコート・マンツーマン（密着マーク徹底）</option>
-                  <option value="カテナチオ・中央完全封鎖">カテナチオ・中央完全封鎖（鉄壁ブロック）</option>
-                  <option value="サイド誘導トラップ">サイド誘導トラップ（タッチライン際で刈り取る）</option>
+                  <option value="ハイプレス">{tx('ハイプレス（敵陣深くからボール狩り）', 'High Press', 'Presión Alta')}</option>
+                  <option value="ミドルブロック">{tx('ミドルブロック（中盤で網を張り奪還）', 'Mid Block', 'Bloque Medio')}</option>
+                  <option value="ローブロック・堅守">{tx('ローブロック・堅守（自陣PA前を固める）', 'Low Block & Compact', 'Bloque Bajo Compacto')}</option>
+                  <option value="ゲーゲンプレス">{tx('ゲーゲンプレス（5秒以内全力即時奪還）', 'Gegenpress (5s Counter-Press)', 'Gegenpressing')}</option>
+                  <option value="オールコート・マンツーマン">{tx('オールコート・マンツーマン（密着マーク徹底）', 'All-Out Man-to-Man', 'Marcaje al Hombre')}</option>
+                  <option value="カテナチオ・中央完全封鎖">{tx('カテナチオ・中央完全封鎖（鉄壁ブロック）', 'Catenaccio Central Lock', 'Catenaccio Central')}</option>
+                  <option value="サイド誘導トラップ">{tx('サイド誘導トラップ（タッチライン際で刈り取る）', 'Touchline Pressing Trap', 'Trampa en Banda')}</option>
                 </select>
               </div>
 
               {/* Press Intensity */}
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
-                <label className="text-xs font-bold text-slate-300">プレッシング強度 (Pressing Intensity)</label>
+                <label className="text-xs font-bold text-slate-300">{t.pressIntensity}</label>
                 <select
                   value={tactics.instructions.pressIntensity}
                   onChange={e => {
@@ -3882,22 +4769,28 @@ export const MatchSimulationView: React.FC<Props> = ({
                     };
                     syncUserAndLiveTactics(updated, false);
                     triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                    setInMatchTacticsToast(`プレス強度を「${e.target.value}」に変更`);
+                    setInMatchTacticsToast(
+                      tx(
+                        `プレス強度を「${e.target.value}」に変更`,
+                        `Pressing intensity set to ${localizeTactic(e.target.value)}`,
+                        `Intensidad de presión: ${localizeTactic(e.target.value)}`
+                      )
+                    );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="非常に激しい">非常に激しい（スタミナ消費大・球際激突）</option>
-                  <option value="標準的">標準的（バランスの取れたプレス管理）</option>
-                  <option value="自陣引き気味">自陣引き気味（スタミナ温存・省エネ守備）</option>
-                  <option value="相手CB・GK限定猛プレス">相手CB・GK限定猛プレス（出足を狙い撃ち）</option>
-                  <option value="セカンドボール回収特化">セカンドボール回収特化（ルーズボール予測）</option>
+                  <option value="非常に激しい">{tx('非常に激しい（スタミナ消費大・球際激突）', 'Extreme (High Stamina Drain)', 'Muy Intensa')}</option>
+                  <option value="標準的">{tx('標準的（バランスの取れたプレス管理）', 'Standard (Balanced Press)', 'Estándar')}</option>
+                  <option value="自陣引き気味">{tx('自陣引き気味（スタミナ温存・省エネ守備）', 'Conservative (Save Stamina)', 'Conservadora')}</option>
+                  <option value="相手CB・GK限定猛プレス">{tx('相手CB・GK限定猛プレス（出足を狙い撃ち）', 'Target CB & GK Build-up', 'Presionar Centrales y Portero')}</option>
+                  <option value="セカンドボール回収特化">{tx('セカンドボール回収特化（ルーズボール予測）', 'Second-Ball Recovery Focus', 'Segunda Jugada')}</option>
                 </select>
               </div>
 
               {/* Defensive Line */}
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
-                <label className="text-xs font-bold text-slate-300">ディフェンスラインの高さ (Defensive Line)</label>
+                <label className="text-xs font-bold text-slate-300">{t.defensiveLine}</label>
                 <select
                   value={tactics.instructions.defensiveLine}
                   onChange={e => {
@@ -3907,22 +4800,28 @@ export const MatchSimulationView: React.FC<Props> = ({
                     };
                     syncUserAndLiveTactics(updated, false);
                     triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                    setInMatchTacticsToast(`ライン高さを「${e.target.value}」に変更`);
+                    setInMatchTacticsToast(
+                      tx(
+                        `ライン高さを「${e.target.value}」に変更`,
+                        `Defensive line set to ${localizeTactic(e.target.value)}`,
+                        `Línea defensiva: ${localizeTactic(e.target.value)}`
+                      )
+                    );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="ハイライン">ハイライン（オフサイドトラップ）</option>
-                  <option value="標準">標準（バランスの取れた位置取り）</option>
-                  <option value="ディープライン">ディープライン（裏のスペース警戒）</option>
-                  <option value="超ハイライン・オフサイドトラップ特化">超ハイライン・オフサイドトラップ特化</option>
-                  <option value="可変ディフェンスライン">可変ディフェンスライン（ボール位置に応じ伸縮）</option>
+                  <option value="ハイライン">{tx('ハイライン（オフサイドトラップ）', 'High Line (Offside Trap)', 'Línea Alta')}</option>
+                  <option value="標準">{tx('標準（バランスの取れた位置取り）', 'Standard Line', 'Línea Media')}</option>
+                  <option value="ディープライン">{tx('ディープライン（裏のスペース警戒）', 'Deep Line (Protect Space Behind)', 'Línea Baja')}</option>
+                  <option value="超ハイライン・オフサイドトラップ特化">{tx('超ハイライン・オフサイドトラップ特化', 'Ultra High Offside Line', 'Línea Muy Alta')}</option>
+                  <option value="可変ディフェンスライン">{tx('可変ディフェンスライン（ボール位置に応じ伸縮）', 'Dynamic Adaptive Line', 'Línea Adaptable')}</option>
                 </select>
               </div>
 
               {/* Tempo */}
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
-                <label className="text-xs font-bold text-slate-300">試合のテンポ (Tempo)</label>
+                <label className="text-xs font-bold text-slate-300">{t.tempo}</label>
                 <select
                   value={tactics.instructions.tempo}
                   onChange={e => {
@@ -3932,22 +4831,28 @@ export const MatchSimulationView: React.FC<Props> = ({
                     };
                     syncUserAndLiveTactics(updated, false);
                     triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                    setInMatchTacticsToast(`テンポを「${e.target.value}」に変更`);
+                    setInMatchTacticsToast(
+                      tx(
+                        `テンポを「${e.target.value}」に変更`,
+                        `Match tempo set to ${localizeTactic(e.target.value)}`,
+                        `Ritmo de partido: ${localizeTactic(e.target.value)}`
+                      )
+                    );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="高速テンポ">高速テンポ（素早いパス・攻守切替最優先）</option>
-                  <option value="標準">標準テンポ</option>
-                  <option value="じっくりビルドアップ">じっくりビルドアップ（安全第一）</option>
-                  <option value="電光石火・超ハイテンポ">電光石火・超ハイテンポ（超高速展開）</option>
-                  <option value="緩急コントロール・ゲーム支配">緩急コントロール・ゲーム支配</option>
+                  <option value="高速テンポ">{tx('高速テンポ（素早いパス・攻守切替最優先）', 'High Tempo (Quick Transitions)', 'Ritmo Alto')}</option>
+                  <option value="標準">{tx('標準テンポ', 'Standard Tempo', 'Ritmo Estándar')}</option>
+                  <option value="じっくりビルドアップ">{tx('じっくりビルドアップ（安全第一）', 'Patient Build-Up', 'Construcción Pausada')}</option>
+                  <option value="電光石火・超ハイテンポ">{tx('電光石火・超ハイテンポ（超高速展開）', 'Ultra-Fast Blitz Tempo', 'Ritmo Frenético')}</option>
+                  <option value="緩急コントロール・ゲーム支配">{tx('緩急コントロール・ゲーム支配', 'Control Tempo & Dictate Flow', 'Control del Ritmo')}</option>
                 </select>
               </div>
 
               {/* Counter Urgency */}
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
-                <label className="text-xs font-bold text-slate-300">カウンター意識 (Counter Urgency)</label>
+                <label className="text-xs font-bold text-slate-300">{t.counterUrgency}</label>
                 <select
                   value={tactics.instructions.counterUrgency}
                   onChange={e => {
@@ -3957,15 +4862,21 @@ export const MatchSimulationView: React.FC<Props> = ({
                     };
                     syncUserAndLiveTactics(updated, false);
                     triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
-                    setInMatchTacticsToast(`カウンター意識を「${e.target.value}」に変更`);
+                    setInMatchTacticsToast(
+                      tx(
+                        `カウンター意識を「${e.target.value}」に変更`,
+                        `Counter urgency set to ${localizeTactic(e.target.value)}`,
+                        `Urgencia al contragolpe: ${localizeTactic(e.target.value)}`
+                      )
+                    );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="ボール奪取時即カウンター">ボール奪取時即カウンター（前線へ矢の速攻）</option>
-                  <option value="一度落ち着いて組み立て">一度落ち着いて組み立て（ボール保持・陣形整備）</option>
-                  <option value="サイド高速展開カウンター">サイド高速展開カウンター（ウイング走力活用）</option>
-                  <option value="ファウルストップ警戒・ボールキープ">ファウルストップ警戒・ボールキープ</option>
+                  <option value="ボール奪取時即カウンター">{tx('ボール奪取時即カウンター（前線へ矢の速攻）', 'Immediate Vertical Counter', 'Contraataque Inmediato')}</option>
+                  <option value="一度落ち着いて組み立て">{tx('一度落ち着いて組み立て（ボール保持・陣形整備）', 'Calm Regroup & Retain Ball', 'Calma y Posesión')}</option>
+                  <option value="サイド高速展開カウンター">{tx('サイド高速展開カウンター（ウイング走力活用）', 'Rapid Wing Counter-Attack', 'Contraataque por Bandas')}</option>
+                  <option value="ファウルストップ警戒・ボールキープ">{tx('ファウルストップ警戒・ボールキープ', 'Hold Ball & Manage Lead', 'Mantener Posesión')}</option>
                 </select>
               </div>
             </div>
@@ -3977,7 +4888,7 @@ export const MatchSimulationView: React.FC<Props> = ({
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-2xl space-y-5">
             <div className="text-center pb-4 border-b border-slate-800 space-y-2">
               <div className="text-xs text-emerald-400 font-bold uppercase tracking-wider">
-                試合結果 (FULL TIME RESULT)
+                {tx('試合結果 (FULL TIME RESULT)', 'FULL TIME RESULT', 'RESULTADO FINAL')}
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-white font-mono">
                 {homeClub?.name} {currentScore[0]} - {currentScore[1]} {awayClub?.name}
@@ -3986,30 +4897,32 @@ export const MatchSimulationView: React.FC<Props> = ({
               {/* Extra Time and Penalty Shootout Detailed Breakdown */}
               {(fixture.extraTimePlayed || minute > 90 || simulatedResult?.fixture?.extraTimePlayed) && (
                 <div className="text-xs sm:text-sm font-semibold text-amber-300 font-mono">
-                  延長戦：{currentScore[0]} - {currentScore[1]}
+                  {tx('延長戦：', 'After Extra Time: ', 'Tras Prórroga: ')}{currentScore[0]} - {currentScore[1]}
                 </div>
               )}
 
-              {simulatedResult?.fixture?.penaltyShootout && (
+              {completedFinalFixtureRef.current?.penaltyShootout && (() => {
+                const pk = completedFinalFixtureRef.current!.penaltyShootout!;
+                return (
                 <div className="mt-3 p-4 bg-slate-950 rounded-2xl border border-rose-500/40 text-center space-y-2">
                   <div className="text-lg sm:text-xl font-black text-rose-400 font-mono">
-                    PK戦：{simulatedResult.fixture.penaltyShootout.homeScore} - {simulatedResult.fixture.penaltyShootout.awayScore}
+                    {tx('PK戦：', 'Penalties: ', 'Penaltis: ')}{pk.homeScore} - {pk.awayScore}
                   </div>
                   <div className="text-sm font-extrabold text-emerald-400">
-                    勝者：{
-                      simulatedResult.fixture.penaltyShootout.winnerClubId === homeClub?.id 
+                    {tx('勝者：', 'Winner: ', 'Ganador: ')}{
+                      pk.winnerClubId === homeClub?.id 
                         ? `${homeClub?.name} (${homeClub?.shortName})`
                         : `${awayClub?.name} (${awayClub?.shortName})`
                     }
                   </div>
 
                   {/* Kicker by Kicker Results */}
-                  {simulatedResult.fixture.penaltyShootout.kickers && simulatedResult.fixture.penaltyShootout.kickers.length > 0 && (
+                  {pk.kickers && pk.kickers.length > 0 && (
                     <div className="mt-3 pt-3 border-t border-slate-800 text-left max-w-xl mx-auto">
                       <div className="text-xs font-bold text-slate-300 mb-2 flex items-center justify-between">
-                        <span>🎯 PK戦キッカー詳細</span>
+                        <span>🎯 {tx('PK戦キッカー詳細', 'Penalty Shootout Breakdown', 'Detalle de la Tanda de Penaltis')}</span>
                         <span className="font-mono text-[11px] text-slate-400">
-                          {simulatedResult.fixture.penaltyShootout.homeScore} - {simulatedResult.fixture.penaltyShootout.awayScore}
+                          {pk.homeScore} - {pk.awayScore}
                         </span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -4020,13 +4933,13 @@ export const MatchSimulationView: React.FC<Props> = ({
                             <span>{homeClub?.shortName || homeClub?.name}</span>
                           </div>
                           <div className="space-y-1">
-                            {simulatedResult.fixture.penaltyShootout.kickers
+                            {pk.kickers
                               .filter((k: any) => k.clubId === homeClub?.id)
                               .map((k: any, i: number) => (
                                 <div key={i} className="flex items-center justify-between text-[11px] font-mono py-0.5">
                                   <span className="truncate pr-1 text-slate-300">{i + 1}. {k.playerName}</span>
                                   <span className={k.scored ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-                                    {k.scored ? '⭕ 成功' : '❌ 失敗'}
+                                    {k.scored ? tx('⭕ 成功', '⭕ Scored', '⭕ Gol') : tx('❌ 失敗', '❌ Missed', '❌ Fallado')}
                                   </span>
                                 </div>
                               ))}
@@ -4040,13 +4953,13 @@ export const MatchSimulationView: React.FC<Props> = ({
                             <span>{awayClub?.shortName || awayClub?.name}</span>
                           </div>
                           <div className="space-y-1">
-                            {simulatedResult.fixture.penaltyShootout.kickers
+                            {pk.kickers
                               .filter((k: any) => k.clubId === awayClub?.id)
                               .map((k: any, i: number) => (
                                 <div key={i} className="flex items-center justify-between text-[11px] font-mono py-0.5">
                                   <span className="truncate pr-1 text-slate-300">{i + 1}. {k.playerName}</span>
                                   <span className={k.scored ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-                                    {k.scored ? '⭕ 成功' : '❌ 失敗'}
+                                    {k.scored ? tx('⭕ 成功', '⭕ Scored', '⭕ Gol') : tx('❌ 失敗', '❌ Missed', '❌ Fallado')}
                                   </span>
                                 </div>
                               ))}
@@ -4056,26 +4969,31 @@ export const MatchSimulationView: React.FC<Props> = ({
                     </div>
                   )}
                 </div>
-              )}
+                );
+              })()}
             </div>
 
             {/* Scorer Summary (Requirement 4) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs">
               <div>
                 <div className="font-bold text-white mb-1.5 flex items-center gap-1.5">
-                  <span>⚽ {homeClub?.name} 得点者</span>
+                  <span>⚽ {homeClub?.name} {tx('得点者', 'Scorers', 'Goleadores')}</span>
                 </div>
                 {homeGoals.length === 0 ? (
-                  <div className="text-slate-500">得点なし</div>
+                  <div className="text-slate-500">{tx('得点なし', 'No goals', 'Sin goles')}</div>
                 ) : (
                   homeGoals.map((g, i) => (
                     <div key={i} className="text-slate-300 py-1 border-b border-slate-800/40 last:border-0">
                       <div className="flex items-center gap-1 font-mono">
                         <span className="font-bold text-emerald-400">{g.playerName}</span> ({g.minute}&apos;)
-                        {g.assistPlayerName && <span className="text-slate-500 text-[11px] ml-1.5 font-sans">アシスト: {g.assistPlayerName}</span>}
+                        {g.assistPlayerName && (
+                          <span className="text-slate-500 text-[11px] ml-1.5 font-sans">
+                            {tx('アシスト:', 'Assist:', 'Asistencia:')} {g.assistPlayerName}
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-slate-300 font-sans mt-0.5 leading-snug">
-                        {g.description}
+                        {tr(g.description)}
                       </p>
                     </div>
                   ))
@@ -4084,19 +5002,23 @@ export const MatchSimulationView: React.FC<Props> = ({
 
               <div>
                 <div className="font-bold text-white mb-1.5 flex items-center gap-1.5">
-                  <span>⚽ {awayClub?.name} 得点者</span>
+                  <span>⚽ {awayClub?.name} {tx('得点者', 'Scorers', 'Goleadores')}</span>
                 </div>
                 {awayGoals.length === 0 ? (
-                  <div className="text-slate-500">得点なし</div>
+                  <div className="text-slate-500">{tx('得点なし', 'No goals', 'Sin goles')}</div>
                 ) : (
                   awayGoals.map((g, i) => (
                     <div key={i} className="text-slate-300 py-1 border-b border-slate-800/40 last:border-0">
                       <div className="flex items-center gap-1 font-mono">
                         <span className="font-bold text-emerald-400">{g.playerName}</span> ({g.minute}&apos;)
-                        {g.assistPlayerName && <span className="text-slate-500 text-[11px] ml-1.5 font-sans">アシスト: {g.assistPlayerName}</span>}
+                        {g.assistPlayerName && (
+                          <span className="text-slate-500 text-[11px] ml-1.5 font-sans">
+                            {tx('アシスト:', 'Assist:', 'Asistencia:')} {g.assistPlayerName}
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-slate-300 font-sans mt-0.5 leading-snug">
-                        {g.description}
+                        {tr(g.description)}
                       </p>
                     </div>
                   ))
@@ -4104,11 +5026,174 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
             </div>
 
+            {/* Post-Match 6-Category Standouts & Full Player Ratings Table */}
+            {(() => {
+              const postFixture = completedFinalFixtureRef.current || simulatedResult?.fixture || fixture;
+              const rawStatsRecord: Record<string, PlayerMatchStatSummary> = postFixture?.stats?.playerMatchStats || {};
+              const statEntries = Object.entries(rawStatsRecord);
+              if (statEntries.length === 0) return null;
+
+              const standouts: MatchAwardsSummary =
+                postFixture?.stats?.matchAwards ||
+                computeMatchStandouts({
+                  playerMatchStats: rawStatsRecord,
+                  players: simPlayers,
+                  clubs: state.clubs,
+                  homeClubId: homeClub?.id || fixture.homeClubId,
+                  awayClubId: awayClub?.id || fixture.awayClubId,
+                  homeScore: currentScore[0],
+                  awayScore: currentScore[1],
+                  teamLabels: {
+                    [homeClub?.id || fixture.homeClubId]: homeClub?.name || 'HOME',
+                    [awayClub?.id || fixture.awayClubId]: awayClub?.name || 'AWAY'
+                  }
+                });
+
+              const matchStatsList = statEntries.map(([playerId, stat]) => ({
+                ...stat,
+                playerId,
+                playerName: simPlayers[playerId]?.name || tx('選手', 'Player', 'Jugador'),
+                isMotm: postFixture?.motmPlayerId === playerId || standouts.motm?.playerId === playerId
+              }));
+
+              const standoutItems = [
+                { key: 'motm', item: standouts.motm, label: tx('マン・オブ・ザ・マッチ', 'Man of the Match', 'Jugador del Partido'), tone: 'border-amber-500/40 bg-amber-950/20 text-amber-300' },
+                { key: 'topRated', item: standouts.topRated, label: tx('最高評価選手', 'Highest Rated', 'Mejor Valorado'), tone: 'border-emerald-500/40 bg-emerald-950/20 text-emerald-300' },
+                { key: 'attackStandout', item: standouts.attackStandout, label: tx('攻撃のMVP', 'Attack Standout', 'Destacado en Ataque'), tone: 'border-cyan-500/40 bg-cyan-950/20 text-cyan-300' },
+                { key: 'defenseStandout', item: standouts.defenseStandout, label: tx('守備のMVP', 'Defense Standout', 'Destacado en Defensa'), tone: 'border-blue-500/40 bg-blue-950/20 text-blue-300' },
+                { key: 'overperformed', item: standouts.overperformed, label: tx('期待以上の活躍', 'Exceeded Expectations', 'Por Encima de lo Esperado'), tone: 'border-emerald-500/30 bg-slate-950 text-emerald-300' },
+                { key: 'underperformed', item: standouts.underperformed, label: tx('不発だった選手', 'Below Par', 'Por Debajo del Nivel'), tone: 'border-rose-500/30 bg-rose-950/20 text-rose-300' }
+              ].filter(entry => Boolean(entry.item));
+
+              const homeStats = matchStatsList
+                .filter(ps => ps.clubId === homeClub?.id)
+                .sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
+              const awayStats = matchStatsList
+                .filter(ps => ps.clubId === awayClub?.id)
+                .sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
+
+              return (
+                <div className="space-y-4">
+                  {standoutItems.length > 0 && (
+                    <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+                      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                        <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                          <Award className="w-4 h-4 text-amber-400" />
+                          <span>{tx('試合選手評価・活躍サマリー', 'Match Performance Awards & Standouts', 'Premios y Destacados del Partido')}</span>
+                        </span>
+                        <span className="text-[11px] font-mono text-slate-400">{tx('10点満点評価', '0-10 Rating', 'Nota 0-10')}</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {standoutItems.map(entry => {
+                          const s = entry.item!;
+                          return (
+                            <div key={entry.key} className={`p-3 rounded-xl border space-y-1 ${entry.tone}`}>
+                              <div className="flex items-center justify-between text-[11px] font-bold">
+                                <span>{entry.label}</span>
+                                <span className={`font-mono font-black tabular-nums px-1.5 py-0.5 rounded bg-slate-950/80 ${
+                                  (s.rating ?? 0) >= 9.0 ? 'text-amber-300' : ''
+                                }`}>
+                                  {typeof s.rating === 'number' ? s.rating.toFixed(1) : '—'}
+                                </span>
+                              </div>
+                              <div className="text-xs font-bold text-white truncate">
+                                <span className="font-mono text-[10px] text-slate-400 mr-1">{s.position}</span>
+                                {s.playerName}
+                                <span className="text-[10px] text-slate-400 font-normal ml-1.5">({s.clubName})</span>
+                              </div>
+                              <p className="text-[11px] text-slate-300 leading-snug">{tr(s.reason)}</p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Full Match Player Ratings Table (Home & Away) */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {[
+                      { label: homeClub?.name || 'HOME', list: homeStats, color: homeClub?.primaryColor || '#10b981' },
+                      { label: awayClub?.name || 'AWAY', list: awayStats, color: awayClub?.primaryColor || '#3b82f6' }
+                    ].map(team => (
+                      <div key={team.label} className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2.5">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: team.color }} />
+                            <span className="text-xs font-bold text-white">{team.label} {tx('全選手評価', 'Player Ratings', 'Valoraciones')}</span>
+                          </div>
+                          <span className="text-[11px] font-mono text-slate-400">{tx(`${team.list.length}名`, `${team.list.length}`, `${team.list.length}`)}</span>
+                        </div>
+                        <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
+                          {team.list.map(ps => {
+                            const hasPlayed = ps.minutesPlayed > 0 && ps.rating !== null;
+                            const isNinePlus = (ps.rating ?? 0) >= 9.0;
+                            return (
+                              <div
+                                key={ps.playerId}
+                                className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between gap-2 ${
+                                  isNinePlus
+                                    ? 'bg-amber-950/30 border-amber-500/40'
+                                    : hasPlayed
+                                      ? 'bg-slate-900/80 border-slate-800'
+                                      : 'bg-slate-950/60 border-slate-800/50 opacity-75'
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-mono text-[10px] font-bold text-cyan-400 w-7 shrink-0">{ps.playedPosition}</span>
+                                    <span className="font-bold text-white truncate">{ps.playerName}</span>
+                                    {ps.isMotm && (
+                                      <span className="px-1 py-0.2 rounded bg-amber-500 text-slate-950 text-[9px] font-black shrink-0">MOTM</span>
+                                    )}
+                                  </div>
+                                  <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                                    {hasPlayed ? (
+                                      <span>
+                                        {ps.minutesPlayed}&apos;
+                                        {ps.goals > 0 ? ` · ${ps.goals}G` : ''}
+                                        {ps.assists > 0 ? ` · ${ps.assists}A` : ''}
+                                        {ps.ratingReason ? ` · ${tr(ps.ratingReason)}` : ''}
+                                      </span>
+                                    ) : (
+                                      <span>{ps.ratingReason ? tr(ps.ratingReason) : tx('出場なし（ベンチ待機）', 'Unused Substitute', 'Sin minutos (Banquillo)')}</span>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className={`font-mono font-black text-sm tabular-nums shrink-0 px-2 py-0.5 rounded ${
+                                  !hasPlayed
+                                    ? 'text-slate-500 bg-slate-900'
+                                    : ps.rating! >= 9.0
+                                      ? 'text-amber-300 bg-amber-500/20 border border-amber-500/40'
+                                      : ps.rating! >= 7.5
+                                        ? 'text-emerald-300 bg-emerald-500/15'
+                                        : ps.rating! >= 6.5
+                                          ? 'text-sky-300 bg-sky-500/15'
+                                          : ps.rating! >= 5.5
+                                            ? 'text-slate-200 bg-slate-800'
+                                            : 'text-rose-300 bg-rose-950/50'
+                                }`}>
+                                  {ps.rating !== null ? ps.rating.toFixed(1) : '—'}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Optional explicit post-match opt-in to save in-match formation to club baseline */}
             {onUpdateTactics && (
               <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-950/70 border border-slate-800 text-xs">
                 <span className="text-slate-400">
-                  試合中のフォーメーション（<strong className="text-slate-200 font-mono">{tactics.formation}</strong>）はクラブの通常編成には自動上書きされていません。
+                  {tx(
+                    `試合中のフォーメーション（${tactics.formation}）はクラブの通常編成には自動上書きされていません。`,
+                    `Match formation (${tactics.formation}) has NOT overwritten your permanent club tactics.`,
+                    `La formación del partido (${tactics.formation}) no ha sobrescrito tu táctica habitual.`
+                  )}
                 </span>
                 <button
                   type="button"
@@ -4117,13 +5202,15 @@ export const MatchSimulationView: React.FC<Props> = ({
                     onUpdateTactics(cloneTacticsDeep(tactics));
                     setSavedPostMatchFormation(true);
                   }}
-                  className={`px-3.5 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-xl font-bold transition-colors cursor-pointer whitespace-nowrap ${
                     savedPostMatchFormation
                       ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/40'
                       : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700'
                   }`}
                 >
-                  {savedPostMatchFormation ? '✓ 通常編成へ保存済み' : 'この試合の形を通常編成に保存'}
+                  {savedPostMatchFormation
+                    ? tx('✓ 通常編成へ保存済み', '✓ Saved to Permanent', '✓ Guardado en habitual')
+                    : tx('この試合の形を通常編成に保存', 'Save Shape to Permanent Tactics', 'Guardar táctica en habitual')}
                 </button>
               </div>
             )}
@@ -4140,7 +5227,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 }}
                 className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm font-semibold cursor-pointer"
               >
-                ホーム画面へ戻る
+                {tx('ホーム画面へ戻る', 'Return to Home', 'Volver al Inicio')}
               </button>
 
               <button
@@ -4155,7 +5242,7 @@ export const MatchSimulationView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* UNIFIED IN-MATCH INCIDENT MODAL (Requirement 1: 負傷・レッドカード発生時の完全停止・手動再開モーダル) */}
+        {/* UNIFIED IN-MATCH INCIDENT MODAL (Requirement 1: Injury & Red Card Immediate Pause) */}
         {activeIncidentNotice && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
             <div className="bg-slate-900 border-2 border-red-500/80 rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
@@ -4172,11 +5259,11 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <div>
                   <span className="text-xs font-bold text-red-400 uppercase tracking-wider block">
                     {activeIncidentNotice.type === 'injury' 
-                      ? `負傷発生による試合一時停止 (${activeIncidentNotice.minute}分)`
-                      : `退場処分による試合一時停止 (${activeIncidentNotice.minute}分)`}
+                      ? tx(`負傷発生による試合一時停止 (${activeIncidentNotice.minute}分)`, `Match Paused: Injury (${activeIncidentNotice.minute}')`, `Partido pausado por lesión (${activeIncidentNotice.minute}')`)
+                      : tx(`退場処分による試合一時停止 (${activeIncidentNotice.minute}分)`, `Match Paused: Dismissal (${activeIncidentNotice.minute}')`, `Partido pausado por expulsión (${activeIncidentNotice.minute}')`)}
                   </span>
                   <h3 className="text-lg font-black text-white">
-                    {activeIncidentNotice.player.name} 選手（{activeIncidentNotice.clubName}）
+                    {activeIncidentNotice.player.name} ({activeIncidentNotice.clubName})
                   </h3>
                 </div>
               </div>
@@ -4186,13 +5273,29 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <div className="p-3.5 rounded-2xl bg-red-950/40 border border-red-800/60 space-y-1.5">
                   <div className="text-sm font-bold text-red-300 flex items-center gap-2">
                     <span>❌</span>
-                    <span>{activeIncidentNotice.player.name} 選手はプレー続行不可能です</span>
+                    <span>
+                      {tx(
+                        `${activeIncidentNotice.player.name} 選手はプレー続行不可能です`,
+                        `${activeIncidentNotice.player.name} cannot continue playing`,
+                        `${activeIncidentNotice.player.name} no puede continuar`
+                      )}
+                    </span>
                   </div>
                   <div className="text-xs text-slate-300">
-                    初期診断：<strong className="text-white">{activeIncidentNotice.injuryDetails?.type}</strong>（全治約{activeIncidentNotice.injuryDetails?.recoveryDays}日・復帰予定日: {activeIncidentNotice.injuryDetails?.returnDate}）
+                    {tx('初期診断：', 'Initial Assessment: ', 'Diagnóstico inicial: ')}
+                    <strong className="text-white">{localizeInjury(activeIncidentNotice.injuryDetails?.type || '')}</strong>
+                    {tx(
+                      `（全治約${activeIncidentNotice.injuryDetails?.recoveryDays}日・復帰予定日: ${activeIncidentNotice.injuryDetails?.returnDate}）`,
+                      ` (~${activeIncidentNotice.injuryDetails?.recoveryDays} days out · Expected return: ${activeIncidentNotice.injuryDetails?.returnDate})`,
+                      ` (~${activeIncidentNotice.injuryDetails?.recoveryDays} días de baja · Regreso: ${activeIncidentNotice.injuryDetails?.returnDate})`
+                    )}
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    所属: {activeIncidentNotice.clubName} {activeIncidentNotice.isUserClub ? '（自クラブ）' : '（対戦相手）'} · 次節以降の公式戦も欠場となります。
+                    {tx(
+                      `所属: ${activeIncidentNotice.clubName} ${activeIncidentNotice.isUserClub ? '（自クラブ）' : '（対戦相手）'} · 次節以降の公式戦も欠場となります。`,
+                      `Club: ${activeIncidentNotice.clubName} ${activeIncidentNotice.isUserClub ? '(Your Club)' : '(Opponent)'} · Will miss upcoming official fixtures.`,
+                      `Club: ${activeIncidentNotice.clubName} ${activeIncidentNotice.isUserClub ? '(Tu club)' : '(Rival)'} · Se perderá los próximos partidos.`
+                    )}
                   </div>
                 </div>
               ) : (
@@ -4200,14 +5303,21 @@ export const MatchSimulationView: React.FC<Props> = ({
                   <div className="text-sm font-bold text-rose-300 flex items-center gap-2">
                     <span>🟥</span>
                     <span>
-                      {activeIncidentNotice.redCardDetails?.isSecondYellow ? 'イエローカード2枚目（警告退場処分）' : '一発レッドカード（即座退場処分）'}
+                      {activeIncidentNotice.redCardDetails?.isSecondYellow
+                        ? tx('イエローカード2枚目（警告退場処分）', 'Second Yellow Card (Sent Off)', 'Doble amarilla (Expulsado)')
+                        : tx('一発レッドカード（即座退場処分）', 'Straight Red Card (Sent Off)', 'Tarjeta roja directa (Expulsado)')}
                     </span>
                   </div>
                   <div className="text-xs text-slate-300">
-                    退場理由：<strong className="text-white">{activeIncidentNotice.redCardDetails?.reason}</strong>
+                    {tx('退場理由：', 'Reason: ', 'Motivo: ')}
+                    <strong className="text-white">{tr(activeIncidentNotice.redCardDetails?.reason)}</strong>
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    {activeIncidentNotice.clubName}は残り時間を10名で戦うことになります。次節も出場停止処分となります。
+                    {tx(
+                      `${activeIncidentNotice.clubName}は残り時間を10名で戦うことになります。次節も出場停止処分となります。`,
+                      `${activeIncidentNotice.clubName} will play with 10 men for the remainder of the match and face a suspension next fixture.`,
+                      `${activeIncidentNotice.clubName} jugará con 10 el resto del partido y será sancionado para el próximo encuentro.`
+                    )}
                   </div>
                 </div>
               )}
@@ -4217,10 +5327,14 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-slate-200">
-                      交代選手を選択してください (ベンチメンバー / 残り交代枠: {5 - subCount})
+                      {tx(
+                        `交代選手を選択してください (ベンチメンバー / 残り交代枠: ${5 - subCount})`,
+                        `Select a replacement (Bench · Subs remaining: ${5 - subCount})`,
+                        `Elige sustituto (Banquillo · Cambios restantes: ${5 - subCount})`
+                      )}
                     </span>
                     <span className="text-slate-400 font-mono">
-                      {userBench.length}名 待機中
+                      {tx(`${userBench.length}名 待機中`, `${userBench.length} available`, `${userBench.length} disponibles`)}
                     </span>
                   </div>
 
@@ -4249,12 +5363,16 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 <span className="w-8 font-bold text-blue-400 font-mono text-xs">{p.position}</span>
                                 <div>
                                   <div className="text-xs font-bold text-white">{p.name}</div>
-                                  <div className="text-[10px] text-slate-400">{p.age}歳 · {p.playstyle}</div>
+                                  <div className="text-[10px] text-slate-400">
+                                    {tx(`${p.age}歳`, `${p.age} yrs`, `${p.age} años`)} · {localizeStyle(p.playstyle)}
+                                  </div>
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
                                 <span className="text-xs font-mono font-bold text-emerald-400">OVR {p.ovr}</span>
-                                <span className="text-[10px] text-slate-400">疲労 {p.fatigue}%</span>
+                                <span className="text-[10px] text-slate-400">
+                                  {tx('疲労', 'Fatigue', 'Fatiga')} {p.fatigue}%
+                                </span>
                               </div>
                             </div>
                           </button>
@@ -4263,7 +5381,11 @@ export const MatchSimulationView: React.FC<Props> = ({
                     </div>
                   ) : (
                     <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-amber-300">
-                      交代枠上限(5枠)に達しているかベンチが不在のため、残り時間を10名で戦います。
+                      {tx(
+                        '交代枠上限(5枠)に達しているかベンチが不在のため、残り時間を10名で戦います。',
+                        'No substitutions remaining or no available bench players — continuing with 10 men.',
+                        'Sin cambios disponibles o sin suplentes — el equipo continuará con 10 jugadores.'
+                      )}
                     </div>
                   )}
                 </div>
@@ -4272,7 +5394,11 @@ export const MatchSimulationView: React.FC<Props> = ({
               {/* Opponent injury notice */}
               {activeIncidentNotice.type === 'injury' && !activeIncidentNotice.isUserClub && (
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300">
-                  相手チームのメディカルスタッフがピッチへ入り、負傷選手を搬送しました。相手ベンチは交代カードを切って試合を再開します。
+                  {tx(
+                    '相手チームのメディカルスタッフがピッチへ入り、負傷選手を搬送しました。相手ベンチは交代カードを切って試合を再開します。',
+                    'Opponent medical staff escorted the injured player off the pitch. Their bench prepares a substitution.',
+                    'Los servicios médicos del rival retiran al lesionado y preparan un cambio para reanudar.'
+                  )}
                 </div>
               )}
 
@@ -4286,8 +5412,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                     className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-40 active:scale-[0.98] text-white font-bold text-xs sm:text-sm cursor-pointer shadow-lg shadow-red-600/30 transition-all"
                   >
                     {subCount < 5 && userBench.length > 0
-                      ? (injurySubChoiceId ? '交代を実行して試合再開' : '交代選手を選択してください')
-                      : '10人で試合を再開する'}
+                      ? (injurySubChoiceId ? tx('交代を実行して試合再開', 'Confirm Sub & Resume', 'Confirmar cambio y reanudar') : tx('交代選手を選択してください', 'Select a Substitute', 'Selecciona un sustituto'))
+                      : tx('10人で試合を再開する', 'Resume with 10 Men', 'Reanudar con 10 jugadores')}
                   </button>
                 ) : (
                   <button
@@ -4295,7 +5421,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     onClick={() => handleConfirmIncident(true)}
                     className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer shadow-lg shadow-emerald-500/20 transition-all"
                   >
-                    内容を確認して試合を再開する (Resume Match)
+                    {tx('内容を確認して試合を再開する', 'Acknowledge & Resume Match', 'Confirmar y reanudar partido')}
                   </button>
                 )}
               </div>
@@ -4310,8 +5436,16 @@ export const MatchSimulationView: React.FC<Props> = ({
               <div className="flex items-center gap-2">
                 <span className="text-xl">⚽</span>
                 <div>
-                  <h3 className="text-base sm:text-lg font-black text-white">PK戦 (PENALTY SHOOTOUT)</h3>
-                  <p className="text-xs text-slate-400">延長戦終了時同点のためPK戦にて勝者を決定します (5本＋サドンデス)</p>
+                  <h3 className="text-base sm:text-lg font-black text-white">
+                    {tx('PK戦 (PENALTY SHOOTOUT)', 'PENALTY SHOOTOUT', 'TANDA DE PENALTIS')}
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    {tx(
+                      '延長戦終了時同点のためPK戦にて勝者を決定します (5本＋サドンデス)',
+                      'Level after extra time — winner decided by penalty shootout (Best of 5 + Sudden Death)',
+                      'Empate tras prórroga — se decide por penaltis (5 lanzamientos + muerte súbita)'
+                    )}
+                  </p>
                 </div>
               </div>
               <div className="text-right">
@@ -4327,7 +5461,9 @@ export const MatchSimulationView: React.FC<Props> = ({
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold text-white">
                   <span>{homeClub?.name}</span>
-                  <span className="font-mono text-emerald-400">{pkState.homeScore} 成功</span>
+                  <span className="font-mono text-emerald-400">
+                    {pkState.homeScore} {tx('成功', 'Scored', 'Anotados')}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
                   {pkState.homeKicks.map((res, i) => (
@@ -4351,7 +5487,9 @@ export const MatchSimulationView: React.FC<Props> = ({
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold text-white">
                   <span>{awayClub?.name}</span>
-                  <span className="font-mono text-emerald-400">{pkState.awayScore} 成功</span>
+                  <span className="font-mono text-emerald-400">
+                    {pkState.awayScore} {tx('成功', 'Scored', 'Anotados')}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
                   {pkState.awayKicks.map((res, i) => (
@@ -4373,9 +5511,15 @@ export const MatchSimulationView: React.FC<Props> = ({
             </div>
 
             {/* Shootout Control Actions */}
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex items-center justify-between gap-2 pt-2 flex-wrap">
               <span className="text-xs text-slate-400 font-mono">
-                {pkState.homeKicks.length > 5 ? '【サドンデス方式】決着がつくまで1本ずつ進行中' : `第${Math.min(5, Math.floor(pkState.stepIndex / 2) + 1)}巡目`}
+                {pkState.homeKicks.length > 5
+                  ? tx('【サドンデス方式】決着がつくまで1本ずつ進行中', 'SUDDEN DEATH IN PROGRESS', 'MUERTE SÚBITA EN CURSO')
+                  : tx(
+                      `第${Math.min(5, Math.floor(pkState.stepIndex / 2) + 1)}巡目`,
+                      `Round ${Math.min(5, Math.floor(pkState.stepIndex / 2) + 1)}`,
+                      `Ronda ${Math.min(5, Math.floor(pkState.stepIndex / 2) + 1)}`
+                    )}
               </span>
 
               <button
@@ -4383,14 +5527,88 @@ export const MatchSimulationView: React.FC<Props> = ({
                 onClick={handleInstantPkShootout}
                 className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm cursor-pointer shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition-transform active:scale-95"
               >
-                <span>PK戦の勝敗を決着させる</span>
+                <span>{tx('PK戦の勝敗を決着させる', 'Simulate Penalty Shootout', 'Resolver tanda de penaltis')}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
         )}
 
-        {/* PAUSE POINT ①: 90 MIN FULLTIME MODAL (Requirement 2) */}
+        {/* HALFTIME MODAL (Paused at 45', waits for user confirmation to start 2nd half) */}
+        {showHalftimeModal && matchPhase === 'halftime' && (
+          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+            <div className="bg-slate-900 border-2 border-emerald-500/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
+              <div className="flex items-center gap-3 border-b border-emerald-500/30 pb-3">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-lg text-emerald-400 shrink-0">
+                  ⏸️
+                </div>
+                <div>
+                  <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider block">
+                    {t.halftime} (45&apos;)
+                  </span>
+                  <h3 className="text-lg font-black text-white">
+                    {tx('前半終了 - ハーフタイム', 'Half Time (45\')', 'Descanso (45\')')}
+                  </h3>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-2">
+                <div className="text-xs text-slate-400">{tx('前半終了時スコア', 'Halftime Score', 'Marcador al descanso')}</div>
+                <div className="text-3xl font-black font-mono text-white">
+                  {homeClub?.shortName} {currentScore[0]} - {currentScore[1]} {awayClub?.shortName}
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  {tx(
+                    `ロッカールームで前半の内容を振り返り、後半に向けた戦術修正や選手交代（交代枠残り ${5 - subCount}名）を指示できます。`,
+                    `Review first-half fatigue and adjust tactics or substitutions (remaining subs: ${5 - subCount}) before kicking off the 2nd half.`,
+                    `Revisa la fatiga y ajusta tácticas o cambios (cambios disponibles: ${5 - subCount}) antes de reanudar la 2.ª parte.`
+                  )}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowHalftimeModal(false);
+                    setActiveTab('subs');
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs cursor-pointer"
+                >
+                  {tx('戦術・交代を確認', 'Tactics & Subs', 'Táctica y cambios')}
+                </button>
+                {pausedByInstantSkip ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleResumeSecondHalf(false)}
+                      className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs cursor-pointer"
+                    >
+                      {tx('後半を通常進行', 'Play Live', 'En vivo')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleResumeSecondHalf(true)}
+                      className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm cursor-pointer shadow-lg shadow-emerald-500/20 transition-all"
+                    >
+                      {tx('後半開始（スキップ再開）', 'Start 2nd Half (Resume Skip)', 'Iniciar 2.ª parte (Reanudar salto)')}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleResumeSecondHalf(false)}
+                    className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm cursor-pointer shadow-lg shadow-emerald-500/20 transition-all"
+                  >
+                    {t.secondHalf}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* PAUSE POINT ①: 90 MIN FULLTIME MODAL */}
         {showFulltimeModal && matchPhase === 'fulltime_pause' && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
             <div className="bg-slate-900 border-2 border-amber-500/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
@@ -4400,28 +5618,36 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
                 <div>
                   <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block">
-                    試合一時停止 (PAUSE POINT 1)
+                    {tx('試合一時停止 (PAUSE POINT 1)', 'EXTRA TIME PAUSE', 'PAUSA ANTES DE LA PRÓRROGA')}
                   </span>
                   <h3 className="text-lg font-black text-white">
-                    後半終了 (90分) - 延長戦突入
+                    {tx('後半終了 (90分) - 延長戦突入', 'Full Time (90\') — Heading to Extra Time', 'Final de los 90\' — Vamos a la Prórroga')}
                   </h3>
                 </div>
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-2">
-                <div className="text-xs text-slate-400">90分スコア</div>
+                <div className="text-xs text-slate-400">{tx('90分スコア', 'Score After 90\'', 'Marcador tras 90\'')}</div>
                 <div className="text-3xl font-black font-mono text-white">
                   {homeClub?.shortName} {currentScore[0]} - {currentScore[1]} {awayClub?.shortName}
                 </div>
                 <p className="text-xs text-amber-300">
-                  ※本大会のレギュレーションにより、同点のため前後半各15分の延長戦を実施します。
+                  {tx(
+                    '※本大会のレギュレーションにより、同点のため前後半各15分の延長戦を実施します。',
+                    'Per competition rules, two 15-minute extra time halves will be played.',
+                    'Según el reglamento, se disputará una prórroga de dos partes de 15 minutos.'
+                  )}
                 </p>
                 <div className="text-[11px] text-slate-400">
-                  交代枠残り: {5 - subCount}名 / 一時停止中に戦術変更や選手交代が可能です。
+                  {tx(
+                    `交代枠残り: ${5 - subCount}名 / 一時停止中に戦術変更や選手交代が可能です。`,
+                    `Remaining subs: ${5 - subCount} · Adjust tactics or substitute players before extra time.`,
+                    `Cambios restantes: ${5 - subCount} · Ajusta tácticas o realiza cambios antes de la prórroga.`
+                  )}
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
+              <div className="flex items-center justify-end gap-3 pt-2 flex-wrap">
                 <button
                   type="button"
                   onClick={() => {
@@ -4430,21 +5656,21 @@ export const MatchSimulationView: React.FC<Props> = ({
                   }}
                   className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer"
                 >
-                  戦術・交代を確認する
+                  {tx('戦術・交代を確認する', 'Tactics & Subs', 'Táctica y cambios')}
                 </button>
                 <button
                   type="button"
                   onClick={handleStartExtraFirstHalf}
                   className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm cursor-pointer shadow-lg shadow-amber-500/20 transition-all"
                 >
-                  延長戦を開始する (延長前半へ)
+                  {tx('延長戦を開始する (延長前半へ)', 'Start Extra Time (ET 1st Half)', 'Iniciar Prórroga (1.ª Parte)')}
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* PAUSE POINT ②: 105 MIN EXTRA TIME HALFTIME MODAL (Requirement 2) */}
+        {/* PAUSE POINT ②: 105 MIN EXTRA TIME HALFTIME MODAL */}
         {showEtHalftimeModal && matchPhase === 'et_halftime' && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
             <div className="bg-slate-900 border-2 border-amber-500/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
@@ -4454,25 +5680,29 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
                 <div>
                   <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block">
-                    試合一時停止 (PAUSE POINT 2)
+                    {tx('試合一時停止 (PAUSE POINT 2)', 'EXTRA TIME HALF-TIME', 'DESCANSO DE LA PRÓRROGA')}
                   </span>
                   <h3 className="text-lg font-black text-white">
-                    延長前半終了 (105分)
+                    {tx('延長前半終了 (105分)', 'ET Half Time (105\')', 'Descanso de Prórroga (105\')')}
                   </h3>
                 </div>
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-2">
-                <div className="text-xs text-slate-400">105分時点スコア</div>
+                <div className="text-xs text-slate-400">{tx('105分時点スコア', 'Score at 105\'', 'Marcador al 105\'')}</div>
                 <div className="text-3xl font-black font-mono text-white">
                   {homeClub?.shortName} {currentScore[0]} - {currentScore[1]} {awayClub?.shortName}
                 </div>
                 <p className="text-xs text-slate-300">
-                  選手の疲労蓄積が進んでいます。残り15分の延長後半に向けて指示を出してください。
+                  {tx(
+                    '選手の疲労蓄積が進んでいます。残り15分の延長後半に向けて指示を出してください。',
+                    'Player fatigue is high. Give final instructions for the remaining 15 minutes of extra time.',
+                    'El cansancio es elevado. Da las últimas instrucciones para los últimos 15 minutos.'
+                  )}
                 </p>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
+              <div className="flex items-center justify-end gap-3 pt-2 flex-wrap">
                 <button
                   type="button"
                   onClick={() => {
@@ -4481,21 +5711,21 @@ export const MatchSimulationView: React.FC<Props> = ({
                   }}
                   className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer"
                 >
-                  交代・戦術を修正
+                  {tx('交代・戦術を修正', 'Tactics & Subs', 'Táctica y cambios')}
                 </button>
                 <button
                   type="button"
                   onClick={handleStartExtraSecondHalf}
                   className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm cursor-pointer shadow-lg shadow-amber-500/20 transition-all"
                 >
-                  延長後半を開始する (106-120分)
+                  {tx('延長後半を開始する (106-120分)', 'Start ET 2nd Half (106\'-120\')', 'Iniciar 2.ª Parte Prórroga (106\'-120\')')}
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* PAUSE POINT ③: 120 MIN PRE-PK CONFIRMATION MODAL (Requirement 1 & 2) */}
+        {/* PAUSE POINT ③: 120 MIN PRE-PK CONFIRMATION MODAL */}
         {showEtFulltimeModal && matchPhase === 'et_fulltime' && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
             <div className="bg-slate-900 border-2 border-rose-500/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
@@ -4505,24 +5735,32 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
                 <div>
                   <span className="text-xs font-bold text-rose-400 uppercase tracking-wider block">
-                    試合一時停止 (PAUSE POINT 3)
+                    {tx('試合一時停止 (PAUSE POINT 3)', 'END OF EXTRA TIME', 'FIN DE LA PRÓRROGA')}
                   </span>
                   <h3 className="text-lg font-black text-white">
-                    延長後半終了 (120分) - PK戦突入確認
+                    {tx('延長後半終了 (120分) - PK戦突入確認', 'End of Extra Time (120\') — Penalties Next', 'Final de Prórroga (120\') — Penaltis')}
                   </h3>
                 </div>
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-2">
-                <div className="text-xs text-slate-400">120分最終スコア</div>
+                <div className="text-xs text-slate-400">{tx('120分最終スコア', 'Score After 120\'', 'Marcador tras 120\'')}</div>
                 <div className="text-3xl font-black font-mono text-white">
                   {homeClub?.shortName} {currentScore[0]} - {currentScore[1]} {awayClub?.shortName}
                 </div>
                 <p className="text-xs text-rose-300 font-bold">
-                  【PK戦突入】120分の激闘を終えて決着がつかず、勝敗はPK戦（ペナルティシュートアウト）に委ねられます。
+                  {tx(
+                    '【PK戦突入】120分の激闘を終えて決着がつかず、勝敗はPK戦（ペナルティシュートアウト）に委ねられます。',
+                    'Still level after 120 minutes — this tie will be decided by a penalty shootout.',
+                    'Empate tras 120 minutos: la eliminatoria se decidirá en la tanda de penaltis.'
+                  )}
                 </p>
                 <div className="text-[11px] text-slate-400">
-                  ※PK戦の得点は通常試合スコアや個人得点、得失点差には加算されず、別枠で記録されます。
+                  {tx(
+                    '※PK戦の得点は通常試合スコアや個人得点、得失点差には加算されず、別枠で記録されます。',
+                    'Note: Shootout goals are recorded separately and do not count toward match score or goal difference.',
+                    'Nota: Los goles de penaltis se registran aparte y no suman al marcador ni a la diferencia de goles.'
+                  )}
                 </div>
               </div>
 
@@ -4533,14 +5771,14 @@ export const MatchSimulationView: React.FC<Props> = ({
                   className="w-full sm:w-auto px-8 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 active:scale-95 text-white font-black text-sm cursor-pointer shadow-lg shadow-rose-500/30 transition-all flex items-center justify-center gap-2"
                 >
                   <Zap className="w-4 h-4" />
-                  <span>PK戦を開始する (Proceed to PK Shootout)</span>
+                  <span>{tx('PK戦を開始する', 'Proceed to Penalty Shootout', 'Ir a la Tanda de Penaltis')}</span>
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* CHAMPIONSHIP VICTORY CELEBRATION MODAL (Requirement 8) */}
+        {/* CHAMPIONSHIP VICTORY CELEBRATION MODAL */}
         {showChampionshipCelebration && (
           <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
             <div className="bg-gradient-to-b from-slate-900 via-slate-900 to-amber-950/30 border-2 border-amber-400 rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl text-center space-y-5 animate-in zoom-in-95 duration-300">
@@ -4551,30 +5789,40 @@ export const MatchSimulationView: React.FC<Props> = ({
               <div className="space-y-1">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold uppercase tracking-widest">
                   <Sparkles className="w-3.5 h-3.5" />
-                  CHAMPIONS · 大会制覇
+                  {tx('CHAMPIONS · 大会制覇', 'CHAMPIONS', '¡CAMPEONES!')}
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-black text-white font-display">
-                  {state.userClubId ? state.clubs[state.userClubId]?.name : ''} 優勝決定！
+                  {effectiveUserClubId && state.clubs[effectiveUserClubId]?.name
+                    ? state.clubs[effectiveUserClubId]?.name
+                    : isUserHome
+                      ? homeClub?.name
+                      : awayClub?.name} {tx('優勝決定！', 'ARE CHAMPIONS!', '¡CAMPEÓN!')}
                 </h2>
                 <div className="text-sm font-bold text-amber-400">
-                  {fixture.competition} 制覇
+                  {localizeComp(fixture.competitionName || fixture.competition)} {tx('制覇', 'Winners', 'Campeones')}
                 </div>
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-950/80 border border-amber-500/30 space-y-2">
-                <div className="text-xs text-slate-400">決勝戦結果</div>
+                <div className="text-xs text-slate-400">{tx('決勝戦結果', 'Final Result', 'Resultado de la Final')}</div>
                 <div className="text-2xl font-black font-mono text-white">
                   {homeClub?.name} {currentScore[0]} - {currentScore[1]} {awayClub?.name}
-                  {simulatedResult?.fixture?.penaltyShootout && (
+                  {completedFinalFixtureRef.current?.penaltyShootout && (
                     <span className="text-amber-400 text-base ml-2">
-                      (PK {simulatedResult.fixture.penaltyShootout.homeScore} - {simulatedResult.fixture.penaltyShootout.awayScore})
+                      (PK {completedFinalFixtureRef.current.penaltyShootout.homeScore} - {completedFinalFixtureRef.current.penaltyShootout.awayScore})
                     </span>
                   )}
                 </div>
 
                 {/* Season titles count */}
                 <div className="pt-2 border-t border-slate-800 text-xs text-emerald-400 font-bold">
-                  🏆 今シーズン獲得タイトル: {(state.userClubId && state.clubTitlesHistory?.[state.userClubId]?.length || 0) >= 3 ? '3冠（トレブル）の歴史的偉業達成！' : (state.userClubId && state.clubTitlesHistory?.[state.userClubId]?.length || 0) === 2 ? '今季2冠達成！' : '今季タイトル獲得！'}
+                  🏆 {isNationalMatch
+                    ? tx('代表チーム主要大会タイトル獲得！歴史的快挙を達成しました！', 'Major international trophy secured! A historic triumph!', '¡Título internacional conquistado! ¡Un triunfo histórico!')
+                    : tx(
+                        `今シーズン獲得タイトル: ${(effectiveUserClubId && state.clubTitlesHistory?.[effectiveUserClubId]?.length || 0) >= 3 ? '3冠（トレブル）の歴史的偉業達成！' : (effectiveUserClubId && state.clubTitlesHistory?.[effectiveUserClubId]?.length || 0) === 2 ? '今季2冠達成！' : '今季タイトル獲得！'}`,
+                        `Season Silverware: ${(effectiveUserClubId && state.clubTitlesHistory?.[effectiveUserClubId]?.length || 0) >= 3 ? 'Historic Treble Achieved!' : (effectiveUserClubId && state.clubTitlesHistory?.[effectiveUserClubId]?.length || 0) === 2 ? 'Season Double Achieved!' : 'Trophy Secured!'}`,
+                        `Títulos de la temporada: ${(effectiveUserClubId && state.clubTitlesHistory?.[effectiveUserClubId]?.length || 0) >= 3 ? '¡Triplete Histórico!' : (effectiveUserClubId && state.clubTitlesHistory?.[effectiveUserClubId]?.length || 0) === 2 ? '¡Doblete!' : '¡Trofeo Conquistado!'}`
+                      )}
                 </div>
               </div>
 
@@ -4587,7 +5835,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                   }}
                   className="w-full sm:w-auto px-7 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm shadow-xl shadow-amber-500/20 cursor-pointer transition-all flex items-center justify-center gap-2"
                 >
-                  <span>優勝記者会見へ進む</span>
+                  <span>{tx('優勝記者会見へ進む', 'Champions Press Conference', 'Ir a Rueda de Prensa de Campeones')}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
@@ -4598,14 +5846,14 @@ export const MatchSimulationView: React.FC<Props> = ({
                   }}
                   className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs sm:text-sm cursor-pointer"
                 >
-                  閉じる (ダッシュボードへ)
+                  {tx('閉じる (ダッシュボードへ)', 'Close (Dashboard)', 'Cerrar (Panel)')}
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* RUNNER-UP MODAL (Requirement 8) */}
+        {/* RUNNER-UP MODAL */}
         {showRunnerUpModal && (
           <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
             <div className="bg-slate-900 border-2 border-slate-700 rounded-3xl max-w-lg w-full p-6 text-center space-y-4 animate-in zoom-in-95">
@@ -4613,10 +5861,14 @@ export const MatchSimulationView: React.FC<Props> = ({
                 🥈
               </div>
               <h3 className="text-xl font-bold text-white">
-                準優勝 (Runner-up)
+                {tx('準優勝 (Runner-up)', 'Runners-Up', 'Subcampeones')}
               </h3>
               <p className="text-xs text-slate-300 leading-relaxed">
-                惜しくも決勝で敗れ、タイトル獲得には届きませんでしたが、大会準優勝という素晴らしい足跡を残しました。
+                {tx(
+                  '惜しくも決勝で敗れ、タイトル獲得には届きませんでしたが、大会準優勝という素晴らしい足跡を残しました。',
+                  'We fell just short in the final, but reaching the showpiece as runners-up remains a proud achievement.',
+                  'Caímos en la final por muy poco, pero alcanzar el subcampeonato sigue siendo un gran logro.'
+                )}
               </p>
               <div className="pt-2">
                 <button
@@ -4625,9 +5877,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                     setShowRunnerUpModal(false);
                     onClose();
                   }}
-                  className="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs"
+                  className="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs cursor-pointer"
                 >
-                  閉じる
+                  {t.close}
                 </button>
               </div>
             </div>
@@ -4641,35 +5893,47 @@ export const MatchSimulationView: React.FC<Props> = ({
             oldPlayer={manualReplaceTarget}
             state={state}
             tactics={tactics}
+            fixtureCompetition={fixture.competition}
+            unavailablePlayerIds={calledUpNationalIdsSet}
+            isNationalMatch={isNationalMatch}
+            eligiblePoolIds={isNationalMatch ? userNationCalledUpIds : undefined}
+            playersRegistry={simPlayers}
+            effectiveClubId={effectiveUserClubId}
             onCompleteReplacement={(newTactics, updatedPlayers) => {
+              // Pre-match replacement modifies match squad (B) ONLY; permanent A remains untouched.
               syncUserAndLiveTactics(newTactics, true);
-              if (matchPhase === 'pre' && onUpdateTactics) {
-                onUpdateTactics(cloneTacticsDeep(newTactics));
-              }
+              setSavedPreMatchFormation(false);
               
               // Re-check eligibility
               const newCheck = finalMatchEligibilityCheck(
                 newTactics.lineup.starters.map(s => s.playerId),
                 newTactics.lineup.bench,
-                state.userClubId || '',
+                effectiveUserClubId,
                 updatedPlayers,
                 state.currentDate,
-                fixture.competition
+                fixture.competition,
+                eligibilityOptions
               );
               setEligibilityResult(newCheck.isEligible ? null : newCheck);
               setManualReplaceTarget(null);
 
               // Re-initialize simulatedResult with new valid lineup
               if (homeClub && awayClub) {
-                const homeTac = isUserHome ? newTactics : awayLiveTacticsRef.current;
-                const awayTac = !isUserHome ? newTactics : homeLiveTacticsRef.current;
-                const newRes = simulateFullMatch(fixture, homeClub, awayClub, isUserHome ? newTactics : homeLiveTacticsRef.current, !isUserHome ? newTactics : awayLiveTacticsRef.current, updatedPlayers, undefined, {
-                  skipAutoSubsForClubId: getSkipAutoSubsClubId(),
-                  initialHomeStarterIds: initialHomeStarterIdsRef.current,
-                  initialAwayStarterIds: initialAwayStarterIdsRef.current
-                });
-                void homeTac;
-                void awayTac;
+                const newRes = simulateFullMatch(
+                  fixture,
+                  homeClub,
+                  awayClub,
+                  isUserHome ? newTactics : homeLiveTacticsRef.current,
+                  !isUserHome ? newTactics : awayLiveTacticsRef.current,
+                  updatedPlayers,
+                  undefined,
+                  {
+                    skipAutoSubsForClubId: getSkipAutoSubsClubId(),
+                    initialHomeStarterIds: initialHomeStarterIdsRef.current,
+                    initialAwayStarterIds: initialAwayStarterIdsRef.current,
+                    fatigueRateMultiplier
+                  }
+                );
                 simulatedResultRef.current = newRes;
                 setSimulatedResult(newRes);
               }

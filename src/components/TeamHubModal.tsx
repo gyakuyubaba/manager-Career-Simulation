@@ -2,7 +2,10 @@ import React, { useState, useMemo } from 'react';
 import { Club, GameWorldState, Player } from '../types/game';
 import { recalculateDynamicMarketValue } from '../engine/valuationEngine';
 import { upsertTransferRumorAndPost } from '../engine/socialRumorEngine';
-import { Check, MessageSquare, Search, Shield, Users, X } from 'lucide-react';
+import { Check, MessageSquare, Search, Shield, Users, X, Globe } from 'lucide-react';
+import { isPlayerUnavailableDueToNationalDuty } from '../engine/nationalTeamEngine';
+import { useI18n } from '../i18n/LanguageContext';
+import { localizeRecoveryState } from '../i18n/translations';
 
 interface Props {
   state: GameWorldState;
@@ -22,6 +25,17 @@ export const TeamHubModal: React.FC<Props> = ({
   onInspectPlayer,
   onClose
 }) => {
+  const { tx, tr, t, language } = useI18n();
+  const localizeRole = (role: Player['squadRole']) => {
+    switch (role) {
+      case '絶対的主力': return tx('絶対的主力', 'Crucial Starter', 'Titular Indiscutible');
+      case '重要選手': return tx('重要選手', 'Important Player', 'Jugador Importante');
+      case 'ローテーション': return tx('ローテーション', 'Rotation', 'Rotación');
+      case '若手・育成枠': return tx('若手・育成枠', 'Prospect / Youth', 'Joven Promesa');
+      case '控え・バックアップ': return tx('控え・バックアップ', 'Backup / Fringe', 'Suplente');
+      default: return tr(role);
+    }
+  };
   const userClub: Club | null = state.userClubId ? state.clubs[state.userClubId] : null;
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [negotiatingPlayerId, setNegotiatingPlayerId] = useState<string | null>(null);
@@ -31,6 +45,7 @@ export const TeamHubModal: React.FC<Props> = ({
   const [chatHistory, setChatHistory] = useState<HubChatEntry[]>([]);
   const [negotiationDone, setNegotiationDone] = useState<boolean>(false);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+  const [statsScope, setStatsScope] = useState<'club' | 'national_team'>('club');
 
   const squadPlayers = useMemo(() => {
     if (!userClub) return [];
@@ -57,7 +72,11 @@ export const TeamHubModal: React.FC<Props> = ({
     setChatHistory([
       {
         sender: 'player',
-        text: `${p.name}（${p.age}歳 / OVR ${p.ovr}）の代理人です。現在の週給は €${p.wage.toLocaleString()}、契約残年数は ${p.contractYears}年、チーム内の役割は「${p.squadRole}」です。契約更新・役割見直しのご提案をお聞かせください。`
+        text: tx(
+          `${p.name}（${p.age}歳 / OVR ${p.ovr}）の代理人です。現在の週給は €${p.wage.toLocaleString()}、契約残年数は ${p.contractYears}年、チーム内の役割は「${localizeRole(p.squadRole)}」です。契約更新・役割見直しのご提案をお聞かせください。`,
+          `I am the agent for ${p.name} (Age ${p.age} / OVR ${p.ovr}). Current wage is €${p.wage.toLocaleString()}/wk with ${p.contractYears} yr(s) left and role "${localizeRole(p.squadRole)}". Let us hear your renewal proposal.`,
+          `Soy el representante de ${p.name} (${p.age} años / OVR ${p.ovr}). Su salario actual es €${p.wage.toLocaleString()}/sem, le quedan ${p.contractYears} año(s) y su rol es "${localizeRole(p.squadRole)}". Escuchamos su propuesta de renovación.`
+        )
       }
     ]);
   };
@@ -74,11 +93,19 @@ export const TeamHubModal: React.FC<Props> = ({
         ...prev,
         {
           sender: 'user',
-          text: `週給 €${proposedWage.toLocaleString()} / 契約${proposedYears}年 / 役割「${proposedRole}」を提案したい。`
+          text: tx(
+            `週給 €${proposedWage.toLocaleString()} / 契約${proposedYears}年 / 役割「${localizeRole(proposedRole)}」を提案したい。`,
+            `We would like to propose €${proposedWage.toLocaleString()}/wk for ${proposedYears} yr(s) with role "${localizeRole(proposedRole)}".`,
+            `Queremos proponer €${proposedWage.toLocaleString()}/sem por ${proposedYears} año(s) con rol "${localizeRole(proposedRole)}".`
+          )
         },
         {
           sender: 'player',
-          text: `クラブの週給予算空き枠（残り €${availableWageRoom.toLocaleString()}/週）を超過しているため、財務部門の承認が得られません。もう少し抑えた金額で再提示してください。`
+          text: tx(
+            `クラブの週給予算空き枠（残り €${availableWageRoom.toLocaleString()}/週）を超過しているため、財務部門の承認が得られません。もう少し抑えた金額で再提示してください。`,
+            `This exceeds the club's remaining wage room (€${availableWageRoom.toLocaleString()}/wk) and will not be approved by finance. Please adjust the offer.`,
+            `Esto supera el margen salarial disponible (€${availableWageRoom.toLocaleString()}/sem) y finanzas no lo aprobará. Por favor, reduzca la oferta.`
+          )
         }
       ]);
       return;
@@ -100,7 +127,11 @@ export const TeamHubModal: React.FC<Props> = ({
 
     const userMsg: HubChatEntry = {
       sender: 'user',
-      text: `新しい条件として週給 €${proposedWage.toLocaleString()}、契約期間 ${proposedYears}年、チーム内役割「${proposedRole}」を提示する。`
+      text: tx(
+        `新しい条件として週給 €${proposedWage.toLocaleString()}、契約期間 ${proposedYears}年、チーム内役割「${localizeRole(proposedRole)}」を提示する。`,
+        `New terms offered: €${proposedWage.toLocaleString()}/wk, ${proposedYears} yr(s), squad role "${localizeRole(proposedRole)}".`,
+        `Nuevas condiciones: €${proposedWage.toLocaleString()}/sem, ${proposedYears} año(s), rol "${localizeRole(proposedRole)}".`
+      )
     };
 
     if (proposedWage < expectedWage * 0.85 || (roleDowngraded && proposedWage <= currentWage)) {
@@ -110,7 +141,11 @@ export const TeamHubModal: React.FC<Props> = ({
         userMsg,
         {
           sender: 'player',
-          text: `${roleDowngraded ? '役割の引き下げが含まれるため慎重にならざるを得ません。' : '選手の評価に見合うもう少し高い週給を希望しています。'} 週給 €${counterWage.toLocaleString()} 前後であれば前向きにサインできます。`
+          text: tx(
+            `${roleDowngraded ? '役割の引き下げが含まれるため慎重にならざるを得ません。' : '選手の評価に見合うもう少し高い週給を希望しています。'} 週給 €${counterWage.toLocaleString()} 前後であれば前向きにサインできます。`,
+            `${roleDowngraded ? 'Because this lowers his squad role, we must be cautious. ' : 'We expect a higher wage matching his value. '}Around €${counterWage.toLocaleString()}/wk would let us sign positively.`,
+            `${roleDowngraded ? 'Al reducir su rol debemos ser cautelosos. ' : 'Esperamos un salario acorde a su nivel. '}Alrededor de €${counterWage.toLocaleString()}/sem sería aceptable para firmar.`
+          )
         }
       ]);
       setProposedWage(counterWage);
@@ -167,10 +202,20 @@ export const TeamHubModal: React.FC<Props> = ({
       userMsg,
       {
         sender: 'player',
-        text: `素晴らしい誠意あるオファーに感謝します！週給 €${proposedWage.toLocaleString()}・${proposedYears}年契約・役割「${proposedRole}」にて合意・サインいたしました！`
+        text: tx(
+          `素晴らしい誠意あるオファーに感謝します！週給 €${proposedWage.toLocaleString()}・${proposedYears}年契約・役割「${localizeRole(proposedRole)}」にて合意・サインいたしました！`,
+          `Thank you for this sincere offer! We have agreed and signed for €${proposedWage.toLocaleString()}/wk over ${proposedYears} yr(s) as "${localizeRole(proposedRole)}"!`,
+          `¡Gracias por esta oferta sincera! ¡Hemos acordado y firmado por €${proposedWage.toLocaleString()}/sem durante ${proposedYears} año(s) como "${localizeRole(proposedRole)}"!`
+        )
       }
     ]);
-    setFeedbackBanner(`${revaluedPlayer.name}との契約・役割交渉が成立しました！`);
+    setFeedbackBanner(
+      tx(
+        `${revaluedPlayer.name}との契約・役割交渉が成立しました！`,
+        `Contract & role agreement completed with ${revaluedPlayer.name}!`,
+        `¡Renovación y acuerdo de rol completados con ${revaluedPlayer.name}!`
+      )
+    );
   };
 
   if (!userClub) return null;
@@ -189,10 +234,10 @@ export const TeamHubModal: React.FC<Props> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-base sm:text-lg font-bold text-white truncate">
-                チームハブ — {userClub.name}
+                {tx('チームハブ', 'Team Hub', 'Centro del Equipo')} — {userClub.name}
               </h3>
               <div className="text-[11px] text-slate-400 font-mono tabular-nums">
-                所属 {squadPlayers.length}名 · 空き週給枠 €{availWage.toLocaleString()} / 週 · 移籍予算 €{(userClub.transferBudget / 1000000).toFixed(1)}M
+                {tx(`所属 ${squadPlayers.length}名`, `${squadPlayers.length} Players`, `${squadPlayers.length} Jugadores`)} · {tx(`空き週給枠 €${availWage.toLocaleString()} / 週`, `Wage Room €${availWage.toLocaleString()}/wk`, `Margen €${availWage.toLocaleString()}/sem`)} · {t.transferBudget} €{(userClub.transferBudget / 1000000).toFixed(1)}M
               </div>
             </div>
           </div>
@@ -201,7 +246,7 @@ export const TeamHubModal: React.FC<Props> = ({
             type="button"
             onClick={onClose}
             className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
-            aria-label="チームハブを閉じる"
+            aria-label={tx('チームハブを閉じる', 'Close Team Hub', 'Cerrar Centro del Equipo')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -222,18 +267,18 @@ export const TeamHubModal: React.FC<Props> = ({
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
                 <div>
                   <span className="text-[10px] text-emerald-400 font-mono uppercase font-bold">
-                    CLUB CONTRACT & ROLE NEGOTIATION
+                    {tx('クラブ契約・役割交渉', 'CLUB CONTRACT & ROLE NEGOTIATION', 'NEGOCIACIÓN DE CONTRATO Y ROL')}
                   </span>
                   <h4 className="text-base font-bold text-white">
-                    {negotiatingPlayer.name} ({negotiatingPlayer.position}, {negotiatingPlayer.age}歳 · OVR {negotiatingPlayer.ovr})
+                    {negotiatingPlayer.name} ({negotiatingPlayer.position}, {tx(`${negotiatingPlayer.age}歳`, `Age ${negotiatingPlayer.age}`, `${negotiatingPlayer.age} años`)} · OVR {negotiatingPlayer.ovr})
                   </h4>
                 </div>
                 <button
                   type="button"
                   onClick={() => setNegotiatingPlayerId(null)}
-                  className="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer whitespace-nowrap"
                 >
-                  選手一覧へ戻る
+                  {tx('選手一覧へ戻る', 'Back to Squad', 'Volver a Plantilla')}
                 </button>
               </div>
 
@@ -251,7 +296,9 @@ export const TeamHubModal: React.FC<Props> = ({
                         }`}
                       >
                         <span className={`text-[10px] font-bold block mb-0.5 ${isUser ? 'text-emerald-300' : 'text-amber-300'}`}>
-                          {isUser ? 'あなた（監督）' : `${negotiatingPlayer.name} / 代理人`}
+                          {isUser
+                            ? tx('あなた（監督）', 'You (Manager)', 'Tú (Mánager)')
+                            : tx(`${negotiatingPlayer.name} / 代理人`, `${negotiatingPlayer.name} / Agent`, `${negotiatingPlayer.name} / Agente`)}
                         </span>
                         <p>{msg.text}</p>
                       </div>
@@ -264,7 +311,7 @@ export const TeamHubModal: React.FC<Props> = ({
               {!negotiationDone && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/70 border border-slate-800 rounded-2xl p-4">
                   <div>
-                    <label className="text-xs font-semibold text-slate-300 block mb-1">提示週給 (€)</label>
+                    <label className="text-xs font-semibold text-slate-300 block mb-1">{tx('提示週給 (€)', 'Proposed Wage (€/wk)', 'Salario Propuesto (€/sem)')}</label>
                     <input
                       type="number"
                       step={1000}
@@ -275,40 +322,40 @@ export const TeamHubModal: React.FC<Props> = ({
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-semibold text-slate-300 block mb-1">契約年数</label>
+                    <label className="text-xs font-semibold text-slate-300 block mb-1">{tx('契約年数', 'Contract Length', 'Duración')}</label>
                     <select
                       value={proposedYears}
                       onChange={e => setProposedYears(Number(e.target.value))}
                       className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 text-xs text-white"
                     >
-                      <option value={1}>1年</option>
-                      <option value={2}>2年</option>
-                      <option value={3}>3年</option>
-                      <option value={4}>4年</option>
-                      <option value={5}>5年</option>
+                      <option value={1}>{tx('1年', '1 Year', '1 Año')}</option>
+                      <option value={2}>{tx('2年', '2 Years', '2 Años')}</option>
+                      <option value={3}>{tx('3年', '3 Years', '3 Años')}</option>
+                      <option value={4}>{tx('4年', '4 Years', '4 Años')}</option>
+                      <option value={5}>{tx('5年', '5 Years', '5 Años')}</option>
                     </select>
                   </div>
                   <div>
-                    <label className="text-xs font-semibold text-slate-300 block mb-1">チーム内役割</label>
+                    <label className="text-xs font-semibold text-slate-300 block mb-1">{tx('チーム内役割', 'Squad Role', 'Rol en Plantilla')}</label>
                     <select
                       value={proposedRole}
                       onChange={e => setProposedRole(e.target.value as Player['squadRole'])}
                       className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 text-xs text-white"
                     >
-                      <option value="絶対的主力">絶対的主力</option>
-                      <option value="重要選手">重要選手</option>
-                      <option value="ローテーション">ローテーション</option>
-                      <option value="若手・育成枠">若手・育成枠</option>
-                      <option value="控え・バックアップ">控え・バックアップ</option>
+                      <option value="絶対的主力">{tx('絶対的主力', 'Crucial Starter', 'Titular Indiscutible')}</option>
+                      <option value="重要選手">{tx('重要選手', 'Important Player', 'Jugador Importante')}</option>
+                      <option value="ローテーション">{tx('ローテーション', 'Rotation', 'Rotación')}</option>
+                      <option value="若手・育成枠">{tx('若手・育成枠', 'Prospect / Youth', 'Joven Promesa')}</option>
+                      <option value="控え・バックアップ">{tx('控え・バックアップ', 'Backup / Fringe', 'Suplente')}</option>
                     </select>
                   </div>
                   <div className="sm:col-span-3 flex justify-end pt-1">
                     <button
                       type="button"
                       onClick={handleSubmitContractProposal}
-                      className="min-h-[44px] px-6 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer shadow-md"
+                      className="min-h-[44px] px-6 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer shadow-md whitespace-nowrap"
                     >
-                      新契約条件を提示する
+                      {tx('新契約条件を提示する', 'Submit Contract Offer', 'Enviar Oferta')}
                     </button>
                   </div>
                 </div>
@@ -317,67 +364,125 @@ export const TeamHubModal: React.FC<Props> = ({
           ) : (
             /* Squad List Overview */
             <>
-              <div className="relative">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  placeholder="選手名・ポジションで絞り込み..."
-                  className="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-2xl pl-10 pr-4 text-xs text-white focus:outline-none focus:border-emerald-500"
-                />
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    placeholder={t.searchPlayers}
+                    className="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-2xl pl-10 pr-4 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-950 border border-slate-800 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setStatsScope('club')}
+                    className={`min-h-[36px] px-3 rounded-xl text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                      statsScope === 'club' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {tx('クラブ成績', 'Club Stats', 'Club')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatsScope('national_team')}
+                    className={`min-h-[36px] px-3 rounded-xl text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                      statsScope === 'national_team' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {tx('代表成績', 'National Stats', 'Selección')}
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {squadPlayers.map(p => (
-                  <div
-                    key={p.id}
-                    className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 flex flex-col justify-between gap-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="px-1.5 py-0.5 rounded bg-blue-950 text-blue-300 text-[10px] font-mono font-bold border border-blue-800">
-                            {p.position}
-                          </span>
-                          <span className="font-bold text-sm text-white truncate">{p.name}</span>
+                {squadPlayers.map(p => {
+                  const isNtAway = isPlayerUnavailableDueToNationalDuty(state, p.id, state.currentDate, false);
+                  const st = statsScope === 'national_team' ? p.nationalStats : p.stats;
+                  const apps = st?.appearances || 0;
+                  const starts = st?.starts || 0;
+                  const subs = st?.subAppearances ?? Math.max(0, apps - starts);
+                  return (
+                    <div
+                      key={p.id}
+                      className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 flex flex-col justify-between gap-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded bg-blue-950 text-blue-300 text-[10px] font-mono font-bold border border-blue-800">
+                              {p.position}
+                            </span>
+                            <span className="font-bold text-sm text-white truncate">{p.name}</span>
+                            {isNtAway && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[10px] font-bold">
+                                <Globe className="w-2.5 h-2.5" /> {tx('代表招集中', 'Intl Duty', 'Convocado')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-400 mt-1 font-mono tabular-nums">
+                            {tx(`${p.age}歳`, `Age ${p.age}`, `${p.age} años`)} · {tx('役割', 'Role', 'Rol')}: <span className="text-slate-200 font-sans">{localizeRole(p.squadRole)}</span> · {tx('信頼', 'Trust', 'Confianza')} {p.managerTrust ?? 75}%
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-400 mt-1 font-mono tabular-nums">
-                          {p.age}歳 · 役割: <span className="text-slate-200 font-sans">{p.squadRole}</span> · 信頼 {p.managerTrust ?? 75}%
+                        <div className="text-right shrink-0">
+                          <div className="text-lg font-mono font-black text-emerald-400 tabular-nums">{p.ovr}</div>
+                          <div className="text-[10px] text-slate-500 font-mono tabular-nums">POT {p.potential}</div>
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-lg font-mono font-black text-emerald-400 tabular-nums">{p.ovr}</div>
-                        <div className="text-[10px] text-slate-500 font-mono tabular-nums">POT {p.potential}</div>
+
+                      <div className="grid grid-cols-5 gap-1.5 py-2 px-2.5 rounded-xl bg-slate-900/80 border border-slate-800/80 text-center text-[10px] font-mono tabular-nums">
+                        <div>
+                          <span className="text-slate-500 block">{tx('出場', 'Apps', 'PJ')}</span>
+                          <span className="text-white font-bold">{apps} <span className="text-slate-500">({starts}/{subs})</span></span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">G / A</span>
+                          <span className="text-emerald-400 font-bold">{st?.goals || 0}/{st?.assists || 0}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">{tx('平均点', 'Avg', 'Prom')}</span>
+                          <span className="text-amber-300 font-bold">{st?.avgRating ? st.avgRating.toFixed(2) : '-'}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">{tx('最高/最低', 'Hi/Lo', 'Máx/Mín')}</span>
+                          <span className="text-slate-200 font-semibold">{st?.highestRating ? st.highestRating.toFixed(1) : '-'}/{st?.lowestRating ? st.lowestRating.toFixed(1) : '-'}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">MOTM</span>
+                          <span className="text-amber-300 font-bold">{st?.motmAwards || 0}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-slate-300 font-mono tabular-nums pt-1 border-t border-slate-800/80">
+                        <span>{t.wage} €{p.wage.toLocaleString()}</span>
+                        <span>STA {p.stamina ?? 75} ({Math.max(0, 100 - Math.round(p.fatigue ?? 0))}%)</span>
+                        <span className="text-slate-400 font-sans text-[10px]">{localizeRecoveryState(p.recoveryState, language)}</span>
+                        <span className="text-emerald-400">€{(p.marketValue / 1000000).toFixed(1)}M</span>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => openContractNegotiation(p)}
+                          className="flex-1 min-h-[44px] px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>{tx('契約・年俸交渉', 'Contract / Role Talk', 'Renovar Contrato')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onInspectPlayer(p)}
+                          className="min-h-[44px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Shield className="w-3.5 h-3.5" />
+                          <span>{tx('詳細', 'Details', 'Detalles')}</span>
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex items-center justify-between text-[11px] text-slate-300 font-mono tabular-nums pt-2 border-t border-slate-800/80">
-                      <span>週給 €{p.wage.toLocaleString()}</span>
-                      <span>残契約 {p.contractYears}年</span>
-                      <span className="text-emerald-400">価値 €{(p.marketValue / 1000000).toFixed(1)}M</span>
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => openContractNegotiation(p)}
-                        className="flex-1 min-h-[44px] px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5" />
-                        <span>契約・年俸交渉</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onInspectPlayer(p)}
-                        className="min-h-[44px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                      >
-                        <Shield className="w-3.5 h-3.5" />
-                        <span>詳細</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}

@@ -339,7 +339,14 @@ export function deriveRealisticHistoricalPositions(
 /**
  * Calculates continuous position proficiency ratio (0.0 to 1.0)
  */
-export function calculatePlayerPositionProficiency(player: {
+export function getPositionGroup(pos: Position): 'GK' | 'DF' | 'MF' | 'FW' {
+  if (pos === 'GK') return 'GK';
+  if (['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(pos)) return 'DF';
+  if (['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(pos)) return 'MF';
+  return 'FW';
+}
+
+type ProficiencyPlayerInput = {
   id?: string;
   name?: string;
   position: Position;
@@ -348,13 +355,28 @@ export function calculatePlayerPositionProficiency(player: {
   preferredPositions?: Position[];
   historicalPositions?: Position[];
   positionProficiency?: Partial<Record<Position, number>>;
-}): Partial<Record<Position, number>> {
+};
+
+export function calculatePlayerPositionProficiency(
+  player: ProficiencyPlayerInput
+): Partial<Record<Position, number>>;
+export function calculatePlayerPositionProficiency(
+  player: ProficiencyPlayerInput,
+  targetPos: Position
+): number;
+export function calculatePlayerPositionProficiency(
+  player: ProficiencyPlayerInput,
+  targetPos?: Position
+): Partial<Record<Position, number>> | number {
   const map: Partial<Record<Position, number>> = {};
 
   // 1. Primary position (100% capacity)
   map[player.position] = 1.0;
 
   if (player.position === 'GK') {
+    if (targetPos) {
+      return targetPos === 'GK' ? 1.0 : 0.25;
+    }
     return map;
   }
 
@@ -432,6 +454,11 @@ export function calculatePlayerPositionProficiency(player: {
   // Specific rule: Shintaro Nago CM proficiency capped at B (<= 0.92)
   if (isNagoShintaro(player)) {
     map.CM = Math.min(map.CM ?? 0.92, 0.92);
+  }
+
+  if (targetPos) {
+    if (targetPos === 'GK') return 0.25;
+    return map[targetPos] ?? (targetPos === player.position ? 1.0 : 0.82);
   }
 
   return map;

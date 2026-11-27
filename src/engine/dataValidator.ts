@@ -1,6 +1,9 @@
-import { Player, Club, GameWorldState, StandingsRow, MatchFixture, TeamTactics, YouthProspect, Position, PlayStyle, PlayerPersonality } from '../types/game';
+import { Player, Club, GameWorldState, StandingsRow, MatchFixture, TeamTactics, YouthProspect, Position, PlayStyle, PlayerPersonality, PlayerCondition } from '../types/game';
 import { deriveRealisticAltPositions } from '../data/playerPositionsHelper';
 import { generateSingleRandomYouthProspect, generateRandomYouthAcademy } from '../data/youthGenerator';
+import { isPlayerSuspendedForCompetition } from './matchEngine';
+import { getPositionFitOvr } from './tacticsEngine';
+import { isType2PlayerUnavailableOnDate } from './scoutEngine';
 
 export interface IntegrityCheckResult {
   isValid: boolean;
@@ -483,119 +486,152 @@ export function autoReplaceIneligiblePlayers(
   bench: string[],
   clubId: string,
   players: Record<string, Player>,
-  currentDate?: string
+  currentDate?: string,
+  competition?: string,
+  unavailablePlayerIds?: Set<string>,
+  options?: { isNationalMatch?: boolean; eligiblePoolIds?: Set<string>; maxBenchSize?: number }
 ): { starters: string[]; bench: string[]; replacedCount: number; vacantCount: number } {
   const currentStarterIds = [...starters];
   let currentBenchIds = [...bench];
   let replacedCount = 0;
   let vacantCount = 0;
 
-  const clubPlayers = Object.values(players).filter(p => p.clubId === clubId);
+  const isEligibleMembership = (p: Player): boolean => {
+    if (options?.eligiblePoolIds && options.eligiblePoolIds.size > 0) {
+      return options.eligiblePoolIds.has(p.id);
+    }
+    if (options?.isNationalMatch) {
+      return true;
+    }
+    return p.clubId === clubId;
+  };
+
+  const clubPlayers = Object.values(players).filter(p => p && isEligibleMembership(p));
 
   const isEligible = (p: Player | undefined): boolean => {
     if (!p) return false;
-    if (p.clubId !== clubId) return false;
+    if (!isEligibleMembership(p)) return false;
     if (p.injury?.isInjured || p.injuryStatus === 'INJURED') return false;
     if (currentDate && p.injuryReturnDate && p.injuryReturnDate > currentDate) return false;
-    if (p.suspension?.isSuspended || (p.suspension?.matchesRemaining || 0) > 0) return false;
+    if (isPlayerSuspendedForCompetition(p, competition).isSuspended) return false;
+    if (p.isType2Registered && isType2PlayerUnavailableOnDate(p, currentDate)) return false;
+    if (unavailablePlayerIds?.has(p.id)) return false;
+    if (!options?.isNationalMatch && p.isLoaned && p.loanClubId && p.loanClubId !== clubId) return false;
     return true;
   };
 
-  const ADAPTABLE_MAP: Record<string, string[]> = {
-    ST: ['CF', 'RW', 'LW', 'CAM'],
-    CF: ['ST', 'CAM', 'RW', 'LW'],
-    LW: ['LM', 'RW', 'ST', 'CAM'],
-    RW: ['RM', 'LW', 'ST', 'CAM'],
-    CAM: ['CM', 'CF', 'LW', 'RW'],
-    CM: ['CDM', 'CAM', 'RM', 'LM'],
-    CDM: ['CM', 'CB'],
-    LM: ['LW', 'LWB', 'CM', 'RM'],
-    RM: ['RW', 'RWB', 'CM', 'LM'],
-    LB: ['LWB', 'CB', 'RB'],
-    RB: ['RWB', 'CB', 'LB'],
-    LWB: ['LB', 'LM'],
-    RWB: ['RB', 'RM'],
-    CB: ['CDM', 'LB', 'RB'],
-    GK: ['GK']
+  const COND_SCORE: Record<PlayerCondition, number> = {
+    pink: 6,
+    red: 3,
+    yellow: 0,
+    cyan: -3,
+    purple: -7,
   };
 
-  const healthyBench = currentBenchIds.map(id => players[id]).filter((p): p is Player => !!p && isEligible(p));
-  const healthyReserves = clubPlayers
-    .filter(p => !currentStarterIds.includes(p.id) && !currentBenchIds.includes(p.id) && isEligible(p))
-    .sort((a, b) => b.ovr - a.ovr);
+  const scoreReplacementCandidate = (p: Player, targetPos: Position): number => {
+    if (targetPos === 'GK' && p.position !== 'GK') return -99999;
+    if (targetPos !== 'GK' && p.position === 'GK') return -99999;
+    const fit = getPositionFitOvr(p, targetPos);
+    const exactBonus = p.position === targetPos ? 12 : p.altPositions?.includes(targetPos) ? 6 : 0;
+    const fatiguePenalty = (p.fatigue || 0) * 0.14;
+    const condBonus = COND_SCORE[p.condition] ?? 0;
+    return fit.effectiveOvr + exactBonus + condBonus - fatiguePenalty - fit.penalty * 2;
+  };
 
-  // 1. Replace ineligible starters
+  const poolCandidates = (excludeIds: Set<string>, targetPos: Position): Player[] => {
+    const isGkSlot = targetPos === 'GK';
+    return clubPlayers
+      .filter(p => !excludeIds.has(p.id) && isEligible(p) && (isGkSlot ? p.position === 'GK' : p.position !== 'GK'))
+      .sort((a, b) => scoreReplacementCandidate(b, targetPos) - scoreReplacementCandidate(a, targetPos));
+  };
+
+  // 1. Replace ineligible starters using full multi-factor scoring (fit + OVR + condition + fatigue)
+  const usedIds = new Set<string>();
   currentStarterIds.forEach((pId, idx) => {
     const p = players[pId];
-    if (!p || !isEligible(p) || p.squadStatus === 'OUT_OF_SQUAD') {
-      const isGkSlot = idx === 0 || p?.position === 'GK';
-      const targetPos = isGkSlot ? 'GK' : (p?.position || 'CM');
-      let candidate: Player | undefined;
-
-      // Priority 1: Exact position bench player
-      const benchExactIdx = healthyBench.findIndex(bp => bp.position === targetPos);
-      if (benchExactIdx !== -1) {
-        candidate = healthyBench.splice(benchExactIdx, 1)[0];
-        currentBenchIds = currentBenchIds.filter(id => id !== candidate!.id);
-      }
-
-      // Priority 2: Adaptable position bench player (Outfield only!)
-      if (!candidate && !isGkSlot) {
-        const adaptable = ADAPTABLE_MAP[targetPos] || [];
-        const benchAdaptIdx = healthyBench.findIndex(bp => bp.position !== 'GK' && adaptable.includes(bp.position));
-        if (benchAdaptIdx !== -1) {
-          candidate = healthyBench.splice(benchAdaptIdx, 1)[0];
-          currentBenchIds = currentBenchIds.filter(id => id !== candidate!.id);
-        }
-      }
-
-      // Priority 3: Suitable reserve player
-      if (!candidate) {
-        const resExactIdx = healthyReserves.findIndex(rp => rp.position === targetPos);
-        if (resExactIdx !== -1) {
-          candidate = healthyReserves.splice(resExactIdx, 1)[0];
-        } else if (!isGkSlot) {
-          const adaptable = ADAPTABLE_MAP[targetPos] || [];
-          const resAdaptIdx = healthyReserves.findIndex(rp => rp.position !== 'GK' && adaptable.includes(rp.position));
-          if (resAdaptIdx !== -1) {
-            candidate = healthyReserves.splice(resAdaptIdx, 1)[0];
-          }
-        }
-      }
-
-      if (candidate) {
-        currentStarterIds[idx] = candidate.id;
-        candidate.squadStatus = 'STARTING';
-        if (p) p.squadStatus = 'OUT_OF_SQUAD';
-        replacedCount++;
-      } else {
-        // Leave vacant if no suitable candidate available
-        currentStarterIds[idx] = '';
-        vacantCount++;
-      }
+    if (p && isEligible(p) && p.squadStatus !== 'OUT_OF_SQUAD') {
+      usedIds.add(pId);
+    } else {
+      currentStarterIds[idx] = '';
     }
   });
 
-  // 2. Remove / replace ineligible bench players
+  currentStarterIds.forEach((pId, idx) => {
+    if (pId) return;
+    const origId = starters[idx];
+    const origP = players[origId];
+    const isGkSlot = idx === 0 || origP?.position === 'GK';
+    const targetPos: Position = isGkSlot ? 'GK' : (origP?.position || 'CM');
+
+    // Prefer eligible bench player first if equally or better suited, else best eligible reserve
+    const benchCands = currentBenchIds
+      .map(id => players[id])
+      .filter((bp): bp is Player => Boolean(bp) && !usedIds.has(bp.id) && isEligible(bp) && (isGkSlot ? bp.position === 'GK' : bp.position !== 'GK'))
+      .sort((a, b) => scoreReplacementCandidate(b, targetPos) - scoreReplacementCandidate(a, targetPos));
+
+    const reserveCands = poolCandidates(usedIds, targetPos);
+    const bestBench = benchCands[0];
+    const bestReserve = reserveCands[0];
+
+    let candidate: Player | undefined;
+    if (bestBench && bestReserve) {
+      candidate = scoreReplacementCandidate(bestReserve, targetPos) > scoreReplacementCandidate(bestBench, targetPos) + 3
+        ? bestReserve
+        : bestBench;
+    } else {
+      candidate = bestBench || bestReserve;
+    }
+
+    if (candidate) {
+      currentStarterIds[idx] = candidate.id;
+      usedIds.add(candidate.id);
+      currentBenchIds = currentBenchIds.filter(id => id !== candidate!.id);
+      candidate.squadStatus = 'STARTING';
+      if (origP) origP.squadStatus = 'OUT_OF_SQUAD';
+      replacedCount++;
+    } else {
+      currentStarterIds[idx] = '';
+      vacantCount++;
+    }
+  });
+
+  // 2. Clean and fill bench strictly with eligible players (NEVER keep suspended/injured on bench)
   const cleanBench: string[] = [];
   currentBenchIds.forEach(pId => {
+    if (usedIds.has(pId)) return;
     const p = players[pId];
     if (p && isEligible(p)) {
       cleanBench.push(pId);
+      usedIds.add(pId);
     } else {
       if (p) p.squadStatus = 'OUT_OF_SQUAD';
       replacedCount++;
-      if (healthyReserves.length > 0) {
-        const replacement = healthyReserves.shift()!;
-        replacement.squadStatus = 'BENCH';
-        cleanBench.push(replacement.id);
-      }
     }
   });
 
+  const healthyReserves = clubPlayers
+    .filter(p => !usedIds.has(p.id) && isEligible(p))
+    .sort((a, b) => {
+      // Ensure 1 GK on bench if none present yet
+      const hasBenchGk = cleanBench.some(id => players[id]?.position === 'GK');
+      if (!hasBenchGk) {
+        if (a.position === 'GK' && b.position !== 'GK') return -1;
+        if (b.position === 'GK' && a.position !== 'GK') return 1;
+      }
+      return (b.ovr - (b.fatigue || 0) * 0.1) - (a.ovr - (a.fatigue || 0) * 0.1);
+    });
+
+  const maxBench = options?.maxBenchSize ?? (options?.isNationalMatch ? 15 : 9);
+  while (cleanBench.length < maxBench && healthyReserves.length > 0) {
+    const replacement = healthyReserves.shift()!;
+    replacement.squadStatus = 'BENCH';
+    cleanBench.push(replacement.id);
+    usedIds.add(replacement.id);
+  }
+
   return {
     starters: currentStarterIds,
-    bench: cleanBench.slice(0, 9),
+    bench: cleanBench.slice(0, maxBench),
     replacedCount,
     vacantCount
   };
@@ -613,7 +649,9 @@ export function executePlayerReplacement(
   players: Record<string, Player>,
   userClubId: string,
   oldPlayerId: string,
-  newPlayerId: string
+  newPlayerId: string,
+  competition?: string,
+  options?: { isNationalMatch?: boolean; eligiblePoolIds?: Set<string> }
 ): { newTactics: TeamTactics; updatedPlayers: Record<string, Player>; success: boolean; message?: string } {
   const oldPlayer = players[oldPlayerId];
   const newPlayer = players[newPlayerId];
@@ -622,17 +660,24 @@ export function executePlayerReplacement(
   }
 
   // Eligibility check on new replacement player
-  if (newPlayer.clubId !== userClubId) {
-    return { newTactics: tactics, updatedPlayers: players, success: false, message: '他クラブ所属の選手は選択できません。' };
+  if (options?.isNationalMatch) {
+    if (options.eligiblePoolIds && options.eligiblePoolIds.size > 0 && !options.eligiblePoolIds.has(newPlayerId)) {
+      return { newTactics: tactics, updatedPlayers: players, success: false, message: '招集メンバー外の選手は選択できません。' };
+    }
+  } else {
+    if (newPlayer.clubId !== userClubId) {
+      return { newTactics: tactics, updatedPlayers: players, success: false, message: '他クラブ所属の選手は選択できません。' };
+    }
+    if (newPlayer.isLoaned && newPlayer.loanClubId !== userClubId) {
+      return { newTactics: tactics, updatedPlayers: players, success: false, message: '他クラブへレンタル中の選手は選択できません。' };
+    }
   }
   if (newPlayer.injury?.isInjured || newPlayer.injuryStatus === 'INJURED') {
     return { newTactics: tactics, updatedPlayers: players, success: false, message: '負傷中の選手は選択できません。' };
   }
-  if (newPlayer.suspension?.isSuspended || (newPlayer.suspension?.matchesRemaining || 0) > 0) {
-    return { newTactics: tactics, updatedPlayers: players, success: false, message: '出場停止中の選手は選択できません。' };
-  }
-  if (newPlayer.isLoaned && newPlayer.loanClubId !== userClubId) {
-    return { newTactics: tactics, updatedPlayers: players, success: false, message: '他クラブへレンタル中の選手は選択できません。' };
+  const suspCheck = isPlayerSuspendedForCompetition(newPlayer, competition);
+  if (suspCheck.isSuspended) {
+    return { newTactics: tactics, updatedPlayers: players, success: false, message: `出場停止中の選手は選択できません。（${suspCheck.reason}）` };
   }
 
   const updatedPlayers = { ...players };
@@ -979,7 +1024,7 @@ export function REPAIR_SAVE_DATA_INTEGRITY(
   const seenMatchIds = new Set<string>();
   const repairedFixtures: MatchFixture[] = [];
 
-  state.fixtures.forEach(f => {
+  (Array.isArray(state.fixtures) ? state.fixtures : []).forEach(f => {
     // Deduplication check
     if (seenMatchIds.has(f.id)) {
       repairsCount++;
@@ -1119,7 +1164,7 @@ export function REPAIR_SAVE_DATA_INTEGRITY(
   Object.values(repairedClubs).forEach(club => {
     if (club.country !== '日本' && !club.isTournamentOnly && (club.league as string) !== 'uefa-tournament' && club.id !== 'free_agent') {
       const playersToEvict: string[] = [];
-      club.playerIds.forEach(pId => {
+      (Array.isArray(club.playerIds) ? club.playerIds : []).forEach(pId => {
         const p = repairedPlayers[pId];
         if (!p) {
           playersToEvict.push(pId);
@@ -1198,16 +1243,16 @@ export function REPAIR_SAVE_DATA_INTEGRITY(
 
   // Ensure all clubs playerIds remove allEvictedPlayerIds
   Object.values(repairedClubs).forEach(c => {
-    c.playerIds = c.playerIds.filter(id => !allEvictedPlayerIds.has(id));
+    c.playerIds = (Array.isArray(c.playerIds) ? c.playerIds : []).filter(id => !allEvictedPlayerIds.has(id));
   });
 
   // Ensure tactics lineups do not have deleted/evicted players
   if (state.tactics?.lineup) {
-    state.tactics.lineup.bench = state.tactics.lineup.bench.filter(id => !allEvictedPlayerIds.has(id));
+    state.tactics.lineup.bench = (Array.isArray(state.tactics.lineup.bench) ? state.tactics.lineup.bench : []).filter(id => !allEvictedPlayerIds.has(id));
     if (state.tactics.lineup.reserves) {
-      state.tactics.lineup.reserves = state.tactics.lineup.reserves.filter(id => !allEvictedPlayerIds.has(id));
+      state.tactics.lineup.reserves = (Array.isArray(state.tactics.lineup.reserves) ? state.tactics.lineup.reserves : []).filter(id => !allEvictedPlayerIds.has(id));
     }
-    state.tactics.lineup.starters = state.tactics.lineup.starters.filter(s => !allEvictedPlayerIds.has(s.playerId));
+    state.tactics.lineup.starters = (Array.isArray(state.tactics.lineup.starters) ? state.tactics.lineup.starters : []).filter(s => !allEvictedPlayerIds.has(s.playerId));
   }
 
   // 3b-2. 5-Day Injury Return Date Auto-Repair: Ensure players past their returnDate are restored to HEALTHY

@@ -79,6 +79,10 @@ export interface ManagerProfile {
   nationalTeamOfferAvailable?: boolean;
   careerStartDate?: string;
   managerAppointmentDate?: string;
+  records?: {
+    winStreakBest?: number;
+    unbeatenStreakBest?: number;
+  };
 }
 
 export interface PlayerRelationship {
@@ -89,6 +93,7 @@ export interface PlayerRelationship {
 export interface PlayerStats {
   appearances: number;
   starts: number;
+  subAppearances?: number;
   minutes: number;
   goals: number;
   assists: number;
@@ -96,6 +101,9 @@ export interface PlayerStats {
   yellowCards: number;
   redCards: number;
   avgRating: number;
+  highestRating?: number;
+  lowestRating?: number;
+  motmAwards?: number;
   saves?: number;
   goalsConceded?: number;
 }
@@ -151,7 +159,7 @@ export interface PlayerInjury {
   daysRemaining?: number;
 }
 
-export type CompetitionCategory = 'league' | 'domestic_cup' | 'ucl' | 'uel' | 'uecl' | 'preseason';
+export type CompetitionCategory = 'league' | 'domestic_cup' | 'ucl' | 'uel' | 'uecl' | 'preseason' | 'national_team';
 
 export interface DetailedSuspensionRecord {
   id: string;
@@ -174,6 +182,7 @@ export interface PlayerSuspension {
   reason?: 'レッドカード' | '累積警告' | string;
   competitionCategory?: CompetitionCategory;
   competitionSuspensions?: Partial<Record<CompetitionCategory, number>>;
+  processedMatchIds?: string[];
   seasonSuspensionCount?: number;
   careerSuspensionCount?: number;
   suspensionHistory?: DetailedSuspensionRecord[];
@@ -191,6 +200,10 @@ export interface Player {
   secondaryPositions?: Position[];
   historicalPositions?: Position[];
   positionProficiency?: Partial<Record<Position, number>>;
+  positionProficiencyProgress?: Partial<Record<Position, number>>;
+  birthCountry?: string;
+  eligibleNationalities?: string[];
+  nationalTeamLockedCode?: string;
   preferredFoot: '右' | '左' | '両足';
   ovr: number;
   initialOvr?: number; // Starting OVR to track season net growth (+1, +2, etc.)
@@ -240,6 +253,14 @@ export interface Player {
   condition: PlayerCondition;
   fatigue: number; // 0 (fresh) - 100 (exhausted)
   stamina?: number; // 60 - 99 natural stamina
+  maxStamina?: number; // 60 - 99 individualized stamina capacity
+  matchStartStamina?: number; // 0 - 100 available stamina at kickoff
+  currentMatchStamina?: number; // 0 - 100 live remaining stamina
+  matchEndStamina?: number; // 0 - 100 stamina immediately after full-time
+  accumulatedFatigue?: number; // 0 - 100 accumulated match congestion fatigue
+  recoveryState?: '万全' | '良好' | '軽度疲労' | '疲労蓄積' | '限界' | string;
+  recentMinutesPlayed?: number; // Total minutes played over last ~14 days
+  recentMatchesCount?: number; // Matches played over last ~6-14 days
   inMatchStamina?: number; // 0 - 100 live during match
   injuryStatus?: 'HEALTHY' | 'INJURED' | 'FIT' | 'DOUBTFUL';
   injuryStartDate?: string;
@@ -299,6 +320,10 @@ export interface Player {
   lastMatchDate?: string;
   recentMatchDates?: string[];
   lastFatigueAppliedFixtureId?: string;
+  nationalStats?: PlayerStats;
+  nationalCareerStats?: PlayerStats;
+  nationalCaps?: number;
+  nationalGoals?: number;
 }
 
 export type SkillCategory = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
@@ -617,11 +642,35 @@ export type AiConnectionStatus =
   | 'generation_error'
   | 'unknown';
 
+export type FrontOfficeTemplateCategory =
+  | 'transfer'
+  | 'finance'
+  | 'player'
+  | 'performance'
+  | 'club_ops'
+  | 'trouble';
+
+export interface FrontOfficeTemplateOption {
+  id: string;
+  category: FrontOfficeTemplateCategory;
+  label: string;
+  promptText: string;
+  available: boolean;
+  metadata?: { targetPlayerId?: string };
+  categoryLabel?: string;
+  title?: string;
+  text?: string;
+  priority?: 'high' | 'normal';
+  badgeText?: string;
+}
+
 export interface FrontOfficeMessageRecord {
   id: string;
   date: string;
   sender: 'manager' | 'front_office';
   text: string;
+  category?: FrontOfficeTemplateCategory;
+  templateId?: string;
   analysisSummary?: string;
   recommendations?: FrontOfficeRecommendation[];
   proposedAction?: FrontOfficeProposedAction;
@@ -717,6 +766,7 @@ export interface Club {
   tactics?: TeamTactics;
   youthFacility?: number;
   trophies?: number;
+  managerName?: string;
 }
 
 export type FormationName = 
@@ -884,16 +934,47 @@ export interface PlayerMatchStatSummary {
   enteredMinute: number;
   exitedMinute: number;
   minutesPlayed: number;
+  playedPosition?: Position;
   goals: number;
   assists: number;
   shots: number;
   shotsOnTarget: number;
   passesCompleted: number;
+  passAccuracy?: number;
+  keyPasses?: number;
+  bigChancesCreated?: number;
+  dribblesCompleted?: number;
+  ballRecoveries?: number;
+  tackles?: number;
+  interceptions?: number;
+  clearances?: number;
+  errorsLeadingToGoal?: number;
   saves: number;
+  goalsConceded?: number;
   yellowCards: number;
   redCards: number;
-  rating: number;
+  rating: number | null;
+  ratingReason?: string;
   cleanSheet: boolean;
+}
+
+export interface MatchAwardEntry {
+  playerId: string;
+  playerName: string;
+  clubId: string;
+  clubName?: string;
+  position?: Position;
+  rating: number;
+  reason: string;
+}
+
+export interface MatchAwardsSummary {
+  motm?: MatchAwardEntry;
+  topRated?: MatchAwardEntry;
+  attackStandout?: MatchAwardEntry;
+  defenseStandout?: MatchAwardEntry;
+  overperformed?: MatchAwardEntry;
+  underperformed?: MatchAwardEntry;
 }
 
 export interface MatchStats {
@@ -908,6 +989,8 @@ export interface MatchStats {
   passesCompleted: [number, number];
   passAccuracy: [number, number];
   playerRatings: Record<string, number>; // playerId -> rating 1.0 - 10.0
+  liveRatingsByMinute?: Record<number, Record<string, number>>;
+  matchAwards?: MatchAwardsSummary;
   substitutions?: MatchSubstitutionRecord[];
   playerMatchStats?: Record<string, PlayerMatchStatSummary>;
 }
@@ -943,6 +1026,8 @@ export interface MatchFixture {
   matchSeed?: number; // Deterministic simulation seed
   homeClubId: string;
   awayClubId: string;
+  homeClubName?: string;
+  awayClubName?: string;
   status: 'upcoming' | 'playing' | 'halftime' | 'finished' | 'scheduled' | 'live';
   homeScore?: number;
   awayScore?: number;
@@ -961,6 +1046,11 @@ export interface MatchFixture {
   winnerClubId?: string;
   resultType?: 'home_win' | 'away_win' | 'draw' | 'pk_home_win' | 'pk_away_win';
   aggregateScore?: { homeScore: number; awayScore: number; homeTotal?: number; awayTotal?: number };
+  isNationalTeamMatch?: boolean;
+  homeNationCode?: string;
+  awayNationCode?: string;
+  nationalCompetitionId?: string;
+  nationalWindowId?: string;
   preSeasonMeta?: {
     tournamentId?: string;
     seasonYear?: number;
@@ -1189,6 +1279,74 @@ export const DEFAULT_DIFFICULTY_SETTINGS: DifficultySettings = {
   managerJobDifficulty: 'normal'
 };
 
+export interface GameSettings {
+  game: {
+    simulationSpeed: 'normal' | 'fast' | 'very_fast' | 'instant';
+    confirmDialogs: boolean;
+    showNumericRatings: boolean;
+    autoSaveEnabled: boolean;
+  };
+  match: {
+    defaultMatchSpeed: 1 | 2 | 4;
+    defaultAutoSub: boolean;
+    instantSkipStopAtHalftime: boolean;
+    showDetailedEvents: boolean;
+    autoTacticalAdvice: boolean;
+  };
+  career: {
+    injuryFrequency: 'low' | 'normal' | 'high';
+    fatigueAccumulationRate: 'low' | 'normal' | 'high';
+    fatigueRecoveryRate: 'slow' | 'normal' | 'fast';
+    transferDifficulty: 'easy' | 'normal' | 'realistic';
+    aiTransferActivity: 'low' | 'normal' | 'high';
+    playerGrowthRate: 'slow' | 'normal' | 'fast';
+    matchGoalRate: 'low' | 'normal' | 'high';
+    managerJobDifficulty: 'lenient' | 'normal' | 'strict';
+  };
+  notifications: {
+    snsAlerts: boolean;
+    newsAlerts: boolean;
+    transferRumors: boolean;
+    frontOfficeAlerts: boolean;
+    nationalTeamAlerts: boolean;
+  };
+  language: 'ja' | 'en' | 'es';
+}
+
+export const DEFAULT_GAME_SETTINGS: GameSettings = {
+  game: {
+    simulationSpeed: 'normal',
+    confirmDialogs: true,
+    showNumericRatings: true,
+    autoSaveEnabled: true
+  },
+  match: {
+    defaultMatchSpeed: 1,
+    defaultAutoSub: true,
+    instantSkipStopAtHalftime: true,
+    showDetailedEvents: true,
+    autoTacticalAdvice: true
+  },
+  career: {
+    injuryFrequency: 'normal',
+    fatigueAccumulationRate: 'normal',
+    fatigueRecoveryRate: 'normal',
+    transferDifficulty: 'normal',
+    aiTransferActivity: 'normal',
+    playerGrowthRate: 'normal',
+    matchGoalRate: 'normal',
+    managerJobDifficulty: 'normal'
+  },
+  notifications: {
+    snsAlerts: true,
+    newsAlerts: true,
+    transferRumors: true,
+    frontOfficeAlerts: true,
+    nationalTeamAlerts: true
+  },
+  language: 'ja'
+};
+
 export interface PreSeasonTournament {
   id: string;
   name: string;
@@ -1351,6 +1509,7 @@ export interface GameWorldState {
   isSacked: boolean;
   autoSubstitutionEnabled?: boolean;
   difficultySettings: DifficultySettings;
+  settings?: GameSettings;
 
   clubs: Record<string, Club>;
   players: Record<string, Player>;
@@ -1474,6 +1633,31 @@ export interface GameWorldState {
   transferRumors?: TransferRumor[];
   transferInterviews?: TransferInterviewRequest[];
   emittedTransferNewsKeys?: string[];
+  processedStatMatchIds?: string[];
+  opponentAnalysisCache?: Record<string, OpponentAnalysisReport>;
+
+  // National Team Manager Career (代表監督キャリア)
+  fifaRankings?: FIFAWorldRankingEntry[];
+  nationalTeams?: Record<string, NationalTeamRecord>;
+  nationalOffers?: NationalTeamOffer[];
+  nationalManager?: NationalTeamManagerState | null;
+  nationalCompetitions?: NationalCompetitionsState;
+  nationalFixtures?: MatchFixture[];
+  nationalInterviews?: NationalInterviewRequest[];
+  internationalWindows?: InternationalMatchWindow[];
+  processedInternationalWindowIds?: string[];
+  lastNationalOfferEvalDate?: string;
+  managerHistory?: {
+    trophiesWon?: Array<{
+      id: string;
+      season: string;
+      competition: string;
+      competitionName: string;
+      clubId: string;
+      clubName: string;
+      date: string;
+    }>;
+  };
 }
 
 export interface ManagerJobOffer {
@@ -1575,4 +1759,266 @@ export interface BallonDorCandidate {
   winProbability: number;
   summary: string;
   points?: number;
+}
+
+// =====================================================================
+// Pre-Match Opponent Analysis (試合前 対戦相手分析)
+// =====================================================================
+export interface OpponentAnalysisReport {
+  fixtureId: string;
+  opponentClubId: string;
+  opponentName: string;
+  updatedDate: string;
+  isNationalTeamMatch?: boolean;
+  confidenceScore: number; // 0-100
+  confidenceLabel: '高' | '中' | '低' | 'High' | 'Medium' | 'Low' | 'Alta' | 'Media' | 'Baja';
+  // 1. 基本戦術 (Basic Tactics)
+  basicTactics: {
+    attackingStyle: string;
+    defensiveStyle: string;
+    buildUpRoute: string;
+    pressingIntensity: string;
+    defensiveLineHeight: string;
+    transitionTendency: string;
+    possessionVsDirect: string;
+    summary: string;
+  };
+  // 2. 攻撃分析 (Attack Analysis)
+  attackAnalysis: {
+    centerVsFlank: string;
+    crossFrequency: string;
+    longBallBehindLine: string;
+    fastBreakVsPossession: string;
+    buildUpRoute: string;
+    highlights: string[];
+  };
+  // 3. 守備分析 (Defense Analysis)
+  defenseAnalysis: {
+    pressTrigger: string;
+    blockHeight: string;
+    markType: string;
+    centralVsFlankProtection: string;
+    counterVulnerability: string;
+    highlights: string[];
+  };
+  // 4. 試合中の戦術変更予測 (In-Match Tactical Shift Predictions)
+  inMatchTacticalShifts: {
+    whenLeading: string;
+    whenTrailing: string;
+    secondHalfPressShift: string;
+    balanceChanges: string;
+    scenarios: string[];
+  };
+  // 5. 後半の交代策予測 (Second-Half Substitution Tendency Predictions)
+  secondHalfSubPredictions: {
+    headline: string;
+    noteDisclaimer: string;
+    offensiveTendency: string;
+    defensiveTendency: string;
+    speedAndHeightTendency: string;
+    fatigueCoverTendency: string;
+    predictedImpactProfiles: string[];
+  };
+  // 6. 相手の弱点と攻略方法 (Weaknesses & Tactical Countermeasures)
+  weaknessesAndCounters: {
+    weaknesses: string[];
+    recommendedAttackRoutes: string[];
+    defensivePrecautions: string[];
+    recommendedTacticalCounters: string[];
+  };
+  confirmedInfo: string[];
+  predictedInfo: string[];
+}
+
+// =====================================================================
+// National Team Manager Career & World Competitions (代表監督キャリア)
+// =====================================================================
+export type ConfederationCode = 'UEFA' | 'CONMEBOL' | 'AFC' | 'CAF' | 'CONCACAF' | 'OFC';
+
+export interface FIFAWorldRankingEntry {
+  nationCode: string;
+  nationName: string;
+  flag: string;
+  confederation: ConfederationCode;
+  points: number;
+  previousPoints?: number;
+  pointDelta?: number;
+  rank: number;
+  previousRank: number;
+  rankDelta: number; // +up, -down
+  matchesPlayed: number;
+  lastWindowRecord?: { wins: number; draws: number; losses: number; matches: number };
+  lastUpdatedDate?: string;
+  recentForm: ('W' | 'D' | 'L')[];
+  history: { date: string; rank: number; points: number }[];
+}
+
+export interface NationalTeamRecord {
+  code: string;
+  name: string;
+  shortName: string;
+  flag: string;
+  confederation: ConfederationCode;
+  primaryColor: string;
+  secondaryColor: string;
+  currentManagerName: string;
+  formation: FormationName;
+  tactics: TeamTactics;
+  squadPlayerIds: string[];
+  announcedPlayerIds?: string[];
+  isSquadAnnounced?: boolean;
+  poolStatus?: 'complete' | 'partial' | 'non_playable_template';
+  reputation: number;
+  expectation: string;
+}
+
+export interface NationalTeamOffer {
+  id: string;
+  date: string;
+  nationCode: string;
+  nationName: string;
+  flag: string;
+  confederation: ConfederationCode;
+  fifaRank: number;
+  currentManagerName: string;
+  squadStrengthOvr: number;
+  targetObjective: string;
+  contractYears: number;
+  offerReason: string;
+  expectedResult: string;
+  tier: 'elite' | 'strong' | 'mid' | 'developing';
+  status: 'pending' | 'accepted_sole' | 'accepted_dual' | 'declined' | 'expired';
+}
+
+export interface InternationalMatchWindow {
+  id: string;
+  label: string;
+  seasonId: string;
+  startDate: string;
+  endDate: string;
+  matchDates: string[];
+  purpose: 'friendly' | 'world_cup_qualifiers' | 'continental_qualifiers' | 'nations_league' | 'world_cup' | 'continental_cup';
+  maxSquadSize: 23 | 26;
+  announcementDeadline: string;
+}
+
+export interface NationalTeamManagerState {
+  activeNationCode: string;
+  nationName: string;
+  flag: string;
+  confederation: ConfederationCode;
+  mode: 'sole' | 'dual';
+  appointedDate: string;
+  contractEndDate: string;
+  targetObjective: string;
+  boardConfidence: number;
+  matchesManaged: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  startingFifaRank: number;
+  trophies: string[];
+  worldCupHistory: { year: number; finish: string; record: string }[];
+  continentalHistory: { year: number; tournamentName: string; finish: string }[];
+  tactics: TeamTactics;
+  calledUpPlayerIds: string[];
+  isSquadAnnounced: boolean;
+  announcedWindowId?: string;
+  status: 'active' | 'resigned' | 'dismissed' | 'expired';
+}
+
+export interface NationalTournamentGroupRow {
+  nationCode: string;
+  nationName: string;
+  flag: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDiff: number;
+  points: number;
+}
+
+export interface NationalTournamentGroup {
+  groupId: string;
+  groupName: string;
+  nationCodes: string[];
+  standings: NationalTournamentGroupRow[];
+}
+
+export interface NationalTournamentStageMatch {
+  id: string;
+  stage: 'qualifiers' | 'group_stage' | 'r16' | 'qf' | 'sf' | 'third_place' | 'final';
+  stageLabel: string;
+  date: string;
+  homeNationCode: string;
+  awayNationCode: string;
+  homeScore?: number;
+  awayScore?: number;
+  winnerNationCode?: string;
+  penaltyHome?: number;
+  penaltyAway?: number;
+  status: 'scheduled' | 'finished';
+  fixtureId?: string;
+}
+
+export interface WorldCupDrawState {
+  year: number;
+  drawDate: string;
+  completed: boolean;
+  pots: { potNumber: 1 | 2 | 3 | 4; nationCodes: string[] }[];
+  groups: NationalTournamentGroup[];
+}
+
+export interface NationalTournamentCompetition {
+  id: string;
+  type: 'world_cup' | 'world_cup_qualifiers' | 'euro' | 'euro_qualifiers' | 'nations_league' | 'asian_cup' | 'asian_cup_qualifiers' | 'afcon' | 'afcon_qualifiers' | 'copa_america' | 'gold_cup' | 'gold_cup_qualifiers' | 'ofc_nations_cup';
+  name: string;
+  confederation?: ConfederationCode | 'FIFA';
+  year: number;
+  startDate: string;
+  endDate: string;
+  status: 'upcoming' | 'draw_completed' | 'qualifiers' | 'group_stage' | 'knockout' | 'completed';
+  groups: NationalTournamentGroup[];
+  matches: NationalTournamentStageMatch[];
+  participantNationCodes: string[];
+  championNationCode?: string;
+  runnerUpNationCode?: string;
+  thirdPlaceNationCode?: string;
+  goldenBootPlayer?: { playerId?: string; playerName: string; nationName: string; goals: number };
+  mvpPlayer?: { playerId?: string; playerName: string; nationName: string; rating: number };
+  drawState?: WorldCupDrawState;
+}
+
+export interface NationalCompetitionsState {
+  worldCups: Record<number, NationalTournamentCompetition>;
+  continentalCups: Record<string, NationalTournamentCompetition>;
+  qualifiers: Record<string, NationalTournamentCompetition>;
+  activeCompetitionId?: string;
+}
+
+export interface NationalInterviewChoice {
+  id: string;
+  label: string;
+  quote: string;
+  moraleDelta: number;
+  confidenceDelta: number;
+  effectSummary: string;
+}
+
+export interface NationalInterviewRequest {
+  id: string;
+  date: string;
+  nationCode: string;
+  topic: 'squad_announcement' | 'omitted_star' | 'world_cup_expectations' | 'post_match_defeat' | 'draw_reaction';
+  question: string;
+  mediaSource: string;
+  choices: NationalInterviewChoice[];
+  status: 'pending' | 'answered';
+  chosenLabel?: string;
+  answerQuote?: string;
 }

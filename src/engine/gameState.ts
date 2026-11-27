@@ -29,7 +29,8 @@ import { calculateCalibratedClubTransferBudget } from './clubBudgetEngine';
 import { ensureSmartphoneState } from './smartphoneEngine';
 import { GROUP_B_TOURNAMENT_CLUBS } from '../data/europeanCompetitionClubs2026';
 import { initializeTournamentCompetitions } from './cupEngine';
-import { normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
+import { ensurePlayerStaminaProfile, normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
+import { ensureNationalWorldState } from './nationalTeamEngine';
 import { 
   saveGameToStorage, 
   loadGameFromStorage, 
@@ -38,6 +39,7 @@ import {
   importSaveDataFromJSON, 
   validateStateIntegrity,
   migrateGameState,
+  normalizeGameSettings,
   PRIMARY_SLOT_ID,
   CURRENT_ROSTER_DATA_VERSION,
   CURRENT_SCHEMA_VERSION
@@ -356,7 +358,7 @@ export function createNewGameWorld(
     }
   });
 
-  return {
+  return ensureNationalWorldState({
     schemaVersion: CURRENT_SCHEMA_VERSION,
     currentDate: initialDate,
     season: '2026/27',
@@ -375,6 +377,8 @@ export function createNewGameWorld(
     isSacked: false,
     autoSubstitutionEnabled: true,
     difficultySettings: difficultySettings || { ...DEFAULT_DIFFICULTY_SETTINGS },
+    settings: normalizeGameSettings(undefined, difficultySettings, true),
+    processedInternationalWindowIds: [],
     clubs,
     players: (() => {
       Object.entries(players).forEach(([id, p]) => {
@@ -390,6 +394,7 @@ export function createNewGameWorld(
         p.positionProficiency = calculatePlayerPositionProficiency(p);
         let enriched = initializePlayerSkills(p);
         enriched = syncPlayerGkAttributes(enriched);
+        enriched = ensurePlayerStaminaProfile(enriched);
         if (!enriched.marketValueHistory || enriched.marketValueHistory.length === 0) {
           enriched.marketValueHistory = [
             {
@@ -413,6 +418,7 @@ export function createNewGameWorld(
     youthAcademy: generateRandomYouthAcademy(manager.nationality === '日本' ? '日本' : 'イングランド', 6),
     careerHistory: [],
     trainingFocus: 'バランス総合',
+    opponentAnalysisCache: {},
     smartphone: ensureSmartphoneState({
       currentDate: initialDate,
       season: '2026/27',
@@ -421,7 +427,7 @@ export function createNewGameWorld(
       players,
       news: [welcomeNews]
     } as GameWorldState).smartphone
-  };
+  });
 }
 
 // -------------------------------------------------------------

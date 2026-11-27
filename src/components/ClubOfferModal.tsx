@@ -18,6 +18,7 @@ import {
   Globe2,
   UserCheck
 } from 'lucide-react';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface Props {
   manager: ManagerProfile;
@@ -51,6 +52,8 @@ const LEAGUES: { id: LeagueKey; name: string; flag: string; count: number }[] = 
 ];
 
 export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, players, onSelectClub, onBackToManagerCreation }) => {
+  const { tx, tr, localizeComp, localizeNat } = useI18n();
+
   const allSelectableClubs = useMemo(() => {
     if (clubs && Object.keys(clubs).length > 50) {
       return CALIBRATED_SELECTABLE_CLUBS.map(c => clubs[c.id] || c).filter(
@@ -108,9 +111,9 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
     const matchLeague = selectedLeague === 'all' || c.league === selectedLeague;
     const q = searchQuery.trim().toLowerCase();
     const matchSearch = q === '' || 
-      c.name.toLowerCase().includes(q) || 
-      c.shortName.toLowerCase().includes(q) ||
-      c.stadiumName.toLowerCase().includes(q);
+      (c.name || '').toLowerCase().includes(q) || 
+      (c.shortName || '').toLowerCase().includes(q) ||
+      (c.stadiumName || '').toLowerCase().includes(q);
     return matchLeague && matchSearch;
   });
 
@@ -150,9 +153,9 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
     }
   };
 
-  const isCurrentJ1 = selectedClub.league === 'j1-league';
-  const isCurrentJ2 = selectedClub.league === 'j2-league';
-  const isCurrentJ3 = selectedClub.league === 'j3-league';
+  const isCurrentJ1 = selectedClub?.league === 'j1-league';
+  const isCurrentJ2 = selectedClub?.league === 'j2-league';
+  const isCurrentJ3 = selectedClub?.league === 'j3-league';
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950 text-slate-100 flex flex-col">
@@ -163,13 +166,21 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
         <div className="text-center mb-5">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-2">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>2026/27 欧州5大リーグ ＋ 明治安田J1・J2・J3（全60クラブ実名選手完全登録）</span>
+            <span>{tx('2026/27 欧州5大リーグ ＋ 明治安田J1・J2・J3（全60クラブ実名選手完全登録）', '2026/27 Top European Leagues + J1, J2 & J3 (Full Authentic Rosters)', '2026/27 Grandes Ligas Europeas + J1, J2 y J3 (Plantillas Reales)')}</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white font-display">
-            監督就任クラブの決定
+            {tx('監督就任クラブの決定', 'Select Your Club', 'Elige tu Club')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl mx-auto">
-            {manager.name}監督（{manager.style} / {manager.specialty}）の招聘を希望するクラブ一覧です。推薦オファーに加え、<span className="text-amber-400 font-bold">26/27 J1百年構想リーグ（全20クラブ）</span>、<span className="text-cyan-400 font-bold">J2（全20クラブ）</span>、<span className="text-emerald-400 font-bold">J3（全20クラブ）</span>および欧州主要リーグから全選手登録済みの状態で自由に就任先を選択できます。
+            {tx(
+              `${manager.name}監督（${manager.style} / ${manager.specialty}）の招聘を希望するクラブ一覧です。推薦オファーに加え、`,
+              `Clubs interested in appointing ${manager.name} (${tr(manager.style)} / ${tr(manager.specialty)}). Choose from recommended offers or browse `,
+              `Clubes interesados en contratar a ${manager.name} (${tr(manager.style)} / ${tr(manager.specialty)}). Elige entre ofertas recomendadas o explora `
+            )}
+            <span className="text-amber-400 font-bold">{tx('26/27 J1百年構想リーグ（全20クラブ）', '26/27 J1 League (20 Clubs)', 'Liga J1 26/27 (20 Clubes)')}</span>、
+            <span className="text-cyan-400 font-bold">{tx('J2（全20クラブ）', 'J2 (20 Clubs)', 'J2 (20 Clubes)')}</span>、
+            <span className="text-emerald-400 font-bold">{tx('J3（全20クラブ）', 'J3 (20 Clubs)', 'J3 (20 Clubes)')}</span>
+            {tx('および欧州主要リーグから全選手登録済みの状態で自由に就任先を選択できます。', ' and top European divisions with full rosters.', ' y las principales ligas europeas con plantillas completas.')}
           </p>
         </div>
 
@@ -178,27 +189,27 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
           <button
             type="button"
             onClick={() => setViewMode('offers')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               viewMode === 'offers'
                 ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
                 : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-850'
             }`}
           >
             <Trophy className="w-4 h-4" />
-            <span>★ 推薦オファー（5クラブ）</span>
+            <span>★ {tx('推薦オファー（5クラブ）', 'Recommended Offers (5)', 'Ofertas Recomendadas (5)')}</span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenJ1Mode}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center gap-2 ${
+            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               viewMode === 'all' && selectedLeague === 'j1-league'
                 ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-lg shadow-amber-400/25 ring-2 ring-amber-300'
                 : 'bg-slate-900 border border-amber-500/40 text-amber-300 hover:bg-amber-950/30 hover:border-amber-400'
             }`}
           >
             <span className="text-base">🇯🇵</span>
-            <span>J1百年構想 (20クラブ)</span>
+            <span>{tx('J1百年構想 (20クラブ)', 'J1 League (20 Clubs)', 'J1 League (20 Clubes)')}</span>
             <span className="px-1.5 py-0.2 rounded bg-amber-950/40 text-[10px] text-amber-900 font-black border border-amber-500/40">
               26/27
             </span>
@@ -207,27 +218,27 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
           <button
             type="button"
             onClick={handleOpenJ2Mode}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center gap-2 ${
+            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               viewMode === 'all' && selectedLeague === 'j2-league'
                 ? 'bg-gradient-to-r from-cyan-400 to-cyan-500 text-slate-950 shadow-lg shadow-cyan-400/25 ring-2 ring-cyan-300'
                 : 'bg-slate-900 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-950/30 hover:border-cyan-400'
             }`}
           >
             <span className="text-base">🇯🇵</span>
-            <span>J2 (20クラブ)</span>
+            <span>{tx('J2 (20クラブ)', 'J2 (20 Clubs)', 'J2 (20 Clubes)')}</span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenJ3Mode}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center gap-2 ${
+            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               viewMode === 'all' && selectedLeague === 'j3-league'
                 ? 'bg-gradient-to-r from-emerald-400 to-emerald-500 text-slate-950 shadow-lg shadow-emerald-400/25 ring-2 ring-emerald-300'
                 : 'bg-slate-900 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/30 hover:border-emerald-400'
             }`}
           >
             <span className="text-base">🇯🇵</span>
-            <span>J3 (20クラブ)</span>
+            <span>{tx('J3 (20クラブ)', 'J3 (20 Clubs)', 'J3 (20 Clubes)')}</span>
           </button>
 
           <button
@@ -240,23 +251,23 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                 if (firstPL) setSelectedClubId(firstPL.id);
               }
             }}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               viewMode === 'all' && selectedLeague !== 'j1-league' && selectedLeague !== 'j2-league' && selectedLeague !== 'j3-league'
                 ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
                 : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-850'
             }`}
           >
             <Globe2 className="w-4 h-4" />
-            <span>欧州・他リーグから選択</span>
+            <span>{tx('欧州・他リーグから選択', 'European & Other Leagues', 'Ligas Europeas y Otras')}</span>
           </button>
 
           {onBackToManagerCreation && (
             <button
               type="button"
               onClick={onBackToManagerCreation}
-              className="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-900/80 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700 transition-all cursor-pointer"
+              className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900/80 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700 transition-all cursor-pointer whitespace-nowrap"
             >
-              ← 監督設定に戻る
+              {tx('← 監督設定に戻る', '← Back to Manager Setup', '← Volver a Perfil')}
             </button>
           )}
         </div>
@@ -265,13 +276,13 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
         {viewMode === 'offers' && (
           <div className="space-y-3 mb-6">
             <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-bold text-slate-400">推薦オファー（代理人が選定した5クラブ）</span>
+              <span className="text-xs font-bold text-slate-400">{tx('推薦オファー（代理人が選定した5クラブ）', 'Recommended Offers (5 Selected Clubs)', 'Ofertas Recomendadas (5 Clubes)')}</span>
               <button 
                 type="button"
                 onClick={handleOpenJ1Mode}
-                className="text-xs text-amber-400 hover:underline flex items-center gap-1 font-semibold"
+                className="text-xs text-amber-400 hover:underline flex items-center gap-1 font-semibold cursor-pointer whitespace-nowrap"
               >
-                <span>J1クラブを探す</span>
+                <span>{tx('J1クラブを探す', 'Browse J1 Clubs', 'Ver Clubes J1')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -281,9 +292,10 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                 const isSelected = club.id === selectedClubId;
                 const isJ1 = club.league === 'j1-league';
                 const tagLabel = 
-                  club.tier === 'Elite' ? '強豪タイトル' :
-                  club.tier === 'Upper' ? '上位争い' :
-                  club.tier === 'Mid' ? '中堅プロジェクト' : '残留＆再建';
+                  club.tier === 'Elite' ? tx('強豪タイトル', 'Title Contender', 'Aspirante al Título') :
+                  club.tier === 'Upper' ? tx('上位争い', 'Top Half / Europe', 'Zona Alta / Europa') :
+                  club.tier === 'Mid' ? tx('中堅プロジェクト', 'Mid-Table Project', 'Proyecto Media Tabla') :
+                  tx('残留＆再建', 'Survival & Rebuild', 'Permanencia y Proyecto');
 
                 return (
                   <div
@@ -314,7 +326,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                         <span className={`text-[10px] font-bold truncate uppercase font-mono px-1.5 py-0.5 rounded ${
                           isJ1 ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-800 text-slate-400'
                         }`}>
-                          {isJ1 ? '🇯🇵 J1 LEAGUE' : club.league.replace('-', ' ')}
+                          {isJ1 ? '🇯🇵 J1 LEAGUE' : localizeComp(club.league)}
                         </span>
                       </div>
 
@@ -323,29 +335,29 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                       </div>
 
                       <div className="text-[11px] text-emerald-400 font-semibold mt-1 font-mono">
-                        補強予算 €{(club.transferBudget / 1000000).toFixed(1)}M
+                        {tx('補強予算', 'Budget', 'Presup.')} €{(club.transferBudget / 1000000).toFixed(1)}M
                       </div>
 
                       <div className="text-[10px] text-slate-400 mt-1 truncate">
-                        本拠地: {club.stadiumName}
+                        {tx('本拠地:', 'Stadium:', 'Estadio:')} {club.stadiumName}
                       </div>
                     </div>
 
-                    <div className="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between">
-                      <span className="text-[10px] text-slate-400">{tagLabel}</span>
+                    <div className="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-slate-400 truncate">{tagLabel}</span>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectClub(club.id);
                         }}
-                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer flex items-center gap-1 ${
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0 ${
                           isSelected
                             ? isJ1 ? 'bg-amber-400 text-slate-950 hover:bg-amber-300' : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                             : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
                         }`}
                       >
-                        <span>就任する</span>
+                        <span>{tx('就任する', 'Join', 'Asumir')}</span>
                         <ArrowRight className="w-3 h-3" />
                       </button>
                     </div>
@@ -372,7 +384,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                     key={lg.id}
                     type="button"
                     onClick={() => handleSelectLeagueTab(lg.id)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
+                    className={`min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
                       isActive
                         ? isJ1
                           ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/25 font-black'
@@ -391,7 +403,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                     }`}
                   >
                     <span>{lg.flag}</span>
-                    <span>{lg.name}</span>
+                    <span>{localizeComp(lg.name)}</span>
                     <span className="text-[10px] opacity-75">({lg.count})</span>
                   </button>
                 );
@@ -405,7 +417,11 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder="クラブ名・略称・スタジアム名で検索 (例: 神戸, 町田, 群馬, 福島, アーセナル)..."
+                placeholder={tx(
+                  'クラブ名・略称・スタジアム名で検索 (例: 神戸, 町田, 群馬, 福島, アーセナル)...',
+                  'Search by club name, short code, or stadium...',
+                  'Buscar por club, abreviatura o estadio...'
+                )}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-4 py-2.5 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
               />
             </div>
@@ -414,7 +430,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-h-72 overflow-y-auto p-1 scrollbar-thin">
               {filteredClubs.length === 0 ? (
                 <div className="col-span-full py-8 text-center text-xs text-slate-500">
-                  該当するクラブが見つかりませんでした。検索条件を変更してください。
+                  {tx('該当するクラブが見つかりませんでした。検索条件を変更してください。', 'No matching clubs found. Please refine your search.', 'No se encontraron clubes. Cambia los criterios de búsqueda.')}
                 </div>
               ) : (
                 filteredClubs.map(c => {
@@ -458,25 +474,25 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                         <div className="text-xs sm:text-sm font-bold text-white truncate">{c.name}</div>
                         <div className="flex items-center justify-between text-[10px] mt-1 font-mono">
                           <span className="text-emerald-400">€{(c.transferBudget / 1000000).toFixed(1)}M</span>
-                          <span className="text-amber-300/90 text-[9px] font-sans">選手 {c.playerIds?.length || 25}名登録済</span>
+                          <span className="text-amber-300/90 text-[9px] font-sans">{tx(`選手 ${c.playerIds?.length || 25}名登録済`, `${c.playerIds?.length || 25} Players`, `${c.playerIds?.length || 25} Jug.`)}</span>
                         </div>
                       </div>
 
-                      <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between">
-                        <span className="text-[9px] text-slate-400">{isJ1 ? 'J1百年構想' : isJ2 ? 'J2' : isJ3 ? 'J3' : c.tier}</span>
+                      <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-1">
+                        <span className="text-[9px] text-slate-400 truncate">{isJ1 ? tx('J1百年構想', 'J1 League', 'J1') : isJ2 ? 'J2' : isJ3 ? 'J3' : c.tier}</span>
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             onSelectClub(c.id);
                           }}
-                          className={`px-2 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
+                          className={`px-2 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                             isSelected
                               ? isJ1 ? 'bg-amber-400 text-slate-950 hover:bg-amber-300' : isJ2 ? 'bg-cyan-400 text-slate-950 hover:bg-cyan-300' : isJ3 ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300' : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                               : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
                           }`}
                         >
-                          就任する →
+                          {tx('就任する →', 'Join →', 'Unirse →')}
                         </button>
                       </div>
                     </div>
@@ -506,7 +522,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                       {selectedClub.name}
                     </h2>
                     <span className="px-2 py-0.5 rounded-md bg-slate-800 text-[11px] text-slate-300 font-medium">
-                      {selectedClub.country}
+                      {localizeNat(selectedClub.country)}
                     </span>
                     <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold uppercase font-mono border ${
                       isCurrentJ1 
@@ -517,12 +533,18 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                             ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                             : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
                     }`}>
-                      {isCurrentJ1 ? '🇯🇵 J1 LEAGUE' : isCurrentJ2 ? '🇯🇵 J2 LEAGUE' : isCurrentJ3 ? '🇯🇵 J3 LEAGUE' : selectedClub.league.replace('-', ' ')}
+                      {isCurrentJ1 ? '🇯🇵 J1 LEAGUE' : isCurrentJ2 ? '🇯🇵 J2 LEAGUE' : isCurrentJ3 ? '🇯🇵 J3 LEAGUE' : localizeComp(selectedClub.league)}
                     </span>
                   </div>
                   <div className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
                     <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                    <span>本拠地: {selectedClub.stadiumName}（収容 {selectedClub.stadiumCapacity.toLocaleString()}人）</span>
+                    <span>
+                      {tx(
+                        `本拠地: ${selectedClub.stadiumName || selectedClub.name}（収容 ${(selectedClub.stadiumCapacity ?? 30000).toLocaleString()}人）`,
+                        `Stadium: ${selectedClub.stadiumName || selectedClub.name} (Capacity ${(selectedClub.stadiumCapacity ?? 30000).toLocaleString()})`,
+                        `Estadio: ${selectedClub.stadiumName || selectedClub.name} (Capacidad ${(selectedClub.stadiumCapacity ?? 30000).toLocaleString()})`
+                      )}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -530,13 +552,13 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
               {/* Salary & Contract Offer */}
               <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 bg-slate-950/60 p-3 sm:p-0 rounded-xl sm:bg-transparent">
                 <div className="text-left sm:text-right">
-                  <div className="text-[10px] text-slate-500 uppercase tracking-wider">提示契約期間</div>
-                  <div className="text-xs sm:text-sm font-semibold text-white">3年契約 (2029年6月まで)</div>
+                  <div className="text-[10px] text-slate-500 uppercase tracking-wider">{tx('提示契約期間', 'Contract Offer', 'Duración Oferta')}</div>
+                  <div className="text-xs sm:text-sm font-semibold text-white">{tx('3年契約 (2029年6月まで)', '3-Year Contract (Until Jun 2029)', 'Contrato de 3 años (Hasta Jun 2029)')}</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[10px] text-slate-500 uppercase tracking-wider">監督年俸オファー</div>
+                  <div className="text-[10px] text-slate-500 uppercase tracking-wider">{tx('監督年俸オファー', 'Annual Salary', 'Salario Anual')}</div>
                   <div className="text-sm sm:text-base font-bold text-emerald-400 font-mono">
-                    €{(selectedClub.tier === 'Elite' ? 3800000 : selectedClub.tier === 'Upper' ? 2200000 : selectedClub.tier === 'Mid' ? 1200000 : 650000).toLocaleString()} /年
+                    €{(selectedClub.tier === 'Elite' ? 3800000 : selectedClub.tier === 'Upper' ? 2200000 : selectedClub.tier === 'Mid' ? 1200000 : 650000).toLocaleString()} {tx('/年', '/yr', '/año')}
                   </div>
                 </div>
               </div>
@@ -547,61 +569,65 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
               <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800">
                 <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
                   <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>移籍補強予算</span>
+                  <span>{tx('移籍補強予算', 'Transfer Budget', 'Presupuesto Fichajes')}</span>
                 </div>
                 <div className="text-lg sm:text-xl font-bold text-white font-mono">
                   €{(selectedClub.transferBudget / 1000000).toFixed(1)}M
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
-                  週給予算: €{(selectedClub.wageBudget / 1000).toFixed(0)}k/週
+                  {tx('週給予算:', 'Wage Budget:', 'Presup. Salarial:')} €{(selectedClub.wageBudget / 1000).toFixed(0)}k{tx('/週', '/wk', '/sem')}
                 </div>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800">
                 <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
                   <Target className="w-3.5 h-3.5 text-blue-400" />
-                  <span>クラブ目標</span>
+                  <span>{tx('クラブ目標', 'Club Target', 'Objetivo del Club')}</span>
                 </div>
                 <div className="text-sm sm:text-base font-bold text-white truncate">
-                  {selectedClub.target}
+                  {tr(selectedClub.target)}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
-                  格付け: {selectedClub.tier} ランク
+                  {tx(`格付け: ${selectedClub.tier} ランク`, `Club Tier: ${selectedClub.tier}`, `Nivel: ${selectedClub.tier}`)}
                 </div>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800">
                 <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
                   <Users className="w-3.5 h-3.5 text-amber-400" />
-                  <span>サポーターの期待</span>
+                  <span>{tx('サポーターの期待', 'Fan Expectation', 'Expectativa Afición')}</span>
                 </div>
                 <div className="text-sm sm:text-base font-bold text-amber-300 truncate">
-                  {selectedClub.fanExpectation}
+                  {tr(selectedClub.fanExpectation)}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
-                  サポーター基盤: 非常に熱狂的
+                  {tx('サポーター基盤: 非常に熱狂的', 'Fanbase: Very Passionate', 'Afición: Muy Apasionada')}
                 </div>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800">
                 <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
                   <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
-                  <span>基本戦術システム</span>
+                  <span>{tx('基本戦術システム', 'Base Formation', 'Formación Base')}</span>
                 </div>
                 <div className="text-sm sm:text-base font-bold text-purple-300 font-mono">
                   {selectedClub.currentFormation}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
-                  クラブ名声度: {selectedClub.reputation} / 100
+                  {tx('クラブ名声度:', 'Reputation:', 'Reputación:')} {selectedClub.reputation} / 100
                 </div>
               </div>
             </div>
 
             {/* Board Project Message */}
             <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800">
-              <div className="text-xs font-bold text-slate-300 mb-1">フロント・取締役会からのメッセージ</div>
+              <div className="text-xs font-bold text-slate-300 mb-1">{tx('フロント・取締役会からのメッセージ', 'Message from the Board', 'Mensaje de la Directiva')}</div>
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                「{manager.name}監督、貴殿の【{manager.style}】の指導方針と【{manager.specialty}】の実績に深く敬意を表します。当クラブが今季掲げる【{selectedClub.target}】を成し遂げるため、チーム編成の全権を委託し、戦力補強とアカデミー改革の全面バックアップをお約束いたします。」
+                {tx(
+                  `「${manager.name}監督、貴殿の【${manager.style}】の指導方針と【${manager.specialty}】の実績に深く敬意を表します。当クラブが今季掲げる【${selectedClub.target}】を成し遂げるため、チーム編成の全権を委託し、戦力補強とアカデミー改革の全面バックアップをお約束いたします。」`,
+                  `"Manager ${manager.name}, we deeply respect your ${tr(manager.style)} philosophy and track record in ${tr(manager.specialty)}. To achieve our seasonal target of '${tr(selectedClub.target)}', we entrust you with full squad authority and pledge complete backing for transfers and academy development."`,
+                  `"Entrenador ${manager.name}, respetamos profundamente su filosofía de ${tr(manager.style)} y su trayectoria en ${tr(manager.specialty)}. Para lograr nuestro objetivo de '${tr(selectedClub.target)}', le confiamos pleno control de la plantilla y respaldo total en fichajes y cantera."`
+                )}
               </p>
             </div>
 
@@ -612,41 +638,43 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-amber-400" />
                     <span className="text-xs sm:text-sm font-bold text-white">
-                      クラブの未来予想図 (Club Vision & Multi-Year Roadmap)
+                      {tx('クラブの未来予想図 (Club Vision & Roadmap)', 'Club Vision & Multi-Year Roadmap', 'Visión del Club y Hoja de Ruta')}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30">
-                      理事会方針: {roadmapPreview.boardPatienceLevel}
+                      {tx('理事会方針:', 'Board Stance:', 'Postura Directiva:')} {tr(roadmapPreview.boardPatienceLevel)}
                     </span>
                     <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300">
-                      {roadmapPreview.division === 2 ? '2部リーグ (昇格挑戦)' : '1部トップリーグ'}
+                      {roadmapPreview.division === 2
+                        ? tx('2部リーグ (昇格挑戦)', '2nd Division (Promotion Push)', '2.ª División (Ascenso)')
+                        : tx('1部トップリーグ', 'Top Flight Division', '1.ª División')}
                     </span>
                   </div>
                 </div>
 
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  {roadmapPreview.overviewPhilosophy}
+                  {tr(roadmapPreview.overviewPhilosophy)}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-emerald-400 font-bold block mb-1">【1年目・短期目標】</span>
-                    <span className="text-xs text-slate-200 leading-snug block">{roadmapPreview.shortTermObjective}</span>
+                    <span className="text-[10px] text-emerald-400 font-bold block mb-1">{tx('【1年目・短期目標】', '[Year 1 · Short-Term]', '[Año 1 · Corto Plazo]')}</span>
+                    <span className="text-xs text-slate-200 leading-snug block">{tr(roadmapPreview.shortTermObjective)}</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-blue-400 font-bold block mb-1">【2年目・中期目標】</span>
-                    <span className="text-xs text-slate-200 leading-snug block">{roadmapPreview.midTermObjective}</span>
+                    <span className="text-[10px] text-blue-400 font-bold block mb-1">{tx('【2年目・中期目標】', '[Year 2 · Mid-Term]', '[Año 2 · Mediano Plazo]')}</span>
+                    <span className="text-xs text-slate-200 leading-snug block">{tr(roadmapPreview.midTermObjective)}</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-amber-400 font-bold block mb-1">【3〜5年後・長期ビジョン】</span>
-                    <span className="text-xs text-slate-200 leading-snug block">{roadmapPreview.longTermObjective}</span>
+                    <span className="text-[10px] text-amber-400 font-bold block mb-1">{tx('【3〜5年後・長期ビジョン】', '[Years 3–5 · Long-Term]', '[Años 3–5 · Largo Plazo]')}</span>
+                    <span className="text-xs text-slate-200 leading-snug block">{tr(roadmapPreview.longTermObjective)}</span>
                   </div>
                 </div>
 
                 <div className="pt-1 text-[11px] text-slate-400 flex items-center gap-1.5">
                   <Target className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>補強方針: {roadmapPreview.transferPolicy}</span>
+                  <span>{tx('補強方針:', 'Transfer Policy:', 'Política de Fichajes:')} {tr(roadmapPreview.transferPolicy)}</span>
                 </div>
               </div>
             )}
@@ -657,12 +685,16 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                 <div className="flex items-center gap-2">
                   <UserCheck className="w-4 h-4 text-emerald-400" />
                   <span className="text-xs sm:text-sm font-bold text-white">
-                    {selectedClub.name} 所属登録選手（2026/27最新登録メンバー 全{clubPlayers.length}名）
+                    {tx(
+                      `${selectedClub.name} 所属登録選手（2026/27最新登録メンバー 全${clubPlayers.length}名）`,
+                      `${selectedClub.name} Registered Squad (${clubPlayers.length} Players)`,
+                      `Plantilla de ${selectedClub.name} (${clubPlayers.length} Jugadores)`
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-[10px] text-slate-400">
                   <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 font-semibold border border-emerald-500/20">
-                    実在選手・背番号・ポジション完全登録済
+                    {tx('実在選手・背番号・ポジション完全登録済', 'Authentic Squad, Numbers & Positions', 'Jugadores, Dorsales y Posiciones Reales')}
                   </span>
                 </div>
               </div>
@@ -690,7 +722,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                         <div className="truncate min-w-0">
                           <span className="text-white font-medium truncate block">{p.name}</span>
                           <span className="text-[10px] text-slate-400 font-mono">
-                            {p.nationality} · {p.age}歳
+                            {localizeNat(p.nationality)} · {tx(`${p.age}歳`, `Age ${p.age}`, `${p.age} años`)}
                           </span>
                         </div>
                       </div>
@@ -715,22 +747,23 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
       </div>
 
       {/* Fixed Sticky Action Bar at Bottom */}
+      {selectedClub && (
       <div className="fixed bottom-0 left-0 right-0 z-50 bg-slate-900/95 border-t border-slate-800 backdrop-blur-md px-4 py-3 sm:py-4 shadow-2xl">
         <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           
-          <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="flex items-center gap-3 w-full sm:w-auto min-w-0">
             <div 
               className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm text-white shrink-0 border border-white/20"
-              style={{ backgroundColor: selectedClub.primaryColor }}
+              style={{ backgroundColor: selectedClub.primaryColor || '#334155' }}
             >
-              {selectedClub.shortName}
+              {selectedClub.shortName || 'CLB'}
             </div>
             <div className="truncate">
               <div className="text-xs text-slate-400 truncate">
-                選択中: <span className="text-white font-bold">{selectedClub.name}</span> ({isCurrentJ1 ? '🇯🇵 J1百年構想リーグ' : isCurrentJ2 ? '🇯🇵 J2リーグ' : isCurrentJ3 ? '🇯🇵 J3リーグ' : selectedClub.league.replace('-', ' ')}) · <span className="text-emerald-400 font-semibold">{clubPlayers.length}名登録済</span>
+                {tx('選択中:', 'Selected:', 'Seleccionado:')} <span className="text-white font-bold">{selectedClub.name}</span> ({isCurrentJ1 ? `🇯🇵 ${localizeComp('J1百年構想リーグ')}` : isCurrentJ2 ? `🇯🇵 ${localizeComp('J2リーグ')}` : isCurrentJ3 ? `🇯🇵 ${localizeComp('J3リーグ')}` : localizeComp(selectedClub.league || '')}) · <span className="text-emerald-400 font-semibold">{tx(`${clubPlayers.length}名登録済`, `${clubPlayers.length} Players`, `${clubPlayers.length} Jugadores`)}</span>
               </div>
               <div className="text-[11px] text-emerald-400 font-mono">
-                補強予算 €{(selectedClub.transferBudget / 1000000).toFixed(1)}M · 提示年俸 €{(selectedClub.tier === 'Elite' ? 3800000 : selectedClub.tier === 'Upper' ? 2200000 : selectedClub.tier === 'Mid' ? 1200000 : 650000).toLocaleString()}
+                {tx('補強予算', 'Budget', 'Presupuesto')} €{((selectedClub.transferBudget ?? 0) / 1000000).toFixed(1)}M · {tx('提示年俸', 'Salary', 'Salario')} €{(selectedClub.tier === 'Elite' ? 3800000 : selectedClub.tier === 'Upper' ? 2200000 : selectedClub.tier === 'Mid' ? 1200000 : 650000).toLocaleString()}
               </div>
             </div>
           </div>
@@ -738,7 +771,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
           <button
             type="button"
             onClick={() => onSelectClub(selectedClub.id)}
-            className={`w-full sm:w-auto px-8 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base transition-all shadow-xl flex items-center justify-center gap-2 cursor-pointer shrink-0 active:scale-[0.98] ${
+            className={`w-full sm:w-auto px-8 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base transition-all shadow-xl flex items-center justify-center gap-2 cursor-pointer shrink-0 active:scale-[0.98] whitespace-nowrap ${
               isCurrentJ1 
                 ? 'bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 shadow-amber-500/25 ring-2 ring-amber-300'
                 : isCurrentJ2
@@ -748,12 +781,13 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                     : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/25'
             }`}
           >
-            <span>{selectedClub.name} の監督就任契約にサインする</span>
+            <span>{tx(`${selectedClub.name} の監督就任契約にサインする`, `Sign Contract with ${selectedClub.name}`, `Firmar Contrato con ${selectedClub.name}`)}</span>
             <ArrowRight className="w-5 h-5 stroke-[2.5]" />
           </button>
 
         </div>
       </div>
+      )}
 
     </div>
   );

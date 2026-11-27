@@ -10,7 +10,17 @@
  * 6. File Export & Import for manual physical backups.
  */
 
-import { GameWorldState, Club, Player, LeagueKey, StandingsRow, DEFAULT_DIFFICULTY_SETTINGS } from '../types/game';
+import {
+  GameWorldState,
+  Club,
+  Player,
+  LeagueKey,
+  StandingsRow,
+  DEFAULT_DIFFICULTY_SETTINGS,
+  DifficultySettings,
+  GameSettings,
+  DEFAULT_GAME_SETTINGS
+} from '../types/game';
 import { ALL_CLUBS, ENABLE_J_LEAGUE } from '../data/clubsData';
 import { J1_20_CLUBS, J2_20_CLUBS, J3_20_CLUBS } from '../data/jLeagueData';
 import { ALL_EUROPEAN_2ND_DIVISION_CLUBS } from '../data/europeanSecondDivisionClubs';
@@ -27,10 +37,15 @@ import { rebalanceExistingSaveClubBudgets } from './clubBudgetEngine';
 import { ensureSmartphoneState } from './smartphoneEngine';
 import { generatePreSeasonInvitations } from './preSeasonEngine';
 import { GROUP_B_TOURNAMENT_CLUBS, resolveEuropeanParticipantIds } from '../data/europeanCompetitionClubs2026';
-import { normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
+import { injectGroupBRostersIntoRegistry } from '../data/europeanGroupBRosters2026';
+import { ensureNationalWorldState } from './nationalTeamEngine';
+import { ensurePlayerStaminaProfile, normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
+import { getSavedLanguage } from '../i18n/translations';
 
-export const CURRENT_SCHEMA_VERSION = 12;
-export const CURRENT_ROSTER_DATA_VERSION = '2026_27_V8_VERIFIED_2026_11';
+import { deduplicateClubShirtNumbers } from '../data/official2026_27RosterPatch';
+
+export const CURRENT_SCHEMA_VERSION = 13;
+export const CURRENT_ROSTER_DATA_VERSION = '2026_27_V9_VERIFIED_2026_11';
 export const APP_CODE_VERSION = '2026.2.6';
 export const DB_NAME = 'FootballManager2026_CareerDB';
 export const DB_VERSION = 1;
@@ -333,11 +348,17 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
     }
   });
 
-  // 3. Ensure domestic clubs have default tactics if missing, and backfill placementMode on user tactics
+  // 2.7 Schema V13: Inject complete 22-25 player rosters for all 51 European Group B clubs & strip any euro_synth_* placeholders
+  if (migrated.clubs && migrated.players) {
+    const groupBInjected = injectGroupBRostersIntoRegistry(migrated.clubs, migrated.players, { onlyIfMissing: true });
+    migrated.clubs = groupBInjected.clubs;
+    migrated.players = groupBInjected.players;
+  }
+
+  // 3. Ensure domestic & Group B clubs have default tactics if missing, and backfill placementMode on user tactics
   if (migrated.clubs && migrated.players) {
     Object.values(migrated.clubs).forEach(club => {
-      if (club.isTournamentOnly || (club.league as string) === 'uefa-tournament') return;
-      if (!club.tactics) {
+      if (!club.tactics && (club.playerIds?.length || 0) >= 11) {
         club.tactics = getDefaultTacticsForClub(club, migrated.players);
       }
     });
@@ -350,6 +371,10 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
     };
   }
   migrated.autoSubstitutionEnabled = migrated.autoSubstitutionEnabled ?? migrated.tactics?.autoSubstitutionEnabled ?? true;
+  migrated.settings = normalizeGameSettings(migrated.settings, migrated.difficultySettings, migrated.autoSubstitutionEnabled);
+  if (!Array.isArray(migrated.processedInternationalWindowIds)) {
+    migrated.processedInternationalWindowIds = [];
+  }
   if (migrated.tournaments && migrated.clubs) {
     const resolvedEuro = resolveEuropeanParticipantIds(migrated.clubs, migrated.europeanQualifications);
     const compMap = {
@@ -490,8 +515,88 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
     };
   }
 
+  // 11. Schema V13: Normalize suspension idempotency fields, position proficiency progress, extended match rating stats, and National Team Career world state
+  if (migrated.players) {
+    Object.entries(migrated.players).forEach(([pId, player]) => {
+      if (!player) return;
+      const prevSusp = player.suspension || { isSuspended: false, matchesRemaining: 0 };
+      const nextCompSusp = { ...(prevSusp.competitionSuspensions || {}) };
+      if (prevSusp.isSuspended && prevSusp.matchesRemaining > 0 && prevSusp.competitionCategory) {
+        if ((nextCompSusp[prevSusp.competitionCategory] || 0) === 0) {
+          nextCompSusp[prevSusp.competitionCategory] = prevSusp.matchesRemaining;
+        }
+      }
+      const prevStats = player.stats || {
+        appearances: 0,
+        starts: 0,
+        minutes: 0,
+        goals: 0,
+        assists: 0,
+        cleanSheets: 0,
+        yellowCards: 0,
+        redCards: 0,
+        avgRating: 0
+      };
+      migrated.players[pId] = ensurePlayerStaminaProfile({
+        ...player,
+        positionProficiencyProgress: player.positionProficiencyProgress ? { ...player.positionProficiencyProgress } : {},
+        suspension: {
+          ...prevSusp,
+          competitionSuspensions: nextCompSusp,
+          processedMatchIds: Array.isArray(prevSusp.processedMatchIds) ? [...prevSusp.processedMatchIds] : []
+        },
+        stats: {
+          ...prevStats,
+          subAppearances: prevStats.subAppearances ?? Math.max(0, (prevStats.appearances || 0) - (prevStats.starts || 0)),
+          motmAwards: prevStats.motmAwards ?? 0,
+          highestRating: prevStats.highestRating,
+          lowestRating: prevStats.lowestRating
+        }
+      });
+    });
+  }
+
+  migrated = ensureNationalWorldState(migrated);
   migrated.schemaVersion = CURRENT_SCHEMA_VERSION;
   return migrated;
+}
+
+export function normalizeGameSettings(
+  raw?: Partial<GameSettings> | null,
+  difficulty?: Partial<DifficultySettings> | null,
+  autoSubFallback?: boolean
+): GameSettings {
+  const savedLang = getSavedLanguage();
+  return {
+    game: {
+      ...DEFAULT_GAME_SETTINGS.game,
+      ...(raw?.game || {})
+    },
+    match: {
+      ...DEFAULT_GAME_SETTINGS.match,
+      defaultAutoSub: autoSubFallback ?? DEFAULT_GAME_SETTINGS.match.defaultAutoSub,
+      ...(raw?.match || {}),
+      instantSkipStopAtHalftime:
+        raw?.match && typeof raw.match.instantSkipStopAtHalftime === 'boolean'
+          ? raw.match.instantSkipStopAtHalftime
+          : true
+    },
+    career: {
+      ...DEFAULT_GAME_SETTINGS.career,
+      ...(difficulty?.injuryFrequency ? { injuryFrequency: difficulty.injuryFrequency } : {}),
+      ...(difficulty?.transferDifficulty ? { transferDifficulty: difficulty.transferDifficulty } : {}),
+      ...(difficulty?.aiTransferActivity ? { aiTransferActivity: difficulty.aiTransferActivity } : {}),
+      ...(difficulty?.playerGrowthRate ? { playerGrowthRate: difficulty.playerGrowthRate } : {}),
+      ...(difficulty?.matchGoalRate ? { matchGoalRate: difficulty.matchGoalRate } : {}),
+      ...(difficulty?.managerJobDifficulty ? { managerJobDifficulty: difficulty.managerJobDifficulty } : {}),
+      ...(raw?.career || {})
+    },
+    notifications: {
+      ...DEFAULT_GAME_SETTINGS.notifications,
+      ...(raw?.notifications || {})
+    },
+    language: raw?.language || savedLang || DEFAULT_GAME_SETTINGS.language
+  };
 }
 
 /**
@@ -620,6 +725,9 @@ export function merge2026_27MasterRosterIntoSave(savedState: GameWorldState): {
     // Prune retired / departed official players removed in the verified 2026/27 master database
     delete nextPlayers[pId];
   });
+
+  // Deduplicate shirt numbers safely without modifying transferred player ownership
+  deduplicateClubShirtNumbers(nextPlayers);
 
   // Re-synchronize each club's playerIds array to prevent duplicate or missing assignments
   const nextClubs: Record<string, Club> = {};
@@ -879,6 +987,28 @@ function harvestLegacyLocalStorage(): GameWorldState | null {
   return null;
 }
 
+function normalizeLoadedStateFields(state: GameWorldState): GameWorldState {
+  let next: GameWorldState = { ...state };
+  next.autoSubstitutionEnabled = next.autoSubstitutionEnabled ?? next.tactics?.autoSubstitutionEnabled ?? true;
+  next.settings = normalizeGameSettings(next.settings, next.difficultySettings, next.autoSubstitutionEnabled);
+  if (next.tactics) {
+    next.tactics = {
+      ...next.tactics,
+      placementMode: next.tactics.placementMode || 'formation',
+      autoSubstitutionEnabled: next.tactics.autoSubstitutionEnabled ?? next.autoSubstitutionEnabled ?? true
+    };
+  }
+  if (!Array.isArray(next.processedInternationalWindowIds)) {
+    next.processedInternationalWindowIds = [];
+  }
+  if (!Array.isArray(next.news)) {
+    next.news = [];
+  }
+  next = ensureSmartphoneState(next);
+  next = ensureNationalWorldState(next);
+  return next;
+}
+
 /**
  * Public asynchronous API to load game state with automatic fallback & recovery
  */
@@ -918,6 +1048,7 @@ export async function loadGameFromStorage(): Promise<{
           migrated = true;
           await saveGameToStorage(state);
         }
+        state = normalizeLoadedStateFields(state);
         const repaired = REPAIR_SAVE_DATA_INTEGRITY(state);
         return { state: repaired.state, source: 'indexeddb_primary', migrated };
       } else {
@@ -936,6 +1067,7 @@ export async function loadGameFromStorage(): Promise<{
           state = merge2026_27MasterRosterIntoSave(state).state;
           await saveGameToStorage(state);
         }
+        state = normalizeLoadedStateFields(state);
         const repaired = REPAIR_SAVE_DATA_INTEGRITY(state);
         return { state: repaired.state, source: 'indexeddb_backup_1', migrated: true };
       }
@@ -952,6 +1084,7 @@ export async function loadGameFromStorage(): Promise<{
           state = merge2026_27MasterRosterIntoSave(state).state;
           await saveGameToStorage(state);
         }
+        state = normalizeLoadedStateFields(state);
         const repaired = REPAIR_SAVE_DATA_INTEGRITY(state);
         return { state: repaired.state, source: 'indexeddb_backup_2', migrated: true };
       }
@@ -1065,6 +1198,7 @@ export function importSaveDataFromJSON(jsonString: string): { success: boolean; 
     if (!saveRosterVer || saveRosterVer !== CURRENT_ROSTER_DATA_VERSION) {
       migratedState = merge2026_27MasterRosterIntoSave(migratedState).state;
     }
+    migratedState = normalizeLoadedStateFields(migratedState);
     migratedState = REPAIR_SAVE_DATA_INTEGRITY(migratedState).state;
     return { success: true, state: migratedState };
   } catch (err: any) {

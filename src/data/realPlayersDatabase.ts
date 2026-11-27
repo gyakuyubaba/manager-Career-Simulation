@@ -101,7 +101,6 @@ export function makeRealPlayer(
   const defending = Math.min(99, Math.max(25, isDef ? ovr + 2 : position === 'CDM' ? ovr : isMid ? ovr - 12 : 35));
   const physical = Math.min(99, Math.max(45, isDef || position === 'ST' ? ovr : ovr - 3));
   const gk = isGk ? ovr : 12;
-  const stamina = Math.min(98, Math.max(68, isMid ? ovr + 3 : isDef ? ovr : ovr - 2) - (age >= 33 ? (age - 32) * 2 : 0));
 
   const profMap = calculatePlayerPositionProficiency({
     id,
@@ -110,7 +109,8 @@ export function makeRealPlayer(
     altPositions: resolvedAltPositions
   });
 
-  const basePlayer: Player = {
+  const baseFatigue = 4 + ((id.charCodeAt(id.length - 1) + shirtNumber * 3) % 13);
+  const rawBasePlayer: Player = {
     id,
     name,
     age,
@@ -137,8 +137,6 @@ export function makeRealPlayer(
     defending,
     physical,
     gk,
-    stamina,
-    inMatchStamina: stamina,
     marketValue,
     wage,
     contractYears: Math.max(1, Math.min(5, 2028 - (2025 - (id.length % 3)))),
@@ -150,7 +148,7 @@ export function makeRealPlayer(
     managerTrust: 85,
     relationships: [],
     condition,
-    fatigue: 5 + (shirtNumber % 12),
+    fatigue: baseFatigue,
     injury: { isInjured: false },
     suspension: { isSuspended: false, matchesRemaining: 0 },
     stats: { appearances: 0, starts: 0, minutes: 0, goals: 0, assists: 0, cleanSheets: 0, yellowCards: 0, redCards: 0, avgRating: 0 },
@@ -163,5 +161,73 @@ export function makeRealPlayer(
     verificationStatus: 'verified'
   };
 
-  return syncPlayerGkAttributes(initializePlayerSkills(basePlayer));
+  const withStamina = ensurePlayerStaminaProfile(rawBasePlayer);
+  return syncPlayerGkAttributes(initializePlayerSkills(withStamina));
+}
+
+export function deriveRecoveryStateLabel(fatigue: number): '万全' | '良好' | '軽度疲労' | '疲労蓄積' | '限界' {
+  const f = Math.max(0, Math.min(100, fatigue || 0));
+  if (f <= 12) return '万全';
+  if (f <= 28) return '良好';
+  if (f <= 48) return '軽度疲労';
+  if (f <= 70) return '疲労蓄積';
+  return '限界';
+}
+
+export function computeIndividualBaseStamina(p: Pick<Player, 'id' | 'name' | 'position' | 'ovr' | 'physical' | 'age' | 'playstyle' | 'personality'>): number {
+  const seedStr = `${p.id || ''}_${p.name || ''}`;
+  let h = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const variance = ((Math.abs(h) % 13) - 6); // -6 .. +6
+
+  if (p.position === 'GK') {
+    const gkBase = Math.round(((p.physical || p.ovr || 72) * 0.55) + 32 + variance * 0.7);
+    return Math.max(60, Math.min(86, gkBase));
+  }
+
+  let roleOffset = 0;
+  if (['LWB', 'RWB', 'CM', 'CDM', 'LM', 'RM'].includes(p.position)) roleOffset = 5;
+  else if (['LB', 'RB', 'LW', 'RW'].includes(p.position)) roleOffset = 3;
+  else if (p.position === 'CAM') roleOffset = 1;
+
+  let styleOffset = 0;
+  if (p.playstyle === 'ボックストゥボックス') styleOffset += 5;
+  else if (['攻撃的SB', 'スピードスター', 'ラインブレイカー'].includes(p.playstyle || '')) styleOffset += 2;
+  else if (['ターゲットマン', 'アンカー'].includes(p.playstyle || '')) styleOffset -= 1;
+
+  if (p.personality === '努力家' || p.personality === 'プロフェッショナル') styleOffset += 2;
+
+  const age = p.age || 25;
+  let ageOffset = 0;
+  if (age <= 20) ageOffset = -2;
+  else if (age <= 27) ageOffset = 2;
+  else if (age <= 30) ageOffset = 0;
+  else if (age <= 33) ageOffset = -3;
+  else ageOffset = -7;
+
+  const physAnchor = p.physical ? Math.round(p.physical * 0.45 + (p.ovr || 72) * 0.50) : (p.ovr || 72);
+  return Math.max(60, Math.min(98, physAnchor + roleOffset + styleOffset + ageOffset + variance));
+}
+
+export function ensurePlayerStaminaProfile(p: Player): Player {
+  const naturalStamina = p.stamina ?? computeIndividualBaseStamina(p);
+  const maxStamina = p.maxStamina ?? naturalStamina;
+  const fatigue = Math.max(0, Math.min(100, Math.round(p.fatigue ?? 0)));
+  const currentAvail = Math.max(0, Math.min(100, 100 - fatigue));
+  return {
+    ...p,
+    stamina: naturalStamina,
+    maxStamina,
+    matchStartStamina: p.matchStartStamina ?? currentAvail,
+    currentMatchStamina: p.currentMatchStamina ?? currentAvail,
+    matchEndStamina: p.matchEndStamina ?? currentAvail,
+    inMatchStamina: p.inMatchStamina ?? currentAvail,
+    accumulatedFatigue: p.accumulatedFatigue ?? fatigue,
+    recoveryState: deriveRecoveryStateLabel(fatigue),
+    recentMinutesPlayed: p.recentMinutesPlayed ?? 0,
+    recentMatchesCount: p.recentMatchesCount ?? (p.recentMatchDates?.length || 0)
+  };
 }

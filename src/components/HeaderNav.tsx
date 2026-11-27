@@ -26,64 +26,87 @@ export const HeaderNav: React.FC<Props> = ({
   isSimulating 
 }) => {
   const [showSkipMenu, setShowSkipMenu] = useState(false);
-  const { language, setLanguage, t } = useI18n();
+  const { language, t, tx } = useI18n();
 
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
+  const activeNt = state.nationalManager?.status === 'active' ? state.nationalManager : null;
+  const activeNtRank = activeNt
+    ? state.fifaRankings?.find(r => r.nationCode === activeNt.activeNationCode)?.rank
+    : undefined;
 
   return (
     <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5">
         <div className="flex items-center justify-between gap-3">
           
-          {/* Zone 1: Manager & Club Wordmark */}
+          {/* Zone 1: Manager & Club / National Team Wordmark */}
           <div className="flex items-center gap-3 min-w-0">
-            {userClub && (
+            {userClub ? (
               <div 
                 className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-sm"
                 style={{ backgroundColor: userClub.primaryColor }}
               >
                 {userClub.shortName}
               </div>
-            )}
+            ) : activeNt ? (
+              <div className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-lg shrink-0">
+                {activeNt.flag}
+              </div>
+            ) : null}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold text-white tracking-tight truncate">
-                  {userClub?.name || (language === 'en' ? 'Unemployed' : language === 'es' ? 'Sin equipo' : 'フリー監督')}
+                  {userClub?.name || (activeNt ? `${activeNt.nationName}代表` : (language === 'en' ? 'Unemployed' : language === 'es' ? 'Sin equipo' : 'フリー監督'))}
                 </span>
+                {activeNt && userClub && (
+                  <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-300 shrink-0 whitespace-nowrap">
+                    {activeNt.flag} {activeNt.nationName}代表兼任
+                  </span>
+                )}
+                {activeNt && !userClub && (
+                  <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-300 shrink-0 whitespace-nowrap">
+                    代表専念
+                  </span>
+                )}
                 <span className="hidden sm:inline-block text-xs text-slate-400">·</span>
                 <span className="hidden sm:inline-block text-xs text-slate-400 truncate">
                   {state.manager.name} ({state.manager.avatar})
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono">
+              <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
                 <Calendar className="w-3 h-3 text-emerald-400 shrink-0" />
                 <span className="text-slate-300 font-semibold">{formatDateJP(state.currentDate)}</span>
                 <span className="text-slate-500">·</span>
                 <span className="text-slate-400">{state.season}</span>
-                <span className="hidden md:inline-block px-2 py-0.5 rounded-full bg-slate-800 text-[10px] font-bold text-slate-300 border border-slate-700/60 font-mono">
-                  2026/27:manager Career Simulation
-                </span>
+                {activeNt && activeNtRank && (
+                  <>
+                    <span className="hidden md:inline-block text-slate-600">·</span>
+                    <span className="hidden md:inline-block text-sky-300 font-bold">
+                      FIFAランク #{activeNtRank}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
 
-          {/* Zone 2: Budgets & Board (Desktop) */}
-          {userClub && (
+          {/* Zone 2: Budgets & Board / National Federation (Desktop) */}
+          {userClub ? (
             <div className="hidden lg:flex items-center gap-5 text-xs text-slate-300">
               <div className="flex items-center gap-1.5">
                 <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{t.transferBudget}:</span>
-                <span className="font-bold text-white font-mono">
+                <span className="font-bold text-white font-mono tabular-nums">
                   €{(userClub.transferBudget / 1000000).toFixed(1)}M
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Activity className="w-3.5 h-3.5 text-blue-400" />
                 <span>{t.boardConfidence}:</span>
-                <span className="font-bold text-emerald-400 font-mono">
+                <span className="font-bold text-emerald-400 font-mono tabular-nums">
                   {state.boardConfidence}%
                 </span>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
                   state.boardConfidence >= 60 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
                   state.boardConfidence >= 40 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
                   state.boardConfidence >= 20 ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' :
@@ -93,12 +116,25 @@ export const HeaderNav: React.FC<Props> = ({
                 </span>
               </div>
               {state.isTransferWindowOpen && (
-                <div className="text-[11px] text-amber-300 font-mono">
-                  {t.transferDeadlineDays} {state.transferWindowClosingDays}日
+                <div className="text-[11px] text-amber-300 font-mono tabular-nums">
+                  {t.transferDeadlineDays} {state.transferWindowClosingDays}{t.daysRemaining}
                 </div>
               )}
             </div>
-          )}
+          ) : activeNt ? (
+            <div className="hidden lg:flex items-center gap-5 text-xs text-slate-300">
+              <div className="flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 text-sky-400" />
+                <span>{tx('協会信任度', 'FA Trust', 'Confianza Fed.')}:</span>
+                <span className="font-bold text-sky-300 font-mono tabular-nums">
+                  {activeNt.boardConfidence}%
+                </span>
+              </div>
+              <div className="text-xs font-mono text-slate-300 tabular-nums">
+                {tx(`${activeNt.wins}勝 ${activeNt.draws}分 ${activeNt.losses}敗`, `${activeNt.wins}W ${activeNt.draws}D ${activeNt.losses}L`)}
+              </div>
+            </div>
+          ) : null}
 
           {/* Zone 3: Date Advance & Skip Controls */}
           <div className="flex items-center gap-2 relative shrink-0">
@@ -166,24 +202,24 @@ export const HeaderNav: React.FC<Props> = ({
 
             {/* Skip Dropdown Menu */}
             {showSkipMenu && (
-              <div className="absolute right-0 top-full mt-2 w-52 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl py-2 z-50">
+              <div className="absolute right-0 top-full mt-2 w-56 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl py-2 z-50">
                 <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800">
-                  一括日程進行（スマートスキップ）
+                  {t.skipMenu}
                 </div>
                 <button
                   type="button"
                   onClick={() => { setShowSkipMenu(false); onFastForward('next_match'); }}
                   className="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-400 transition-colors flex items-center justify-between"
                 >
-                  <span>次の試合まで進む</span>
-                  <span className="text-[10px] text-slate-500">自動停止</span>
+                  <span>{t.skipNextMatch}</span>
+                  <span className="text-[10px] text-slate-500">AUTO</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => { setShowSkipMenu(false); onFastForward('transfer_deadline'); }}
                   className="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-400 transition-colors flex items-center justify-between"
                 >
-                  <span>移籍市場閉幕まで進む</span>
+                  <span>{t.skipDeadline}</span>
                   <span className="text-[10px] text-slate-500">8/31</span>
                 </button>
                 <button
@@ -191,16 +227,16 @@ export const HeaderNav: React.FC<Props> = ({
                   onClick={() => { setShowSkipMenu(false); onFastForward('days_7'); }}
                   className="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-400 transition-colors flex items-center justify-between"
                 >
-                  <span>1週間進む（7日間）</span>
-                  <span className="text-[10px] text-slate-500">+7日</span>
+                  <span>{t.skip7Days}</span>
+                  <span className="text-[10px] text-slate-500">+7d</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => { setShowSkipMenu(false); onFastForward('end_of_month'); }}
                   className="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-400 transition-colors flex items-center justify-between"
                 >
-                  <span>月末まで進む</span>
-                  <span className="text-[10px] text-slate-500">月更新</span>
+                  <span>{t.skipMonthEnd}</span>
+                  <span className="text-[10px] text-slate-500">EOM</span>
                 </button>
 
                 {(onRequestReset || onResetCareer) && (
@@ -218,7 +254,7 @@ export const HeaderNav: React.FC<Props> = ({
                       }}
                       className="w-full text-left px-3.5 py-2 text-xs text-red-400 hover:bg-red-950/40 hover:text-red-300 transition-colors flex items-center justify-between font-semibold cursor-pointer"
                     >
-                      <span>🔄 データ初期化・新規開始</span>
+                      <span>{t.resetGameData}</span>
                     </button>
                   </>
                 )}
