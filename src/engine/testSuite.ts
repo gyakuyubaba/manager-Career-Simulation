@@ -37,15 +37,18 @@ import {
   generateSeasonFixtures,
   generateEuropeanCompetitionsFixtures
 } from './fixtureGenerator';
-import { getDefaultTacticsForClub } from '../data/squadPopulator';
+import { ALL_CLUBS } from '../data/clubsData';
+import { getDefaultTacticsForClub, buildCompletePlayersRegistry } from '../data/squadPopulator';
 import { saveLanguage, getSavedLanguage, TRANSLATIONS } from '../i18n/translations';
 import { 
   merge2026_27MasterRosterIntoSave, 
   CURRENT_ROSTER_DATA_VERSION, 
   CURRENT_SCHEMA_VERSION,
   migrateGameState,
-  normalizeGameSettings
+  normalizeGameSettings,
+  validateStateIntegrity
 } from './storageEngine';
+import { ensureNationalWorldState } from './nationalTeamEngine';
 import { J3_20_CLUBS } from '../data/jLeagueData';
 import { ALL_NEW_4_LEAGUES_CLUBS, REAL_NEW_LEAGUES_STARS } from '../data/europeanNewLeaguesData';
 import { updatePlayerShirtNumber, REPAIR_SAVE_DATA_INTEGRITY, PLAYER_DUPLICATE_CHECK, executePlayerReplacement } from './dataValidator';
@@ -8726,7 +8729,7 @@ export function runAll27Tests(): TestResult[] {
   }
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  // TEST 197: FIFA世界ランキング国際Aマッチ期間終了時一括更新(単発無更新・0試合国変動0)検証
+  // TEST 197: FIFA世界ランキング暫定即時反映＋国際Aマッチ期間終了時公式確定(二重加算防止・0試合国変動0)検証
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   try {
     const s: GameWorldState = JSON.parse(JSON.stringify(baseState));
@@ -8734,7 +8737,7 @@ export function runAll27Tests(): TestResult[] {
     const korBefore = s.fifaRankings!.find(r => r.nationCode === 'KOR')!;
     const braBefore = s.fifaRankings!.find(r => r.nationCode === 'BRA')!;
 
-    // 1. Single NT match applied mid-window (win_2026_sep: 2026-09-20 .. 2026-10-05) must NOT prematurely recalculate FIFA rankings
+    // 1. Single official NT match applied mid-window (win_2026_sep: 2026-09-21 .. 2026-10-06) updates PROVISIONAL points immediately
     const midWindowFx: MatchFixture = {
       id: 'fx_test197_nt_mid',
       competition: 'international_friendly',
@@ -8750,6 +8753,7 @@ export function runAll27Tests(): TestResult[] {
       homeScore: 2,
       awayScore: 0,
       isNationalTeamMatch: true,
+      isOfficialAInternational: true,
       isUserMatch: true
     };
     const afterSingleMatch = applyMatchResultToWorld({
@@ -8757,48 +8761,44 @@ export function runAll27Tests(): TestResult[] {
       nationalFixtures: [midWindowFx]
     }, midWindowFx);
     const jpnAfterMid = afterSingleMatch.fifaRankings!.find(r => r.nationCode === 'JPN')!;
-    const noPrematureUpdate = jpnAfterMid.points === jpnBefore.points;
+    const korAfterMid = afterSingleMatch.fifaRankings!.find(r => r.nationCode === 'KOR')!;
+    const braAfterMid = afterSingleMatch.fifaRankings!.find(r => r.nationCode === 'BRA')!;
+    const provisionalUpdated =
+      jpnAfterMid.points > jpnBefore.points &&
+      korAfterMid.points < korBefore.points &&
+      jpnAfterMid.rankingStatus === 'provisional' &&
+      (jpnAfterMid.provisionalPointsDelta || 0) > 0 &&
+      braAfterMid.points === braBefore.points;
 
-    // 2. End of international window batch recalculation updates JPN & KOR, leaves BRA (0 matches) at pointDelta === 0
-    const batchRes = recalculateFifaRankingsBatch(
-      afterSingleMatch.fifaRankings!,
-      [{ homeNationCode: 'JPN', awayNationCode: 'KOR', homeScore: 2, awayScore: 0, compType: 'international_friendly' }],
-      '2026-10-05'
-    );
-    const jpnAfterBatch = batchRes.rankings.find(r => r.nationCode === 'JPN')!;
-    const korAfterBatch = batchRes.rankings.find(r => r.nationCode === 'KOR')!;
-    const braAfterBatch = batchRes.rankings.find(r => r.nationCode === 'BRA')!;
-
-    const batchUpdatedPlayed =
-      jpnAfterBatch.points > jpnBefore.points &&
-      (jpnAfterBatch.pointDelta || 0) > 0 &&
-      jpnAfterBatch.lastWindowRecord?.wins === 1 &&
-      jpnAfterBatch.lastWindowRecord?.draws === 0 &&
-      jpnAfterBatch.lastWindowRecord?.losses === 0 &&
-      jpnAfterBatch.lastUpdatedDate === '2026-10-05' &&
-      korAfterBatch.points < korBefore.points &&
-      korAfterBatch.lastWindowRecord?.wins === 0 &&
-      korAfterBatch.lastWindowRecord?.losses === 1;
-    const zeroMatchNationUntouched =
-      braAfterBatch.points === braBefore.points &&
-      braAfterBatch.pointDelta === 0;
-
-    // 3. processCompletedInternationalWindows executes once for windows with endDate < currentDate ('2026-10-06' > '2026-10-05')
-    const afterWindowEnd = processCompletedInternationalWindows(afterSingleMatch, '2026-10-06');
+    // 2. End of international window finalizes rankings cleanly WITHOUT double counting provisionally applied match
+    const afterWindowEnd = processCompletedInternationalWindows(afterSingleMatch, '2026-10-07');
     const sepWinProcessed = (afterWindowEnd.processedInternationalWindowIds || []).some(id => id.includes('sep'));
     const jpnProcessed = afterWindowEnd.fifaRankings!.find(r => r.nationCode === 'JPN')!;
+    const braProcessed = afterWindowEnd.fifaRankings!.find(r => r.nationCode === 'BRA')!;
 
-    const passed = noPrematureUpdate && batchUpdatedPlayed && zeroMatchNationUntouched && sepWinProcessed && jpnProcessed.points > jpnBefore.points;
+    const noDoubleCount = Math.abs(jpnProcessed.points - jpnAfterMid.points) < 0.01;
+    const officialConfirmed =
+      jpnProcessed.rankingStatus === 'official' &&
+      jpnProcessed.provisionalPointsDelta === 0 &&
+      jpnProcessed.lastWindowRecord?.wins === 1 &&
+      jpnProcessed.lastWindowRecord?.draws === 0 &&
+      jpnProcessed.lastWindowRecord?.losses === 0 &&
+      jpnProcessed.lastUpdatedDate === '2026-10-06';
+    const zeroMatchNationUntouched =
+      braProcessed.points === braBefore.points &&
+      braProcessed.pointDelta === 0;
+
+    const passed = provisionalUpdated && sepWinProcessed && noDoubleCount && officialConfirmed && zeroMatchNationUntouched;
     results.push({
       id: 'TEST 197',
-      name: 'FIFA世界ランキング国際Aマッチ期間終了時一括更新(単発据置・0試合変動0)検証',
+      name: 'FIFA世界ランキング暫定即時反映・期間終了公式確定(二重加算防止・0試合変動0)検証',
       passed,
       details: passed
-        ? `成功: 試合直後据置(${jpnAfterMid.points})、期間終了時一括更新(JPN +${jpnAfterBatch.pointDelta}pt [${jpnAfterBatch.lastWindowRecord?.wins ?? 0}W-${jpnAfterBatch.lastWindowRecord?.draws ?? 0}D-${jpnAfterBatch.lastWindowRecord?.losses ?? 0}L])・0試合国BRA変動0を確認。`
-        : `失敗: noPrem=${noPrematureUpdate}, batch=${batchUpdatedPlayed}, zeroBra=${zeroMatchNationUntouched}, sepWin=${sepWinProcessed}`
+        ? `成功: 試合直後暫定反映(${jpnAfterMid.points})→期間終了公式確定(${jpnProcessed.points}, [${jpnProcessed.lastWindowRecord?.wins ?? 0}W-${jpnProcessed.lastWindowRecord?.draws ?? 0}D-${jpnProcessed.lastWindowRecord?.losses ?? 0}L])・0試合国BRA変動0を確認。`
+        : `失敗: prov=${provisionalUpdated}, sepWin=${sepWinProcessed}, noDup=${noDoubleCount}, official=${officialConfirmed}, zeroBra=${zeroMatchNationUntouched}`
     });
   } catch (e: any) {
-    results.push({ id: 'TEST 197', name: 'FIFAランキング一括更新検証', passed: false, details: e.message });
+    results.push({ id: 'TEST 197', name: 'FIFAランキング暫定・公式確定検証', passed: false, details: e.message });
   }
 
   return results;
@@ -8853,6 +8853,7 @@ export function runLightweightDiagnostics(state?: GameWorldState): TestResult[] 
 
   try {
     // 2. Fatigue delta engine calculation check
+    const ALL_CLUBS_BY_ID: Record<string, Club> = Object.fromEntries(ALL_CLUBS.map(c => [c.id, c]));
     const sampleClub = Object.values(ALL_CLUBS_BY_ID)[0];
     const sampleIds = sampleClub?.playerIds || [];
     const samplePlayerId = sampleIds[0];
@@ -8861,6 +8862,8 @@ export function runLightweightDiagnostics(state?: GameWorldState): TestResult[] 
         id: samplePlayerId || 'diag_p',
         name: 'Test Player',
         age: 24,
+        birthDate: '2002-05-10',
+        shirtNumber: 8,
         nationality: '日本',
         position: 'CM',
         altPositions: [],
@@ -8879,13 +8882,13 @@ export function runLightweightDiagnostics(state?: GameWorldState): TestResult[] 
         wage: 20000,
         contractYears: 3,
         clubId: sampleClub?.id || 'arsenal',
-        squadRole: 'レギュラー',
+        squadRole: '重要選手',
         isLoaned: false,
-        playstyle: 'ボックス・トゥ・ボックス',
+        playstyle: 'ボックストゥボックス',
         personality: 'プロフェッショナル',
         managerTrust: 75,
         relationships: [],
-        condition: 'green',
+        condition: 'yellow',
         fatigue: 5,
         injury: { isInjured: false },
         suspension: { isSuspended: false, matchesRemaining: 0 },
@@ -8909,6 +8912,7 @@ export function runLightweightDiagnostics(state?: GameWorldState): TestResult[] 
 
   try {
     // 3. Roster database coverage & duplicate verification (no world clone)
+    const ALL_CLUBS_BY_ID: Record<string, Club> = Object.fromEntries(ALL_CLUBS.map(c => [c.id, c]));
     const playersMap = state?.players || buildCompletePlayersRegistry();
     const clubsMap = state?.clubs || ALL_CLUBS_BY_ID;
     const clubList = Object.values(clubsMap).filter(c => c.id !== 'free_agent');

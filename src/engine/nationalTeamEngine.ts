@@ -5,14 +5,19 @@ import {
   GameWorldState,
   InternationalMatchWindow,
   MatchFixture,
+  NationalFriendlyInvitation,
   NationalInterviewRequest,
   NationalTeamManagerState,
   NationalTeamOffer,
   NationalTeamRecord,
   Player,
+  PlayerCondition,
+  Position,
   SmartphoneNewsComment,
   TeamTactics
 } from '../types/game';
+import { isPlayerSuspendedForCompetition } from './matchEngine';
+import { isType2PlayerUnavailableOnDate } from './scoutEngine';
 import {
   createInitialFifaRankings,
   FIFA_NATION_SEEDS,
@@ -34,15 +39,34 @@ function diffIsoDays(a: string, b: string): number {
   return Math.floor((tb - ta) / 86400000);
 }
 
+function addIsoDays(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().split('T')[0];
+}
+
+function seededNationNoise(seedStr: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) / 4294967295;
+}
+
 export function getInternationalMatchWindowsForSeason(seasonStartYear: number): InternationalMatchWindow[] {
   const nextYear = seasonStartYear + 1;
   const isWorldCupYear = nextYear >= 2030 && (nextYear - 2030) % 4 === 0;
   const isEuroCopaYear = nextYear >= 2028 && (nextYear - 2028) % 4 === 0;
   const isAsianAfconGoldYear = nextYear % 2 === 1;
 
-  const juneEndDate = isWorldCupYear || isEuroCopaYear ? `${nextYear}-07-19` : `${nextYear}-06-15`;
-  const juneStartDate = isWorldCupYear || isEuroCopaYear ? `${nextYear}-06-07` : `${nextYear}-06-07`;
-  const juneMaxSquad: 23 | 26 = isWorldCupYear || isEuroCopaYear ? 26 : 23;
+  // Authentic 2026+ FIFA International Match Calendar:
+  // Sep 21 - Oct 6 (max 4), Nov 9 - Nov 17 (max 2), Mar 23 - Mar 31 (max 2), Jun 1 - Jun 9 (max 2; extended to Jul 19 only for major Summer Tournaments)
+  const isMajorSummerTournament = isWorldCupYear || isEuroCopaYear;
+  const juneStartDate = isMajorSummerTournament ? `${nextYear}-06-07` : `${nextYear}-06-01`;
+  const juneEndDate = isMajorSummerTournament ? `${nextYear}-07-19` : `${nextYear}-06-09`;
+  const juneMaxSquad: 23 | 26 = isMajorSummerTournament ? 26 : 23;
   const junePurpose: InternationalMatchWindow['purpose'] = isWorldCupYear
     ? 'world_cup'
     : isEuroCopaYear
@@ -56,9 +80,14 @@ export function getInternationalMatchWindowsForSeason(seasonStartYear: number): 
       id: `win_${seasonStartYear}_sep`,
       label: `${seasonStartYear}年9〜10月 国際Aマッチウィーク`,
       seasonId: `${seasonStartYear}/${String(nextYear).slice(2)}`,
-      startDate: `${seasonStartYear}-09-20`,
-      endDate: `${seasonStartYear}-10-05`,
-      matchDates: [`${seasonStartYear}-09-24`, `${seasonStartYear}-09-28`, `${seasonStartYear}-10-03`],
+      startDate: `${seasonStartYear}-09-21`,
+      endDate: `${seasonStartYear}-10-06`,
+      matchDates: [
+        `${seasonStartYear}-09-24`,
+        `${seasonStartYear}-09-28`,
+        `${seasonStartYear}-10-02`,
+        `${seasonStartYear}-10-05`
+      ],
       purpose: 'nations_league',
       maxSquadSize: 23,
       announcementDeadline: `${seasonStartYear}-09-18`
@@ -67,9 +96,9 @@ export function getInternationalMatchWindowsForSeason(seasonStartYear: number): 
       id: `win_${seasonStartYear}_nov`,
       label: `${seasonStartYear}年11月 国際Aマッチウィーク`,
       seasonId: `${seasonStartYear}/${String(nextYear).slice(2)}`,
-      startDate: `${seasonStartYear}-11-08`,
-      endDate: `${seasonStartYear}-11-16`,
-      matchDates: [`${seasonStartYear}-11-11`, `${seasonStartYear}-11-15`],
+      startDate: `${seasonStartYear}-11-09`,
+      endDate: `${seasonStartYear}-11-17`,
+      matchDates: [`${seasonStartYear}-11-12`, `${seasonStartYear}-11-16`],
       purpose: 'world_cup_qualifiers',
       maxSquadSize: 23,
       announcementDeadline: `${seasonStartYear}-11-06`
@@ -83,7 +112,7 @@ export function getInternationalMatchWindowsForSeason(seasonStartYear: number): 
       matchDates: [`${nextYear}-03-26`, `${nextYear}-03-30`],
       purpose: 'continental_qualifiers',
       maxSquadSize: 23,
-      announcementDeadline: `${nextYear}-03-21`
+      announcementDeadline: `${nextYear}-03-20`
     },
     {
       id: `win_${nextYear}_jun`,
@@ -97,10 +126,10 @@ export function getInternationalMatchWindowsForSeason(seasonStartYear: number): 
       endDate: juneEndDate,
       matchDates: isWorldCupYear
         ? [`${nextYear}-06-12`, `${nextYear}-06-17`, `${nextYear}-06-22`]
-        : [`${nextYear}-06-10`, `${nextYear}-06-14`],
+        : [`${nextYear}-06-04`, `${nextYear}-06-08`],
       purpose: junePurpose,
       maxSquadSize: juneMaxSquad,
-      announcementDeadline: `${nextYear}-06-03`
+      announcementDeadline: isMajorSummerTournament ? `${nextYear}-06-03` : `${nextYear}-05-29`
     }
   ];
 }
@@ -116,17 +145,21 @@ export function ensureInternationalWindowsForDate(
   dateStr: string
 ): InternationalMatchWindow[] {
   const seasonStart = getSeasonStartYearForDate(dateStr);
-  const base = [...(existing || [])];
-  const ids = new Set(base.map(w => w.id));
-  for (const yr of [seasonStart, seasonStart + 1]) {
+  const byId = new Map<string, InternationalMatchWindow>();
+  (existing || []).forEach(w => {
+    byId.set(w.id, w);
+  });
+  for (const yr of [seasonStart - 1, seasonStart, seasonStart + 1]) {
     for (const w of getInternationalMatchWindowsForSeason(yr)) {
-      if (!ids.has(w.id)) {
-        base.push(w);
-        ids.add(w.id);
+      const prev = byId.get(w.id);
+      if (!prev) {
+        byId.set(w.id, w);
+      } else if (prev.endDate >= dateStr && (prev.startDate !== w.startDate || prev.endDate !== w.endDate)) {
+        byId.set(w.id, w);
       }
     }
   }
-  return base.sort((a, b) => a.startDate.localeCompare(b.startDate));
+  return Array.from(byId.values()).sort((a, b) => a.startDate.localeCompare(b.startDate));
 }
 
 export function ensureNationalWorldState(state: GameWorldState): GameWorldState {
@@ -159,7 +192,9 @@ export function ensureNationalWorldState(state: GameWorldState): GameWorldState 
     nationalFixtures: state.nationalFixtures || [],
     nationalInterviews: state.nationalInterviews || [],
     internationalWindows,
-    processedInternationalWindowIds: state.processedInternationalWindowIds || []
+    processedInternationalWindowIds: state.processedInternationalWindowIds || [],
+    processedFifaMatchIds: state.processedFifaMatchIds || [],
+    nationalFriendlyInvitations: state.nationalFriendlyInvitations || []
   };
 }
 
@@ -322,9 +357,10 @@ export function evaluateNationalTeamOffers(
   const existingPendingCodes = new Set(
     (synced.nationalOffers || []).filter(o => o.status === 'pending').map(o => o.nationCode)
   );
+  const cooldownMap = synced.declinedNationalOffers || {};
 
   // ONLY allow complete-pool playable nations!
-  const eligibleNations = Object.values(synced.nationalTeams || {}).filter(nt => {
+  const baseEligible = Object.values(synced.nationalTeams || {}).filter(nt => {
     if (nt.poolStatus !== 'complete') return false;
     const poolCheck = checkNationalPoolCompleteness(nt.code, synced.players);
     if (!poolCheck.isComplete) return false;
@@ -342,6 +378,13 @@ export function evaluateNationalTeamOffers(
     return true;
   });
 
+  // Prefer nations NOT on decline/resignation cooldown; only fall back if every single nation is cooling down
+  const nonCooldownNations = baseEligible.filter(nt => {
+    const until = cooldownMap[nt.code];
+    return !until || currentDate >= until;
+  });
+  const eligibleNations = nonCooldownNations.length > 0 ? nonCooldownNations : baseEligible;
+
   if (eligibleNations.length === 0) {
     return {
       ...synced,
@@ -349,10 +392,41 @@ export function evaluateNationalTeamOffers(
     };
   }
 
-  const picked = [...eligibleNations]
-    .sort((a, b) => Math.abs(b.reputation - Math.min(92, achievementScore - 4)) - Math.abs(a.reputation - Math.min(92, achievementScore - 4)))
-    .reverse()
-    .slice(0, 2);
+  // Diverse federation & vacancy-weighted selection (prevents locking onto the same 2 nations)
+  const targetRep = Math.min(92, Math.max(70, achievementScore - 4));
+  const evalCycleSeed = `${currentDate}_${mgr.matchesManaged}_${totalTrophies}_${(synced.nationalOffers || []).length}`;
+  const scoredNations = eligibleNations.map(nt => {
+    const repDiff = Math.abs(nt.reputation - targetRep);
+    const fitScore = Math.max(0, 28 - repDiff * 1.4);
+    const rankNum = rankingsByCode.get(nt.code)?.rank || 35;
+    const vacancyBonus = nt.reputation >= 85 ? (totalTrophies >= 2 ? 12 : 4) : nt.reputation >= 78 ? 9 : 7;
+    const varietyNoise = seededNationNoise(`${nt.code}_${evalCycleSeed}`) * 24;
+    const rankSpread = rankNum <= 12 ? 4 : rankNum <= 30 ? 6 : 5;
+    return {
+      nt,
+      score: fitScore + vacancyBonus + rankSpread + varietyNoise
+    };
+  });
+  scoredNations.sort((a, b) => b.score - a.score);
+
+  const picked: typeof eligibleNations = [];
+  const usedConfeds = new Set<string>();
+  for (const item of scoredNations) {
+    if (picked.length >= 2) break;
+    // Pick first highest scorer, then prefer a second nation from a different confederation if possible
+    if (picked.length === 0 || !usedConfeds.has(item.nt.confederation)) {
+      picked.push(item.nt);
+      usedConfeds.add(item.nt.confederation);
+    }
+  }
+  if (picked.length < 2) {
+    for (const item of scoredNations) {
+      if (picked.length >= 2) break;
+      if (!picked.some(p => p.code === item.nt.code)) {
+        picked.push(item.nt);
+      }
+    }
+  }
 
   const newOffers: NationalTeamOffer[] = picked.map((nt, idx) => {
     const rankEntry = rankingsByCode.get(nt.code);
@@ -406,13 +480,20 @@ export function evaluateNationalTeamOffers(
   };
 }
 
+export function getWindowMaxMatches(windowId: string, purpose?: InternationalMatchWindow['purpose']): number {
+  if (purpose === 'world_cup' || purpose === 'continental_cup') return 6;
+  if (windowId.includes('_sep')) return 4;
+  return 2;
+}
+
 export function buildScheduledNationalFixturesForNation(
   state: GameWorldState,
   nationCode: string
 ): MatchFixture[] {
   const existingFixtures = [...(state.nationalFixtures || [])];
   const existingKeys = new Set(existingFixtures.map(f => `${f.date}_${f.homeNationCode}_${f.awayNationCode}`));
-  const windows = (state.internationalWindows || []).filter(w => w.endDate >= (state.currentDate || '2026-07-01'));
+  const currentDate = state.currentDate || '2026-07-01';
+  const windows = (state.internationalWindows || []).filter(w => w.endDate >= currentDate);
   const rankings = state.fifaRankings || [];
   const nationSeed = getNationSeed(nationCode);
   const nationRecord = state.nationalTeams?.[nationCode];
@@ -421,15 +502,23 @@ export function buildScheduledNationalFixturesForNation(
   const added: MatchFixture[] = [];
   const otherNations = FIFA_NATION_SEEDS.filter(n => n.code !== nationCode);
 
-  for (const win of windows.slice(0, 4)) {
-    win.matchDates.forEach((mDate, mIdx) => {
-      if (mDate < (state.currentDate || '2026-07-01')) return;
+  for (const win of windows.slice(0, 6)) {
+    // Keep designated friendly slots open for incoming friendly invitations ("対戦国申し込み")!
+    // Official qualification / Nations League windows populate competitive matchdays while leaving open friendly slots.
+    const officialDatesLimit =
+      win.purpose === 'friendly'
+        ? 0
+        : win.id.includes('_sep')
+          ? Math.min(3, Math.max(2, win.matchDates.length - 1))
+          : Math.min(1, win.matchDates.length);
+
+    win.matchDates.slice(0, officialDatesLimit).forEach((mDate, mIdx) => {
+      if (mDate < currentDate) return;
       const alreadyOnDate = existingFixtures.some(
         f => f.date === mDate && (f.homeNationCode === nationCode || f.awayNationCode === nationCode)
       );
       if (alreadyOnDate) return;
 
-      // Prefer same-confederation opponents for qualifiers / nations league, mixed for friendlies
       const pool =
         win.purpose === 'nations_league' || win.purpose === 'continental_qualifiers'
           ? otherNations.filter(n => n.confederation === nationSeed.confederation)
@@ -458,7 +547,7 @@ export function buildScheduledNationalFixturesForNation(
 
       added.push({
         id: `nt_fx_${mDate}_${homeCode}_${awayCode}`,
-        competition: win.purpose === 'friendly' ? 'friendly' : 'world_cup_qualifiers',
+        competition: win.purpose === 'friendly' ? 'international_friendly' : win.purpose,
         competitionName: `${compLabel} (${oppRank ? `FIFA #${oppRank.rank}` : opp.confederation})`,
         date: mDate,
         homeClubId: `nt_${homeCode}`,
@@ -468,6 +557,7 @@ export function buildScheduledNationalFixturesForNation(
         status: 'upcoming',
         isUserMatch: true,
         isNationalTeamMatch: true,
+        isOfficialAInternational: true,
         homeNationCode: homeCode,
         awayNationCode: awayCode,
         nationalWindowId: win.id
@@ -596,6 +686,7 @@ export function acceptNationalTeamOffer(
     ...nextState,
     nationalFixtures: buildScheduledNationalFixturesForNation(nextState, offer.nationCode)
   };
+  nextState = generateNationalFriendlyInvitations(nextState, { forceGenerate: true });
 
   return {
     state: nextState,
@@ -605,8 +696,14 @@ export function acceptNationalTeamOffer(
 }
 
 export function declineNationalTeamOffer(state: GameWorldState, offerId: string): GameWorldState {
+  const targetOffer = (state.nationalOffers || []).find(o => o.id === offerId);
+  const nextCooldowns = { ...(state.declinedNationalOffers || {}) };
+  if (targetOffer?.nationCode && state.currentDate) {
+    nextCooldowns[targetOffer.nationCode] = addIsoDays(state.currentDate, 180);
+  }
   return {
     ...state,
+    declinedNationalOffers: nextCooldowns,
     nationalOffers: (state.nationalOffers || []).map(o =>
       o.id === offerId ? { ...o, status: 'declined' as const } : o
     )
@@ -616,8 +713,13 @@ export function declineNationalTeamOffer(state: GameWorldState, offerId: string)
 export function resignNationalTeamManager(state: GameWorldState): GameWorldState {
   if (!state.nationalManager) return state;
   const active = state.nationalManager;
+  const nextCooldowns = { ...(state.declinedNationalOffers || {}) };
+  if (active.activeNationCode && state.currentDate) {
+    nextCooldowns[active.activeNationCode] = addIsoDays(state.currentDate, 180);
+  }
   return {
     ...state,
+    declinedNationalOffers: nextCooldowns,
     nationalManager: { ...active, status: 'resigned' },
     news: [
       {
@@ -631,6 +733,110 @@ export function resignNationalTeamManager(state: GameWorldState): GameWorldState
       ...state.news
     ]
   };
+}
+
+export type CallUpEligibilityStatus =
+  | 'callable'
+  | 'conditional_return'
+  | 'injured'
+  | 'suspended'
+  | 'club_unavailable'
+  | 'retired'
+  | 'ineligible';
+
+export interface NationalCallUpEligibilityResult {
+  canCallUp: boolean;
+  status: CallUpEligibilityStatus;
+  reason?: string;
+  returnDate?: string;
+  windowStartDate?: string;
+}
+
+export function getNextOrActiveInternationalWindow(
+  state: GameWorldState,
+  date: string = state.currentDate
+): InternationalMatchWindow | undefined {
+  const active = getActiveInternationalWindow(state, date);
+  if (active) return active;
+  return (state.internationalWindows || [])
+    .filter(w => w.endDate >= date)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+}
+
+export function evaluateNationalCallUpEligibility(
+  state: GameWorldState,
+  player: Player | undefined,
+  targetWindow?: InternationalMatchWindow
+): NationalCallUpEligibilityResult {
+  if (!player || player.isRetired) {
+    return { canCallUp: false, status: 'retired', reason: '現役引退済みのため招集できません。' };
+  }
+
+  const currentDate = state.currentDate || '2026-07-01';
+  const win = targetWindow || getNextOrActiveInternationalWindow(state, currentDate);
+  const windowStartDate = win?.startDate || currentDate;
+  const effectiveCheckDate = currentDate > windowStartDate ? currentDate : windowStartDate;
+
+  const activeNation = state.nationalManager?.status === 'active' ? state.nationalManager.activeNationCode : undefined;
+  if (activeNation) {
+    const ntRecord = state.nationalTeams?.[activeNation];
+    const inPool = ntRecord?.squadPlayerIds?.includes(player.id);
+    if (!inPool && player.nationalTeamLockedCode && player.nationalTeamLockedCode !== activeNation) {
+      return { canCallUp: false, status: 'ineligible', reason: '他国代表に確定しているため招集できません。' };
+    }
+  }
+
+  const isInjured = Boolean(player.injury?.isInjured || player.injuryStatus === 'INJURED');
+  const returnDate = player.injury?.returnDate || player.injuryReturnDate;
+  if (isInjured) {
+    if (!returnDate || returnDate > effectiveCheckDate) {
+      return {
+        canCallUp: false,
+        status: 'injured',
+        returnDate,
+        windowStartDate,
+        reason: returnDate
+          ? `${player.name}は負傷中（復帰予定: ${returnDate} / 活動開始: ${effectiveCheckDate}）のため招集できません。`
+          : `${player.name}は負傷中のため招集できません。`
+      };
+    }
+    // Recovering before the international window begins
+    return {
+      canCallUp: true,
+      status: 'conditional_return',
+      returnDate,
+      windowStartDate,
+      reason: `条件付き招集可（活動前復帰予定: ${returnDate}）`
+    };
+  }
+
+  const suspCheck = isPlayerSuspendedForCompetition(player, 'world_cup');
+  const hasGlobalOrNtSusp =
+    suspCheck.isSuspended &&
+    (!suspCheck.category || suspCheck.category === 'national_team');
+  if (hasGlobalOrNtSusp) {
+    return {
+      canCallUp: false,
+      status: 'suspended',
+      windowStartDate,
+      reason: `${player.name}は国際試合出場停止中（残${suspCheck.matchesRemaining}試合）のため招集できません。`
+    };
+  }
+
+  // Real club constraints (e.g. Type-2 youth high school official exam / tournament date conflict)
+  if (player.isType2Registered) {
+    const checkDates = win?.matchDates?.length ? win.matchDates : [effectiveCheckDate];
+    if (checkDates.some(d => isType2PlayerUnavailableOnDate(player, d))) {
+      return {
+        canCallUp: false,
+        status: 'club_unavailable',
+        windowStartDate,
+        reason: `${player.name}はクラブ・学業公式日程の都合により招集できません。`
+      };
+    }
+  }
+
+  return { canCallUp: true, status: 'callable', windowStartDate };
 }
 
 export function getCallUpGkWarning(calledUpIds: string[], players: Record<string, Player>): string | null {
@@ -650,17 +856,22 @@ export function togglePlayerInNationalCallUp(
 
   const current = [...(nm.calledUpPlayerIds || [])];
   const existsIdx = current.indexOf(playerId);
+  const player = state.players[playerId];
 
   if (nm.isSquadAnnounced) {
-    // After official announcement: ONLY allow replacing injured / suspended / retired players
+    // After official announcement: ONLY allow replacing injured / suspended / retired / club-unavailable players
     if (existsIdx !== -1) {
-      const p = state.players[playerId];
-      const canDrop = !p || p.isRetired || p.injuryStatus === 'INJURED' || !!p.injury?.isInjured;
+      const elig = evaluateNationalCallUpEligibility(state, player);
+      const canDrop = !player || !elig.canCallUp;
       if (!canDrop) {
-        return { state, error: '代表メンバー発表済みのため、負傷離脱者以外の変更はできません。' };
+        return { state, error: '代表メンバー発表済みのため、負傷・出場停止・引退選手の代替入替以外は変更できません。' };
       }
       current.splice(existsIdx, 1);
     } else {
+      const elig = evaluateNationalCallUpEligibility(state, player);
+      if (!elig.canCallUp) {
+        return { state, error: elig.reason || '現在の状態では代表招集できません。' };
+      }
       if (current.length >= maxSize) {
         return { state, error: `招集枠上限（${maxSize}名）に達しています。負傷者の代替枠として入れ替えてください。` };
       }
@@ -670,6 +881,10 @@ export function togglePlayerInNationalCallUp(
     if (existsIdx !== -1) {
       current.splice(existsIdx, 1);
     } else {
+      const elig = evaluateNationalCallUpEligibility(state, player);
+      if (!elig.canCallUp) {
+        return { state, error: elig.reason || '現在の状態では代表招集できません。' };
+      }
       if (current.length >= maxSize) {
         return { state, error: `招集上限（${maxSize}名）に達しています。` };
       }
@@ -686,6 +901,297 @@ export function togglePlayerInNationalCallUp(
       }
     }
   };
+}
+
+export type GranularNationalPositionFilter =
+  | 'ALL'
+  | 'GK'
+  | 'CB'
+  | 'RSB'
+  | 'LSB'
+  | 'DMF'
+  | 'CMF'
+  | 'OMF'
+  | 'RMF'
+  | 'LMF'
+  | 'RWG'
+  | 'LWG'
+  | 'ST'
+  | 'CF';
+
+export type LeagueRegionFilter =
+  | 'ALL'
+  | 'j_league'
+  | 'non_j_league'
+  | 'europe'
+  | 'asia'
+  | 'south_america'
+  | 'north_america'
+  | 'other';
+
+export interface NationalCallUpSearchFilters {
+  playerQuery?: string;
+  clubQuery?: string;
+  clubId?: string;
+  league?: string;
+  region?: LeagueRegionFilter;
+  agePreset?: 'ALL' | 'u20' | '20_24' | '25_29' | '30_plus' | 'custom';
+  minAge?: number;
+  maxAge?: number;
+  position?: GranularNationalPositionFilter;
+  positions?: GranularNationalPositionFilter[];
+  includeAltPositions?: boolean;
+  availability?: 'ALL' | 'callable' | 'injured' | 'suspended' | 'club_unavailable';
+  minOvr?: number;
+  minPotential?: number;
+  condition?: 'ALL' | PlayerCondition;
+  minStamina?: number;
+  sortBy?: 'ovr' | 'potential' | 'age' | 'club' | 'caps';
+}
+
+const GRANULAR_POS_MAP: Record<Exclude<GranularNationalPositionFilter, 'ALL'>, Position[]> = {
+  GK: ['GK'],
+  CB: ['CB'],
+  RSB: ['RB', 'RWB'],
+  LSB: ['LB', 'LWB'],
+  DMF: ['CDM'],
+  CMF: ['CM'],
+  OMF: ['CAM'],
+  RMF: ['RM'],
+  LMF: ['LM'],
+  RWG: ['RW'],
+  LWG: ['LW'],
+  ST: ['ST'],
+  CF: ['CF']
+};
+
+const EUROPEAN_LEAGUE_KEYS = new Set([
+  'premier-league',
+  'championship',
+  'laliga',
+  'segunda-division',
+  'bundesliga',
+  '2-bundesliga',
+  'serie-a',
+  'serie-b',
+  'ligue-1',
+  'ligue-2',
+  'eredivisie',
+  'primeira-liga',
+  'super-lig',
+  'pro-league'
+]);
+
+const J_LEAGUE_KEYS = new Set(['j1-league', 'j2-league', 'j3-league']);
+
+const CLUB_SEARCH_ALIASES: Record<string, string[]> = {
+  'vissel-kobe': ['ヴィッセル神戸', '神戸', 'kobe', 'vissel'],
+  'sanfrecce-hiroshima': ['サンフレッチェ広島', '広島', 'hiroshima', 'sanfrecce'],
+  'fc-machida-zelvia': ['fc町田ゼルビア', '町田', 'machida', 'zelvia'],
+  'urawa-reds': ['浦和レッズ', '浦和', 'urawa', 'reds'],
+  'kashima-antlers': ['鹿島アントラーズ', '鹿島', 'kashima', 'antlers'],
+  'kawasaki-frontale': ['川崎フロンターレ', '川崎', 'kawasaki', 'frontale'],
+  'yokohama-f-marinos': ['横浜f・マリノス', '横浜fm', 'marinos', 'yokohama'],
+  'fc-tokyo': ['fc東京', '東京', 'tokyo'],
+  'tokyo-verdy': ['東京ヴェルディ', 'ヴェルディ', 'verdy'],
+  'cerezo-osaka': ['セレッソ大阪', 'セレッソ', 'cerezo', 'osaka'],
+  'gamba-osaka': ['ガンバ大阪', 'ガンバ', 'gamba', 'osaka'],
+  'nagoya-grampus': ['名古屋グランパス', '名古屋', 'nagoya', 'grampus'],
+  'kashiwa-reysol': ['柏レイソル', '柏', 'kashiwa', 'reysol'],
+  'avispa-fukuoka': ['アビスパ福岡', '福岡', 'fukuoka', 'avispa'],
+  'real-madrid': ['レアル・マドリード', 'レアルマドリード', 'real madrid', 'real'],
+  'barcelona': ['バルセロナ', 'fc barcelona', 'barca'],
+  'atletico-madrid': ['アトレティコ', 'atletico', 'atlético'],
+  'real-sociedad': ['レアル・ソシエダ', 'ソシエダ', 'sociedad'],
+  'arsenal': ['アーセナル', 'arsenal'],
+  'liverpool': ['リヴァプール', 'リバプール', 'liverpool'],
+  'manchester-city': ['マンチェスター・シティ', 'マンチェスターシティ', 'man city', 'manchester city'],
+  'manchester-united': ['マンチェスター・ユナイテッド', 'man united', 'manchester united'],
+  'brighton': ['ブライトン', 'brighton'],
+  'bayern': ['バイエルン', 'bayern'],
+  'dortmund': ['ドルトムント', 'dortmund'],
+  'psg': ['パリ・サンジェルマン', 'パリsg', 'paris saint-germain', 'psg'],
+  'inter': ['インテル', 'inter'],
+  'ac-milan': ['acミラン', 'ミラン', 'milan'],
+  'juventus': ['ユヴェントス', 'ユベントス', 'juventus'],
+  'feyenoord': ['フェイエノールト', 'feyenoord'],
+  'ajax': ['アヤックス', 'ajax'],
+  'psv': ['psv', 'アイントホーフェン'],
+  'sporting-cp': ['スポルティング', 'sporting'],
+  'benfica': ['ベンフィカ', 'benfica'],
+  'porto': ['ポルト', 'porto']
+};
+
+function normalizeSearchToken(val: string): string {
+  return (val || '')
+    .normalize('NFD')
+    .replace(/[\u3000-\u303f]/g, ' ')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function getBilingualPlayerSearchBlob(p: Player): string {
+  const extra = p as Player & { nameEn?: string; nameEs?: string; fullName?: string };
+  return normalizeSearchToken(
+    [
+      p.name,
+      extra.nameEn || '',
+      extra.nameEs || '',
+      extra.fullName || '',
+      p.id.replace(/[_-]+/g, ' '),
+      p.position
+    ].join(' ')
+  );
+}
+
+function getBilingualClubSearchBlob(club: Club | undefined): string {
+  if (!club) return 'free agent フリー 無所属 libre';
+  const aliasList = CLUB_SEARCH_ALIASES[club.id] || [];
+  return normalizeSearchToken(
+    [
+      club.name,
+      club.shortName || '',
+      club.id.replace(/[_-]+/g, ' '),
+      club.league,
+      club.country || '',
+      ...aliasList
+    ].join(' ')
+  );
+}
+
+export function getClubRegionCategory(club: Club | undefined): Exclude<LeagueRegionFilter, 'ALL' | 'non_j_league'> {
+  if (!club || club.id === 'free_agent') return 'other';
+  if (J_LEAGUE_KEYS.has(club.league)) return 'asia';
+  if (EUROPEAN_LEAGUE_KEYS.has(club.league)) return 'europe';
+  const c = (club.country || '').toLowerCase();
+  if (['日本', 'japan', '韓国', 'korea', '中国', 'china', 'オーストラリア', 'australia', 'サウジアラビア'].some(k => c.includes(k))) {
+    return 'asia';
+  }
+  if (['ブラジル', 'アルゼンチン', 'ウルグアイ', 'コロンビア', 'チリ', 'brazil', 'argentina'].some(k => c.includes(k))) {
+    return 'south_america';
+  }
+  if (['アメリカ', 'メキシコ', 'カナダ', 'usa', 'mexico', 'canada'].some(k => c.includes(k))) {
+    return 'north_america';
+  }
+  return 'other';
+}
+
+export function filterNationalCallUpCandidates(
+  state: GameWorldState,
+  poolPlayers: Player[],
+  filters: NationalCallUpSearchFilters
+): Player[] {
+  const pQuery = normalizeSearchToken(filters.playerQuery || '');
+  const cQuery = normalizeSearchToken(filters.clubQuery || '');
+  const selectedPositions: GranularNationalPositionFilter[] =
+    filters.positions && filters.positions.length > 0
+      ? filters.positions.filter(pos => pos !== 'ALL')
+      : filters.position && filters.position !== 'ALL'
+        ? [filters.position]
+        : [];
+
+  let minAge = filters.minAge;
+  let maxAge = filters.maxAge;
+  if (filters.agePreset === 'u20') {
+    minAge = 15;
+    maxAge = 19;
+  } else if (filters.agePreset === '20_24') {
+    minAge = 20;
+    maxAge = 24;
+  } else if (filters.agePreset === '25_29') {
+    minAge = 25;
+    maxAge = 29;
+  } else if (filters.agePreset === '30_plus') {
+    minAge = 30;
+    maxAge = 99;
+  }
+
+  const filtered = poolPlayers.filter(p => {
+    if (!p) return false;
+
+    if (pQuery) {
+      const pTokens = pQuery.split(/\s+/).filter(Boolean);
+      const pBlob = getBilingualPlayerSearchBlob(p);
+      if (!pTokens.every(tok => pBlob.includes(tok))) return false;
+    }
+
+    const club = state.clubs?.[p.clubId];
+    if (filters.clubId && filters.clubId !== 'ALL') {
+      if (filters.clubId === 'free_agent') {
+        if (club && p.clubId !== 'free_agent') return false;
+      } else if (p.clubId !== filters.clubId) {
+        return false;
+      }
+    }
+
+    if (cQuery) {
+      const cTokens = cQuery.split(/\s+/).filter(Boolean);
+      const cBlob = getBilingualClubSearchBlob(club);
+      if (!cTokens.every(tok => cBlob.includes(tok))) return false;
+    }
+
+    if (filters.league && filters.league !== 'ALL') {
+      if (filters.league === 'free_agent') {
+        if (club && p.clubId !== 'free_agent') return false;
+      } else if (club?.league !== filters.league) {
+        return false;
+      }
+    }
+
+    if (filters.region && filters.region !== 'ALL') {
+      const isJ = Boolean(club && J_LEAGUE_KEYS.has(club.league));
+      if (filters.region === 'j_league' && !isJ) return false;
+      if (filters.region === 'non_j_league' && isJ) return false;
+      if (['europe', 'asia', 'south_america', 'north_america', 'other'].includes(filters.region)) {
+        if (getClubRegionCategory(club) !== filters.region) return false;
+      }
+    }
+
+    if (minAge !== undefined && Number.isFinite(minAge) && p.age < minAge) return false;
+    if (maxAge !== undefined && Number.isFinite(maxAge) && p.age > maxAge) return false;
+
+    if (selectedPositions.length > 0) {
+      const allowedPos = new Set<Position>();
+      selectedPositions.forEach(gp => {
+        if (gp !== 'ALL') {
+          (GRANULAR_POS_MAP[gp] || []).forEach(cp => allowedPos.add(cp));
+        }
+      });
+      const matchesPrimary = allowedPos.has(p.position);
+      const matchesAlt = Boolean(filters.includeAltPositions && (p.altPositions || []).some(ap => allowedPos.has(ap)));
+      if (!matchesPrimary && !matchesAlt) return false;
+    }
+
+    if (filters.availability && filters.availability !== 'ALL') {
+      const elig = evaluateNationalCallUpEligibility(state, p);
+      if (filters.availability === 'callable' && !elig.canCallUp) return false;
+      if (filters.availability === 'injured' && elig.status !== 'injured') return false;
+      if (filters.availability === 'suspended' && elig.status !== 'suspended') return false;
+      if (filters.availability === 'club_unavailable' && elig.status !== 'club_unavailable') return false;
+    }
+
+    if (filters.minOvr !== undefined && Number.isFinite(filters.minOvr) && p.ovr < filters.minOvr) return false;
+    if (filters.minPotential !== undefined && Number.isFinite(filters.minPotential) && p.potential < filters.minPotential) return false;
+    if (filters.condition && filters.condition !== 'ALL' && p.condition !== filters.condition) return false;
+    const staminaVal = p.currentMatchStamina ?? Math.max(0, 100 - (p.fatigue || 0));
+    if (filters.minStamina !== undefined && Number.isFinite(filters.minStamina) && staminaVal < filters.minStamina) return false;
+
+    return true;
+  });
+
+  const sortMode = filters.sortBy || 'ovr';
+  return [...filtered].sort((a, b) => {
+    if (sortMode === 'potential') return b.potential - a.potential || b.ovr - a.ovr;
+    if (sortMode === 'age') return a.age - b.age || b.ovr - a.ovr;
+    if (sortMode === 'caps') return (b.nationalCaps || 0) - (a.nationalCaps || 0) || b.ovr - a.ovr;
+    if (sortMode === 'club') {
+      const ca = state.clubs?.[a.clubId]?.name || 'ZZZ';
+      const cb = state.clubs?.[b.clubId]?.name || 'ZZZ';
+      return ca.localeCompare(cb) || b.ovr - a.ovr;
+    }
+    return b.ovr - a.ovr || b.potential - a.potential;
+  });
 }
 
 export function announceNationalSquad(
@@ -1070,11 +1576,100 @@ export function recalculateFifaRankingsBatch(
   return { rankings: list, updatedNationCodes };
 }
 
+export function applyProvisionalFifaPointsForMatch(
+  inputState: GameWorldState,
+  fixture: MatchFixture
+): GameWorldState {
+  const state = ensureNationalWorldState(inputState);
+  if (!fixture.isNationalTeamMatch || fixture.status !== 'finished') return state;
+  const processedFifaIds = state.processedFifaMatchIds || [];
+  if (fixture.isFifaPointsApplied || processedFifaIds.includes(fixture.id)) {
+    return state;
+  }
+
+  const hCode = fixture.homeNationCode || fixture.homeClubId.replace(/^nt_/, '');
+  const aCode = fixture.awayNationCode || fixture.awayClubId.replace(/^nt_/, '');
+  if (!hCode || !aCode || hCode === aCode) return state;
+
+  const homeScore = fixture.homeScore ?? 0;
+  const awayScore = fixture.awayScore ?? 0;
+  const matchDate = fixture.date || state.currentDate;
+
+  const list = (state.fifaRankings || []).map(r => {
+    const isFreshSnapshot = r.rankingStatus !== 'provisional';
+    return {
+      ...r,
+      previousRank: isFreshSnapshot ? r.rank : (r.previousRank ?? r.rank),
+      previousPoints: isFreshSnapshot ? r.points : (r.previousPoints ?? r.points),
+      provisionalPointsDelta: isFreshSnapshot ? 0 : (r.provisionalPointsDelta ?? 0)
+    };
+  });
+
+  const hEntry = list.find(r => r.nationCode === hCode);
+  const aEntry = list.find(r => r.nationCode === aCode);
+  if (!hEntry || !aEntry) {
+    return {
+      ...state,
+      processedFifaMatchIds: [...processedFifaIds, fixture.id]
+    };
+  }
+
+  const weight = getFifaCompWeight(fixture.competition || 'international_friendly');
+  const diff = hEntry.points - aEntry.points;
+  const weHome = 1 / (Math.pow(10, -diff / 600) + 1);
+  const wHome = homeScore > awayScore ? 1 : homeScore === awayScore ? 0.5 : 0;
+  const wAway = 1 - wHome;
+  const gdBonus = Math.abs(homeScore - awayScore) >= 3 ? 1.25 : Math.abs(homeScore - awayScore) === 2 ? 1.12 : 1.0;
+
+  const deltaHome = Math.round(weight * gdBonus * (wHome - weHome) * 10) / 10;
+  const deltaAway = Math.round(weight * gdBonus * (wAway - (1 - weHome)) * 10) / 10;
+
+  hEntry.points = Math.max(850, Math.round((hEntry.points + deltaHome) * 10) / 10);
+  aEntry.points = Math.max(850, Math.round((aEntry.points + deltaAway) * 10) / 10);
+  hEntry.provisionalPointsDelta = Math.round(((hEntry.provisionalPointsDelta || 0) + deltaHome) * 10) / 10;
+  aEntry.provisionalPointsDelta = Math.round(((aEntry.provisionalPointsDelta || 0) + deltaAway) * 10) / 10;
+  hEntry.pointDelta = Math.round((hEntry.points - (hEntry.previousPoints ?? hEntry.points)) * 10) / 10;
+  aEntry.pointDelta = Math.round((aEntry.points - (aEntry.previousPoints ?? aEntry.points)) * 10) / 10;
+  hEntry.matchesPlayed += 1;
+  aEntry.matchesPlayed += 1;
+  hEntry.rankingStatus = 'provisional';
+  aEntry.rankingStatus = 'provisional';
+  hEntry.lastUpdatedDate = matchDate;
+  aEntry.lastUpdatedDate = matchDate;
+
+  const hRes: 'W' | 'D' | 'L' = homeScore > awayScore ? 'W' : homeScore === awayScore ? 'D' : 'L';
+  const aRes: 'W' | 'D' | 'L' = awayScore > homeScore ? 'W' : awayScore === homeScore ? 'D' : 'L';
+  hEntry.recentForm = [...hEntry.recentForm, hRes].slice(-5);
+  aEntry.recentForm = [...aEntry.recentForm, aRes].slice(-5);
+  hEntry.lastMatchResultSummary = `${hEntry.flag} ${hCode} ${homeScore}-${awayScore} ${aCode} ${aEntry.flag}`;
+  aEntry.lastMatchResultSummary = `${aEntry.flag} ${aCode} ${awayScore}-${homeScore} ${hCode} ${hEntry.flag}`;
+
+  list.sort((a, b) => b.points - a.points);
+  list.forEach((entry, idx) => {
+    entry.rank = idx + 1;
+    entry.rankDelta = (entry.previousRank ?? entry.rank) - entry.rank;
+    if (entry.nationCode === hCode || entry.nationCode === aCode) {
+      entry.history = [...entry.history, { date: matchDate, rank: entry.rank, points: entry.points }].slice(-20);
+    }
+  });
+
+  const nextNationalFixtures = (state.nationalFixtures || []).map(f =>
+    f.id === fixture.id ? { ...f, isFifaPointsApplied: true } : f
+  );
+
+  return {
+    ...state,
+    fifaRankings: list,
+    nationalFixtures: nextNationalFixtures,
+    processedFifaMatchIds: [...processedFifaIds, fixture.id]
+  };
+}
+
 export function processCompletedInternationalWindows(
   inputState: GameWorldState,
   currentDate: string
 ): GameWorldState {
-  let state = ensureNationalWorldState(inputState);
+  const state = ensureNationalWorldState(inputState);
   const windows = state.internationalWindows || [];
   const processedSet = new Set(state.processedInternationalWindowIds || []);
 
@@ -1082,13 +1677,18 @@ export function processCompletedInternationalWindows(
   if (dueWindows.length === 0) return state;
 
   let nextFixtures = [...(state.nationalFixtures || [])];
-  let nextRankings = [...(state.fifaRankings || [])];
+  let nextRankings = (state.fifaRankings || []).map(r => ({ ...r }));
   let nextNews = [...state.news];
   const nextProcessedIds = [...(state.processedInternationalWindowIds || [])];
-  const rankLookup = new Map(nextRankings.map(r => [r.nationCode, r]));
+  const nextProcessedFifaIds = [...(state.processedFifaMatchIds || [])];
+  const processedFifaSet = new Set(nextProcessedFifaIds);
+  let nextNm = state.nationalManager ? { ...state.nationalManager } : null;
+  const nextTeams = { ...(state.nationalTeams || {}) };
 
   for (const win of dueWindows) {
-    // Settle any unfinished scheduled fixtures inside the closing window deterministically
+    const rankLookup = new Map(nextRankings.map(r => [r.nationCode, r]));
+
+    // 1. Settle any remaining scheduled fixtures inside the closing window deterministically
     nextFixtures = nextFixtures.map(f => {
       if (f.status !== 'upcoming') return f;
       if (f.date < win.startDate || f.date > win.endDate) return f;
@@ -1099,8 +1699,8 @@ export function processCompletedInternationalWindows(
       for (let i = 0; i < f.id.length; i++) {
         seedVal = (seedVal * 31 + f.id.charCodeAt(i)) % 100000;
       }
-      const r1 = ((seedVal % 97) / 97);
-      const r2 = (((seedVal * 7) % 89) / 89);
+      const r1 = (seedVal % 97) / 97;
+      const r2 = ((seedVal * 7) % 89) / 89;
       const homeBase = diff > 120 ? 1.8 : diff > 40 ? 1.4 : diff < -120 ? 0.7 : 1.1;
       const awayBase = diff < -120 ? 1.7 : diff < -40 ? 1.3 : diff > 120 ? 0.6 : 1.0;
       const homeScore = Math.max(0, Math.min(5, Math.round(homeBase + (r1 - 0.35) * 1.8)));
@@ -1113,10 +1713,18 @@ export function processCompletedInternationalWindows(
       };
     });
 
-    const batchInputs: BatchFifaMatchInput[] = [];
+    // 2. Gather ALL matches in the window for window-record aggregation,
+    //    and track which matches were NOT yet applied provisionally to prevent double counting.
+    const allWindowMatches: Array<BatchFifaMatchInput & { matchId: string; alreadyApplied: boolean }> = [];
+    const seenWinMatchIds = new Set<string>();
+
     nextFixtures.forEach(f => {
       if (f.status === 'finished' && f.date >= win.startDate && f.date <= win.endDate && f.homeNationCode && f.awayNationCode) {
-        batchInputs.push({
+        const applied = Boolean(f.isFifaPointsApplied || processedFifaSet.has(f.id));
+        seenWinMatchIds.add(f.id);
+        allWindowMatches.push({
+          matchId: f.id,
+          alreadyApplied: applied,
           homeNationCode: f.homeNationCode,
           awayNationCode: f.awayNationCode,
           homeScore: f.homeScore ?? 0,
@@ -1135,8 +1743,13 @@ export function processCompletedInternationalWindows(
       ].forEach(comp => {
         if (!comp) return;
         (comp.matches || []).forEach(m => {
-          if (m.status === 'finished' && m.date >= win.startDate && m.date <= win.endDate) {
-            batchInputs.push({
+          const matchKey = m.fixtureId || `nt_comp_${m.id}`;
+          if (m.status === 'finished' && m.date >= win.startDate && m.date <= win.endDate && !seenWinMatchIds.has(matchKey)) {
+            const applied = processedFifaSet.has(matchKey) || processedFifaSet.has(m.id);
+            seenWinMatchIds.add(matchKey);
+            allWindowMatches.push({
+              matchId: matchKey,
+              alreadyApplied: applied,
               homeNationCode: m.homeNationCode,
               awayNationCode: m.awayNationCode,
               homeScore: m.homeScore ?? 0,
@@ -1148,11 +1761,113 @@ export function processCompletedInternationalWindows(
       });
     }
 
-    if (batchInputs.length > 0) {
-      const batchRes = recalculateFifaRankingsBatch(nextRankings, batchInputs, win.endDate);
-      nextRankings = batchRes.rankings;
+    const windowRecords = new Map<string, { w: number; d: number; l: number; matches: number }>();
+    const unappliedMatches: Array<BatchFifaMatchInput & { matchId: string }> = [];
 
-      const userCode = state.nationalManager?.status === 'active' ? state.nationalManager.activeNationCode : undefined;
+    allWindowMatches.forEach(m => {
+      const hRec = windowRecords.get(m.homeNationCode) || { w: 0, d: 0, l: 0, matches: 0 };
+      const aRec = windowRecords.get(m.awayNationCode) || { w: 0, d: 0, l: 0, matches: 0 };
+      if (m.homeScore > m.awayScore) { hRec.w += 1; aRec.l += 1; }
+      else if (m.homeScore < m.awayScore) { aRec.w += 1; hRec.l += 1; }
+      else { hRec.d += 1; aRec.d += 1; }
+      hRec.matches += 1;
+      aRec.matches += 1;
+      windowRecords.set(m.homeNationCode, hRec);
+      windowRecords.set(m.awayNationCode, aRec);
+
+      if (!m.alreadyApplied) {
+        unappliedMatches.push(m);
+      }
+    });
+
+    // Ensure official anchor points are preserved for nations with provisionally applied matches,
+    // and snapshotted cleanly for nations that haven't moved yet.
+    const byCode = new Map(nextRankings.map(r => [r.nationCode, r]));
+    nextRankings.forEach(entry => {
+      if (entry.rankingStatus !== 'provisional') {
+        entry.previousRank = entry.rank;
+        entry.previousPoints = entry.points;
+      }
+    });
+
+    // Apply ONLY unapplied matches (zero double-counting!)
+    const unappliedDelta = new Map<string, number>();
+    const unappliedForms = new Map<string, ('W' | 'D' | 'L')[]>();
+    const snapPts = new Map(nextRankings.map(r => [r.nationCode, r.points]));
+
+    unappliedMatches.forEach(m => {
+      const hEntry = byCode.get(m.homeNationCode);
+      const aEntry = byCode.get(m.awayNationCode);
+      if (hEntry && aEntry) {
+        const weight = getFifaCompWeight(m.compType);
+        const hPtsSnap = snapPts.get(m.homeNationCode) ?? hEntry.points;
+        const aPtsSnap = snapPts.get(m.awayNationCode) ?? aEntry.points;
+        const diff = hPtsSnap - aPtsSnap;
+        const weHome = 1 / (Math.pow(10, -diff / 600) + 1);
+        const wHome = m.homeScore > m.awayScore ? 1 : m.homeScore === m.awayScore ? 0.5 : 0;
+        const wAway = 1 - wHome;
+        const gdBonus = Math.abs(m.homeScore - m.awayScore) >= 3 ? 1.25 : Math.abs(m.homeScore - m.awayScore) === 2 ? 1.12 : 1.0;
+
+        const dH = Math.round(weight * gdBonus * (wHome - weHome) * 10) / 10;
+        const dA = Math.round(weight * gdBonus * (wAway - (1 - weHome)) * 10) / 10;
+        unappliedDelta.set(m.homeNationCode, (unappliedDelta.get(m.homeNationCode) || 0) + dH);
+        unappliedDelta.set(m.awayNationCode, (unappliedDelta.get(m.awayNationCode) || 0) + dA);
+
+        const hRes: 'W' | 'D' | 'L' = m.homeScore > m.awayScore ? 'W' : m.homeScore === m.awayScore ? 'D' : 'L';
+        const aRes: 'W' | 'D' | 'L' = m.awayScore > m.homeScore ? 'W' : m.awayScore === m.homeScore ? 'D' : 'L';
+        unappliedForms.set(m.homeNationCode, [...(unappliedForms.get(m.homeNationCode) || []), hRes]);
+        unappliedForms.set(m.awayNationCode, [...(unappliedForms.get(m.awayNationCode) || []), aRes]);
+      }
+
+      if (!processedFifaSet.has(m.matchId)) {
+        processedFifaSet.add(m.matchId);
+        nextProcessedFifaIds.push(m.matchId);
+      }
+    });
+
+    // Mark fixtures as FIFA applied
+    nextFixtures = nextFixtures.map(f =>
+      seenWinMatchIds.has(f.id) ? { ...f, isFifaPointsApplied: true } : f
+    );
+
+    const playedCodes = new Set<string>(windowRecords.keys());
+    nextRankings.forEach(entry => {
+      const rec = windowRecords.get(entry.nationCode);
+      if (!rec) {
+        entry.pointDelta = 0;
+        entry.provisionalPointsDelta = 0;
+        entry.rankingStatus = 'official';
+        entry.lastWindowRecord = undefined;
+        return;
+      }
+
+      const rawAdd = Math.round((unappliedDelta.get(entry.nationCode) || 0) * 10) / 10;
+      const newPoints = Math.max(850, Math.round((entry.points + rawAdd) * 10) / 10);
+      const addedForms = unappliedForms.get(entry.nationCode) || [];
+
+      entry.points = newPoints;
+      entry.pointDelta = Math.round((newPoints - (entry.previousPoints ?? newPoints)) * 10) / 10;
+      entry.provisionalPointsDelta = 0;
+      entry.rankingStatus = 'official';
+      entry.matchesPlayed += addedForms.length;
+      if (addedForms.length > 0) {
+        entry.recentForm = [...entry.recentForm, ...addedForms].slice(-5);
+      }
+      entry.lastWindowRecord = { wins: rec.w, draws: rec.d, losses: rec.l, matches: rec.matches };
+      entry.lastUpdatedDate = win.endDate;
+    });
+
+    nextRankings.sort((a, b) => b.points - a.points);
+    nextRankings.forEach((entry, idx) => {
+      entry.rank = idx + 1;
+      entry.rankDelta = (entry.previousRank ?? entry.rank) - entry.rank;
+      if (playedCodes.has(entry.nationCode)) {
+        entry.history = [...entry.history, { date: win.endDate, rank: entry.rank, points: entry.points }].slice(-20);
+      }
+    });
+
+    if (playedCodes.size > 0) {
+      const userCode = nextNm?.status === 'active' ? nextNm.activeNationCode : undefined;
       const userEntry = userCode ? nextRankings.find(r => r.nationCode === userCode) : undefined;
       const top3 = nextRankings.slice(0, 3).map(r => `${r.flag} ${r.nationName}(${r.points.toFixed(1)})`).join(' / ');
 
@@ -1160,14 +1875,25 @@ export function processCompletedInternationalWindows(
         {
           id: `news_fifa_batch_${win.id}`,
           date: currentDate,
-          headline: `【FIFAランキング一括更新】${win.label}終了・全${batchRes.updatedNationCodes.length}ヶ国のポイント反映`,
-          body: `${win.label}（${win.startDate}〜${win.endDate}）の全国際試合結果を集計し、FIFA世界ランキングが一括更新されました。上位3ヶ国: ${top3}${userEntry ? ` ／ 指揮中の${userEntry.nationName}は #${userEntry.rank}（${userEntry.pointDelta && userEntry.pointDelta >= 0 ? '+' : ''}${(userEntry.pointDelta ?? 0).toFixed(1)}pt）` : ''}`,
+          headline: `【FIFAランキング一括更新】${win.label}終了・全${playedCodes.size}ヶ国のポイント公式確定`,
+          body: `${win.label}（${win.startDate}〜${win.endDate}）の全国際試合結果を集計し、FIFA世界ランキングが公式確定しました。上位3ヶ国: ${top3}${userEntry ? ` ／ 指揮中の${userEntry.nationName}は #${userEntry.rank}（${(userEntry.pointDelta ?? 0) >= 0 ? '+' : ''}${(userEntry.pointDelta ?? 0).toFixed(1)}pt）` : ''}`,
           category: 'board' as const,
           importance: 'medium' as const
         },
         ...nextNews
       ];
     }
+
+    // 3. Post-window squad release: unlock squad announcement cleanly for the next international window
+    if (nextNm?.status === 'active') {
+      nextNm.isSquadAnnounced = false;
+      nextNm.announcedWindowId = undefined;
+    }
+    Object.keys(nextTeams).forEach(code => {
+      if (nextTeams[code]?.isSquadAnnounced) {
+        nextTeams[code] = { ...nextTeams[code], isSquadAnnounced: false };
+      }
+    });
 
     nextProcessedIds.push(win.id);
     processedSet.add(win.id);
@@ -1177,8 +1903,11 @@ export function processCompletedInternationalWindows(
     ...state,
     nationalFixtures: nextFixtures,
     fifaRankings: nextRankings,
+    nationalTeams: nextTeams,
+    nationalManager: nextNm,
     news: nextNews,
-    processedInternationalWindowIds: nextProcessedIds
+    processedInternationalWindowIds: nextProcessedIds,
+    processedFifaMatchIds: nextProcessedFifaIds
   };
 }
 
@@ -1282,5 +2011,310 @@ export function buildMatchEntitiesForNationalFixture(
     mergedPlayers,
     calledUpUserIds
   };
+}
+
+const NATION_HOST_CITIES: Record<string, string> = {
+  JPN: '東京 (国立競技場)',
+  ENG: 'ロンドン (ウェンブリー)',
+  ESP: 'マドリード (ベルナベウ)',
+  FRA: 'パリ (スタッド・ド・フランス)',
+  GER: 'ミュンヘン (アリアンツ)',
+  ITA: 'ローマ (オリンピコ)',
+  POR: 'リスボン (ダ・ルス)',
+  NED: 'アムステルダム (ヨハン・クライフ)',
+  BEL: 'ブリュッセル (ボードゥアン)',
+  BRA: 'リオデジャネイロ (マラカナン)',
+  ARG: 'ブエノスアイレス (モヌメンタル)',
+  USA: 'ニューヨーク (メットライフ)',
+  MEX: 'メキシコシティ (アステカ)',
+  KOR: 'ソウル (ワールドカップ競技場)',
+  AUS: 'シドニー (アコー)',
+  MAR: 'カサブランカ',
+  COL: 'バランキージャ',
+  URU: 'モンテビデオ (センテナリオ)',
+  CRO: 'ザグレブ',
+  TUR: 'イスタンブール',
+  SUI: 'バーゼル',
+  DEN: 'コペンハーゲン',
+  CAN: 'トロント',
+  SEN: 'ダカール',
+  NGA: 'ラゴス',
+  EGY: 'カイロ'
+};
+
+export function getHostCityForNation(nationCode: string): string {
+  if (NATION_HOST_CITIES[nationCode]) return NATION_HOST_CITIES[nationCode];
+  const seed = getNationSeed(nationCode);
+  return seed ? `${seed.name} ナショナルスタジアム` : 'ナショナルスタジアム';
+}
+
+export function generateNationalFriendlyInvitations(
+  inputState: GameWorldState,
+  options?: { forceGenerate?: boolean }
+): GameWorldState {
+  const state = ensureNationalWorldState(inputState);
+  const nm = state.nationalManager;
+  if (!nm || nm.status !== 'active') return state;
+
+  const userCode = nm.activeNationCode;
+  const currentDate = state.currentDate || '2026-07-01';
+  const existingInvitations = [...(state.nationalFriendlyInvitations || [])];
+  const fixtures = state.nationalFixtures || [];
+  const rankings = state.fifaRankings || [];
+  const userRank = rankings.find(r => r.nationCode === userCode)?.rank ?? 20;
+
+  // Exclude upcoming/recent tournament or fixed-fixture opponents for variety
+  const recentOpponentCodes = new Set<string>();
+  fixtures.forEach(f => {
+    if (f.homeNationCode === userCode && f.awayNationCode) recentOpponentCodes.add(f.awayNationCode);
+    if (f.awayNationCode === userCode && f.homeNationCode) recentOpponentCodes.add(f.homeNationCode);
+  });
+
+  const windows = (state.internationalWindows || []).filter(
+    w => w.endDate >= currentDate && w.purpose !== 'world_cup' && w.purpose !== 'continental_cup'
+  );
+  const newInvitations: NationalFriendlyInvitation[] = [];
+
+  for (const win of windows.slice(0, 3)) {
+    const maxAllowed = getWindowMaxMatches(win.id, win.purpose);
+    const bookedInWindow = fixtures.filter(
+      f =>
+        f.date >= win.startDate &&
+        f.date <= win.endDate &&
+        (f.homeNationCode === userCode || f.awayNationCode === userCode)
+    );
+    if (bookedInWindow.length >= maxAllowed) continue;
+
+    for (const mDate of win.matchDates) {
+      if (mDate <= currentDate) continue;
+      if (bookedInWindow.length + newInvitations.filter(n => n.windowId === win.id && n.status === 'accepted').length >= maxAllowed) {
+        break;
+      }
+
+      const dateTaken = fixtures.some(
+        f => f.date === mDate && (f.homeNationCode === userCode || f.awayNationCode === userCode)
+      );
+      if (dateTaken) continue;
+
+      const existingForDate = existingInvitations.filter(
+        inv => inv.proposedDate === mDate && (inv.status === 'pending' || inv.status === 'held' || inv.status === 'accepted')
+      );
+      if (existingForDate.length >= 2) continue;
+
+      // Also check major tournament schedules so we never create friendly invites during user WC/Continental matches
+      const comps = state.nationalCompetitions;
+      const hasOfficialCompMatch = comps
+        ? [...Object.values(comps.worldCups || {}), ...Object.values(comps.continentalCups || {})]
+            .some(c => c?.matches.some(m => m.date === mDate && (m.homeNationCode === userCode || m.awayNationCode === userCode)))
+        : false;
+      if (hasOfficialCompMatch) continue;
+
+      const alreadyOfferedCodes = new Set(
+        [...existingInvitations, ...newInvitations]
+          .filter(i => i.proposedDate === mDate || i.windowId === win.id)
+          .map(i => i.requestingNationCode)
+      );
+
+      // Rank candidates by realistic rank proximity + diverse confederation + avoiding repeats
+      const candidates = FIFA_NATION_SEEDS.filter(
+        s => s.code !== userCode && !alreadyOfferedCodes.has(s.code)
+      ).map(s => {
+        const oppRank = rankings.find(r => r.nationCode === s.code)?.rank ?? 50;
+        const rankGap = Math.abs(oppRank - userRank);
+        const rankFitScore = Math.max(0, 35 - rankGap * 0.7);
+        const confederationBonus = s.confederation !== nm.confederation ? 12 : 4;
+        const repeatPenalty = recentOpponentCodes.has(s.code) ? -25 : 0;
+        const noise = seededNationNoise(`${userCode}_${s.code}_${mDate}_${options?.forceGenerate ? 'f' : 'd'}`) * 20;
+        return {
+          seed: s,
+          oppRank,
+          score: rankFitScore + confederationBonus + repeatPenalty + noise
+        };
+      });
+
+      candidates.sort((a, b) => b.score - a.score);
+      const slotsWanted = 2 - existingForDate.length;
+      for (let i = 0; i < slotsWanted && i < candidates.length; i++) {
+        const picked = candidates[i];
+        const isHome = (parseInt(mDate.replace(/-/g, ''), 10) + i) % 2 === 0;
+        const hostCity = getHostCityForNation(isHome ? userCode : picked.seed.code);
+
+        newInvitations.push({
+          id: `nt_inv_${win.id}_${mDate}_${picked.seed.code}`,
+          createdDate: currentDate,
+          windowId: win.id,
+          windowLabel: win.label,
+          proposedDate: mDate,
+          requestingNationCode: picked.seed.code,
+          requestingNationName: picked.seed.name,
+          requestingFlag: picked.seed.flag,
+          confederation: picked.seed.confederation,
+          opponentFifaRank: picked.oppRank,
+          hostType: isHome ? 'home' : 'away',
+          hostCity,
+          matchType: 'friendly',
+          message: `${picked.seed.name}サッカー協会（FIFA #${picked.oppRank}）より、${mDate}に${hostCity}での国際親善試合の対戦申し込みが届いています。`,
+          reasonSummary:
+            picked.seed.confederation !== nm.confederation
+              ? `異連盟強化マッチ（${picked.seed.confederation}）`
+              : `FIFAランキング近隣対決（#${picked.oppRank}）`,
+          status: 'pending'
+        });
+        alreadyOfferedCodes.add(picked.seed.code);
+      }
+    }
+  }
+
+  if (newInvitations.length === 0) return state;
+
+  return {
+    ...state,
+    nationalFriendlyInvitations: [...newInvitations, ...existingInvitations]
+      .sort((a, b) => a.proposedDate.localeCompare(b.proposedDate))
+      .slice(0, 30)
+  };
+}
+
+export function respondToNationalFriendlyInvitation(
+  inputState: GameWorldState,
+  invitationId: string,
+  decision: 'accepted' | 'declined' | 'held'
+): { state: GameWorldState; success: boolean; message: string } {
+  const state = ensureNationalWorldState(inputState);
+  const nm = state.nationalManager;
+  if (!nm || nm.status !== 'active') {
+    return { state, success: false, message: '代表監督に就任していません。' };
+  }
+
+  const invitations = [...(state.nationalFriendlyInvitations || [])];
+  const idx = invitations.findIndex(i => i.id === invitationId);
+  if (idx === -1) {
+    return { state, success: false, message: '該当する親善試合の申し込みが見つかりません。' };
+  }
+
+  const inv = invitations[idx];
+  if (decision === 'declined') {
+    invitations[idx] = { ...inv, status: 'declined' };
+    return {
+      state: { ...state, nationalFriendlyInvitations: invitations },
+      success: true,
+      message: `${inv.requestingNationName}代表からの親善試合オファーを辞退しました。`
+    };
+  }
+
+  if (decision === 'held') {
+    invitations[idx] = { ...inv, status: 'held' };
+    return {
+      state: { ...state, nationalFriendlyInvitations: invitations },
+      success: true,
+      message: `${inv.requestingNationName}代表との対戦申し込みを保留リストへ保存しました。`
+    };
+  }
+
+  // Accept -> Guard against official/existing date conflict and window match limit
+  const userCode = nm.activeNationCode;
+  const fixtures = [...(state.nationalFixtures || [])];
+  const dateConflict = fixtures.some(
+    f => f.date === inv.proposedDate && (f.homeNationCode === userCode || f.awayNationCode === userCode)
+  );
+  if (dateTakenByCompetition(state, userCode, inv.proposedDate) || dateConflict) {
+    return {
+      state,
+      success: false,
+      message: `${inv.proposedDate}は既に別試合が組まれているため受諾できません。`
+    };
+  }
+
+  const win = (state.internationalWindows || []).find(w => w.id === inv.windowId);
+  if (win) {
+    const cap = getWindowMaxMatches(win.id, win.purpose);
+    const currentInWin = fixtures.filter(
+      f =>
+        f.date >= win.startDate &&
+        f.date <= win.endDate &&
+        (f.homeNationCode === userCode || f.awayNationCode === userCode)
+    ).length;
+    if (currentInWin >= cap) {
+      return {
+        state,
+        success: false,
+        message: `${win.label}の最大試合数（${cap}試合）に達しているため受諾できません。`
+      };
+    }
+  }
+
+  const userSeed = getNationSeed(userCode);
+  const homeCode = inv.hostType === 'home' ? userCode : inv.requestingNationCode;
+  const awayCode = inv.hostType === 'home' ? inv.requestingNationCode : userCode;
+  const fixtureId = `nt_fr_${inv.proposedDate}_${homeCode}_${awayCode}`;
+
+  const newFixture: MatchFixture = {
+    id: fixtureId,
+    competition: 'international_friendly',
+    competitionName: `国際親善試合 (FIFA #${inv.opponentFifaRank})`,
+    date: inv.proposedDate,
+    homeClubId: `nt_${homeCode}`,
+    awayClubId: `nt_${awayCode}`,
+    homeClubName:
+      inv.hostType === 'home'
+        ? `${userSeed?.flag || nm.flag} ${nm.nationName}代表`
+        : `${inv.requestingFlag} ${inv.requestingNationName}代表`,
+    awayClubName:
+      inv.hostType === 'home'
+        ? `${inv.requestingFlag} ${inv.requestingNationName}代表`
+        : `${userSeed?.flag || nm.flag} ${nm.nationName}代表`,
+    status: 'upcoming',
+    isUserMatch: true,
+    isNationalTeamMatch: true,
+    isOfficialAInternational: true,
+    homeNationCode: homeCode,
+    awayNationCode: awayCode,
+    nationalWindowId: inv.windowId,
+    venueName: inv.hostCity
+  };
+
+  // Mark accepted & auto-decline other offers on the exact same date
+  const updatedInvitations = invitations.map((item, i) => {
+    if (i === idx) {
+      return { ...item, status: 'accepted' as const, fixtureId };
+    }
+    if (item.proposedDate === inv.proposedDate && (item.status === 'pending' || item.status === 'held')) {
+      return { ...item, status: 'declined' as const };
+    }
+    return item;
+  });
+
+  const nextNews = [
+    {
+      id: `news_nt_friendly_${fixtureId}`,
+      date: state.currentDate,
+      headline: `【親善試合決定】${nm.nationName}代表、${inv.proposedDate}に${inv.requestingFlag} ${inv.requestingNationName}代表と対戦へ`,
+      body: `${nm.nationName}サッカー協会は${inv.requestingNationName}代表からの対戦申し込みを受諾し、${inv.proposedDate}に${inv.hostCity}で国際親善試合を開催することを正式発表しました。`,
+      category: 'board' as const,
+      importance: 'medium' as const
+    },
+    ...state.news
+  ];
+
+  return {
+    state: {
+      ...state,
+      nationalFixtures: [...fixtures, newFixture].sort((a, b) => a.date.localeCompare(b.date)),
+      nationalFriendlyInvitations: updatedInvitations,
+      news: nextNews
+    },
+    success: true,
+    message: `${inv.proposedDate}の${inv.requestingFlag} ${inv.requestingNationName}代表戦を受諾し、代表日程に登録しました。`
+  };
+}
+
+function dateTakenByCompetition(state: GameWorldState, nationCode: string, date: string): boolean {
+  const comps = state.nationalCompetitions;
+  if (!comps) return false;
+  return [
+    ...Object.values(comps.worldCups || {}),
+    ...Object.values(comps.continentalCups || {}),
+    ...Object.values(comps.qualifiers || {})
+  ].some(c => c?.matches.some(m => m.date === date && (m.homeNationCode === nationCode || m.awayNationCode === nationCode)));
 }
 

@@ -60,23 +60,46 @@ export function generateBergerRoundRobin(clubCount: number): { round: number; ho
   })));
 }
 
+function isClubFifaBreakDate(isoDate: string, seasonYear: number): boolean {
+  const sepStart = `${seasonYear}-09-21`;
+  const sepEnd = `${seasonYear}-10-06`;
+  const novStart = `${seasonYear}-11-09`;
+  const novEnd = `${seasonYear}-11-17`;
+  const marStart = `${seasonYear + 1}-03-23`;
+  const marEnd = `${seasonYear + 1}-03-31`;
+  return (
+    (isoDate >= sepStart && isoDate <= sepEnd) ||
+    (isoDate >= novStart && isoDate <= novEnd) ||
+    (isoDate >= marStart && isoDate <= marEnd)
+  );
+}
+
 /**
  * Dynamically generates strictly increasing calendar dates for `roundCount` matchdays
- * spanning from mid-August through late May of the seasonYear.
+ * spanning from early-August through mid/late-May while respecting FIFA international breaks.
  */
 function generateCalendarDatesForRounds(seasonYear: number, roundCount: number): string[] {
   const dates: string[] = [];
-  const start = new Date(`${seasonYear}-08-15T12:00:00Z`);
+  const start = new Date(`${seasonYear}-08-08T12:00:00Z`);
 
   let current = new Date(start);
-  for (let r = 0; r < roundCount; r++) {
-    dates.push(current.toISOString().split('T')[0]);
-    // For large schedules (46 rounds in Championship), advance by 5-6 days to fit; otherwise 7 days
-    const stepDays = roundCount >= 44 ? (r % 3 === 1 ? 4 : 7) : 7;
+  let safety = 0;
+  while (dates.length < roundCount && safety < 250) {
+    safety++;
+    const iso = current.toISOString().split('T')[0];
+    if (!isClubFifaBreakDate(iso, seasonYear)) {
+      dates.push(iso);
+    }
+
+    // Mix occasional midweek rounds for compact scheduling so 38-46 rounds finish cleanly before late May
+    const stepDays =
+      roundCount >= 44
+        ? (safety % 2 === 0 ? 4 : 5)
+        : (dates.length === 14 || dates.length === 23 || dates.length === 31 ? 4 : 7);
     current = new Date(current.getTime() + stepDays * 24 * 3600 * 1000);
 
-    // Winter break breather (late December - early January if not English)
-    if (current.getMonth() === 11 && current.getDate() > 28 && roundCount <= 38) {
+    // Winter break breather (late December - early January if <= 38 rounds)
+    if (current.getUTCMonth() === 11 && current.getUTCDate() > 28 && roundCount <= 38) {
       current = new Date(current.getTime() + 7 * 24 * 3600 * 1000);
     }
   }
@@ -186,7 +209,7 @@ export function generateLevainCupFixtures(
 
   // Prime stage rounds (QF, SF, Final)
   const primeRounds = [
-    { name: 'ルヴァンカップ プライムステージ 準々決勝', round: 'Quarter-Final', date: `${seasonYear}-09-23`, count: 4 },
+    { name: 'ルヴァンカップ プライムステージ 準々決勝', round: 'Quarter-Final', date: `${seasonYear}-09-09`, count: 4 },
     { name: 'ルヴァンカップ プライムステージ 準決勝', round: 'Semi-Final', date: `${seasonYear}-10-21`, count: 2 },
     { name: 'ルヴァンカップ 決勝 (国立競技場)', round: 'Final', date: `${seasonYear}-11-18`, count: 1 }
   ];
@@ -238,7 +261,7 @@ export function generateEuropeanCompetitionsFixtures(
   // UCL 8 Matchdays
   const uclDates = [
     `${seasonYear}-09-16`,
-    `${seasonYear}-09-30`,
+    `${seasonYear}-10-07`,
     `${seasonYear}-10-21`,
     `${seasonYear}-11-04`,
     `${seasonYear}-11-25`,
@@ -285,6 +308,8 @@ export function generateEuropeanCompetitionsFixtures(
     ];
 
     uclKnockouts.forEach(ko => {
+      const leg = ko.round.includes('Leg 1') ? 1 : ko.round.includes('Leg 2') ? 2 : undefined;
+      const isFinal = ko.round === 'Final';
       for (let m = 0; m < ko.count; m++) {
         euroFixtures.push({
           id: `fix_ucl_${ko.round.toLowerCase().replace(/[^a-z0-9]/g, '_')}_m${m}_${seasonYear}`,
@@ -293,6 +318,8 @@ export function generateEuropeanCompetitionsFixtures(
           competitionName: ko.name,
           seasonId: seasonString,
           round: ko.round,
+          ...(leg ? { leg: leg as 1 | 2 } : {}),
+          ...(isFinal ? { isFinal: true } : {}),
           homeClubId: 'tbd',
           awayClubId: 'tbd',
           status: 'upcoming',
@@ -304,8 +331,8 @@ export function generateEuropeanCompetitionsFixtures(
 
   // UEL 8 Matchdays
   const uelDates = [
-    `${seasonYear}-09-23`,
-    `${seasonYear}-10-01`,
+    `${seasonYear}-09-17`,
+    `${seasonYear}-10-08`,
     `${seasonYear}-10-22`,
     `${seasonYear}-11-05`,
     `${seasonYear}-11-26`,
@@ -350,6 +377,8 @@ export function generateEuropeanCompetitionsFixtures(
       { name: 'UEL 決勝 (ビルバオ)', round: 'Final', date: `${seasonYear + 1}-05-26`, count: 1 }
     ];
     uelKnockouts.forEach(ko => {
+      const leg = ko.round.includes('Leg 1') ? 1 : ko.round.includes('Leg 2') ? 2 : undefined;
+      const isFinal = ko.round === 'Final';
       for (let m = 0; m < ko.count; m++) {
         euroFixtures.push({
           id: `fix_uel_${ko.round.toLowerCase().replace(/[^a-z0-9]/g, '_')}_m${m}_${seasonYear}`,
@@ -358,6 +387,8 @@ export function generateEuropeanCompetitionsFixtures(
           competitionName: ko.name,
           seasonId: seasonString,
           round: ko.round,
+          ...(leg ? { leg: leg as 1 | 2 } : {}),
+          ...(isFinal ? { isFinal: true } : {}),
           homeClubId: 'tbd',
           awayClubId: 'tbd',
           status: 'upcoming',
@@ -369,7 +400,7 @@ export function generateEuropeanCompetitionsFixtures(
 
   // UECL 6 Matchdays
   const ueclDates = [
-    `${seasonYear}-10-01`,
+    `${seasonYear}-10-08`,
     `${seasonYear}-10-22`,
     `${seasonYear}-11-05`,
     `${seasonYear}-11-26`,
@@ -413,6 +444,8 @@ export function generateEuropeanCompetitionsFixtures(
       { name: 'UECL 決勝 (ヴロツワフ)', round: 'Final', date: `${seasonYear + 1}-05-27`, count: 1 }
     ];
     ueclKnockouts.forEach(ko => {
+      const leg = ko.round.includes('Leg 1') ? 1 : ko.round.includes('Leg 2') ? 2 : undefined;
+      const isFinal = ko.round === 'Final';
       for (let m = 0; m < ko.count; m++) {
         euroFixtures.push({
           id: `fix_uecl_${ko.round.toLowerCase().replace(/[^a-z0-9]/g, '_')}_m${m}_${seasonYear}`,
@@ -421,6 +454,8 @@ export function generateEuropeanCompetitionsFixtures(
           competitionName: ko.name,
           seasonId: seasonString,
           round: ko.round,
+          ...(leg ? { leg: leg as 1 | 2 } : {}),
+          ...(isFinal ? { isFinal: true } : {}),
           homeClubId: 'tbd',
           awayClubId: 'tbd',
           status: 'upcoming',
@@ -497,13 +532,13 @@ export function generateDomesticCupFixtures(
     }
   };
 
-  // 1. FA Cup (England) - Aligned with official 2026/27 English Calendar
+  // 1. FA Cup (England) - Aligned with official 2026/27 English Calendar (outside FIFA breaks)
   const engClubs = Object.values(clubs).filter(c => c.league === 'premier-league' || c.league === 'championship').map(c => c.id);
   addCupTournament('fa-cup', 'FAカップ', engClubs, [
     { name: '3回戦', round: 'Round of 64', date: `${seasonYear + 1}-01-09`, count: 16 },
     { name: '4回戦', round: 'Round of 32', date: `${seasonYear + 1}-01-30`, count: 8 },
     { name: '5回戦 (ベスト16)', round: 'Round of 16', date: `${seasonYear + 1}-02-27`, count: 4 },
-    { name: '準々決勝', round: 'Quarter-Final', date: `${seasonYear + 1}-03-27`, count: 4 },
+    { name: '準々決勝', round: 'Quarter-Final', date: `${seasonYear + 1}-03-20`, count: 4 },
     { name: '準決勝 (ウェンブリー)', round: 'Semi-Final', date: `${seasonYear + 1}-04-24`, count: 2 },
     { name: '決勝 (ウェンブリー)', round: 'Final', date: `${seasonYear + 1}-05-15`, count: 1 }
   ]);
@@ -512,7 +547,7 @@ export function generateDomesticCupFixtures(
   addCupTournament('carabao-cup', 'カラバオカップ', engClubs, [
     { name: '1回戦', round: 'Round 1', date: `${seasonYear}-08-12`, count: 12 },
     { name: '2回戦', round: 'Round 2', date: `${seasonYear}-08-26`, count: 8 },
-    { name: '3回戦', round: 'Round 3', date: `${seasonYear}-09-23`, count: 8 },
+    { name: '3回戦', round: 'Round 3', date: `${seasonYear}-09-15`, count: 8 },
     { name: '4回戦', round: 'Round of 16', date: `${seasonYear}-10-28`, count: 4 },
     { name: '準々決勝', round: 'Quarter-Final', date: `${seasonYear}-12-16`, count: 4 },
     { name: '準決勝', round: 'Semi-Final', date: `${seasonYear + 1}-01-06`, count: 2 },
@@ -537,7 +572,7 @@ export function generateDomesticCupFixtures(
     { name: '2回戦', round: 'Round 2', date: `${seasonYear}-10-28`, count: 8 },
     { name: 'ベスト16', round: 'Round of 16', date: `${seasonYear}-12-02`, count: 4 },
     { name: '準々決勝', round: 'Quarter-Final', date: `${seasonYear + 1}-02-03`, count: 4 },
-    { name: '準決勝', round: 'Semi-Final', date: `${seasonYear + 1}-03-31`, count: 2 },
+    { name: '準決勝', round: 'Semi-Final', date: `${seasonYear + 1}-04-07`, count: 2 },
     { name: '決勝 (ベルリン)', round: 'Final', date: `${seasonYear + 1}-05-22`, count: 1 }
   ]);
 
@@ -545,7 +580,7 @@ export function generateDomesticCupFixtures(
   const itaClubs = Object.values(clubs).filter(c => c.league === 'serie-a' || c.league === 'serie-b').map(c => c.id);
   addCupTournament('coppa-italia', 'コッパ・イタリア', itaClubs, [
     { name: '1回戦', round: 'Round 1', date: `${seasonYear}-08-10`, count: 12 },
-    { name: '2回戦', round: 'Round 2', date: `${seasonYear}-09-24`, count: 8 },
+    { name: '2回戦', round: 'Round 2', date: `${seasonYear}-09-15`, count: 8 },
     { name: 'ベスト16', round: 'Round of 16', date: `${seasonYear}-12-03`, count: 4 },
     { name: '準々決勝', round: 'Quarter-Final', date: `${seasonYear + 1}-01-07`, count: 4 },
     { name: '準決勝', round: 'Semi-Final', date: `${seasonYear + 1}-04-01`, count: 2 },

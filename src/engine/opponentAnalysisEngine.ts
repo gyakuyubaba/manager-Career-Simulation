@@ -743,11 +743,11 @@ export function generateOpponentAnalysis(
   if (entity.squad.length < 18) confidenceScore -= 10;
   if (fixture.competition === 'friendly') confidenceScore -= 8;
   confidenceScore = Math.max(58, Math.min(94, confidenceScore));
-  const confidenceLabel = confidenceScore >= 82
-    ? L('高', 'High', 'Alta')
+  const confidenceLabel: OpponentAnalysisReport['confidenceLabel'] = confidenceScore >= 82
+    ? L('高', 'High', 'Alta') as OpponentAnalysisReport['confidenceLabel']
     : confidenceScore >= 68
-      ? L('中', 'Medium', 'Media')
-      : L('低', 'Low', 'Baja');
+      ? L('中', 'Medium', 'Media') as OpponentAnalysisReport['confidenceLabel']
+      : L('低', 'Low', 'Baja') as OpponentAnalysisReport['confidenceLabel'];
 
   return {
     fixtureId: fixture.id,

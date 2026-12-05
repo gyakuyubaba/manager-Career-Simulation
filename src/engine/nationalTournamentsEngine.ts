@@ -752,23 +752,43 @@ export function processDailyNationalCompetitions(
           );
           const compBatchKey = `comp_batch_${comp.id}`;
           const alreadyProcessed = (working.processedInternationalWindowIds || []).includes(compBatchKey);
+          const processedFifaSet = new Set(working.processedFifaMatchIds || []);
           if (!hasCoveringWindow && !alreadyProcessed) {
-            const batchInputs = comp.matches
-              .filter(m => m.status === 'finished')
-              .map(m => ({
-                homeNationCode: m.homeNationCode,
-                awayNationCode: m.awayNationCode,
-                homeScore: m.homeScore ?? 0,
-                awayScore: m.awayScore ?? 0,
-                compType: comp.type
-              }));
+            const newlySettled = comp.matches.filter(m => {
+              if (m.status !== 'finished') return false;
+              const matchKey = m.fixtureId || `nt_comp_${m.id}`;
+              return !processedFifaSet.has(matchKey) && !processedFifaSet.has(m.id);
+            });
+            const batchInputs = newlySettled.map(m => ({
+              homeNationCode: m.homeNationCode,
+              awayNationCode: m.awayNationCode,
+              homeScore: m.homeScore ?? 0,
+              awayScore: m.awayScore ?? 0,
+              compType: comp.type
+            }));
             if (batchInputs.length > 0) {
-              nextRankings = recalculateFifaRankingsBatch(nextRankings, batchInputs, nextDate).rankings;
-              working = {
-                ...working,
-                processedInternationalWindowIds: [...(working.processedInternationalWindowIds || []), compBatchKey]
-              };
+              const batchResult = recalculateFifaRankingsBatch(nextRankings, batchInputs, nextDate);
+              nextRankings = batchResult.rankings.map(r => ({
+                ...r,
+                rankingStatus: 'official' as const,
+                provisionalPointsDelta: 0
+              }));
+            } else {
+              nextRankings = nextRankings.map(r => ({
+                ...r,
+                rankingStatus: 'official' as const,
+                provisionalPointsDelta: 0
+              }));
             }
+            const addedMatchKeys = comp.matches
+              .filter(m => m.status === 'finished')
+              .map(m => m.fixtureId || `nt_comp_${m.id}`)
+              .filter(k => !processedFifaSet.has(k));
+            working = {
+              ...working,
+              processedInternationalWindowIds: [...(working.processedInternationalWindowIds || []), compBatchKey],
+              processedFifaMatchIds: [...(working.processedFifaMatchIds || []), ...addedMatchKeys]
+            };
           }
 
           if (working.nationalManager?.status === 'active' && working.nationalManager.activeNationCode === comp.championNationCode) {

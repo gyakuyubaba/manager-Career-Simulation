@@ -45,6 +45,7 @@ import { buildMatchEntitiesForNationalFixture, isPlayerUnavailableDueToNationalD
 import { generateOpponentAnalysis } from '../../engine/opponentAnalysisEngine';
 import { computeLiveMatchRatings, computeMatchStandouts } from '../../engine/matchRatingEngine';
 import { FatigueGauge, ConditionDot } from '../common/FatigueGauge';
+import { AbstractPlayerAvatar, TacticalOverlaySVG } from '../common/FootballVisuals';
 import { PlayerReplacementModal } from '../PlayerReplacementModal';
 import { useI18n } from '../../i18n/LanguageContext';
 import { localizeRecoveryState } from '../../i18n/translations';
@@ -151,6 +152,8 @@ export const MatchSimulationView: React.FC<Props> = ({
     'pre' | 'first_half' | 'halftime' | 'second_half' | 'fulltime_pause' | 'extra_first' | 'et_halftime' | 'extra_second' | 'et_fulltime' | 'penalty_shootout' | 'finished'
   >('pre');
   const [minute, setMinute] = useState<number>(0);
+  const minuteRef = useRef<number>(0);
+  const hasCompletedMatchRef = useRef<boolean>(false);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [simSpeed, setSimSpeed] = useState<number>(() => {
     const def = state.settings?.match?.defaultMatchSpeed as unknown;
@@ -461,8 +464,7 @@ export const MatchSimulationView: React.FC<Props> = ({
     setSimulatedResult(resim);
   };
 
-  // Pause modals (Requirements 1 & 2)
-  const [showHalftimeModal, setShowHalftimeModal] = useState<boolean>(false);
+  // Pause modals (Requirements 1 & 2) — Halftime pauses inline cleanly without a blocking overlay
   const [pausedByInstantSkip, setPausedByInstantSkip] = useState<boolean>(false);
   const pausedByInstantSkipRef = useRef<boolean>(false);
   const [showFulltimeModal, setShowFulltimeModal] = useState<boolean>(false);
@@ -523,12 +525,14 @@ export const MatchSimulationView: React.FC<Props> = ({
 
   const logsEndRef = useRef<HTMLDivElement>(null);
 
-  // Complete match and evaluate championship / runner up if final
+  // Complete match once per fixture and evaluate championship / runner up if final
   const handleCompleteMatch = (
     explicitScore?: [number, number],
     explicitEvents?: MatchEvent[],
     customPenaltyShootout?: { homeScore: number; awayScore: number; winnerClubId?: string; kickers?: any[] }
   ) => {
+    if (hasCompletedMatchRef.current) return;
+    hasCompletedMatchRef.current = true;
     setIsPlaying(false);
     setMatchPhase('finished');
 
@@ -635,7 +639,11 @@ export const MatchSimulationView: React.FC<Props> = ({
       completedUpdatedPlayersRef.current = finalized.updatedPlayers;
       simulatedResultRef.current = { fixture: finalFixture, updatedPlayers: finalized.updatedPlayers };
       setSimulatedResult({ fixture: finalFixture, updatedPlayers: finalized.updatedPlayers });
-      onFinishMatch(finalFixture, finalized.updatedPlayers);
+      try {
+        onFinishMatch(finalFixture, finalized.updatedPlayers);
+      } catch (err) {
+        console.error('Failed to persist completed match state:', err);
+      }
 
       if (isFinal) {
         if (outcome.winnerClubId === effectiveUserClubId) {
@@ -647,8 +655,10 @@ export const MatchSimulationView: React.FC<Props> = ({
     }
   };
 
-  // Initialize simulation pool on mount
+  // Initialize simulation pool on mount / fixture switch
   useEffect(() => {
+    hasCompletedMatchRef.current = false;
+    minuteRef.current = 0;
     if (!homeClub || !awayClub) return;
     const homeTac = homeLiveTacticsRef.current;
     const awayTac = awayLiveTacticsRef.current;
@@ -661,7 +671,7 @@ export const MatchSimulationView: React.FC<Props> = ({
     });
     simulatedResultRef.current = result;
     setSimulatedResult(result);
-  }, []);
+  }, [fixture.id]);
 
   const isHighlightPausedRef = useRef<boolean>(false);
 
@@ -733,129 +743,131 @@ export const MatchSimulationView: React.FC<Props> = ({
     return false;
   };
 
-  // Timer loop for paced live match simulation
+  // Timer loop for paced live match simulation (StrictMode-safe: zero side effects inside React state updaters)
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || !homeClub || !awayClub) return;
 
     const intervalTime = simSpeed === 4 ? 180 : simSpeed === 2 ? 500 : 1200;
 
     const interval = setInterval(() => {
       if (isHighlightPausedRef.current) return;
 
-      setMinute(prev => {
-        const nextMin = prev + 1;
+      const nextMin = minuteRef.current + 1;
+      minuteRef.current = nextMin;
+      setMinute(nextMin);
 
-        // Check for events in this minute
-        const activeSimEvents = simulatedResultRef.current?.fixture?.events || simulatedResult?.fixture?.events;
-        if (activeSimEvents) {
-          const newEvents = activeSimEvents.filter((e: MatchEvent) => e.minute === nextMin);
-          if (newEvents.length > 0) {
-            const incident = newEvents.find((e: MatchEvent) => 
-              (e.type === 'injury' || e.type === 'red_card' || e.type === 'second_yellow') &&
-              !handledIncidentsRef.current.has(`${e.minute}_${e.type}_${e.playerId || 'unknown'}`)
-            );
+      // Check for events in this minute
+      const activeSimEvents = simulatedResultRef.current?.fixture?.events;
+      if (activeSimEvents) {
+        const newEvents = activeSimEvents.filter((e: MatchEvent) => e.minute === nextMin);
+        if (newEvents.length > 0) {
+          const incident = newEvents.find((e: MatchEvent) =>
+            (e.type === 'injury' || e.type === 'red_card' || e.type === 'second_yellow') &&
+            !handledIncidentsRef.current.has(`${e.minute}_${e.type}_${e.playerId || 'unknown'}`)
+          );
 
-            revealedEventsRef.current = [...revealedEventsRef.current, ...newEvents];
-            setRevealedEvents(revealedEventsRef.current);
-            applyEventsToLiveTactics(newEvents);
-            newEvents.forEach((e: MatchEvent) => {
-              if (isRegularGoal(e)) {
-                if (e.clubId === homeClub.id) {
-                  scoreRef.current = [scoreRef.current[0] + 1, scoreRef.current[1]];
-                } else {
-                  scoreRef.current = [scoreRef.current[0], scoreRef.current[1] + 1];
-                }
-                setCurrentScore(scoreRef.current);
-
-                isHighlightPausedRef.current = true;
-                setActiveHighlightEvent(e);
-                const pauseDuration = simSpeed === 4 ? 1800 : simSpeed === 2 ? 2600 : 3600;
-                setTimeout(() => {
-                  setActiveHighlightEvent(null);
-                  isHighlightPausedRef.current = false;
-                }, pauseDuration);
+          revealedEventsRef.current = [...revealedEventsRef.current, ...newEvents];
+          setRevealedEvents(revealedEventsRef.current);
+          applyEventsToLiveTactics(newEvents);
+          newEvents.forEach((e: MatchEvent) => {
+            if (isRegularGoal(e)) {
+              if (e.clubId === homeClub.id) {
+                scoreRef.current = [scoreRef.current[0] + 1, scoreRef.current[1]];
+              } else {
+                scoreRef.current = [scoreRef.current[0], scoreRef.current[1] + 1];
               }
-            });
+              setCurrentScore(scoreRef.current);
 
-            if (incident) {
-              triggerIncidentPause(incident, nextMin);
-              return nextMin;
+              isHighlightPausedRef.current = true;
+              setActiveHighlightEvent(e);
+              const pauseDuration = simSpeed === 4 ? 1800 : simSpeed === 2 ? 2600 : 3600;
+              setTimeout(() => {
+                setActiveHighlightEvent(null);
+                isHighlightPausedRef.current = false;
+              }, pauseDuration);
             }
+          });
+
+          if (incident) {
+            triggerIncidentPause(incident, nextMin);
+            return;
           }
         }
+      }
 
-        // Halftime at 45'
-        if (nextMin === 45 && matchPhase === 'first_half') {
-          setIsPlaying(false);
-          setMatchPhase('halftime');
-          setShowHalftimeModal(true);
-          return 45;
-        }
+      // Halftime at 45' (inline non-blocking pause)
+      if (nextMin === 45 && matchPhase === 'first_half') {
+        minuteRef.current = 45;
+        setMinute(45);
+        setIsPlaying(false);
+        setMatchPhase('halftime');
+        return;
+      }
 
-        // Pause Point ①: Full time at 90'
-        if (nextMin === 90 && matchPhase === 'second_half') {
-          setIsPlaying(false);
-          const { requiresDecider, isTwoLeggedSecondLeg } = isMatchRequiringDecider(fixture);
-          let isTiedAt90 = false;
-          if (requiresDecider) {
-            if (isTwoLeggedSecondLeg && fixture.leg1Score) {
-              const aggHome = (fixture.leg1Score.awayScore ?? fixture.leg1Score.away ?? 0) + scoreRef.current[0];
-              const aggAway = (fixture.leg1Score.homeScore ?? fixture.leg1Score.home ?? 0) + scoreRef.current[1];
-              isTiedAt90 = (aggHome === aggAway);
-            } else {
-              isTiedAt90 = (scoreRef.current[0] === scoreRef.current[1]);
-            }
-          }
-
-          if (isTiedAt90) {
-            setMatchPhase('fulltime_pause');
-            setShowFulltimeModal(true);
-            return 90;
+      // Pause Point ①: Full time at 90'
+      if (nextMin === 90 && matchPhase === 'second_half') {
+        minuteRef.current = 90;
+        setMinute(90);
+        setIsPlaying(false);
+        const { requiresDecider, isTwoLeggedSecondLeg } = isMatchRequiringDecider(fixture);
+        let isTiedAt90 = false;
+        if (requiresDecider) {
+          if (isTwoLeggedSecondLeg && fixture.leg1Score) {
+            const aggHome = (fixture.leg1Score.awayScore ?? fixture.leg1Score.away ?? 0) + scoreRef.current[0];
+            const aggAway = (fixture.leg1Score.homeScore ?? fixture.leg1Score.home ?? 0) + scoreRef.current[1];
+            isTiedAt90 = (aggHome === aggAway);
           } else {
-            handleCompleteMatch(scoreRef.current, revealedEventsRef.current);
-            return 90;
+            isTiedAt90 = (scoreRef.current[0] === scoreRef.current[1]);
           }
         }
 
-        // Pause Point ②: Extra time halftime at 105'
-        if (nextMin === 105 && matchPhase === 'extra_first') {
-          setIsPlaying(false);
-          setMatchPhase('et_halftime');
-          setShowEtHalftimeModal(true);
-          return 105;
+        if (isTiedAt90) {
+          setMatchPhase('fulltime_pause');
+          setShowFulltimeModal(true);
+        } else {
+          handleCompleteMatch(scoreRef.current, revealedEventsRef.current);
         }
+        return;
+      }
 
-        // Pause Point ③: Extra time full time at 120'
-        if (nextMin >= 120 && matchPhase === 'extra_second') {
-          setIsPlaying(false);
-          const { requiresDecider, isTwoLeggedSecondLeg } = isMatchRequiringDecider(fixture);
-          let stillTiedAfterET = false;
-          if (requiresDecider) {
-            if (isTwoLeggedSecondLeg && fixture.leg1Score) {
-              const aggHome = (fixture.leg1Score.awayScore ?? fixture.leg1Score.away ?? 0) + scoreRef.current[0];
-              const aggAway = (fixture.leg1Score.homeScore ?? fixture.leg1Score.home ?? 0) + scoreRef.current[1];
-              stillTiedAfterET = (aggHome === aggAway);
-            } else {
-              stillTiedAfterET = (scoreRef.current[0] === scoreRef.current[1]);
-            }
-          }
+      // Pause Point ②: Extra time halftime at 105'
+      if (nextMin === 105 && matchPhase === 'extra_first') {
+        minuteRef.current = 105;
+        setMinute(105);
+        setIsPlaying(false);
+        setMatchPhase('et_halftime');
+        setShowEtHalftimeModal(true);
+        return;
+      }
 
-          if (stillTiedAfterET) {
-            setMatchPhase('et_fulltime');
-            setShowEtFulltimeModal(true);
-            return 120;
+      // Pause Point ③: Extra time full time at 120'
+      if (nextMin >= 120 && matchPhase === 'extra_second') {
+        minuteRef.current = 120;
+        setMinute(120);
+        setIsPlaying(false);
+        const { requiresDecider, isTwoLeggedSecondLeg } = isMatchRequiringDecider(fixture);
+        let stillTiedAfterET = false;
+        if (requiresDecider) {
+          if (isTwoLeggedSecondLeg && fixture.leg1Score) {
+            const aggHome = (fixture.leg1Score.awayScore ?? fixture.leg1Score.away ?? 0) + scoreRef.current[0];
+            const aggAway = (fixture.leg1Score.homeScore ?? fixture.leg1Score.home ?? 0) + scoreRef.current[1];
+            stillTiedAfterET = (aggHome === aggAway);
           } else {
-            handleCompleteMatch(scoreRef.current, revealedEventsRef.current);
-            return 120;
+            stillTiedAfterET = (scoreRef.current[0] === scoreRef.current[1]);
           }
         }
 
-        return nextMin;
-      });
+        if (stillTiedAfterET) {
+          setMatchPhase('et_fulltime');
+          setShowEtFulltimeModal(true);
+        } else {
+          handleCompleteMatch(scoreRef.current, revealedEventsRef.current);
+        }
+      }
     }, intervalTime);
 
     return () => clearInterval(interval);
-  }, [isPlaying, simSpeed, simulatedResult, matchPhase, currentScore]);
+  }, [isPlaying, simSpeed, matchPhase, homeClub?.id, awayClub?.id]);
 
   // Auto scroll commentary
   useEffect(() => {
@@ -976,7 +988,8 @@ export const MatchSimulationView: React.FC<Props> = ({
     const shouldResumeSkip = resumeSkipIfActive && pausedByInstantSkipRef.current;
     pausedByInstantSkipRef.current = false;
     setPausedByInstantSkip(false);
-    setShowHalftimeModal(false);
+    minuteRef.current = 45;
+    setMinute(45);
     setMatchPhase('second_half');
     if (shouldResumeSkip) {
       handleInstantSkip({ overrideMinute: 45, resumeFromHalftime: true });
@@ -1086,6 +1099,7 @@ export const MatchSimulationView: React.FC<Props> = ({
       minute: 120,
       type: 'penalty',
       clubId: pkWinnerClubId,
+      playerId: '',
       playerName: pkWinnerClub.name,
       description: `【PK戦決着】PK戦 (${pHome} - ${pAway}) により${pkWinnerClub.name}の勝利が決定！`
     };
@@ -1181,6 +1195,7 @@ export const MatchSimulationView: React.FC<Props> = ({
       revealedEventsRef.current = eventsUpToStop;
       setCurrentScore([hScore, aScore]);
       setRevealedEvents(eventsUpToStop);
+      minuteRef.current = stopMin;
       setMinute(stopMin);
       setIsPlaying(false);
       triggerIncidentPause(incident, stopMin);
@@ -1234,12 +1249,12 @@ export const MatchSimulationView: React.FC<Props> = ({
       revealedEventsRef.current = firstHalfEvents;
       setCurrentScore([hScore, aScore]);
       setRevealedEvents(firstHalfEvents);
+      minuteRef.current = 45;
       setMinute(45);
       setIsPlaying(false);
       pausedByInstantSkipRef.current = true;
       setPausedByInstantSkip(true);
       setMatchPhase('halftime');
-      setShowHalftimeModal(true);
     } else if (effectiveMin < 90) {
       const res = fastForwardRemainingMatch(
         effectiveMin,
@@ -1272,6 +1287,7 @@ export const MatchSimulationView: React.FC<Props> = ({
       revealedEventsRef.current = events90;
       setCurrentScore([hScore, aScore]);
       setRevealedEvents(events90);
+      minuteRef.current = 90;
       setMinute(90);
       setIsPlaying(false);
 
@@ -1294,6 +1310,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         handleCompleteMatch([hScore, aScore], events90);
       }
     } else if (effectiveMin < 105) {
+      minuteRef.current = 105;
       setMinute(105);
       setIsPlaying(false);
       setMatchPhase('et_halftime');
@@ -1330,6 +1347,7 @@ export const MatchSimulationView: React.FC<Props> = ({
       revealedEventsRef.current = events120;
       setCurrentScore([hScore, aScore]);
       setRevealedEvents(events120);
+      minuteRef.current = 120;
       setMinute(120);
       setIsPlaying(false);
 
@@ -1842,6 +1860,52 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
             )}
           </>
+        )}
+
+        {/* INLINE HALFTIME BANNER & QUICK ACTIONS (Non-blocking unified workspace) */}
+        {matchPhase === 'halftime' && (
+          <div className="bg-gradient-to-r from-emerald-950/75 via-slate-900 to-slate-900 border-2 border-emerald-500/60 rounded-2xl p-4 shadow-lg space-y-3 animate-in fade-in duration-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 font-mono font-black text-sm shrink-0 tabular-nums">
+                  45:00
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400">
+                      {tx('HALF TIME · ハーフタイム', 'HALF TIME', 'DESCANSO')}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-xs font-mono font-bold text-white tabular-nums">
+                      {homeClub?.shortName} {currentScore[0]} - {currentScore[1]} {awayClub?.shortName}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                    {tx(
+                      `前半終了。画面内でそのまま選手交代・フォーメーション・戦術を調整してから後半を開始できます（残り交代枠: ${5 - subCount}）。`,
+                      `First half ended. Adjust tactics, formations, or substitutions directly below before starting the 2nd half (Subs remaining: ${5 - subCount}).`,
+                      `Fin de la 1.ª parte. Ajusta táctica, formación o cambios abajo antes de iniciar la 2.ª parte (Cambios restantes: ${5 - subCount}).`
+                    )}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('subs')}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  {tx('選手交代・ベンチ', 'Subs & Bench', 'Cambios')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('tactics')}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  {tx('戦術指示', 'Tactics', 'Tácticas')}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Speed & Timeline Playback Controls (Requirement 3) */}
@@ -2479,6 +2543,17 @@ export const MatchSimulationView: React.FC<Props> = ({
                           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-emerald-500/30 pointer-events-none" />
                           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-emerald-500/30 pointer-events-none" />
                           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
+                          <TacticalOverlaySVG
+                            instructions={homeTactics.instructions}
+                            selectedCoord={
+                              isEditableHome && selectedPrePitchPlayerId
+                                ? (() => {
+                                    const sel = homeStartersList.find(st => st.player?.id === selectedPrePitchPlayerId);
+                                    return sel ? { x: sel.pitchX, y: sel.pitchY } : null;
+                                  })()
+                                : null
+                            }
+                          />
                           {homeStartersList.map((s, idx) => {
                             const p = s.player;
                             const isDraggingThis = isEditableHome && draggingPrePlayerId === p.id;
@@ -2594,18 +2669,14 @@ export const MatchSimulationView: React.FC<Props> = ({
                                     </span>
                                   </div>
                                 )}
-                                <div
-                                  className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-[10px] text-white border-2 shadow-md ${
-                                    isSelected
-                                      ? 'border-amber-300 ring-2 ring-amber-400'
-                                      : isDraggingThis
-                                        ? 'border-indigo-300 ring-2 ring-indigo-400'
-                                        : 'border-white/80'
-                                  }`}
-                                  style={{ backgroundColor: homeClub?.primaryColor || '#10b981' }}
-                                >
-                                  {p.shirtNumber || s.position}
-                                </div>
+                                <AbstractPlayerAvatar
+                                  position={s.position}
+                                  shirtNumber={p.shirtNumber}
+                                  primaryColor={homeClub?.primaryColor || '#10b981'}
+                                  size="xs"
+                                  showPositionBadge={false}
+                                  isSelected={isSelected || isDraggingThis}
+                                />
                                 <div className="bg-slate-950/90 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 mt-0.5 truncate max-w-[68px] text-center">
                                   {p.name.split(' ').pop()}
                                 </div>
@@ -2672,6 +2743,17 @@ export const MatchSimulationView: React.FC<Props> = ({
                           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-emerald-500/30 pointer-events-none" />
                           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-emerald-500/30 pointer-events-none" />
                           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
+                          <TacticalOverlaySVG
+                            instructions={awayTactics.instructions}
+                            selectedCoord={
+                              isEditableAway && selectedPrePitchPlayerId
+                                ? (() => {
+                                    const sel = awayStartersList.find(st => st.player?.id === selectedPrePitchPlayerId);
+                                    return sel ? { x: sel.pitchX, y: sel.pitchY } : null;
+                                  })()
+                                : null
+                            }
+                          />
                           {awayStartersList.map((s, idx) => {
                             const p = s.player;
                             const isDraggingThis = isEditableAway && draggingPrePlayerId === p.id;
@@ -2787,18 +2869,14 @@ export const MatchSimulationView: React.FC<Props> = ({
                                     </span>
                                   </div>
                                 )}
-                                <div
-                                  className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-[10px] text-white border-2 shadow-md ${
-                                    isSelected
-                                      ? 'border-amber-300 ring-2 ring-amber-400'
-                                      : isDraggingThis
-                                        ? 'border-indigo-300 ring-2 ring-indigo-400'
-                                        : 'border-white/80'
-                                  }`}
-                                  style={{ backgroundColor: awayClub?.primaryColor || '#3b82f6' }}
-                                >
-                                  {p.shirtNumber || s.position}
-                                </div>
+                                <AbstractPlayerAvatar
+                                  position={s.position}
+                                  shirtNumber={p.shirtNumber}
+                                  primaryColor={awayClub?.primaryColor || '#3b82f6'}
+                                  size="xs"
+                                  showPositionBadge={false}
+                                  isSelected={isSelected || isDraggingThis}
+                                />
                                 <div className="bg-slate-950/90 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 mt-0.5 truncate max-w-[68px] text-center">
                                   {p.name.split(' ').pop()}
                                 </div>
@@ -3078,9 +3156,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                               }`}
                             >
                               <span className="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">
-                                {opt.badge}
+                                {tr(opt.badge)}
                               </span>
-                              <div className="text-[11px] font-bold leading-snug line-clamp-2">{opt.title}</div>
+                              <div className="text-[11px] font-bold leading-snug line-clamp-2">{tr(opt.title)}</div>
                             </button>
                           );
                         })}
@@ -3089,15 +3167,15 @@ export const MatchSimulationView: React.FC<Props> = ({
                       {activeOption && (
                         <div className="rounded-2xl bg-slate-950/90 border border-emerald-500/30 p-4 space-y-3">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-emerald-400">{activeOption.questionPrompt}</span>
+                            <span className="text-xs font-bold text-emerald-400">{tr(activeOption.questionPrompt)}</span>
                             <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold shrink-0">
-                              {activeOption.badge}
+                              {tr(activeOption.badge)}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-200 leading-relaxed">{activeOption.analysisReport}</p>
+                          <p className="text-xs text-slate-200 leading-relaxed">{tr(activeOption.analysisReport)}</p>
                           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
                             <div className="text-xs text-slate-300">
-                              {tx('推奨戦術プラン', 'Recommended Plan', 'Plan Recomendado')}: <strong className="text-amber-300">{activeOption.tacticalProposalLabel}</strong>
+                              {tx('推奨戦術プラン', 'Recommended Plan', 'Plan Recomendado')}: <strong className="text-amber-300">{tr(activeOption.tacticalProposalLabel)}</strong>
                             </div>
                             {activeOption.recommendedAdjustment && (
                               <button
@@ -3114,8 +3192,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                                     nextTac,
                                     tx(
                                       `分析提案「${activeOption.tacticalProposalLabel}」を戦術へ適用しました`,
-                                      `Applied plan: "${activeOption.tacticalProposalLabel}"`,
-                                      `Plan aplicado: "${activeOption.tacticalProposalLabel}"`
+                                      `Applied plan: "${tr(activeOption.tacticalProposalLabel)}"`,
+                                      `Plan aplicado: "${tr(activeOption.tacticalProposalLabel)}"`
                                     )
                                   );
                                 }}
@@ -3679,6 +3757,17 @@ export const MatchSimulationView: React.FC<Props> = ({
                       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-emerald-500/30 pointer-events-none" />
                       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-emerald-500/30 pointer-events-none" />
                       <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
+                      <TacticalOverlaySVG
+                        instructions={homeTactics.instructions}
+                        selectedCoord={
+                          isEditableHome && selectedLivePitchPlayerId
+                            ? (() => {
+                                const sel = homeStartersList.find(st => st.player?.id === selectedLivePitchPlayerId);
+                                return sel ? { x: sel.pitchX, y: sel.pitchY } : null;
+                              })()
+                            : null
+                        }
+                      />
                       {homeStartersList.map((s, idx) => {
                         const p = s.player;
                         const dynamicFatigue = getLiveInMatchFatigue(p, homeClub?.id || '', minute, revealedEvents, homeTactics.instructions, s.position);
@@ -3832,21 +3921,17 @@ export const MatchSimulationView: React.FC<Props> = ({
                                   </span>
                                 </div>
                               )}
-                              <div
-                                className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-[10px] text-white border-2 shadow-md relative ${
-                                  isSelected
-                                    ? 'border-amber-300 ring-2 ring-amber-400'
-                                    : isDraggingThis
-                                      ? 'border-indigo-300 ring-2 ring-indigo-400'
-                                      : isSubIn
-                                        ? 'border-amber-300 ring-2 ring-amber-400/50'
-                                        : 'border-white/80'
-                                }`}
-                                style={{ backgroundColor: homeClub?.primaryColor || '#10b981' }}
-                              >
-                                {p.shirtNumber || s.position}
+                              <div className="relative">
+                                <AbstractPlayerAvatar
+                                  position={s.position}
+                                  shirtNumber={p.shirtNumber}
+                                  primaryColor={homeClub?.primaryColor || '#10b981'}
+                                  size="xs"
+                                  showPositionBadge={false}
+                                  isSelected={isSelected || isDraggingThis}
+                                />
                                 {isUserPlayer && matchPhase !== 'finished' && livePitchInteractionMode === 'sub' && (
-                                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-slate-950 animate-pulse" />
+                                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-slate-950" />
                                 )}
                                 {isSubIn && (
                                   <span className="absolute -bottom-1 -right-1 px-1 rounded bg-amber-400 text-slate-950 text-[7px] font-black">IN</span>
@@ -3941,6 +4026,17 @@ export const MatchSimulationView: React.FC<Props> = ({
                       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-emerald-500/30 pointer-events-none" />
                       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-emerald-500/30 pointer-events-none" />
                       <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
+                      <TacticalOverlaySVG
+                        instructions={awayTactics.instructions}
+                        selectedCoord={
+                          isEditableAway && selectedLivePitchPlayerId
+                            ? (() => {
+                                const sel = awayStartersList.find(st => st.player?.id === selectedLivePitchPlayerId);
+                                return sel ? { x: sel.pitchX, y: sel.pitchY } : null;
+                              })()
+                            : null
+                        }
+                      />
                       {awayStartersList.map((s, idx) => {
                         const p = s.player;
                         const dynamicFatigue = getLiveInMatchFatigue(p, awayClub?.id || '', minute, revealedEvents, awayTactics.instructions, s.position);
@@ -4094,21 +4190,17 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 </span>
                               </div>
                             )}
-                            <div
-                              className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-[10px] text-white border-2 shadow-md relative ${
-                                isSelected
-                                  ? 'border-amber-300 ring-2 ring-amber-400'
-                                  : isDraggingThis
-                                    ? 'border-indigo-300 ring-2 ring-indigo-400'
-                                    : isSubIn
-                                      ? 'border-amber-300 ring-2 ring-amber-400/50'
-                                      : 'border-white/80'
-                              }`}
-                              style={{ backgroundColor: awayClub?.primaryColor || '#3b82f6' }}
-                            >
-                              {p.shirtNumber || s.position}
+                            <div className="relative">
+                              <AbstractPlayerAvatar
+                                position={s.position}
+                                shirtNumber={p.shirtNumber}
+                                primaryColor={awayClub?.primaryColor || '#3b82f6'}
+                                size="xs"
+                                showPositionBadge={false}
+                                isSelected={isSelected || isDraggingThis}
+                              />
                               {isUserPlayer && matchPhase !== 'finished' && livePitchInteractionMode === 'sub' && (
-                                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-slate-950 animate-pulse" />
+                                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-slate-950" />
                               )}
                               {isSubIn && (
                                 <span className="absolute -bottom-1 -right-1 px-1 rounded bg-amber-400 text-slate-950 text-[7px] font-black">IN</span>
@@ -5220,8 +5312,13 @@ export const MatchSimulationView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (completedFinalFixtureRef.current && completedUpdatedPlayersRef.current) {
-                    onFinishMatch(completedFinalFixtureRef.current, completedUpdatedPlayersRef.current);
+                  if (!hasCompletedMatchRef.current && completedFinalFixtureRef.current && completedUpdatedPlayersRef.current) {
+                    hasCompletedMatchRef.current = true;
+                    try {
+                      onFinishMatch(completedFinalFixtureRef.current, completedUpdatedPlayersRef.current);
+                    } catch (err) {
+                      console.error('Failed to finalize on close:', err);
+                    }
                   }
                   onClose();
                 }}
@@ -5534,79 +5631,7 @@ export const MatchSimulationView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* HALFTIME MODAL (Paused at 45', waits for user confirmation to start 2nd half) */}
-        {showHalftimeModal && matchPhase === 'halftime' && (
-          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border-2 border-emerald-500/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
-              <div className="flex items-center gap-3 border-b border-emerald-500/30 pb-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-lg text-emerald-400 shrink-0">
-                  ⏸️
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider block">
-                    {t.halftime} (45&apos;)
-                  </span>
-                  <h3 className="text-lg font-black text-white">
-                    {tx('前半終了 - ハーフタイム', 'Half Time (45\')', 'Descanso (45\')')}
-                  </h3>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-2">
-                <div className="text-xs text-slate-400">{tx('前半終了時スコア', 'Halftime Score', 'Marcador al descanso')}</div>
-                <div className="text-3xl font-black font-mono text-white">
-                  {homeClub?.shortName} {currentScore[0]} - {currentScore[1]} {awayClub?.shortName}
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  {tx(
-                    `ロッカールームで前半の内容を振り返り、後半に向けた戦術修正や選手交代（交代枠残り ${5 - subCount}名）を指示できます。`,
-                    `Review first-half fatigue and adjust tactics or substitutions (remaining subs: ${5 - subCount}) before kicking off the 2nd half.`,
-                    `Revisa la fatiga y ajusta tácticas o cambios (cambios disponibles: ${5 - subCount}) antes de reanudar la 2.ª parte.`
-                  )}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowHalftimeModal(false);
-                    setActiveTab('subs');
-                  }}
-                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs cursor-pointer"
-                >
-                  {tx('戦術・交代を確認', 'Tactics & Subs', 'Táctica y cambios')}
-                </button>
-                {pausedByInstantSkip ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleResumeSecondHalf(false)}
-                      className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs cursor-pointer"
-                    >
-                      {tx('後半を通常進行', 'Play Live', 'En vivo')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleResumeSecondHalf(true)}
-                      className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm cursor-pointer shadow-lg shadow-emerald-500/20 transition-all"
-                    >
-                      {tx('後半開始（スキップ再開）', 'Start 2nd Half (Resume Skip)', 'Iniciar 2.ª parte (Reanudar salto)')}
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleResumeSecondHalf(false)}
-                    className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm cursor-pointer shadow-lg shadow-emerald-500/20 transition-all"
-                  >
-                    {t.secondHalf}
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Halftime pauses inline cleanly inside the match workspace above */}
 
         {/* PAUSE POINT ①: 90 MIN FULLTIME MODAL */}
         {showFulltimeModal && matchPhase === 'fulltime_pause' && (

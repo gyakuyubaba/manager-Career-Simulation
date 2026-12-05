@@ -24,6 +24,14 @@ import {
   Star
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
+import { PlayablePositionsMap } from '../common/PlayablePositionsMap';
+import {
+  AbstractPlayerAvatar,
+  AbilityRadarChart,
+  OvrPotBar,
+  StatBar,
+  buildPlayerRadarAxes
+} from '../common/FootballVisuals';
 
 interface Props {
   state: GameWorldState;
@@ -119,6 +127,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
   const [joinTimingChoice, setJoinTimingChoice] = useState<'immediate' | 'next_window' | 'next_season'>('immediate');
   const [budgetError, setBudgetError] = useState<string | null>(null);
   const [showSummaryModal, setShowSummaryModal] = useState<boolean>(false);
+  const [inspectedPlayerId, setInspectedPlayerId] = useState<string | null>(null);
 
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
 
@@ -390,6 +399,11 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     negotiationReadyOnly, 
     sortBy
   ]);
+
+  const inspectedPlayer = useMemo(() => {
+    if (allTargetPlayers.length === 0) return null;
+    return allTargetPlayers.find(p => p.id === inspectedPlayerId) || allTargetPlayers[0];
+  }, [allTargetPlayers, inspectedPlayerId]);
 
   const handleResetFilters = () => {
     setSearchTerm('');
@@ -1694,222 +1708,340 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
         )}
       </div>
 
-      {/* Players List Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl">
-        <div className="text-xs text-slate-400 mb-3 flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-white font-mono text-sm">
-              {tx(`検索該当: ${allTargetPlayers.length} 名`, `Matches: ${allTargetPlayers.length}`, `Resultados: ${allTargetPlayers.length}`)}
-            </span>
+      {/* Players List & Visual Inspector Master-Detail */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left: Compact Target List */}
+        <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl">
+          <div className="text-xs text-slate-400 mb-3 flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-white font-mono text-sm tabular-nums">
+                {tx(`検索該当: ${allTargetPlayers.length} 名`, `Matches: ${allTargetPlayers.length}`, `Resultados: ${allTargetPlayers.length}`)}
+              </span>
+              <span className="text-[11px] text-slate-500 tabular-nums">
+                {tx(`(表示中: ${Math.min(allTargetPlayers.length, displayLimit)} 名)`, `(Showing ${Math.min(allTargetPlayers.length, displayLimit)})`, `(Mostrando ${Math.min(allTargetPlayers.length, displayLimit)})`)}
+              </span>
+            </div>
             <span className="text-[11px] text-slate-500">
-              {tx(`(表示中: ${Math.min(allTargetPlayers.length, displayLimit)} 名)`, `(Showing ${Math.min(allTargetPlayers.length, displayLimit)})`, `(Mostrando ${Math.min(allTargetPlayers.length, displayLimit)})`)}
+              {tx('行クリックで右パネルに詳細分析を表示', 'Click row to inspect radar & fit', 'Clic para ver radar y aptitud')}
             </span>
           </div>
-          <span className="text-[11px]">
-            {tx('市場価値は推定評価額です。獲得交渉額とは異なります。', 'Market value is an estimate and may differ from club asking price.', 'El valor de mercado es estimado y puede variar respecto al precio pedido.')}
-          </span>
-        </div>
 
-        {allTargetPlayers.length === 0 ? (
-          <div className="text-center py-12 text-slate-500 text-xs">
-            <div className="text-base mb-1">{tx('🔍 該当する選手が見つかりませんでした', '🔍 No matching players found', '🔍 No se encontraron jugadores')}</div>
-            <p>{tx('フィルター条件を緩めるか、「リセット」を押して検索条件を初期化してください。', 'Relax your filter criteria or click Reset to clear filters.', 'Ajusta los filtros o pulsa Restablecer para ver más jugadores.')}</p>
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-800/80">
-            {allTargetPlayers.slice(0, displayLimit).map(p => {
-              const club = state.clubs[p.clubId];
-              const potentialVal = p.potential ?? (p.ovr + (p.age <= 21 ? 6 : p.age <= 26 ? 3 : 0));
-              const isShortlisted = shortlistSet.has(p.id);
-              const existingNeg = state.negotiations?.[p.id];
-              const interest = calculatePlayerInterestInUserClub(
-                p,
-                userClub,
-                state.manager,
-                Boolean(p.userDeclaredInterest || state.declaredInterestPlayerIds?.includes(p.id)),
-                { standings: state.standings, tournaments: state.tournaments, clubs: state.clubs, currentDate: state.currentDate }
-              );
-              const cooldownDays = getCooldownDays(p.id);
-              const isActiveNeg = existingNeg && ['club_negotiating', 'club_agreed', 'player_negotiating'].includes(existingNeg.status);
-              const isTermsAgreed = existingNeg?.status === 'terms_agreed';
+          {allTargetPlayers.length === 0 ? (
+            <div className="text-center py-12 text-slate-500 text-xs">
+              <div className="text-base mb-1">{tx('該当する選手が見つかりませんでした', 'No matching players found', 'No se encontraron jugadores')}</div>
+              <p>{tx('フィルター条件を緩めるか、「リセット」を押して検索条件を初期化してください。', 'Relax your filter criteria or click Reset to clear filters.', 'Ajusta los filtros o pulsa Restablecer para ver más jugadores.')}</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-800/80">
+              {allTargetPlayers.slice(0, displayLimit).map(p => {
+                const club = state.clubs[p.clubId];
+                const potentialVal = p.potential ?? (p.ovr + (p.age <= 21 ? 6 : p.age <= 26 ? 3 : 0));
+                const isShortlisted = shortlistSet.has(p.id);
+                const existingNeg = state.negotiations?.[p.id];
+                const cooldownDays = getCooldownDays(p.id);
+                const isActiveNeg = existingNeg && ['club_negotiating', 'club_agreed', 'player_negotiating'].includes(existingNeg.status);
+                const isTermsAgreed = existingNeg?.status === 'terms_agreed';
+                const isInspected = inspectedPlayer?.id === p.id;
 
-              return (
-                <div 
-                  key={p.id} 
-                  className="py-3 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-800/40 px-2 rounded-xl transition-colors"
-                >
-                  {/* Left: Player identity */}
-                  <div 
-                    onClick={() => onSelectPlayer(p)}
-                    className="flex items-center gap-3 cursor-pointer min-w-0"
+                return (
+                  <div
+                    key={p.id}
+                    onClick={() => setInspectedPlayerId(p.id)}
+                    className={`py-3 px-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl transition-colors cursor-pointer ${
+                      isInspected
+                        ? 'bg-emerald-950/30 ring-1 ring-inset ring-emerald-500/45'
+                        : 'hover:bg-slate-800/40'
+                    }`}
                   >
-                    <div className="w-11 h-11 rounded-xl bg-slate-800 border border-slate-700 flex flex-col items-center justify-center font-bold text-white shrink-0 font-mono tabular-nums">
-                      <span className="text-sm font-black text-white">{p.ovr}</span>
-                      <span className="text-[9px] text-cyan-400 font-semibold" title={tx(`潜在ポテンシャル: ${potentialVal}`, `Potential: ${potentialVal}`, `Potencial: ${potentialVal}`)}>
-                        P{potentialVal}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-sm text-white hover:text-emerald-300 transition-colors">
-                          {p.name}
-                        </span>
-                        <span className="text-xs font-mono font-bold text-blue-300">
-                          {p.position}
-                        </span>
-                        {p.shirtNumber && (
-                          <span className="text-[11px] text-slate-500 font-mono tabular-nums">#{p.shirtNumber}</span>
-                        )}
-                        {p.transferListed && (
-                          <span className="text-[11px] text-amber-300 font-semibold">{tx('移籍リスト', 'Transfer Listed', 'Transferible')}</span>
-                        )}
-                        {p.loanListed && (
-                          <span className="text-[11px] text-purple-300 font-semibold">{tx('レンタル可', 'Loan Listed', 'Cedible')}</span>
-                        )}
-                        {(p.clubId === 'free_agent' || !p.clubId) && (
-                          <span className="text-[11px] text-amber-300 font-bold">{tx('無所属 (FREE)', 'FREE AGENT', 'LIBRE')}</span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                        {tx(`${p.age}歳`, `${p.age} yrs`, `${p.age} años`)} · {localizeNat(p.nationality)} · {localizeStyle(p.playstyle)} · {tx('所属:', 'Club:', 'Club:')}{' '}
-                        <strong className={p.clubId === 'free_agent' || !p.clubId ? 'text-amber-400 font-bold' : 'text-slate-300'}>
-                          {p.clubId === 'free_agent' || !p.clubId ? tx('フリー (無所属)', 'Free Agent', 'Agente Libre') : (club?.name || tx('フリー', 'Free Agent', 'Agente Libre'))}
-                        </strong>
-                        {' · '}
-                        {tx('関心度:', 'Interest:', 'Interés:')}{' '}
-                        <span className={
-                          interest.level === '非常に高い' ? 'text-emerald-400 font-semibold'
-                          : interest.level === '高い' ? 'text-cyan-400 font-semibold'
-                          : interest.level === '普通' ? 'text-blue-400 font-semibold'
-                          : interest.level === '低い' ? 'text-amber-400 font-semibold'
-                          : 'text-rose-400 font-semibold'
-                        }>
-                          {tr(interest.level)} ({interest.score})
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                    {/* Left: Abstract Kit Avatar + Core Info + OVR/POT mini bar */}
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <AbstractPlayerAvatar
+                        position={p.position}
+                        shirtNumber={p.shirtNumber}
+                        primaryColor={club?.primaryColor}
+                        size="sm"
+                        isSelected={isInspected}
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectPlayer(p);
+                            }}
+                            className="font-bold text-sm text-white hover:text-emerald-300 transition-colors text-left cursor-pointer truncate"
+                          >
+                            {p.name}
+                          </button>
+                          <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                            {p.position} · {tx(`${p.age}歳`, `${p.age}y`, `${p.age}a`)}
+                          </span>
+                          {p.transferListed && (
+                            <span className="text-[10px] text-amber-300 font-semibold">{tx('移籍リスト', 'Listed', 'Transf.')}</span>
+                          )}
+                          {p.loanListed && (
+                            <span className="text-[10px] text-purple-300 font-semibold">{tx('レンタル可', 'Loan', 'Cesión')}</span>
+                          )}
+                          {(p.clubId === 'free_agent' || !p.clubId) && (
+                            <span className="text-[10px] text-amber-300 font-bold">{tx('無所属', 'FREE', 'LIBRE')}</span>
+                          )}
+                        </div>
 
-                  {/* Center: Attributes snapshot */}
-                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 text-center text-[10px] font-mono tabular-nums">
-                    <div className="bg-slate-950 px-2 py-1 rounded-lg">
-                      <span className="text-slate-500 block">PAC</span>
-                      <span className="font-bold text-white">{p.pace}</span>
-                    </div>
-                    <div className="bg-slate-950 px-2 py-1 rounded-lg">
-                      <span className="text-slate-500 block">SHO</span>
-                      <span className="font-bold text-white">{p.shooting}</span>
-                    </div>
-                    <div className="bg-slate-950 px-2 py-1 rounded-lg">
-                      <span className="text-slate-500 block">PAS</span>
-                      <span className="font-bold text-white">{p.passing}</span>
-                    </div>
-                    <div className="bg-slate-950 px-2 py-1 rounded-lg">
-                      <span className="text-slate-500 block">DRI</span>
-                      <span className="font-bold text-white">{p.dribbling}</span>
-                    </div>
-                    <div className="hidden sm:block bg-slate-950 px-2 py-1 rounded-lg">
-                      <span className="text-slate-500 block">DEF</span>
-                      <span className="font-bold text-white">{p.defending}</span>
-                    </div>
-                    <div className="hidden sm:block bg-slate-950 px-2 py-1 rounded-lg">
-                      <span className="text-slate-500 block">PHY</span>
-                      <span className="font-bold text-white">{p.physical}</span>
-                    </div>
-                  </div>
-
-                  {/* Right: Valuation, Shortlist Star & Make Bid Button */}
-                  <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                    <div className="text-right tabular-nums mr-1">
-                      <div className="text-sm font-bold text-emerald-400 font-mono">
-                        €{(p.marketValue / 1000000).toFixed(1)}M
-                      </div>
-                      <div className="text-[10px] text-slate-500">
-                        {tx('週給', 'Wage', 'Salario')} €{(p.wage / 1000).toFixed(0)}k · {tx(`契${p.contractYears}年`, `${p.contractYears}y left`, `${p.contractYears}a rest.`)}
+                        <div className="flex items-center gap-3">
+                          <div className="w-28 sm:w-32 shrink-0">
+                            <OvrPotBar ovr={p.ovr} potential={potentialVal} compact />
+                          </div>
+                          <span className="text-[11px] text-slate-400 truncate">
+                            {p.clubId === 'free_agent' || !p.clubId ? tx('フリー', 'Free Agent', 'Libre') : (club?.shortName || club?.name)}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => toggleShortlist(p.id)}
-                      title={isShortlisted ? tx('お気に入りリストから解除', 'Remove from shortlist', 'Quitar de favoritos') : tx('お気に入りリストに追加', 'Add to shortlist', 'Añadir a favoritos')}
-                      aria-label={isShortlisted ? tx('お気に入り解除', 'Remove shortlist', 'Quitar favorito') : tx('お気に入り登録', 'Add shortlist', 'Añadir favorito')}
-                      className={`min-h-[40px] min-w-[40px] px-2.5 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
-                        isShortlisted
-                          ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
-                          : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-amber-300'
-                      }`}
-                    >
-                      <Star className={`w-4 h-4 ${isShortlisted ? 'fill-amber-300' : ''}`} />
-                    </button>
+                    {/* Right: Valuation, Shortlist Star & Make Bid Button */}
+                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                      <div className="text-right tabular-nums mr-1">
+                        <div className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
+                          €{(p.marketValue / 1000000).toFixed(1)}M
+                        </div>
+                        <div className="text-[10px] text-slate-500 font-mono">
+                          €{(p.wage / 1000).toFixed(0)}k/w · {tx(`${p.contractYears}y`, `${p.contractYears}y`, `${p.contractYears}a`)}
+                        </div>
+                      </div>
 
-                    {cooldownDays > 0 ? (
-                      <div className="flex flex-col items-end gap-1">
-                        <span className="text-[10px] text-amber-400 font-semibold font-mono tabular-nums">
-                          {tx(`あと ${cooldownDays} 日`, `${cooldownDays}d left`, `${cooldownDays}d`)}
-                        </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleShortlist(p.id);
+                        }}
+                        title={isShortlisted ? tx('お気に入りリストから解除', 'Remove from shortlist', 'Quitar de favoritos') : tx('お気に入りリストに追加', 'Add to shortlist', 'Añadir a favoritos')}
+                        aria-label={isShortlisted ? tx('お気に入り解除', 'Remove shortlist', 'Quitar favorito') : tx('お気に入り登録', 'Add shortlist', 'Añadir favorito')}
+                        className={`min-h-[40px] min-w-[40px] px-2 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                          isShortlisted
+                            ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
+                            : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-amber-300'
+                        }`}
+                      >
+                        <Star className={`w-4 h-4 ${isShortlisted ? 'fill-amber-300' : ''}`} />
+                      </button>
+
+                      {cooldownDays > 0 ? (
                         <button
                           type="button"
                           disabled
-                          className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-800 text-slate-500 text-xs font-bold cursor-not-allowed opacity-60 whitespace-nowrap"
+                          className="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-500 text-xs font-bold cursor-not-allowed opacity-60 whitespace-nowrap font-mono tabular-nums"
                         >
-                          {tx('冷却期間中', 'Cooldown', 'En Espera')}
+                          {tx(`残${cooldownDays}日`, `${cooldownDays}d`, `${cooldownDays}d`)}
                         </button>
-                      </div>
-                    ) : isTermsAgreed ? (
-                      <button
-                        type="button"
-                        onClick={() => startNegotiation(p)}
-                        className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all bg-emerald-400 hover:bg-emerald-300 text-slate-950 whitespace-nowrap cursor-pointer"
-                      >
-                        {tx('契約確定へ', 'Finalize Deal', 'Cerrar Fichaje')}
-                      </button>
-                    ) : isActiveNeg ? (
-                      <button
-                        type="button"
-                        onClick={() => startNegotiation(p)}
-                        className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all bg-blue-600 hover:bg-blue-500 text-white whitespace-nowrap cursor-pointer"
-                      >
-                        {tx('交渉を再開', 'Resume Talks', 'Reanudar')}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => startNegotiation(p)}
-                        className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                          p.clubId === 'free_agent' || !p.clubId
-                            ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                            : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                        }`}
-                      >
-                        {p.clubId === 'free_agent' || !p.clubId
-                          ? tx('フリー獲得交渉', 'Sign Free Agent', 'Fichar Libre')
-                          : tx('獲得交渉を開始', 'Make Offer', 'Hacer Oferta')}
-                      </button>
-                    )}
+                      ) : isTermsAgreed ? (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); startNegotiation(p); }}
+                          className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold transition-all bg-emerald-400 hover:bg-emerald-300 text-slate-950 whitespace-nowrap cursor-pointer"
+                        >
+                          {tx('契約確定', 'Finalize', 'Cerrar')}
+                        </button>
+                      ) : isActiveNeg ? (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); startNegotiation(p); }}
+                          className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold transition-all bg-blue-600 hover:bg-blue-500 text-white whitespace-nowrap cursor-pointer"
+                        >
+                          {tx('交渉再開', 'Resume', 'Reanudar')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); startNegotiation(p); }}
+                          className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                            p.clubId === 'free_agent' || !p.clubId
+                              ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                              : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                          }`}
+                        >
+                          {p.clubId === 'free_agent' || !p.clubId
+                            ? tx('フリー交渉', 'Free Bid', 'Fichar Libre')
+                            : tx('交渉開始', 'Offer', 'Ofertar')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Load more button if results exceed displayLimit */}
+          {allTargetPlayers.length > displayLimit && (
+            <div className="pt-4 text-center border-t border-slate-800/80 mt-4">
+              <button
+                type="button"
+                onClick={() => setDisplayLimit(prev => prev + 60)}
+                className="min-h-[40px] px-6 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 cursor-pointer"
+              >
+                {tx(
+                  `さらに60名を表示する (残り ${allTargetPlayers.length - displayLimit} 名)`,
+                  `Show 60 More (${allTargetPlayers.length - displayLimit} left)`,
+                  `Mostrar 60 más (${allTargetPlayers.length - displayLimit} restantes)`
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Sticky Target Visual Inspector */}
+        {inspectedPlayer && (() => {
+          const club = state.clubs[inspectedPlayer.clubId];
+          const potVal = inspectedPlayer.potential ?? (inspectedPlayer.ovr + (inspectedPlayer.age <= 21 ? 6 : inspectedPlayer.age <= 26 ? 3 : 0));
+          const isShortlisted = shortlistSet.has(inspectedPlayer.id);
+          const interest = calculatePlayerInterestInUserClub(
+            inspectedPlayer,
+            userClub,
+            state.manager,
+            Boolean(inspectedPlayer.userDeclaredInterest || state.declaredInterestPlayerIds?.includes(inspectedPlayer.id)),
+            { standings: state.standings, tournaments: state.tournaments, clubs: state.clubs, currentDate: state.currentDate }
+          );
+          const radarAxes = buildPlayerRadarAxes(inspectedPlayer, true);
+          const cooldownDays = getCooldownDays(inspectedPlayer.id);
+          const keyStats = inspectedPlayer.position === 'GK' && inspectedPlayer.gkAttributes
+            ? [
+                { label: 'SAV', val: inspectedPlayer.gkAttributes.gkSaving },
+                { label: 'REF', val: inspectedPlayer.gkAttributes.gkReflexes },
+                { label: 'POS', val: inspectedPlayer.gkAttributes.gkPositioning },
+                { label: 'HAN', val: inspectedPlayer.gkAttributes.gkHandling },
+                { label: 'PAS', val: inspectedPlayer.gkAttributes.shortPassing },
+                { label: 'PHY', val: inspectedPlayer.gkAttributes.physical }
+              ]
+            : [
+                { label: 'PAC', val: inspectedPlayer.pace },
+                { label: 'SHO', val: inspectedPlayer.shooting },
+                { label: 'PAS', val: inspectedPlayer.passing },
+                { label: 'DRI', val: inspectedPlayer.dribbling },
+                { label: 'DEF', val: inspectedPlayer.defending },
+                { label: 'PHY', val: inspectedPlayer.physical }
+              ];
+
+          return (
+            <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl space-y-4 lg:sticky lg:top-20">
+              {/* Target Identity Header */}
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-800">
+                <div className="flex items-center gap-3 min-w-0">
+                  <AbstractPlayerAvatar
+                    position={inspectedPlayer.position}
+                    shirtNumber={inspectedPlayer.shirtNumber}
+                    primaryColor={club?.primaryColor}
+                    size="lg"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
+                      <span className="font-bold text-emerald-400">{inspectedPlayer.position}</span>
+                      <span>·</span>
+                      <span>{tx(`${inspectedPlayer.age}歳`, `Age ${inspectedPlayer.age}`, `${inspectedPlayer.age}a`)}</span>
+                      <span>·</span>
+                      <span className="truncate">{localizeNat(inspectedPlayer.nationality)}</span>
+                    </div>
+                    <h3 className="text-base font-extrabold text-white truncate mt-0.5">{inspectedPlayer.name}</h3>
+                    <div className="text-[11px] text-slate-300 truncate">
+                      {inspectedPlayer.clubId === 'free_agent' || !inspectedPlayer.clubId ? tx('フリーエージェント', 'Free Agent', 'Agente Libre') : (club?.name || tx('無所属', 'Free Agent', 'Libre'))}
+                      {' · '}
+                      <span className="text-slate-400">{localizeStyle(inspectedPlayer.playstyle)}</span>
+                    </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
 
-        {/* Load more button if results exceed displayLimit */}
-        {allTargetPlayers.length > displayLimit && (
-          <div className="pt-4 text-center border-t border-slate-800/80 mt-4">
-            <button
-              type="button"
-              onClick={() => setDisplayLimit(prev => prev + 60)}
-              className="min-h-[40px] px-6 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 cursor-pointer"
-            >
-              {tx(
-                `さらに60名を表示する (残り ${allTargetPlayers.length - displayLimit} 名)`,
-                `Show 60 More (${allTargetPlayers.length - displayLimit} left)`,
-                `Mostrar 60 más (${allTargetPlayers.length - displayLimit} restantes)`
-              )}
-            </button>
-          </div>
-        )}
+                <div className="text-right font-mono tabular-nums shrink-0">
+                  <div className="text-xl font-black text-white leading-none">{inspectedPlayer.ovr}</div>
+                  <div className="text-[10px] text-sky-400 font-bold mt-1">POT {potVal}</div>
+                </div>
+              </div>
+
+              {/* Financial & Contract Strip */}
+              <div className="grid grid-cols-3 gap-2 text-center bg-slate-950/70 border border-slate-800/80 rounded-2xl p-2.5 font-mono tabular-nums">
+                <div>
+                  <span className="text-[10px] text-slate-500 block">{tx('市場価値', 'Value', 'Valor')}</span>
+                  <span className="text-xs sm:text-sm font-black text-emerald-400">€{(inspectedPlayer.marketValue / 1000000).toFixed(1)}M</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">{tx('週給', 'Wage', 'Salario')}</span>
+                  <span className="text-xs sm:text-sm font-bold text-white">€{(inspectedPlayer.wage / 1000).toFixed(0)}k</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">{tx('契約残', 'Contract', 'Contrato')}</span>
+                  <span className="text-xs sm:text-sm font-bold text-sky-300">{tx(`${inspectedPlayer.contractYears}年`, `${inspectedPlayer.contractYears}y`, `${inspectedPlayer.contractYears}a`)}</span>
+                </div>
+              </div>
+
+              {/* Interest Gauge */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-400">{tx('加入関心度', 'Club Interest', 'Interés')}</span>
+                  <span className="font-mono font-bold text-emerald-400 tabular-nums">
+                    {tr(interest.level)} · {interest.score}/100 ({interest.acquisitionProbability}%)
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+                    style={{ width: `${Math.max(8, Math.min(100, interest.score))}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* 6-Axis Radar + Key Attribute Bars */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center bg-slate-950/70 border border-slate-800/80 rounded-2xl p-3">
+                <div className="flex justify-center">
+                  <AbilityRadarChart axes={radarAxes} size={172} />
+                </div>
+                <div className="space-y-2">
+                  {keyStats.map(s => (
+                    <StatBar key={s.label} label={s.label} value={s.val} />
+                  ))}
+                </div>
+              </div>
+
+              {/* Playable Positions Map */}
+              <PlayablePositionsMap player={inspectedPlayer} compact />
+
+              {/* Quick Inspector Actions */}
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onSelectPlayer(inspectedPlayer)}
+                  className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  {tx('詳細プロフィール', 'Full Profile', 'Ficha Completa')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleShortlist(inspectedPlayer.id)}
+                  className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                    isShortlisted
+                      ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
+                      : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-amber-300'
+                  }`}
+                >
+                  {isShortlisted ? '★' : '☆'}
+                </button>
+                <button
+                  type="button"
+                  disabled={cooldownDays > 0}
+                  onClick={() => startNegotiation(inspectedPlayer)}
+                  className={`flex-1 min-h-[42px] px-4 py-2 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
+                    cooldownDays > 0
+                      ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                      : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer shadow-md shadow-emerald-500/20'
+                  }`}
+                >
+                  {cooldownDays > 0
+                    ? tx(`冷却中 (${cooldownDays}日)`, `Cooldown (${cooldownDays}d)`, `Espera (${cooldownDays}d)`)
+                    : tx('獲得交渉を開始', 'Make Offer', 'Hacer Oferta')}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
       </>
       )}
@@ -2887,9 +3019,28 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       {state.transferHistory.map(deal => {
                         const seller = state.clubs[deal.sellerClubId];
                         const buyer = state.clubs[deal.buyerClubId];
+                        const timingLabel = deal.timingTag === 'pre_appointment'
+                          ? tx('就任前', 'Pre-Appt.', 'Pre-Cargo')
+                          : deal.timingTag === 'post_appointment'
+                          ? tx('就任後', 'In-Tenure', 'En Cargo')
+                          : null;
                         return (
                           <tr key={deal.id} className="hover:bg-slate-800/40">
-                            <td className="py-2.5 px-3 font-bold text-white">{deal.playerName}</td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-bold text-white">{deal.playerName}</div>
+                              <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-400">
+                                <span className="font-mono tabular-nums">{deal.date}</span>
+                                {timingLabel && (
+                                  <span className={`px-1.5 py-0.2 rounded border text-[9px] font-bold ${
+                                    deal.timingTag === 'pre_appointment'
+                                      ? 'bg-slate-800/80 text-slate-300 border-slate-700'
+                                      : 'bg-cyan-950/70 text-cyan-300 border-cyan-800/70'
+                                  }`}>
+                                    {timingLabel}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
                             <td className="py-2.5 px-3 text-slate-300">{seller?.shortName || deal.sellerClubId}</td>
                             <td className="py-2.5 px-3 text-emerald-400 font-semibold">{buyer?.shortName || deal.buyerClubId}</td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold text-white">

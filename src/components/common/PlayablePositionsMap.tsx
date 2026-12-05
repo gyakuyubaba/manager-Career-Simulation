@@ -6,6 +6,7 @@ import { useI18n } from '../../i18n/LanguageContext';
 
 interface Props {
   player: Player;
+  compact?: boolean;
 }
 
 // Coordinate mapping for visual mini-pitch (0 to 100%)
@@ -27,40 +28,40 @@ const PITCH_POSITIONS: Record<Position, { x: number; y: number }> = {
   ST: { x: 50, y: 12 }
 };
 
-export const PlayablePositionsMap: React.FC<Props> = ({ player }) => {
+export const PlayablePositionsMap: React.FC<Props> = ({ player, compact = false }) => {
   const { tx, tr } = useI18n();
   const playableList = getPlayablePositionsWithGrades(player);
   const positionGradeMap = new Map<Position, PlayablePositionGrade>();
   playableList.forEach(item => positionGradeMap.set(item.position, item));
 
   return (
-    <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-4">
+    <div className={`bg-slate-950/80 border border-slate-800 rounded-2xl ${compact ? 'p-3 space-y-3' : 'p-4 space-y-4'}`}>
       {/* Title Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-2.5 border-b border-slate-800/80">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-2 border-b border-slate-800/80">
         <div className="flex items-center gap-2">
           <Shield className="w-4 h-4 text-emerald-400" />
           <h4 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
-            {tx('守れるポジション・適性一覧', 'Playable Positions & Familiarity', 'Posiciones y Familiaridad')}
+            {tx('守れるポジション・適性', 'Playable Positions', 'Posiciones Aptas')}
           </h4>
         </div>
         <div className="flex items-center gap-2 text-[10px] text-slate-400 font-mono">
           <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" /> {tx('◎本職', '◎Natural', '◎Natural')}
+            <span className="w-2 h-2 rounded-full bg-emerald-500" /> {tx('◎本職', '◎Nat', '◎Nat')}
           </span>
           <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-cyan-400" /> {tx('○サブ適性', '○Secondary', '○Secundaria')}
+            <span className="w-2 h-2 rounded-full bg-cyan-400" /> {tx('○適性', '○Sec', '○Sec')}
           </span>
           <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-amber-400" /> {tx('△類似起用可', '△Cover', '△Adaptable')}
+            <span className="w-2 h-2 rounded-full bg-amber-400" /> {tx('△可', '△Cov', '△Adapt')}
           </span>
         </div>
       </div>
 
       {/* Mini Pitch & Detailed Badges Split */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+      <div className={`grid grid-cols-1 ${compact ? 'sm:grid-cols-12' : 'md:grid-cols-12'} gap-3 items-center`}>
         
-        {/* Tactical Mini Pitch (5 cols on md) */}
-        <div className="md:col-span-5 relative w-full aspect-[4/5] max-w-[240px] mx-auto rounded-xl border border-emerald-500/30 bg-emerald-950/40 p-2 shadow-inner overflow-hidden select-none">
+        {/* Tactical Mini Pitch */}
+        <div className={`${compact ? 'sm:col-span-5 max-w-[170px]' : 'md:col-span-5 max-w-[240px]'} relative w-full aspect-[4/5] mx-auto rounded-xl border border-emerald-500/30 bg-emerald-950/40 p-2 shadow-inner overflow-hidden select-none`}>
           {/* Pitch lines SVG */}
           <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-25" xmlns="http://www.w3.org/2000/svg">
             <rect x="6%" y="5%" width="88%" height="90%" fill="none" stroke="#fff" strokeWidth="1.5" />
@@ -73,7 +74,6 @@ export const PlayablePositionsMap: React.FC<Props> = ({ player }) => {
           {/* Interactive Position Dots on Pitch */}
           {(Object.entries(PITCH_POSITIONS) as [Position, { x: number; y: number }][]).map(([pos, coords]) => {
             const gradeInfo = positionGradeMap.get(pos);
-            const isPlayable = !!gradeInfo;
             const isPrimary = gradeInfo?.grade === 'S';
             const isSecondary = gradeInfo?.grade === 'A';
             const isRelated = gradeInfo?.grade === 'B';
@@ -89,12 +89,12 @@ export const PlayablePositionsMap: React.FC<Props> = ({ player }) => {
                 }}
                 className={`transition-all duration-200 z-10 flex items-center justify-center ${
                   isPrimary
-                    ? 'w-7 h-7 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px] shadow-lg shadow-emerald-500/50 ring-2 ring-emerald-300 scale-110'
+                    ? `${compact ? 'w-6 h-6 text-[8px]' : 'w-7 h-7 text-[10px]'} rounded-full bg-emerald-500 text-slate-950 font-black shadow-lg shadow-emerald-500/50 ring-2 ring-emerald-300 scale-110`
                     : isSecondary
-                      ? 'w-6 h-6 rounded-full bg-cyan-500 text-slate-950 font-black text-[9px] shadow-md shadow-cyan-500/40 ring-1 ring-cyan-200'
+                      ? `${compact ? 'w-5 h-5 text-[7px]' : 'w-6 h-6 text-[9px]'} rounded-full bg-cyan-500 text-slate-950 font-black shadow-md shadow-cyan-500/40 ring-1 ring-cyan-200`
                       : isRelated
-                        ? 'w-5 h-5 rounded-full bg-amber-500/90 text-slate-950 font-bold text-[8px] opacity-90 ring-1 ring-amber-300'
-                        : 'w-4 h-4 rounded-full bg-slate-800/40 text-slate-600 font-mono text-[7px] border border-slate-700/30'
+                        ? `${compact ? 'w-4 h-4 text-[7px]' : 'w-5 h-5 text-[8px]'} rounded-full bg-amber-500/90 text-slate-950 font-bold opacity-90 ring-1 ring-amber-300`
+                        : 'w-3.5 h-3.5 rounded-full bg-slate-800/40 text-slate-600 font-mono text-[6px] border border-slate-700/30'
                 }`}
                 title={gradeInfo ? `${pos}: ${tr(gradeInfo.label)}` : pos}
               >
@@ -104,13 +104,15 @@ export const PlayablePositionsMap: React.FC<Props> = ({ player }) => {
           })}
         </div>
 
-        {/* Playable Positions List (7 cols on md) */}
-        <div className="md:col-span-7 space-y-2">
-          <div className="text-[11px] text-slate-400 font-medium">
-            {tx('実戦起用可能なポジションと適性判定:', 'Usable match positions & tactical familiarity:', 'Posiciones utilizables y familiaridad táctica:')}
-          </div>
+        {/* Playable Positions List */}
+        <div className={`${compact ? 'sm:col-span-7' : 'md:col-span-7'} space-y-2`}>
+          {!compact && (
+            <div className="text-[11px] text-slate-400 font-medium">
+              {tx('実戦起用可能なポジションと適性判定:', 'Usable match positions & tactical familiarity:', 'Posiciones utilizables y familiaridad táctica:')}
+            </div>
+          )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1 scrollbar-thin">
+          <div className={`grid grid-cols-1 ${compact ? '' : 'sm:grid-cols-2'} gap-1.5 max-h-52 overflow-y-auto pr-1 scrollbar-thin`}>
             {playableList.map((item) => {
               const profValue = calculatePlayerPositionProficiency(player, item.position);
               const profPct = Math.round(profValue * 100);

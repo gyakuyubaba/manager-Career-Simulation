@@ -2,13 +2,14 @@ import React from 'react';
 import { Player } from '../../types/game';
 import { TrendingUp, Sparkles, Award, Star, Activity, Target, Zap } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
+import { GrowthTrajectoryChart, MatchRatingSparkline, StatBar } from './FootballVisuals';
 
 interface Props {
   player: Player;
 }
 
 export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
-  const { tx, tr } = useI18n();
+  const { tx, tr, language } = useI18n();
   const initialOvr = player.initialOvr ?? player.ovr;
   const currentExact = player.exactOvr ?? player.ovr;
   const currentOvr = player.ovr;
@@ -186,6 +187,31 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
         </div>
       </div>
 
+      {/* Growth Trajectory Curve */}
+      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-300">
+          <span>{tx('キャリアOVR成長曲線（実績 & 将来予測）', 'OVR Growth Trajectory (Realized & Projected)', 'Curva de Progresión de OVR')}</span>
+          <div className="flex items-center gap-3 text-[10px] font-mono text-slate-400">
+            <span className="flex items-center gap-1">
+              <span className="w-2.5 h-0.5 bg-emerald-400 inline-block" />
+              {tx('実績', 'Actual', 'Real')}
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2.5 h-0.5 border-t border-dashed border-sky-400 inline-block" />
+              {tx('予測', 'Projected', 'Proyección')}
+            </span>
+          </div>
+        </div>
+        <GrowthTrajectoryChart
+          initialOvr={initialOvr}
+          currentOvr={currentOvr}
+          exactOvr={currentExact}
+          potential={potential}
+          age={player.age}
+          language={language}
+        />
+      </div>
+
       {/* Match Ratings & Recent Form Influence */}
       <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
         <div className="flex items-center justify-between">
@@ -201,15 +227,18 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
         </div>
 
         {ratings.length > 0 ? (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
+            <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5">
+              <MatchRatingSparkline ratings={ratings} />
+            </div>
             <div className="flex items-center gap-1.5 flex-wrap">
-              {ratings.map((score, idx) => {
+              {ratings.slice(-10).map((score, idx) => {
                 const isGreat = score >= 7.5;
                 const isPoor = score <= 6.0;
                 return (
                   <div 
                     key={idx}
-                    className={`px-2 py-1 rounded-lg text-xs font-mono font-bold border transition-all ${
+                    className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold border transition-all tabular-nums ${
                       isGreat 
                         ? 'bg-emerald-950/80 text-emerald-300 border-emerald-700/80' 
                         : isPoor
@@ -256,28 +285,21 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
           </span>
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
           {[
-            { key: 'PAC', label: tx('スピード', 'Pace', 'Ritmo'), val: player.pace },
-            { key: 'SHO', label: tx('決定力', 'Shooting', 'Tiro'), val: player.shooting },
-            { key: 'PAS', label: tx('パス', 'Passing', 'Pase'), val: player.passing },
-            { key: 'DRI', label: tx('ドリブル', 'Dribbling', 'Regate'), val: player.dribbling },
-            { key: 'DEF', label: tx('守備力', 'Defending', 'Defensa'), val: player.defending },
-            { key: 'PHY', label: tx('フィジカル', 'Physical', 'Físico'), val: player.physical }
+            { key: 'PAC', label: tx('PAC · スピード', 'PAC · Pace', 'RIT · Ritmo'), val: player.pace },
+            { key: 'SHO', label: tx('SHO · 決定力', 'SHO · Shooting', 'TIR · Tiro'), val: player.shooting },
+            { key: 'PAS', label: tx('PAS · パス', 'PAS · Passing', 'PAS · Pase'), val: player.passing },
+            { key: 'DRI', label: tx('DRI · ドリブル', 'DRI · Dribbling', 'REG · Regate'), val: player.dribbling },
+            { key: 'DEF', label: tx('DEF · 守備力', 'DEF · Defending', 'DEF · Defensa'), val: player.defending },
+            { key: 'PHY', label: tx('PHY · フィジカル', 'PHY · Physical', 'FIS · Físico'), val: player.physical }
           ].map(attr => (
-            <div key={attr.key} className="bg-slate-950 p-2 rounded-lg border border-slate-800">
-              <span className="text-[10px] text-slate-400 block font-mono">{attr.key}</span>
-              <div className="text-sm font-bold text-white font-mono mt-0.5 flex items-center justify-center gap-1">
-                <span>{attr.val}</span>
-                {diffOvr > 0 && (
-                  <span className="text-[10px] text-emerald-400 font-bold">↑</span>
-                )}
-                {diffOvr < 0 && (
-                  <span className="text-[10px] text-rose-400 font-bold">↓</span>
-                )}
-              </div>
-              <span className="text-[9px] text-slate-500 block">{attr.label}</span>
-            </div>
+            <StatBar
+              key={attr.key}
+              label={attr.label}
+              value={attr.val}
+              delta={diffOvr !== 0 ? diffOvr : undefined}
+            />
           ))}
         </div>
       </div>

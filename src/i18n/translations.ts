@@ -9,6 +9,7 @@ export interface Translations {
   simulating: string;
   skipMenu: string;
   skipNextMatch: string;
+  skipTransferOpen: string;
   skipDeadline: string;
   skip7Days: string;
   skipMonthEnd: string;
@@ -17,6 +18,7 @@ export interface Translations {
   resetConfirmBody: string;
   resetTypeConfirmPrompt: string;
   cancel: string;
+  close: string;
   confirmReset: string;
   resetSuccess: string;
   
@@ -83,8 +85,10 @@ export interface Translations {
   // Instructions
   attackingStyle: string;
   defensiveStyle: string;
+  pressIntensity: string;
   defensiveLine: string;
   tempo: string;
+  counterUrgency: string;
 
   // Fatigue & Condition
   fatigue: string;
@@ -292,6 +296,11 @@ export interface Translations {
   ntColWindowRecord: string;
   ntColLastUpdated: string;
   ntColPoolStatus: string;
+  ntColStatus: string;
+  ntColPrevRank: string;
+  ntColPrevPoints: string;
+  ntStatusOfficial: string;
+  ntStatusProvisional: string;
   ntWindowUpdateNote: string;
   ntNationalTabLabel: string;
 
@@ -316,6 +325,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     simulating: 'シミュレーション中...',
     skipMenu: 'スマートスキップ',
     skipNextMatch: '次の試合まで進む',
+    skipTransferOpen: '移籍市場開幕まで進む',
     skipDeadline: '移籍市場閉幕まで進む',
     skip7Days: '1週間進む（7日間）',
     skipMonthEnd: '月末まで進む',
@@ -324,6 +334,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     resetConfirmBody: '現在の監督キャリア、試合結果、移籍履歴、選手状態、順位がすべて消去され、2026/27開始時の初期状態に完全リセットされます。実在選手やクラブの基本データは保持されます。',
     resetTypeConfirmPrompt: '確認のため「RESET」と入力してください：',
     cancel: 'キャンセル',
+    close: '閉じる',
     confirmReset: '初期化を実行する',
     resetSuccess: '初期化が完了しました。新しいキャリアを開始します。',
 
@@ -384,8 +395,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
 
     attackingStyle: '攻撃スタイル',
     defensiveStyle: '守備スタイル',
+    pressIntensity: 'プレス強度',
     defensiveLine: 'ディフェンスライン',
     tempo: '試合テンポ',
+    counterUrgency: 'カウンター移行',
 
     fatigue: '疲労',
     condition: 'コンディション',
@@ -582,7 +595,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     ntColWindowRecord: '直近期間成績',
     ntColLastUpdated: '更新日',
     ntColPoolStatus: '収録状況',
-    ntWindowUpdateNote: '※ 国際Aマッチウィーク／主要大会の終了時に全試合分を一括更新（未試合国は変動0）',
+    ntColStatus: '確定状態',
+    ntColPrevRank: '前回順位',
+    ntColPrevPoints: '前回Pt',
+    ntStatusOfficial: '公式確定',
+    ntStatusProvisional: '暫定反映',
+    ntWindowUpdateNote: '※ 国際Aマッチ終了直後に暫定Ptが即時反映され、期間終了後に全試合分を公式確定します（順位が同じでもPtは試合結果に応じて増減します）。',
     ntNationalTabLabel: '代表監督',
 
     onLabel: 'ON',
@@ -604,6 +622,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     simulating: 'Simulating...',
     skipMenu: 'Fast Forward',
     skipNextMatch: 'Until Next Match',
+    skipTransferOpen: 'Until Transfer Window Opens',
     skipDeadline: 'Until Transfer Deadline',
     skip7Days: 'Advance 1 Week (7 Days)',
     skipMonthEnd: 'Until End of Month',
@@ -612,6 +631,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     resetConfirmBody: 'This will erase all current manager career history, match results, transfers, player conditions, and standings, returning the world state to 2026/27 pre-season. Base database of real clubs and players will remain intact.',
     resetTypeConfirmPrompt: 'Type "RESET" to confirm:',
     cancel: 'Cancel',
+    close: 'Close',
     confirmReset: 'Execute Reset',
     resetSuccess: 'Career data successfully reset. Starting a new career.',
 
@@ -672,8 +692,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
 
     attackingStyle: 'Attacking Style',
     defensiveStyle: 'Pressing Style',
+    pressIntensity: 'Press Intensity',
     defensiveLine: 'Defensive Line',
     tempo: 'Match Tempo',
+    counterUrgency: 'Transition / Counter',
 
     fatigue: 'Fatigue',
     condition: 'Condition',
@@ -870,7 +892,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     ntColWindowRecord: 'Window Record',
     ntColLastUpdated: 'Updated',
     ntColPoolStatus: 'Pool',
-    ntWindowUpdateNote: 'Updated in batch at the end of each International Match Window or major tournament (0 Δ for non-playing nations).',
+    ntColStatus: 'Status',
+    ntColPrevRank: 'Prev Rank',
+    ntColPrevPoints: 'Prev Pts',
+    ntStatusOfficial: 'Official',
+    ntStatusProvisional: 'Provisional',
+    ntWindowUpdateNote: 'Provisional points update immediately after each official A-match and are confirmed at the close of each International Window (points can change even if rank remains unchanged).',
     ntNationalTabLabel: 'National Team',
 
     onLabel: 'ON',
@@ -892,6 +919,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     simulating: 'Simulando...',
     skipMenu: 'Avance rápido',
     skipNextMatch: 'Hasta el próximo partido',
+    skipTransferOpen: 'Hasta apertura de mercado',
     skipDeadline: 'Hasta cierre de mercado',
     skip7Days: 'Avanzar 1 semana (7 días)',
     skipMonthEnd: 'Hasta final de mes',
@@ -900,6 +928,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     resetConfirmBody: 'Se eliminarán la carrera del entrenador, resultados de partidos, fichajes, estados de jugadores y clasificaciones. Se restablecerá el estado al inicio de la temporada 2026/27. La base de datos de clubes y jugadores reales se mantendrá intacta.',
     resetTypeConfirmPrompt: 'Escribe "RESET" para confirmar:',
     cancel: 'Cancelar',
+    close: 'Cerrar',
     confirmReset: 'Confirmar reinicio',
     resetSuccess: 'Datos reiniciados con éxito. Comenzando nueva carrera.',
 
@@ -960,8 +989,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
 
     attackingStyle: 'Estilo de ataque',
     defensiveStyle: 'Estilo de presión',
+    pressIntensity: 'Intensidad de presión',
     defensiveLine: 'Línea defensiva',
     tempo: 'Ritmo de juego',
+    counterUrgency: 'Transición / Contraataque',
 
     fatigue: 'Fatiga',
     condition: 'Forma física',
@@ -1158,7 +1189,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     ntColWindowRecord: 'Ventana',
     ntColLastUpdated: 'Actualizado',
     ntColPoolStatus: 'Plantilla',
-    ntWindowUpdateNote: 'Actualizado en lote al cierre de cada ventana internacional.',
+    ntColStatus: 'Estado',
+    ntColPrevRank: 'Pos. Ant.',
+    ntColPrevPoints: 'Pts Ant.',
+    ntStatusOfficial: 'Oficial',
+    ntStatusProvisional: 'Provisional',
+    ntWindowUpdateNote: 'Los puntos provisionales se actualizan tras cada partido oficial y se confirman al cierre de la ventana FIFA (los puntos pueden variar aunque no cambie el puesto).',
     ntNationalTabLabel: 'Selección',
 
     onLabel: 'ON',

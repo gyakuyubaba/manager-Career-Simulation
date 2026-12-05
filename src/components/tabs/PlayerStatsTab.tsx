@@ -6,6 +6,7 @@ import {
   ExternalLink, X, TrendingUp, AlertTriangle
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
+import { AbstractPlayerAvatar, PositionPictogram } from '../common/FootballVisuals';
 
 interface Props {
   state: GameWorldState;
@@ -46,6 +47,18 @@ const StatsRankTable: React.FC<StatsRankTableProps> = ({
   clubs
 }) => {
   const { tx } = useI18n();
+  const maxHighlightVal = useMemo(() => {
+    const getVal = (st: any) => {
+      if (highlight === 'goals') return st?.goals || 0;
+      if (highlight === 'assists') return st?.assists || 0;
+      if (highlight === 'minutes') return st?.minutes || 0;
+      if (highlight === 'cs') return st?.cleanSheets || 0;
+      if (highlight === 'saves') return st?.saves || 0;
+      return 1;
+    };
+    return Math.max(1, ...players.map(p => getVal(p.currentScopedStats)));
+  }, [players, highlight]);
+
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
       <div className="p-4 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between text-xs font-bold text-slate-300">
@@ -99,8 +112,8 @@ const StatsRankTable: React.FC<StatsRankTableProps> = ({
                         {p.name}
                       </span>
                       {p.isLoaned && (
-                        <span className="px-1 py-0.2 rounded text-[9px] bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                          {tx('ローン', 'Loan', 'Cesión')}
+                        <span className="text-[10px] font-mono text-sky-400">
+                          · {tx('ローン', 'Loan', 'Cesión')}
                         </span>
                       )}
                     </div>
@@ -108,18 +121,38 @@ const StatsRankTable: React.FC<StatsRankTableProps> = ({
                   <td className="py-2.5 px-3 text-slate-300 truncate max-w-[130px]">
                     {club?.name || p.clubId}
                   </td>
-                  <td className="py-2.5 px-2 text-center font-mono font-bold text-slate-400">{p.position}</td>
+                  <td className="py-2.5 px-2 text-center font-mono font-bold text-slate-400">
+                    <span className="inline-flex items-center justify-center gap-1">
+                      <PositionPictogram position={p.position} className="w-3.5 h-3.5 shrink-0" />
+                      <span>{p.position}</span>
+                    </span>
+                  </td>
                   <td className="py-2.5 px-2 text-center font-mono font-bold tabular-nums">{st.appearances || 0}</td>
                   <td className="py-2.5 px-2 text-center font-mono text-slate-400 tabular-nums">{st.starts || 0}</td>
                   <td className="py-2.5 px-2 text-center font-mono text-slate-500 tabular-nums">{subs}</td>
                   <td className={`py-2.5 px-2 text-center font-mono tabular-nums ${highlight === 'minutes' ? 'font-black text-emerald-400 text-sm' : 'text-slate-300'}`}>
-                    {st.minutes || 0}{tx('分', 'm', 'm')}
+                    <div>{st.minutes || 0}{tx('分', 'm', 'm')}</div>
+                    {highlight === 'minutes' && (
+                      <div className="w-12 h-1 bg-slate-800 rounded-full mx-auto mt-0.5 overflow-hidden">
+                        <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${Math.min(100, Math.round(((st.minutes || 0) / maxHighlightVal) * 100))}%` }} />
+                      </div>
+                    )}
                   </td>
                   <td className={`py-2.5 px-2 text-center font-mono font-black tabular-nums ${highlight === 'goals' ? 'text-emerald-400 text-sm' : 'text-slate-200'}`}>
-                    {st.goals || 0}
+                    <div>{st.goals || 0}</div>
+                    {highlight === 'goals' && (
+                      <div className="w-10 h-1 bg-slate-800 rounded-full mx-auto mt-0.5 overflow-hidden">
+                        <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${Math.min(100, Math.round(((st.goals || 0) / maxHighlightVal) * 100))}%` }} />
+                      </div>
+                    )}
                   </td>
                   <td className={`py-2.5 px-2 text-center font-mono font-black tabular-nums ${highlight === 'assists' ? 'text-blue-400 text-sm' : 'text-slate-200'}`}>
-                    {st.assists || 0}
+                    <div>{st.assists || 0}</div>
+                    {highlight === 'assists' && (
+                      <div className="w-10 h-1 bg-slate-800 rounded-full mx-auto mt-0.5 overflow-hidden">
+                        <div className="h-full bg-blue-400 rounded-full" style={{ width: `${Math.min(100, Math.round(((st.assists || 0) / maxHighlightVal) * 100))}%` }} />
+                      </div>
+                    )}
                   </td>
                   <td className={`py-2.5 px-2 text-center font-mono font-bold tabular-nums ${highlight === 'rating' ? 'text-amber-300 text-sm' : 'text-slate-300'}`}>
                     {st.avgRating && st.avgRating > 0 ? st.avgRating.toFixed(2) : '-'}
@@ -137,10 +170,20 @@ const StatsRankTable: React.FC<StatsRankTableProps> = ({
                     {st.redCards || 0}
                   </td>
                   <td className={`py-2.5 px-2 text-center font-mono font-bold tabular-nums ${highlight === 'cs' ? 'text-teal-400 text-sm' : 'text-teal-300'}`}>
-                    {st.cleanSheets || 0}
+                    <div>{st.cleanSheets || 0}</div>
+                    {highlight === 'cs' && (
+                      <div className="w-10 h-1 bg-slate-800 rounded-full mx-auto mt-0.5 overflow-hidden">
+                        <div className="h-full bg-teal-400 rounded-full" style={{ width: `${Math.min(100, Math.round(((st.cleanSheets || 0) / maxHighlightVal) * 100))}%` }} />
+                      </div>
+                    )}
                   </td>
                   <td className={`py-2.5 px-2 text-center font-mono font-bold tabular-nums ${highlight === 'saves' ? 'text-indigo-400 text-sm' : 'text-indigo-300'}`}>
-                    {st.saves || 0}
+                    <div>{st.saves || 0}</div>
+                    {highlight === 'saves' && (
+                      <div className="w-10 h-1 bg-slate-800 rounded-full mx-auto mt-0.5 overflow-hidden">
+                        <div className="h-full bg-indigo-400 rounded-full" style={{ width: `${Math.min(100, Math.round(((st.saves || 0) / maxHighlightVal) * 100))}%` }} />
+                      </div>
+                    )}
                   </td>
                 </tr>
               );
@@ -901,9 +944,12 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
 
             {/* Profile Header */}
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white text-2xl font-black shadow-lg">
-                {inspectingPlayer.position}
-              </div>
+              <AbstractPlayerAvatar
+                position={inspectingPlayer.position}
+                shirtNumber={inspectingPlayer.shirtNumber}
+                primaryColor={state.clubs[inspectingPlayer.clubId]?.primaryColor}
+                size="lg"
+              />
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-lg font-bold text-white">{inspectingPlayer.name}</h3>

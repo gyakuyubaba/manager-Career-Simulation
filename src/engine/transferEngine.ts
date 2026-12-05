@@ -678,9 +678,14 @@ export function executeTransferCompletion(
   negotiation: TransferNegotiation
 ): GameWorldState {
   const player = state.players[negotiation.playerId];
-  const buyerClub = state.clubs[negotiation.buyerClubId];
-  const sellerClub = state.clubs[negotiation.sellerClubId] || state.clubs['free_agent'];
-  if (!player || !buyerClub) return state;
+  const rawBuyerClub = state.clubs[negotiation.buyerClubId];
+  const rawSellerClub = state.clubs[negotiation.sellerClubId] || state.clubs['free_agent'];
+  if (!player || !rawBuyerClub) return state;
+
+  const buyerClub: Club = { ...rawBuyerClub, playerIds: [...(rawBuyerClub.playerIds || [])] };
+  const sellerClub: Club | undefined = rawSellerClub
+    ? { ...rawSellerClub, playerIds: [...(rawSellerClub.playerIds || [])] }
+    : undefined;
 
   const isFreeAgent = !sellerClub || sellerClub.id === 'free_agent' || negotiation.sellerClubId === 'free_agent';
   const isRival = isFreeAgent ? false : (sellerClub ? isRivalClub(sellerClub.id, buyerClub.id) : false);
@@ -767,14 +772,15 @@ export function executeTransferCompletion(
   const updatedPlayer: Player = {
     ...player,
     clubId: buyerClub.id,
+    currentClubId: buyerClub.id,
     wage: weeklyWage,
     contractYears: finalContractYears,
     squadRole: negotiation.squadRoleOffered,
     managerTrust: 90,
     squadStatus: 'OUT_OF_SQUAD',
     isLoaned: isLoan,
-    loanFromClubId: isLoan ? sellerClub.id : undefined,
-    parentClubId: isLoan ? sellerClub.id : undefined,
+    loanFromClubId: isLoan ? (sellerClub?.id || 'free_agent') : undefined,
+    parentClubId: isLoan ? (sellerClub?.id || 'free_agent') : undefined,
     loanClubId: isLoan ? buyerClub.id : undefined,
     loanStartDate: isLoan ? state.currentDate : undefined,
     loanEndDate: isLoan ? addDays(state.currentDate, loanDays) : undefined,
@@ -800,7 +806,7 @@ export function executeTransferCompletion(
     }
   }
 
-  if (state.userClubId === sellerClub.id) {
+  if (sellerClub && state.userClubId === sellerClub.id) {
     const starterSlotIndex = updatedTactics.lineup.starters.findIndex(s => s.playerId === player.id);
 
     if (starterSlotIndex !== -1) {
@@ -937,16 +943,21 @@ export function executeTransferCompletion(
 
   // 5. Add to transfer history
   const transferType = negotiation.negotiationType || (isLoan ? 'loan' : 'permanent');
+  const appointmentDate = state.managerAppointmentDate || state.manager?.managerAppointmentDate;
+  const timingTag: 'pre_appointment' | 'post_appointment' =
+    appointmentDate && state.currentDate < appointmentDate ? 'pre_appointment' : 'post_appointment';
   const historyList = [...(state.transferHistory || [])];
   historyList.unshift({
     id: `tr_${Date.now()}_${player.id}`,
     date: state.currentDate,
     playerId: player.id,
     playerName: player.name,
-    sellerClubId: sellerClub.id,
+    sellerClubId: sellerClub?.id || 'free_agent',
     buyerClubId: buyerClub.id,
     fee: transferFee,
-    type: transferType
+    type: transferType,
+    timingTag,
+    managerClubId: state.userClubId || undefined
   });
 
   // 6. Generate breaking news
@@ -955,12 +966,12 @@ export function executeTransferCompletion(
 
   if (negotiation.negotiationType === 'dev_loan') {
     newsTitle = `【育成型レンタル】若手有望株${player.name}が${buyerClub.name}へ期限付き移籍加入！`;
-    newsBody = `出場機会の確保と急成長を目指し、${sellerClub.name}所属の${player.name}が${buyerClub.name}への育成型期限付き移籍で合意しました。`;
+    newsBody = `出場機会の確保と急成長を目指し、${sellerClub?.name || '前所属クラブ'}所属の${player.name}が${buyerClub.name}への育成型期限付き移籍で合意しました。`;
   } else if (isLoan) {
     newsTitle = negotiation.buyOptionFee 
       ? `【買取OP付きレンタル】${player.name}が${buyerClub.name}へ加入！買取OP €${(negotiation.buyOptionFee / 1000000).toFixed(1)}M`
       : `【期限付き移籍】${player.name}が${buyerClub.name}へ1年間のレンタル移籍で合意`;
-    newsBody = `${sellerClub.name}から${buyerClub.name}へ、${player.name}の期限付き移籍が正式成立。即戦力としての活躍が期待されます。`;
+    newsBody = `${sellerClub?.name || '前所属クラブ'}から${buyerClub.name}へ、${player.name}の期限付き移籍が正式成立。即戦力としての活躍が期待されます。`;
   } else if (isFreeAgent) {
     newsTitle = `【電撃フリー獲得】${buyerClub.name}が世界的名手${player.name}と契約！移籍金ゼロの超大型補強`;
     newsBody = `移籍市場に激震！無所属（フリーエージェント）となっていた世界的スーパースター${player.name}（${player.age}歳）に対し、${buyerClub.name}が熱烈なオファーを提示。移籍金ゼロでの電撃契約が正式発表されました。新天地での背番号や活躍に世界中のフットボールファンから熱い視線が注がれています。`;
@@ -1091,6 +1102,9 @@ export function exerciseLoanBuyOption(
     importance: 'high'
   };
 
+  const appointmentDateOpt = state.managerAppointmentDate || state.manager?.managerAppointmentDate;
+  const timingTagOpt: 'pre_appointment' | 'post_appointment' =
+    appointmentDateOpt && state.currentDate < appointmentDateOpt ? 'pre_appointment' : 'post_appointment';
   const historyList = [...(state.transferHistory || [])];
   historyList.unshift({
     id: `tr_buy_op_${Date.now()}_${player.id}`,
@@ -1100,7 +1114,9 @@ export function exerciseLoanBuyOption(
     sellerClubId: sellerClub.id,
     buyerClubId: buyerClub.id,
     fee: buyFee,
-    type: 'permanent'
+    type: 'permanent',
+    timingTag: timingTagOpt,
+    managerClubId: state.userClubId || undefined
   });
 
   let nextBuyOpState: GameWorldState = {
@@ -1861,75 +1877,212 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
     }
   }
 
-  // 2. AI to AI clubs autonomous transfer market (skips active user negotiations and non-user shortlist targets handled separately)
-  if (Math.random() < 0.25) {
-    const allClubs = Object.values(updatedState.clubs).filter(c => c.id !== updatedState.userClubId && c.id !== 'free_agent' && !c.isTournamentOnly && (c.league as string) !== 'uefa-tournament' && c.transferBudget > 15000000);
-    if (allClubs.length >= 2) {
-      const buyerClub = allClubs[Math.floor(Math.random() * allClubs.length)];
-      const sellerClubCandidates = allClubs.filter(c => c.id !== buyerClub.id && !isRivalClub(buyerClub.id, c.id));
-      if (sellerClubCandidates.length > 0) {
-        const sellerClub = sellerClubCandidates[Math.floor(Math.random() * sellerClubCandidates.length)];
+  // 2. AI to AI clubs autonomous transfer market across all 4 tiers (skips active user negotiations & shortlist targets)
+  const getBroadGroup = (pos: string): 'GK' | 'DF' | 'MF' | 'FW' => {
+    if (pos === 'GK') return 'GK';
+    if (['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(pos)) return 'DF';
+    if (['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(pos)) return 'MF';
+    return 'FW';
+  };
 
-        const candidatePlayers = sellerClub.playerIds
+  const evaluateClubNeeds = (club: Club, playersMap: Record<string, Player>) => {
+    const squad = (club.playerIds || []).map(id => playersMap[id]).filter(Boolean);
+    const counts = { GK: 0, DF: 0, MF: 0, FW: 0 };
+    let agingCount = 0;
+    let expiringCount = 0;
+    squad.forEach(p => {
+      counts[getBroadGroup(p.position)]++;
+      if (p.age >= 32) agingCount++;
+      if (p.contractYears <= 1) expiringCount++;
+    });
+    const neededGroups: Array<'GK' | 'DF' | 'MF' | 'FW'> = [];
+    if (counts.GK < 2) neededGroups.push('GK');
+    if (counts.DF < 6) neededGroups.push('DF');
+    if (counts.MF < 5) neededGroups.push('MF');
+    if (counts.FW < 4) neededGroups.push('FW');
+    return {
+      squadSize: squad.length,
+      neededGroups,
+      isUnderstaffed: squad.length < 22 || neededGroups.length > 0,
+      isOverstaffed: squad.length > 29,
+      needsYouthRenewal: agingCount >= 5 || expiringCount >= 4
+    };
+  };
+
+  const activeAiClubs = Object.values(updatedState.clubs).filter(
+    c =>
+      c.id !== updatedState.userClubId &&
+      c.id !== 'free_agent' &&
+      !c.isTournamentOnly &&
+      (c.league as string) !== 'uefa-tournament' &&
+      (c.playerIds?.length || 0) > 0
+  );
+
+  if (activeAiClubs.length >= 2) {
+    const dealAttempts = Math.random() < 0.65 ? 2 : 1;
+    const movedPlayerIdsThisTick = new Set<string>();
+
+    for (let attempt = 0; attempt < dealAttempts; attempt++) {
+      // Sample across tiers instead of restricting to >€15M clubs
+      const tierRoll = Math.random();
+      const targetTier: Club['tier'] =
+        tierRoll < 0.25 ? 'Elite' : tierRoll < 0.55 ? 'Upper' : tierRoll < 0.85 ? 'Mid' : 'Lower';
+
+      const buyerCandidates = activeAiClubs.filter(c => {
+        const needs = evaluateClubNeeds(c, updatedState.players);
+        if (needs.squadSize >= 32) return false;
+        if (c.tier === targetTier) return true;
+        return needs.isUnderstaffed;
+      });
+      const pool = buyerCandidates.length > 0 ? buyerCandidates : activeAiClubs.filter(c => (c.playerIds?.length || 0) < 32);
+      if (pool.length === 0) continue;
+
+      // Prioritize understaffed clubs with positional gaps
+      const weightedPool = pool.filter(c => evaluateClubNeeds(c, updatedState.players).isUnderstaffed);
+      const buyerClub = (weightedPool.length > 0 && Math.random() < 0.72)
+        ? weightedPool[Math.floor(Math.random() * weightedPool.length)]
+        : pool[Math.floor(Math.random() * pool.length)];
+
+      const buyerNeeds = evaluateClubNeeds(buyerClub, updatedState.players);
+      const preferLoan =
+        buyerClub.transferBudget < 4000000 ||
+        ((buyerClub.tier === 'Mid' || buyerClub.tier === 'Lower') && Math.random() < 0.35);
+
+      const minOvrByTier: Record<Club['tier'], number> = {
+        Elite: 77,
+        Upper: 72,
+        Mid: 67,
+        Lower: 62
+      };
+      const maxOvrByTier: Record<Club['tier'], number> = {
+        Elite: 99,
+        Upper: 87,
+        Mid: 81,
+        Lower: 76
+      };
+
+      const sellerCandidates = activeAiClubs.filter(
+        c => c.id !== buyerClub.id && (c.playerIds?.length || 0) > 19 && !isRivalClub(buyerClub.id, c.id)
+      );
+      if (sellerCandidates.length === 0) continue;
+
+      // Sample up to 12 seller clubs to keep daily sim snappy
+      const shuffledSellers = [...sellerCandidates].sort(() => Math.random() - 0.5).slice(0, 12);
+      let chosenSeller: Club | null = null;
+      let chosenPlayer: Player | null = null;
+      let executeAsLoan = false;
+
+      for (const seller of shuffledSellers) {
+        const sellerNeeds = evaluateClubNeeds(seller, updatedState.players);
+        const candidates = (seller.playerIds || [])
           .map(id => updatedState.players[id])
-          .filter(p => p && !activeNegSet.has(p.id) && !shortlistSet.has(p.id) && p.squadRole !== '絶対的主力' && p.marketValue < buyerClub.transferBudget * 0.65 && p.ovr >= 75);
+          .filter((p): p is Player => {
+            if (!p) return false;
+            if (movedPlayerIdsThisTick.has(p.id)) return false;
+            if (activeNegSet.has(p.id) || shortlistSet.has(p.id)) return false;
+            if (p.isLoaned) return false;
+            if (p.ovr < minOvrByTier[buyerClub.tier] || p.ovr > maxOvrByTier[buyerClub.tier]) return false;
+            if (buyerNeeds.neededGroups.length > 0 && !buyerNeeds.neededGroups.includes(getBroadGroup(p.position))) {
+              if (Math.random() > 0.25) return false;
+            }
+            if (preferLoan) {
+              return (p.age <= 24 || p.isLoanListed || sellerNeeds.isOverstaffed || p.squadRole !== '絶対的主力') &&
+                Math.round(p.marketValue * 0.10) <= buyerClub.transferBudget * 0.55;
+            }
+            const isAvailableForSale =
+              p.isTransferListed ||
+              p.contractYears <= 1 ||
+              p.age >= 32 ||
+              sellerNeeds.isOverstaffed ||
+              p.squadRole !== '絶対的主力';
+            if (!isAvailableForSale) return false;
+            const estCost = p.contractYears <= 1 ? p.marketValue * 0.78 : p.marketValue * 1.05;
+            return estCost <= Math.max(400000, buyerClub.transferBudget * 0.72);
+          });
 
-        if (candidatePlayers.length > 0) {
-          const targetPlayer = candidatePlayers[Math.floor(Math.random() * candidatePlayers.length)];
-          const agreedFee = Math.round(targetPlayer.marketValue * (1.05 + Math.random() * 0.20));
-
-          const mockNegotiation: TransferNegotiation = {
-            id: `ai_neg_${Date.now()}`,
-            playerId: targetPlayer.id,
-            sellerClubId: sellerClub.id,
-            buyerClubId: buyerClub.id,
-            status: 'completed',
-            isLoan: false,
-            initialAskingPrice: targetPlayer.marketValue,
-            currentBidFee: agreedFee,
-            clubPatience: 3,
-            clubMessages: [],
-            wageOffered: Math.round(targetPlayer.wage * 1.15),
-            wageDemanded: Math.round(targetPlayer.wage * 1.15),
-            contractYearsOffered: 4,
-            squadRoleOffered: '重要選手',
-            signingBonusOffered: 1000000,
-            playerPatience: 3,
-            playerMessages: []
-          };
-
-          updatedState = executeTransferCompletion(updatedState, mockNegotiation);
+        if (candidates.length > 0) {
+          // Prefer exact positional gap or expiring/transfer-listed targets
+          candidates.sort((a, b) => {
+            const aGap = buyerNeeds.neededGroups.includes(getBroadGroup(a.position)) ? 2 : 0;
+            const bGap = buyerNeeds.neededGroups.includes(getBroadGroup(b.position)) ? 2 : 0;
+            const aListed = (a.isTransferListed || a.contractYears <= 1) ? 1 : 0;
+            const bListed = (b.isTransferListed || b.contractYears <= 1) ? 1 : 0;
+            return (bGap + bListed) - (aGap + aListed) || (b.ovr - a.ovr);
+          });
+          chosenSeller = seller;
+          chosenPlayer = candidates[Math.floor(Math.random() * Math.min(3, candidates.length))];
+          executeAsLoan = preferLoan && chosenPlayer.contractYears > 1;
+          break;
         }
+      }
+
+      if (chosenSeller && chosenPlayer) {
+        movedPlayerIdsThisTick.add(chosenPlayer.id);
+        const contractDiscount = chosenPlayer.contractYears <= 1 ? 0.75 + Math.random() * 0.20 : 0.98 + Math.random() * 0.22;
+        const agreedFee = executeAsLoan
+          ? Math.min(Math.max(100000, Math.round(buyerClub.transferBudget * 0.45)), Math.round(chosenPlayer.marketValue * 0.10))
+          : Math.min(Math.max(250000, Math.round(buyerClub.transferBudget * 0.80)), Math.round(chosenPlayer.marketValue * contractDiscount));
+
+        const mockNegotiation: TransferNegotiation = {
+          id: `ai_neg_${Date.now()}_${attempt}_${chosenPlayer.id}`,
+          playerId: chosenPlayer.id,
+          sellerClubId: chosenSeller.id,
+          buyerClubId: buyerClub.id,
+          status: 'completed',
+          isLoan: executeAsLoan,
+          negotiationType: executeAsLoan ? (chosenPlayer.age <= 22 ? 'dev_loan' : 'loan') : 'permanent',
+          buyOptionFee: executeAsLoan && Math.random() < 0.55 ? Math.round(chosenPlayer.marketValue * 1.15) : undefined,
+          initialAskingPrice: chosenPlayer.marketValue,
+          currentBidFee: agreedFee,
+          clubPatience: 3,
+          clubMessages: [],
+          wageOffered: Math.max(2500, Math.round(chosenPlayer.wage * (executeAsLoan ? 1.0 : 1.12))),
+          wageDemanded: chosenPlayer.wage,
+          contractYearsOffered: executeAsLoan ? 1 : (chosenPlayer.age >= 32 ? 2 : 4),
+          squadRoleOffered: chosenPlayer.ovr >= 82 ? '重要選手' : 'ローテーション',
+          signingBonusOffered: executeAsLoan ? 0 : Math.min(1000000, Math.round(agreedFee * 0.08)),
+          playerPatience: 3,
+          playerMessages: []
+        };
+
+        updatedState = executeTransferCompletion(updatedState, mockNegotiation);
       }
     }
   }
 
-  // 3. AI Clubs Autonomous Free Agent Signing (skipping active user negotiations)
-  const availableFreeAgents = Object.values(updatedState.players).filter(p => 
+  // 3. AI Clubs Autonomous Free Agent Signing across all tiers (skipping active user negotiations)
+  const availableFreeAgents = Object.values(updatedState.players).filter(p =>
     (p.clubId === 'free_agent' || p.clubId === '') && !activeNegSet.has(p.id) && !shortlistSet.has(p.id)
   );
 
-  if (availableFreeAgents.length > 0 && Math.random() < 0.22) {
+  if (availableFreeAgents.length > 0 && Math.random() < 0.35) {
     const sortedCandidates = [...availableFreeAgents].sort((a, b) => b.ovr - a.ovr);
-    const targetFA = (sortedCandidates.length >= 3 && Math.random() < 0.70)
-      ? sortedCandidates[Math.floor(Math.random() * Math.min(3, sortedCandidates.length))]
+    const targetFA = (sortedCandidates.length >= 4 && Math.random() < 0.65)
+      ? sortedCandidates[Math.floor(Math.random() * Math.min(4, sortedCandidates.length))]
       : sortedCandidates[Math.floor(Math.random() * sortedCandidates.length)];
 
-    const eligibleClubs = Object.values(updatedState.clubs).filter(c => 
-      c.id !== updatedState.userClubId && 
+    const targetGroup = getBroadGroup(targetFA.position);
+    const eligibleClubs = Object.values(updatedState.clubs).filter(c =>
+      c.id !== updatedState.userClubId &&
       c.id !== 'free_agent' &&
       !c.isTournamentOnly &&
       (c.league as string) !== 'uefa-tournament' &&
       (c.playerIds?.length || 0) < 32 &&
-      (c.tier === 'Elite' || c.tier === 'Upper' || c.wageBudget > targetFA.wage * 4)
+      (targetFA.ovr >= 80 ? (c.tier === 'Elite' || c.tier === 'Upper') : true)
     );
 
     if (eligibleClubs.length > 0) {
-      const topClubs = eligibleClubs.filter(c => c.tier === 'Elite' || c.tier === 'Upper');
-      const buyerClub = (targetFA.ovr >= 84 && topClubs.length > 0)
-        ? topClubs[Math.floor(Math.random() * topClubs.length)]
-        : eligibleClubs[Math.floor(Math.random() * eligibleClubs.length)];
+      const needMatchClubs = eligibleClubs.filter(c => evaluateClubNeeds(c, updatedState.players).neededGroups.includes(targetGroup));
+      const pool = needMatchClubs.length > 0 ? needMatchClubs : eligibleClubs;
+      const tierMatched = targetFA.ovr >= 82
+        ? pool.filter(c => c.tier === 'Elite' || c.tier === 'Upper')
+        : targetFA.ovr >= 74
+        ? pool.filter(c => c.tier === 'Upper' || c.tier === 'Mid')
+        : pool;
+      const finalPool = tierMatched.length > 0 ? tierMatched : pool;
+      const buyerClub = finalPool[Math.floor(Math.random() * finalPool.length)];
 
+      const affordableWage = Math.max(2000, Math.min(targetFA.wage, Math.max(5000, Math.round((buyerClub.wageBudget || 500000) * 0.25))));
       const freeAgentNegotiation: TransferNegotiation = {
         id: `ai_fa_neg_${Date.now()}_${targetFA.id}`,
         playerId: targetFA.id,
@@ -1942,11 +2095,11 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
         currentBidFee: 0,
         clubPatience: 3,
         clubMessages: [],
-        wageOffered: targetFA.wage,
-        wageDemanded: targetFA.wage,
-        contractYearsOffered: targetFA.age >= 38 ? 1 : 2,
-        squadRoleOffered: targetFA.ovr >= 84 ? '絶対的主力' : '重要選手',
-        signingBonusOffered: 1500000,
+        wageOffered: affordableWage,
+        wageDemanded: affordableWage,
+        contractYearsOffered: targetFA.age >= 35 ? 1 : 2,
+        squadRoleOffered: targetFA.ovr >= 83 ? '絶対的主力' : '重要選手',
+        signingBonusOffered: Math.min(1500000, Math.max(0, Math.round(buyerClub.transferBudget * 0.05))),
         playerPatience: 3,
         playerMessages: []
       };

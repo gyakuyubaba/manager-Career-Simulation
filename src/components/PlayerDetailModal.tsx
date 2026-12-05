@@ -3,6 +3,13 @@ import { Player, Club, LeagueKey, StandingsRow, TournamentCompetitionsState } fr
 import { FatigueGauge, ConditionDot } from './common/FatigueGauge';
 import { PlayablePositionsMap } from './common/PlayablePositionsMap';
 import { PlayerGrowthView } from './common/PlayerGrowthView';
+import {
+  AbstractPlayerAvatar,
+  AbilityRadarChart,
+  OvrPotBar,
+  StatBar,
+  buildPlayerRadarAxes
+} from './common/FootballVisuals';
 import { useI18n } from '../i18n/LanguageContext';
 import { localizeRecoveryState } from '../i18n/translations';
 import { getSkillDefinition, SKILL_CATEGORY_LABELS } from '../engine/skillEngine';
@@ -84,25 +91,28 @@ export const PlayerDetailModal: React.FC<Props> = ({
         {/* Header */}
         <div className="flex items-start justify-between border-b border-slate-800 pb-4 mb-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-14 h-14 rounded-2xl bg-slate-800 border border-slate-700 flex flex-col items-center justify-center font-bold text-white shadow-lg shrink-0">
-              <span className="text-[10px] text-slate-400 font-mono">OVR</span>
-              <span className="text-2xl text-emerald-400 font-mono font-black">{player.ovr}</span>
-            </div>
+            <AbstractPlayerAvatar
+              position={player.position}
+              shirtNumber={player.shirtNumber}
+              primaryColor={club?.primaryColor}
+              size="lg"
+            />
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-xl font-bold text-white">{player.name}</h3>
-                <span className="px-2 py-0.5 rounded bg-blue-950 text-blue-300 text-xs font-mono font-bold border border-blue-800">
-                  {player.position}
+                <span className="text-xs font-mono tabular-nums font-black text-emerald-400">
+                  OVR {player.ovr}
                 </span>
-                {player.verificationStatus === 'verified' || player.isVerified ? (
-                  <span className="px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 text-[10px] font-bold border border-emerald-800/80">
-                    {tx('実在確認済', 'Verified', 'Verificado')}
-                  </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 text-[10px] font-bold border border-amber-800/80">
-                    {tx('未確認・U21枠', 'Unverified / U21', 'Sin verificar / Sub-21')}
-                  </span>
-                )}
+                <span className="text-slate-600">·</span>
+                <span className="text-xs font-mono tabular-nums font-bold text-sky-400">
+                  POT {player.potential}
+                </span>
+                <span className="text-slate-600">·</span>
+                <span className="text-[11px] font-mono font-bold text-slate-300">
+                  {player.verificationStatus === 'verified' || player.isVerified
+                    ? tx('実在確認済', 'Verified', 'Verificado')
+                    : tx('未確認・U21枠', 'Unverified / U21', 'Sin verificar / Sub-21')}
+                </span>
                 
                 {isUserPlayer && onUpdateShirtNumber ? (
                   <div className="flex items-center gap-1.5">
@@ -488,6 +498,46 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     </div>
                   </div>
 
+                  {/* Visual Bars: Minutes Played & Goals/Assists Ratio */}
+                  {(() => {
+                    const seasonMinsTarget = selectedSeasonScope === 'career' ? Math.max(3420, dispStats.minutes || 3420) : 3420;
+                    const minsPct = Math.min(100, Math.round((dispStats.minutes / seasonMinsTarget) * 100));
+                    const gaTotal = dispStats.goals + dispStats.assists;
+                    const goalsPct = gaTotal > 0 ? Math.round((dispStats.goals / gaTotal) * 100) : 50;
+                    const assistsPct = gaTotal > 0 ? 100 - goalsPct : 50;
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                            <span className="text-slate-400 font-semibold">{tx('出場稼働率 (3,420分基準)', 'Minutes Load (3,420m cap)', 'Carga de Minutos')}</span>
+                            <span className="text-emerald-400 font-bold">{minsPct}%</span>
+                          </div>
+                          <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                            <div className="h-full rounded-full bg-emerald-500 transition-all duration-300" style={{ width: `${minsPct}%` }} />
+                          </div>
+                        </div>
+                        <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                            <span className="text-slate-400 font-semibold">{tx('攻撃貢献比 (G vs A)', 'Goal / Assist Share', 'Ratio Goles / Asist.')}</span>
+                            <span className="text-slate-200 font-bold">
+                              <span className="text-emerald-400">{dispStats.goals}G</span> · <span className="text-sky-400">{dispStats.assists}A</span>
+                            </span>
+                          </div>
+                          <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
+                            {gaTotal > 0 ? (
+                              <>
+                                <div className="h-full bg-emerald-500" style={{ width: `${goalsPct}%` }} />
+                                <div className="h-full bg-sky-400" style={{ width: `${assistsPct}%` }} />
+                              </>
+                            ) : (
+                              <div className="h-full w-full bg-slate-700/40" />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Secondary Details Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
@@ -806,35 +856,38 @@ export const PlayerDetailModal: React.FC<Props> = ({
               <PlayablePositionsMap player={player} />
             </div>
 
-            {/* Detailed Attributes */}
-            <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 mb-4">
-              <div className="text-xs font-bold text-white mb-3 uppercase tracking-wider">
-                {tx('能力パラメータ詳細 (Attributes)', 'Detailed Attributes', 'Atributos Detallados')}
+            {/* Detailed Attributes: Radar + Color-Coded StatBars */}
+            <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 mb-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                <div className="text-xs font-bold text-white uppercase tracking-wider">
+                  {tx('能力プロファイル・パラメータ詳細', 'Ability Radar & Detailed Attributes', 'Radar y Atributos Detallados')}
+                </div>
+                <div className="flex items-center gap-3 text-[10px] font-mono text-slate-400">
+                  <span className="flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+                    {tx('現在値', 'Current', 'Actual')}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-sky-400 inline-block" />
+                    {tx('潜在上限', 'Potential', 'Potencial')}
+                  </span>
+                </div>
               </div>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 text-center">
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">{tx('PAC (スピード)', 'PAC (Pace)', 'RIT (Ritmo)')}</span>
-                  <span className="text-base font-bold text-white font-mono">{player.pace}</span>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                <div className="md:col-span-5 flex flex-col items-center justify-center bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3">
+                  <AbilityRadarChart axes={buildPlayerRadarAxes(player, true)} size={215} />
+                  <div className="w-full mt-2 px-1">
+                    <OvrPotBar ovr={player.ovr} potential={player.potential} compact />
+                  </div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">{tx('SHO (決定力)', 'SHO (Shooting)', 'TIR (Tiro)')}</span>
-                  <span className="text-base font-bold text-white font-mono">{player.shooting}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">{tx('PAS (パス)', 'PAS (Passing)', 'PAS (Pase)')}</span>
-                  <span className="text-base font-bold text-white font-mono">{player.passing}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">{tx('DRI (ドリブル)', 'DRI (Dribbling)', 'REG (Regate)')}</span>
-                  <span className="text-base font-bold text-white font-mono">{player.dribbling}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">{tx('DEF (守備力)', 'DEF (Defending)', 'DEF (Defensa)')}</span>
-                  <span className="text-base font-bold text-white font-mono">{player.defending}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block font-mono">{tx('PHY (フィジカル)', 'PHY (Physical)', 'FIS (Físico)')}</span>
-                  <span className="text-base font-bold text-white font-mono">{player.physical}</span>
+                <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
+                  <StatBar label={tx('PAC · スピード', 'PAC · Pace', 'RIT · Ritmo')} value={player.pace} />
+                  <StatBar label={tx('SHO · 決定力', 'SHO · Shooting', 'TIR · Tiro')} value={player.shooting} />
+                  <StatBar label={tx('PAS · パス', 'PAS · Passing', 'PAS · Pase')} value={player.passing} />
+                  <StatBar label={tx('DRI · ドリブル', 'DRI · Dribbling', 'REG · Regate')} value={player.dribbling} />
+                  <StatBar label={tx('DEF · 守備力', 'DEF · Defending', 'DEF · Defensa')} value={player.defending} />
+                  <StatBar label={tx('PHY · フィジカル', 'PHY · Physical', 'FIS · Físico')} value={player.physical} />
                 </div>
               </div>
             </div>
@@ -844,7 +897,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
               const gkAttrs = player.gkAttributes || syncPlayerGkAttributes(player).gkAttributes;
               if (!gkAttrs) return null;
               return (
-                <div className="bg-slate-950/80 border border-cyan-500/30 rounded-2xl p-4 mb-4 space-y-3">
+                <div className="bg-slate-950/80 border border-cyan-500/30 rounded-2xl p-4 mb-4 space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                     <div className="text-xs font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-1.5">
                       <Shield className="w-4 h-4 text-cyan-400" />
@@ -854,8 +907,8 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   </div>
 
                   <div>
-                    <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider block mb-1.5">{tx('主要GK能力 (6項目)', 'Core GK Attributes (6)', 'Atributos Principales (6)')}</span>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
+                    <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider block mb-2">{tx('主要GK能力 (6項目)', 'Core GK Attributes (6)', 'Atributos Principales (6)')}</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
                       {[
                         { label: tx('セービング', 'Saving', 'Paradas'), val: gkAttrs.gkSaving },
                         { label: tx('GK反応', 'Reflexes', 'Reflejos'), val: gkAttrs.gkReflexes },
@@ -864,17 +917,14 @@ export const PlayerDetailModal: React.FC<Props> = ({
                         { label: tx('飛び出し', 'Rushing Out', 'Salidas'), val: gkAttrs.gkRushingOut },
                         { label: tx('クロス対応', 'Cross Claiming', 'Juego Aéreo'), val: gkAttrs.gkCrossClaiming }
                       ].map(item => (
-                        <div key={item.label} className="p-2.5 rounded-xl bg-slate-900 border border-cyan-900/50">
-                          <span className="text-[10px] text-slate-400 block">{item.label}</span>
-                          <span className="text-base font-bold text-cyan-300 font-mono tabular-nums">{item.val}</span>
-                        </div>
+                        <StatBar key={item.label} label={item.label} value={item.val} />
                       ))}
                     </div>
                   </div>
 
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">{tx('GK補助能力 (8項目)', 'Secondary GK Attributes (8)', 'Atributos Secundarios (8)')}</span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-2">{tx('GK補助能力 (8項目)', 'Secondary GK Attributes (8)', 'Atributos Secundarios (8)')}</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
                       {[
                         { label: tx('ショートパス', 'Short Passing', 'Pase Corto'), val: gkAttrs.shortPassing },
                         { label: tx('ロングパス', 'Long Passing', 'Pase Largo'), val: gkAttrs.longPassing },
@@ -885,10 +935,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                         { label: tx('スタミナ', 'Stamina', 'Resistencia'), val: gkAttrs.stamina },
                         { label: tx('冷静さ', 'Composure', 'Compostura'), val: gkAttrs.composure }
                       ].map(item => (
-                        <div key={item.label} className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                          <span className="text-[10px] text-slate-400 block">{item.label}</span>
-                          <span className="text-sm font-bold text-white font-mono tabular-nums">{item.val}</span>
-                        </div>
+                        <StatBar key={item.label} label={item.label} value={item.val} />
                       ))}
                     </div>
                   </div>

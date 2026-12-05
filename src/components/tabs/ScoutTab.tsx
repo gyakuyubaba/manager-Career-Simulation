@@ -8,6 +8,12 @@ import {
   MapPin, Send, Zap, ChevronRight
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
+import {
+  AbstractPlayerAvatar,
+  AbilityRadarChart,
+  OvrPotBar,
+  buildPlayerRadarAxes
+} from '../common/FootballVisuals';
 
 interface Props {
   state: GameWorldState;
@@ -236,76 +242,55 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                   )}
 
                   <div className="space-y-3">
-                    {/* Header */}
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-800 text-emerald-400 border border-slate-700">
-                            {prospect.position}
-                          </span>
-                          <h4 className="text-sm font-bold text-white">{prospect.name}</h4>
-                        </div>
-                        <div className="text-[11px] text-slate-400 mt-1">
-                          {localizeNat(prospect.nationality)} · {tx(`${prospect.age}歳`, `Age ${prospect.age}`, `${prospect.age} años`)} · {tx('利き足:', 'Foot:', 'Pie:')} {localizeTactic(prospect.preferredFoot)}
-                        </div>
-                        <div className="text-[11px] text-slate-300 font-semibold mt-0.5">
-                          {prospect.schoolOrAcademy ? `🏫 ${tr(prospect.schoolOrAcademy)}` : `📍 ${tr(prospect.originRegion)}`}
+                    {/* Header with Abstract Avatar */}
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AbstractPlayerAvatar
+                          position={prospect.position}
+                          shirtNumber={`U${prospect.age}`}
+                          size="md"
+                          primaryColor={isGenerational ? '#b45309' : undefined}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h4 className="text-sm font-bold text-white truncate">{prospect.name}</h4>
+                          </div>
+                          <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                            {prospect.position} · {localizeNat(prospect.nationality)} · {tx(`${prospect.age}歳`, `${prospect.age}y`, `${prospect.age}a`)}
+                          </div>
+                          <div className="text-[11px] text-slate-300 font-semibold truncate">
+                            {tr(prospect.schoolOrAcademy || prospect.originRegion)}
+                          </div>
                         </div>
                       </div>
 
-                      {/* Ratings Badge */}
-                      <div className="text-right font-mono">
-                        <div className="flex items-center gap-1.5 justify-end">
-                          <span className="text-[10px] text-slate-400">OVR</span>
-                          <span className={`text-base font-black ${isGenerational ? 'text-amber-300 text-lg' : 'text-emerald-400'}`}>
-                            {prospect.ovr}
-                          </span>
+                      <div className="text-right font-mono tabular-nums shrink-0">
+                        <div className={`text-lg font-black leading-none ${isGenerational ? 'text-amber-300' : 'text-emerald-400'}`}>
+                          {prospect.ovr}
                         </div>
-                        <div className="flex items-center gap-1.5 justify-end">
-                          <span className="text-[10px] text-slate-400">POT</span>
-                          <span className="text-xs font-bold text-amber-300">
-                            {prospect.potential}
-                          </span>
+                        <div className="text-[10px] text-sky-400 font-bold mt-1">
+                          POT {prospect.potential}
                         </div>
                       </div>
                     </div>
 
-                    {/* Scout Report Note */}
-                    <div className={`p-3 rounded-2xl text-[11px] leading-relaxed border ${
-                      isGenerational
-                        ? 'bg-amber-950/20 border-amber-500/30 text-amber-200'
-                        : 'bg-slate-950/60 border-slate-800 text-slate-300'
+                    <OvrPotBar ovr={prospect.ovr} potential={prospect.potential} compact />
+
+                    {/* Compact 6-Axis Radar */}
+                    <div className="flex justify-center bg-slate-950/60 border border-slate-800/80 rounded-2xl py-1.5">
+                      <AbilityRadarChart
+                        axes={buildPlayerRadarAxes(prospect as any, true)}
+                        size={170}
+                        accentColor={isGenerational ? '#fbbf24' : '#10b981'}
+                      />
+                    </div>
+
+                    {/* Concise Scout Note */}
+                    <p className={`text-[11px] leading-relaxed line-clamp-2 ${
+                      isGenerational ? 'text-amber-200' : 'text-slate-400'
                     }`}>
                       {tr(prospect.scoutReport)}
-                    </div>
-
-                    {/* Key Attributes Grid */}
-                    <div className="grid grid-cols-6 gap-1 bg-slate-950/40 p-2 rounded-xl text-center text-[10px] font-mono">
-                      <div>
-                        <span className="text-slate-500 block">PAC</span>
-                        <span className="font-bold text-white">{prospect.pace}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block">SHO</span>
-                        <span className="font-bold text-white">{prospect.shooting}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block">PAS</span>
-                        <span className="font-bold text-white">{prospect.passing}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block">DRI</span>
-                        <span className="font-bold text-white">{prospect.dribbling}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block">DEF</span>
-                        <span className="font-bold text-white">{prospect.defending}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block">PHY</span>
-                        <span className="font-bold text-white">{prospect.physical}</span>
-                      </div>
-                    </div>
+                    </p>
                   </div>
 
                   {/* Actions */}

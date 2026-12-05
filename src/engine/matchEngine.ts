@@ -2114,9 +2114,12 @@ export function simulateFullMatch(
     // Club / Manager tactical substitution tendency profile
     const clubHash = hashStringToNumber(teamClub.id);
     const managerBias = (clubHash % 3); // 0: proactive/rotator, 1: balanced, 2: starter-loyal
-    const isHighPress = tactics.instructions.pressIntensity === 'ハイプレス';
-    const isAttackingTactic = ['ポゼッション', 'ハイプレス', 'ゲーゲンプレス', 'サイドアタック'].includes(tactics.instructions.attackingStyle);
-    const isDefensiveTactic = tactics.instructions.defensiveLine === '低め' || tactics.instructions.attackingStyle === 'カウンター';
+    const pressStr = String(tactics.instructions.pressIntensity || '');
+    const defLineStr = String(tactics.instructions.defensiveLine || '');
+    const atkStr = String(tactics.instructions.attackingStyle || '');
+    const isHighPress = pressStr.includes('激しい') || pressStr.includes('猛プレス') || pressStr === 'ハイプレス';
+    const isAttackingTactic = ['ポゼッション・パス', 'ティキタカ・超近距離パス回し', 'ポジショナルプレー・ハーフスペース攻略', 'サイド攻撃・クロス', '偽9番・流動的ゼロトップ'].includes(atkStr) || atkStr.includes('ポゼッション');
+    const isDefensiveTactic = defLineStr === 'ディープライン' || defLineStr === '低め' || atkStr.includes('カウンター');
 
     const evaluateCandidate = (p: Player) => {
       const baseFatigue = p.fatigue || 0;
@@ -2236,10 +2239,10 @@ export function simulateFullMatch(
           let contextBonus = 0;
 
           if (isChasingGoal && ['ST', 'CF', 'LW', 'RW', 'CAM'].includes(bp.position)) {
-            contextBonus += 12 + ((bp.pace || bp.speed || 70) + (bp.shooting || 70) >= 150 ? 4 : 0);
+            contextBonus += 12 + ((bp.pace || 70) + (bp.shooting || 70) >= 150 ? 4 : 0);
           } else if (isProtectingLead && ['CB', 'CDM', 'LB', 'RB', 'LWB', 'RWB'].includes(bp.position)) {
             contextBonus += 11 + ((bp.defending || 70) >= 75 ? 4 : 0);
-          } else if (scoreDiff === 0 && minute >= 65 && ((bp.speed || 70) + (bp.dribble || 70) >= 152)) {
+          } else if (scoreDiff === 0 && minute >= 65 && ((bp.pace || 70) + (bp.dribbling || 70) >= 152)) {
             contextBonus += 6; // Super-sub pace impact in tight matches
           }
 

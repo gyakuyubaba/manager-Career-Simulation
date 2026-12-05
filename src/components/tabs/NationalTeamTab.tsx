@@ -19,7 +19,15 @@ import {
   updateNationalTeamTactics,
   answerNationalInterview,
   getCallUpGkWarning,
-  getActiveInternationalWindow
+  getActiveInternationalWindow,
+  evaluateNationalCallUpEligibility,
+  filterNationalCallUpCandidates,
+  generateNationalFriendlyInvitations,
+  respondToNationalFriendlyInvitation,
+  getNextOrActiveInternationalWindow,
+  GranularNationalPositionFilter,
+  LeagueRegionFilter,
+  NationalCallUpSearchFilters
 } from '../../engine/nationalTeamEngine';
 import {
   getNextWorldCupYear,
@@ -73,8 +81,20 @@ export const NationalTeamTab: React.FC<Props> = ({
   const [subTab, setSubTab] = useState<NationalSubTab>('overview');
   const [statusMessage, setStatusMessage] = useState<{ type: 'info' | 'warn'; text: string } | null>(null);
   const [squadMaxSize, setSquadMaxSize] = useState<23 | 26>(23);
-  const [poolFilter, setPoolFilter] = useState<'ALL' | 'GK' | 'DF' | 'MF' | 'FW'>('ALL');
-  const [poolSearch, setPoolSearch] = useState('');
+  const [callUpFilters, setCallUpFilters] = useState<NationalCallUpSearchFilters>({
+    playerQuery: '',
+    clubQuery: '',
+    clubId: 'ALL',
+    league: 'ALL',
+    region: 'ALL',
+    agePreset: 'ALL',
+    position: 'ALL',
+    includeAltPositions: false,
+    availability: 'ALL',
+    condition: 'ALL',
+    sortBy: 'ovr'
+  });
+  const [inviteTab, setInviteTab] = useState<'active' | 'history'>('active');
   const [rankingConfed, setRankingConfed] = useState<'ALL' | ConfederationCode>('ALL');
   const [rankingSearch, setRankingSearch] = useState('');
   const [autoMode, setAutoMode] = useState<AutoPlacementMode>('balanced');
@@ -88,11 +108,27 @@ export const NationalTeamTab: React.FC<Props> = ({
     ? state.fifaRankings?.find(r => r.nationCode === nm.activeNationCode)
     : undefined;
   const activeWindow = getActiveInternationalWindow(state, state.currentDate);
+  const targetWindow = getNextOrActiveInternationalWindow(state, state.currentDate);
 
-  const pendingOffers = state.nationalOffers || [];
+  const pendingOffers = useMemo(
+    () => (state.nationalOffers || []).filter(o => o.status === 'pending'),
+    [state.nationalOffers]
+  );
   const pendingInterviews = useMemo(
     () => (state.nationalInterviews || []).filter(i => i.status === 'pending'),
     [state.nationalInterviews]
+  );
+  const friendlyInvitations = useMemo(
+    () => state.nationalFriendlyInvitations || [],
+    [state.nationalFriendlyInvitations]
+  );
+  const activeFriendlyInvitations = useMemo(
+    () => friendlyInvitations.filter(i => i.status === 'pending' || i.status === 'held'),
+    [friendlyInvitations]
+  );
+  const historyFriendlyInvitations = useMemo(
+    () => friendlyInvitations.filter(i => i.status === 'accepted' || i.status === 'declined'),
+    [friendlyInvitations]
   );
 
   const upcomingNtFixtures = useMemo(
@@ -122,19 +158,21 @@ export const NationalTeamTab: React.FC<Props> = ({
       .sort((a, b) => b.ovr - a.ovr);
   }, [activeNt, state.players]);
 
-  const filteredPool = useMemo(() => {
-    return eligiblePoolPlayers.filter(p => {
-      if (poolFilter === 'GK' && p.position !== 'GK') return false;
-      if (poolFilter === 'DF' && !['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(p.position)) return false;
-      if (poolFilter === 'MF' && !['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(p.position)) return false;
-      if (poolFilter === 'FW' && !['ST', 'CF', 'LW', 'RW'].includes(p.position)) return false;
-      if (poolSearch.trim()) {
-        const q = poolSearch.toLowerCase();
-        return p.name.toLowerCase().includes(q) || p.position.toLowerCase().includes(q);
-      }
-      return true;
+  const poolClubOptions = useMemo(() => {
+    const counts = new Map<string, { id: string; name: string; count: number }>();
+    eligiblePoolPlayers.forEach(p => {
+      const cId = p.clubId || 'free_agent';
+      const cName = state.clubs?.[cId]?.name || tx('無所属・フリー', 'Free Agent', 'Agente libre');
+      const existing = counts.get(cId);
+      if (existing) existing.count += 1;
+      else counts.set(cId, { id: cId, name: cName, count: 1 });
     });
-  }, [eligiblePoolPlayers, poolFilter, poolSearch]);
+    return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [eligiblePoolPlayers, state.clubs, language]);
+
+  const filteredPool = useMemo(() => {
+    return filterNationalCallUpCandidates(state, eligiblePoolPlayers, callUpFilters);
+  }, [state, eligiblePoolPlayers, callUpFilters]);
 
   const filteredRankings = useMemo(() => {
     return (state.fifaRankings || [])
@@ -142,12 +180,16 @@ export const NationalTeamTab: React.FC<Props> = ({
         if (rankingConfed !== 'ALL' && r.confederation !== rankingConfed) return false;
         if (rankingSearch.trim()) {
           const q = rankingSearch.toLowerCase();
-          return r.nationName.toLowerCase().includes(q) || r.nationCode.toLowerCase().includes(q);
+          return (
+            r.nationName.toLowerCase().includes(q) ||
+            localizeNat(r.nationName).toLowerCase().includes(q) ||
+            r.nationCode.toLowerCase().includes(q)
+          );
         }
         return true;
       })
       .sort((a, b) => a.rank - b.rank);
-  }, [state.fifaRankings, rankingConfed, rankingSearch]);
+  }, [state.fifaRankings, rankingConfed, rankingSearch, language]);
 
   const tournaments = useMemo<NationalTournamentCompetition[]>(() => {
     const nc = state.nationalCompetitions;
@@ -223,13 +265,13 @@ export const NationalTeamTab: React.FC<Props> = ({
                   : tx('代表監督キャリア・国際サッカー', 'National Team Career & International Football', 'Carrera Internacional y Selecciones')}
               </h2>
               {isActive && (
-                <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[11px] font-bold text-sky-300 whitespace-nowrap">
-                  {nm.mode === 'dual' ? tx('クラブ兼任モード', 'Dual Role (Club + NT)', 'Doble Cargo') : tx('代表専念モード', 'National Team Only', 'Solo Selección')}
+                <span className="text-xs font-semibold text-sky-300 whitespace-nowrap">
+                  · {nm.mode === 'dual' ? tx('クラブ兼任モード', 'Dual Role (Club + NT)', 'Doble Cargo') : tx('代表専念モード', 'National Team Only', 'Solo Selección')}
                 </span>
               )}
               {activeWindow && (
-                <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300 whitespace-nowrap">
-                  {tx('国際Aマッチ期間中', 'Intl Window Open', 'Fecha FIFA')}: {tr(activeWindow.label)}
+                <span className="text-xs font-semibold text-emerald-300 whitespace-nowrap">
+                  · {tx('国際Aマッチ期間中', 'Intl Window Open', 'Fecha FIFA')}: {tr(activeWindow.label)}
                 </span>
               )}
             </div>
@@ -249,7 +291,7 @@ export const NationalTeamTab: React.FC<Props> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
           {(
             [
-              { id: 'overview', label: tx('概要・オファー', 'Overview & Offers', 'Resumen'), badge: pendingOffers.length + pendingInterviews.length },
+              { id: 'overview', label: tx('概要・オファー', 'Overview & Offers', 'Resumen'), badge: pendingOffers.length + pendingInterviews.length + activeFriendlyInvitations.length },
               { id: 'callup', label: tx('代表招集', 'Squad Call-Up', 'Convocatoria') },
               { id: 'tactics', label: tx('代表戦術', 'NT Tactics', 'Táctica') },
               { id: 'tournaments', label: tx('W杯・国際大会', 'World Cup & Cups', 'Torneos') },
@@ -460,6 +502,173 @@ export const NationalTeamTab: React.FC<Props> = ({
             </div>
           )}
 
+          {/* Opponent Country Friendly Match Invitations (対戦国申し込み) */}
+          {isActive && (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-emerald-400" />
+                    <span>
+                      {tx(
+                        `対戦国申し込み（国際親善試合オファー: ${activeFriendlyInvitations.length}件）`,
+                        `Opponent Match Requests (Friendlies: ${activeFriendlyInvitations.length})`,
+                        `Solicitudes de Amistosos (${activeFriendlyInvitations.length})`
+                      )}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {tx(
+                      '国際Aマッチ期間の空き日程に対する各国協会からの親善試合申し込みを受諾・保留・辞退できます（公式大会日程は上書きされません）。',
+                      'Accept, hold, or decline friendly match requests from opponent FAs for open FIFA window slots (official tournament fixtures are protected).',
+                      'Acepta, pospón o rechaza invitaciones de amistosos para fechas FIFA libres (torneos oficiales protegidos).'
+                    )}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setInviteTab('active')}
+                      className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${
+                        inviteTab === 'active' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {tx(`受付・保留 (${activeFriendlyInvitations.length})`, `Active (${activeFriendlyInvitations.length})`, `Activas (${activeFriendlyInvitations.length})`)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInviteTab('history')}
+                      className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${
+                        inviteTab === 'history' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {tx(`履歴 (${historyFriendlyInvitations.length})`, `History (${historyFriendlyInvitations.length})`, `Historial (${historyFriendlyInvitations.length})`)}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = generateNationalFriendlyInvitations(state, { forceGenerate: true });
+                      onUpdateState(next);
+                      const diff = (next.nationalFriendlyInvitations || []).length - (state.nationalFriendlyInvitations || []).length;
+                      showToast(
+                        'info',
+                        diff > 0
+                          ? tx(`新たに${diff}件の対戦申し込みが届きました。`, `Received ${diff} new friendly invitation(s).`, `Se recibieron ${diff} nueva(s) solicitud(es).`)
+                          : tx('現在募集可能な期間の申し込みはすべて届いています。', 'All available open window requests are already listed.', 'Ya tienes todas las solicitudes disponibles.')
+                      );
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 whitespace-nowrap cursor-pointer"
+                  >
+                    {tx('新規申し込み照会', 'Check Requests', 'Buscar Rivales')}
+                  </button>
+                </div>
+              </div>
+
+              {(() => {
+                const list = inviteTab === 'active' ? activeFriendlyInvitations : historyFriendlyInvitations;
+                if (list.length === 0) {
+                  return (
+                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+                      {inviteTab === 'active'
+                        ? tx('現在届いている親善試合の対戦申し込みはありません。「新規申し込み照会」または日程進行で他国からオファーが届きます。', 'No pending friendly invitations right now. Advance days or check for new requests.', 'No hay solicitudes de amistosos pendientes por ahora.')
+                        : tx('対応済みの親善試合申し込み履歴はまだありません。', 'No responded friendly invitations yet.', 'Aún no hay historial de solicitudes.')}
+                    </div>
+                  );
+                }
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {list.map(inv => {
+                      const statusText =
+                        inv.status === 'held'
+                          ? tx('保留中', 'On Hold', 'En espera')
+                          : inv.status === 'accepted'
+                            ? tx('受諾確定', 'Accepted', 'Aceptado')
+                            : inv.status === 'declined'
+                              ? tx('辞退済み', 'Declined', 'Rechazado')
+                              : tx('未回答', 'Pending', 'Pendiente');
+                      return (
+                        <div key={inv.id} className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-sm font-bold text-white truncate">
+                                {inv.requestingFlag} {localizeNat(inv.requestingNationName)}
+                              </div>
+                              <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
+                                {fmtDate(inv.proposedDate)} · FIFA #{inv.opponentFifaRank} · {inv.confederation}
+                              </div>
+                            </div>
+                            <span
+                              className={`text-[11px] font-bold shrink-0 ${
+                                inv.status === 'accepted'
+                                  ? 'text-emerald-400'
+                                  : inv.status === 'held'
+                                    ? 'text-amber-300'
+                                    : inv.status === 'declined'
+                                      ? 'text-slate-500'
+                                      : 'text-sky-300'
+                              }`}
+                            >
+                              {statusText}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-300">
+                            {inv.hostType === 'home' ? tx('ホーム開催', 'Home', 'Local') : tx('アウェイ遠征', 'Away', 'Visitante')} · {tr(inv.hostCity)} · {tx('国際親善試合', 'Friendly', 'Amistoso')} · {tr(inv.reasonSummary)}
+                          </div>
+                          <p className="text-xs text-slate-400 leading-relaxed">{tr(inv.message)}</p>
+                          {(inv.status === 'pending' || inv.status === 'held') && (
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const res = respondToNationalFriendlyInvitation(state, inv.id, 'accepted');
+                                  if (!res.success) {
+                                    showToast('warn', tr(res.message));
+                                    return;
+                                  }
+                                  onUpdateState(res.state);
+                                  showToast('info', tr(res.message));
+                                }}
+                                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold whitespace-nowrap cursor-pointer"
+                              >
+                                {tx('受諾して試合を組む', 'Accept & Schedule', 'Aceptar')}
+                              </button>
+                              {inv.status !== 'held' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const res = respondToNationalFriendlyInvitation(state, inv.id, 'held');
+                                    onUpdateState(res.state);
+                                    showToast('info', tr(res.message));
+                                  }}
+                                  className="min-h-[40px] px-3 py-1.5 rounded-xl bg-amber-950/60 hover:bg-amber-900/70 text-amber-200 border border-amber-500/40 text-xs font-bold whitespace-nowrap cursor-pointer"
+                                >
+                                  {tx('保留', 'Hold', 'Posponer')}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const res = respondToNationalFriendlyInvitation(state, inv.id, 'declined');
+                                  onUpdateState(res.state);
+                                  showToast('info', tr(res.message));
+                                }}
+                                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold whitespace-nowrap cursor-pointer"
+                              >
+                                {tx('辞退', 'Decline', 'Rechazar')}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
           {/* Pending National Team Offers */}
           {pendingOffers.length > 0 && (
             <div className="bg-slate-900 border border-sky-500/40 rounded-2xl p-5 space-y-3">
@@ -485,11 +694,14 @@ export const NationalTeamTab: React.FC<Props> = ({
                     </div>
                     <p className="text-xs text-slate-300 leading-relaxed">{tr(offer.offerReason)}</p>
                     <div className="text-[11px] text-emerald-300 font-semibold">{tx('目標:', 'Target:', 'Objetivo:')} {tr(offer.targetObjective)}</div>
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-2 pt-1 relative z-10">
                       {state.userClubId && (
                         <button
                           type="button"
-                          onClick={() => handleAcceptOffer(offer.id, 'dual')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAcceptOffer(offer.id, 'dual');
+                          }}
                           className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold whitespace-nowrap cursor-pointer"
                         >
                           {tx('クラブ兼任で就任', 'Accept (Dual Role)', 'Aceptar (Doble Cargo)')}
@@ -497,14 +709,18 @@ export const NationalTeamTab: React.FC<Props> = ({
                       )}
                       <button
                         type="button"
-                        onClick={() => handleAcceptOffer(offer.id, 'sole')}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAcceptOffer(offer.id, 'sole');
+                        }}
                         className="min-h-[40px] px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold whitespace-nowrap cursor-pointer"
                       >
                         {tx('代表専念で就任', 'Accept (NT Only)', 'Aceptar (Solo Selección)')}
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           onUpdateState(declineNationalTeamOffer(state, offer.id));
                           showToast('info', tx(`${offer.nationName}代表からのオファーを辞退しました。`, `Declined offer from ${localizeNat(offer.nationName)}.`, `Rechazaste la oferta de ${localizeNat(offer.nationName)}.`));
                         }}
@@ -632,31 +848,248 @@ export const NationalTeamTab: React.FC<Props> = ({
                 </div>
               )}
 
-              {/* Filter & Search */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 overflow-x-auto">
-                  {(['ALL', 'GK', 'DF', 'MF', 'FW'] as const).map(pos => (
-                    <button
-                      key={pos}
-                      type="button"
-                      onClick={() => setPoolFilter(pos)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${
-                        poolFilter === pos ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {pos === 'ALL' ? tx('すべて', 'All', 'Todos') : pos}
-                    </button>
-                  ))}
-                </div>
-                <div className="relative sm:w-64">
-                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              {/* Multi-Filter Call-Up Search Controls */}
+              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={callUpFilters.playerQuery || ''}
+                      onChange={e => setCallUpFilters(f => ({ ...f, playerQuery: e.target.value }))}
+                      placeholder={tx('選手名 (日/英/西)...', 'Player name (JA/EN/ES)...', 'Nombre jugador...')}
+                      className="w-full min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
                   <input
                     type="text"
-                    value={poolSearch}
-                    onChange={e => setPoolSearch(e.target.value)}
-                    placeholder={tx('選手名で検索...', 'Search player name...', 'Buscar jugador...')}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                    value={callUpFilters.clubQuery || ''}
+                    onChange={e => setCallUpFilters(f => ({ ...f, clubQuery: e.target.value }))}
+                    placeholder={tx('所属クラブ名検索...', 'Club name...', 'Buscar club...')}
+                    className="w-full min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
                   />
+                  <select
+                    value={callUpFilters.clubId || 'ALL'}
+                    onChange={e => setCallUpFilters(f => ({ ...f, clubId: e.target.value }))}
+                    className="w-full min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                  >
+                    <option value="ALL">{tx('所属クラブ: すべて', 'Club: All', 'Club: Todos')}</option>
+                    {poolClubOptions.map(co => (
+                      <option key={co.id} value={co.id}>
+                        {co.name} ({co.count})
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={callUpFilters.league || 'ALL'}
+                    onChange={e => setCallUpFilters(f => ({ ...f, league: e.target.value }))}
+                    className="w-full min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                  >
+                    <option value="ALL">{tx('所属リーグ: すべて', 'League: All', 'Liga: Todas')}</option>
+                    <option value="j1-league">{tx('J1リーグ', 'J1 League', 'J1 League')}</option>
+                    <option value="j2-league">{tx('J2リーグ', 'J2 League', 'J2 League')}</option>
+                    <option value="j3-league">{tx('J3リーグ', 'J3 League', 'J3 League')}</option>
+                    <option value="premier-league">{tx('プレミアリーグ', 'Premier League', 'Premier League')}</option>
+                    <option value="championship">{tx('チャンピオンシップ', 'Championship', 'Championship')}</option>
+                    <option value="laliga">{tx('ラ・リーガ', 'La Liga', 'LaLiga')}</option>
+                    <option value="segunda-division">{tx('セグンダ', 'Segunda División', 'Segunda')}</option>
+                    <option value="serie-a">{tx('セリエA', 'Serie A', 'Serie A')}</option>
+                    <option value="serie-b">{tx('セリエB', 'Serie B', 'Serie B')}</option>
+                    <option value="bundesliga">{tx('ブンデスリーガ', 'Bundesliga', 'Bundesliga')}</option>
+                    <option value="2-bundesliga">{tx('2.ブンデスリーガ', '2. Bundesliga', '2. Bundesliga')}</option>
+                    <option value="ligue-1">{tx('リーグ・アン', 'Ligue 1', 'Ligue 1')}</option>
+                    <option value="ligue-2">{tx('リーグ・ドゥ', 'Ligue 2', 'Ligue 2')}</option>
+                    <option value="eredivisie">{tx('エールディヴィジ', 'Eredivisie', 'Eredivisie')}</option>
+                    <option value="primeira-liga">{tx('リーガ・ポルトガル', 'Primeira Liga', 'Primeira Liga')}</option>
+                    <option value="super-lig">{tx('スュペル・リグ', 'Süper Lig', 'Süper Lig')}</option>
+                    <option value="pro-league">{tx('ベルギー・プロ', 'Pro League', 'Pro League')}</option>
+                    <option value="free_agent">{tx('無所属', 'Free Agent', 'Sin club')}</option>
+                  </select>
+                  <select
+                    value={callUpFilters.region || 'ALL'}
+                    onChange={e => setCallUpFilters(f => ({ ...f, region: e.target.value as LeagueRegionFilter }))}
+                    className="w-full min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                  >
+                    <option value="ALL">{tx('地域区分: すべて', 'Region: All', 'Región: Todas')}</option>
+                    <option value="j_league">{tx('Jリーグ所属', 'J.League Only', 'Solo J.League')}</option>
+                    <option value="non_j_league">{tx('Jリーグ以外', 'Outside J.League', 'Fuera de J.League')}</option>
+                    <option value="europe">{tx('欧州所属', 'Europe', 'Europa')}</option>
+                    <option value="asia">{tx('アジア所属', 'Asia', 'Asia')}</option>
+                    <option value="south_america">{tx('南米所属', 'South America', 'Sudamérica')}</option>
+                    <option value="north_america">{tx('北米所属', 'North America', 'Norteamérica')}</option>
+                    <option value="other">{tx('その他の地域', 'Other Regions', 'Otras regiones')}</option>
+                  </select>
+                </div>
+
+                {/* Row 2: Age, Availability, OVR/POT/Condition/Stamina, Sort */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+                  <select
+                    value={callUpFilters.agePreset || 'ALL'}
+                    onChange={e =>
+                      setCallUpFilters(f => ({
+                        ...f,
+                        agePreset: e.target.value as NationalCallUpSearchFilters['agePreset'],
+                        minAge: undefined,
+                        maxAge: undefined
+                      }))
+                    }
+                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                  >
+                    <option value="ALL">{tx('年齢帯: 全て', 'Age: All', 'Edad: Todas')}</option>
+                    <option value="u20">{tx('10代', 'Teens (<20)', 'Sub-20')}</option>
+                    <option value="20_24">{tx('20〜24歳', '20-24 yrs', '20-24 años')}</option>
+                    <option value="25_29">{tx('25〜29歳', '25-29 yrs', '25-29 años')}</option>
+                    <option value="30_plus">{tx('30代以上', '30+ yrs', '30+ años')}</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={15}
+                    max={45}
+                    value={callUpFilters.minAge ?? ''}
+                    onChange={e =>
+                      setCallUpFilters(f => ({
+                        ...f,
+                        agePreset: 'custom',
+                        minAge: e.target.value ? Number(e.target.value) : undefined
+                      }))
+                    }
+                    placeholder={tx('最小年齢', 'Min Age', 'Edad mín.')}
+                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
+                  />
+                  <input
+                    type="number"
+                    min={15}
+                    max={45}
+                    value={callUpFilters.maxAge ?? ''}
+                    onChange={e =>
+                      setCallUpFilters(f => ({
+                        ...f,
+                        agePreset: 'custom',
+                        maxAge: e.target.value ? Number(e.target.value) : undefined
+                      }))
+                    }
+                    placeholder={tx('最大年齢', 'Max Age', 'Edad máx.')}
+                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
+                  />
+                  <select
+                    value={callUpFilters.availability || 'ALL'}
+                    onChange={e =>
+                      setCallUpFilters(f => ({
+                        ...f,
+                        availability: e.target.value as NationalCallUpSearchFilters['availability']
+                      }))
+                    }
+                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                  >
+                    <option value="ALL">{tx('状態: すべて', 'Status: All', 'Estado: Todos')}</option>
+                    <option value="callable">{tx('招集可能のみ', 'Callable Only', 'Disponibles')}</option>
+                    <option value="injured">{tx('負傷中', 'Injured', 'Lesionados')}</option>
+                    <option value="suspended">{tx('出場停止中', 'Suspended', 'Sancionados')}</option>
+                    <option value="club_unavailable">{tx('クラブ事情', 'Club Hold', 'Club')}</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={40}
+                    max={99}
+                    value={callUpFilters.minOvr ?? ''}
+                    onChange={e => setCallUpFilters(f => ({ ...f, minOvr: e.target.value ? Number(e.target.value) : undefined }))}
+                    placeholder={tx('最低OVR', 'Min OVR', 'OVR mín.')}
+                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
+                  />
+                  <input
+                    type="number"
+                    min={40}
+                    max={99}
+                    value={callUpFilters.minPotential ?? ''}
+                    onChange={e => setCallUpFilters(f => ({ ...f, minPotential: e.target.value ? Number(e.target.value) : undefined }))}
+                    placeholder={tx('最低POT', 'Min POT', 'POT mín.')}
+                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
+                  />
+                  <select
+                    value={callUpFilters.condition || 'ALL'}
+                    onChange={e => setCallUpFilters(f => ({ ...f, condition: e.target.value as NationalCallUpSearchFilters['condition'] }))}
+                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                  >
+                    <option value="ALL">{tx('調子: 全て', 'Form: All', 'Forma: Todas')}</option>
+                    <option value="絶好調">{tx('絶好調', 'Peak Form', 'Óptima')}</option>
+                    <option value="好調">{tx('好調', 'Good Form', 'Buena')}</option>
+                    <option value="普通">{tx('普通', 'Normal', 'Normal')}</option>
+                    <option value="不調">{tx('不調', 'Poor Form', 'Baja')}</option>
+                    <option value="絶不調">{tx('絶不調', 'Terrible Form', 'Pésima')}</option>
+                  </select>
+                  <select
+                    value={callUpFilters.sortBy || 'ovr'}
+                    onChange={e => setCallUpFilters(f => ({ ...f, sortBy: e.target.value as NationalCallUpSearchFilters['sortBy'] }))}
+                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                  >
+                    <option value="ovr">{tx('並替: OVR順', 'Sort: OVR', 'Orden: OVR')}</option>
+                    <option value="potential">{tx('並替: 潜在能力', 'Sort: Potential', 'Orden: Potencial')}</option>
+                    <option value="age">{tx('並替: 年齢昇順', 'Sort: Age', 'Orden: Edad')}</option>
+                    <option value="club">{tx('並替: 所属クラブ', 'Sort: Club', 'Orden: Club')}</option>
+                    <option value="caps">{tx('並替: 代表出場数', 'Sort: Caps', 'Orden: Int.')}</option>
+                  </select>
+                </div>
+
+                {/* Row 3: Granular Positions + Alt Position Toggle + Count & Reset */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {(
+                      ['ALL', 'GK', 'CB', 'RSB', 'LSB', 'DMF', 'CMF', 'OMF', 'RMF', 'LMF', 'RWG', 'LWG', 'ST', 'CF'] as GranularNationalPositionFilter[]
+                    ).map(pos => (
+                      <button
+                        key={pos}
+                        type="button"
+                        onClick={() => setCallUpFilters(f => ({ ...f, position: pos }))}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold whitespace-nowrap cursor-pointer ${
+                          (callUpFilters.position || 'ALL') === pos
+                            ? 'bg-sky-500 text-slate-950'
+                            : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                        }`}
+                      >
+                        {pos === 'ALL' ? tx('全POS', 'ALL', 'TODO') : pos}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(callUpFilters.includeAltPositions)}
+                        onChange={e => setCallUpFilters(f => ({ ...f, includeAltPositions: e.target.checked }))}
+                        className="accent-sky-500 cursor-pointer"
+                      />
+                      <span>{tx('サブ適性含む', 'Alt Pos', 'Pos. Alt.')}</span>
+                    </label>
+                    <span className="font-mono text-slate-400 tabular-nums">
+                      {tx(`一致 ${filteredPool.length} / ${eligiblePoolPlayers.length}名`, `Showing ${filteredPool.length} / ${eligiblePoolPlayers.length}`, `${filteredPool.length} / ${eligiblePoolPlayers.length}`)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCallUpFilters({
+                          playerQuery: '',
+                          clubQuery: '',
+                          clubId: 'ALL',
+                          league: 'ALL',
+                          region: 'ALL',
+                          agePreset: 'ALL',
+                          minAge: undefined,
+                          maxAge: undefined,
+                          position: 'ALL',
+                          includeAltPositions: false,
+                          availability: 'ALL',
+                          minOvr: undefined,
+                          minPotential: undefined,
+                          condition: 'ALL',
+                          minStamina: undefined,
+                          sortBy: 'ovr'
+                        })
+                      }
+                      className="min-h-[34px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold whitespace-nowrap cursor-pointer"
+                    >
+                      {tx('条件リセット', 'Reset Filters', 'Limpiar')}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -664,8 +1097,9 @@ export const NationalTeamTab: React.FC<Props> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[540px] overflow-y-auto pr-1">
                 {filteredPool.map(p => {
                   const isCalled = calledUpIds.includes(p.id);
-                  const isInjured = p.injury?.isInjured || p.injuryStatus === 'INJURED';
-                  const clubName = state.clubs[p.clubId]?.name || tx('フリー', 'Free Agent', 'Libre');
+                  const elig = evaluateNationalCallUpEligibility(state, p, targetWindow);
+                  const clubName = state.clubs[p.clubId]?.name || tx('無所属', 'Free Agent', 'Libre');
+                  const blocked = !elig.canCallUp;
 
                   return (
                     <div
@@ -673,12 +1107,14 @@ export const NationalTeamTab: React.FC<Props> = ({
                       className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
                         isCalled
                           ? 'bg-sky-950/30 border-sky-500/40'
-                          : 'bg-slate-950 border-slate-800'
+                          : blocked
+                            ? 'bg-slate-950/60 border-slate-800/80 opacity-85'
+                            : 'bg-slate-950 border-slate-800'
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono font-bold text-[10px] w-8 text-center shrink-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono font-bold text-[11px] text-cyan-300 w-9 shrink-0">
                             {p.position}
                           </span>
                           <button
@@ -688,19 +1124,36 @@ export const NationalTeamTab: React.FC<Props> = ({
                           >
                             {p.name}
                           </button>
-                          {isInjured && (
-                            <span className="px-1.5 py-0.2 rounded bg-rose-900/70 text-rose-200 text-[10px] font-bold shrink-0">
-                              {tx('負傷中', 'Injured', 'Lesionado')}
+                          {elig.status === 'injured' && (
+                            <span className="text-[11px] font-bold text-rose-400 shrink-0">
+                              · {tx('負傷中', 'Injured', 'Lesionado')}{elig.returnDate ? ` (${elig.returnDate})` : ''}
+                            </span>
+                          )}
+                          {elig.status === 'suspended' && (
+                            <span className="text-[11px] font-bold text-rose-400 shrink-0">
+                              · {tx('出場停止', 'Suspended', 'Sancionado')}
+                            </span>
+                          )}
+                          {elig.status === 'club_unavailable' && (
+                            <span className="text-[11px] font-bold text-amber-400 shrink-0">
+                              · {tx('クラブ事情', 'Club Hold', 'Club')}
+                            </span>
+                          )}
+                          {elig.status === 'conditional_return' && (
+                            <span className="text-[11px] font-bold text-amber-300 shrink-0">
+                              · {tx('復帰見込可', 'Fit by Window', 'Apto p/ fecha')}
                             </span>
                           )}
                         </div>
                         <div className="text-[11px] text-slate-400 mt-0.5 truncate font-mono tabular-nums">
-                          {clubName} · {tx(`${p.age}歳`, `Age ${p.age}`, `${p.age}a`)} · OVR {p.ovr} · {tx(`代表 ${p.nationalCaps || 0}試合 ${p.nationalGoals || 0}得点`, `Caps ${p.nationalCaps || 0} / ${p.nationalGoals || 0}G`, `Int ${p.nationalCaps || 0} / ${p.nationalGoals || 0}G`)}
+                          {clubName} · {tx(`${p.age}歳`, `${p.age}y`, `${p.age}a`)} · OVR {p.ovr} / POT {p.potential} · {tx(`代表 ${p.nationalCaps || 0}試 ${p.nationalGoals || 0}G`, `${p.nationalCaps || 0}C/${p.nationalGoals || 0}G`, `${p.nationalCaps || 0}P/${p.nationalGoals || 0}G`)}
                         </div>
                       </div>
 
                       <button
                         type="button"
+                        disabled={blocked && !isCalled}
+                        title={elig.reason ? tr(elig.reason) : undefined}
                         onClick={() => {
                           const res = togglePlayerInNationalCallUp(state, p.id, squadMaxSize);
                           if (res.error) {
@@ -709,13 +1162,23 @@ export const NationalTeamTab: React.FC<Props> = ({
                           }
                           onUpdateState(res.state);
                         }}
-                        className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
                           isCalled
-                            ? 'bg-sky-500 text-slate-950 hover:bg-sky-400'
-                            : 'bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-700'
+                            ? blocked
+                              ? 'bg-rose-900/70 text-rose-100 hover:bg-rose-800 border border-rose-500/50 cursor-pointer'
+                              : 'bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer'
+                            : blocked
+                              ? 'bg-slate-900 text-slate-500 border border-slate-800 cursor-not-allowed'
+                              : 'bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-700 cursor-pointer'
                         }`}
                       >
-                        {isCalled ? tx('招集済み ✓', 'Called Up ✓', 'Convocado ✓') : tx('招集する', 'Call Up', 'Convocar')}
+                        {isCalled
+                          ? blocked
+                            ? tx('外す (不可)', 'Drop (Unavail)', 'Quitar')
+                            : tx('招集済み ✓', 'Called Up ✓', 'Convocado ✓')
+                          : blocked
+                            ? tx('招集不可', 'Blocked', 'No disp.')
+                            : tx('招集する', 'Call Up', 'Convocar')}
                       </button>
                     </div>
                   );
@@ -1327,11 +1790,14 @@ export const NationalTeamTab: React.FC<Props> = ({
               <thead className="bg-slate-950 text-slate-400 border-b border-slate-800 sticky top-0 z-10">
                 <tr>
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">{t.ntColRank}</th>
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">{t.ntColPrevRank}</th>
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">{t.ntColDelta}</th>
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">{t.ntColCountry}</th>
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">{t.ntColConfed}</th>
                   <th className="py-2.5 px-3 font-bold text-right whitespace-nowrap">{t.ntColPoints}</th>
+                  <th className="py-2.5 px-3 font-bold text-right whitespace-nowrap">{t.ntColPrevPoints}</th>
                   <th className="py-2.5 px-3 font-bold text-right whitespace-nowrap">{t.ntColPointDelta}</th>
+                  <th className="py-2.5 px-3 font-bold whitespace-nowrap">{t.ntColStatus}</th>
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">{t.ntColWindowRecord}</th>
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">{t.ntColLastUpdated}</th>
                   <th className="py-2.5 px-3 font-bold text-right whitespace-nowrap">{t.ntColPoolStatus}</th>
@@ -1343,10 +1809,13 @@ export const NationalTeamTab: React.FC<Props> = ({
                   const isPoolComplete = ntRec?.poolStatus === 'complete';
                   const isManaged = nm?.status === 'active' && nm.activeNationCode === row.nationCode;
                   const ptDelta = row.pointDelta ?? 0;
+                  const isProvisional = row.rankingStatus === 'provisional';
+                  const prevPts = row.previousPoints ?? row.points;
 
                   return (
                     <tr key={row.nationCode} className={isManaged ? 'bg-sky-950/30' : 'hover:bg-slate-950/60'}>
                       <td className="py-2 px-3 font-mono font-black text-white tabular-nums">#{row.rank}</td>
+                      <td className="py-2 px-3 font-mono text-slate-400 tabular-nums">#{row.previousRank ?? row.rank}</td>
                       <td className="py-2 px-3 font-mono tabular-nums">
                         {row.rankDelta > 0 ? (
                           <span className="text-emerald-400 flex items-center gap-0.5">
@@ -1357,20 +1826,23 @@ export const NationalTeamTab: React.FC<Props> = ({
                             <TrendingDown className="w-3 h-3" />{row.rankDelta}
                           </span>
                         ) : (
-                          <span className="text-slate-500">—</span>
+                          <span className="text-slate-500">±0</span>
                         )}
                       </td>
                       <td className="py-2 px-3 font-bold text-white whitespace-nowrap">
-                        <span>{row.flag} {row.nationName}</span>
+                        <span>{row.flag} {localizeNat(row.nationName)}</span>
                         {isManaged && (
-                          <span className="ml-2 px-1.5 py-0.2 rounded bg-sky-500 text-slate-950 text-[10px] font-black">
-                            {tx('指揮中', 'Managed', 'Dirigido')}
+                          <span className="ml-2 text-[10px] font-black text-sky-400">
+                            · {tx('指揮中', 'Managed', 'Dirigido')}
                           </span>
                         )}
                       </td>
                       <td className="py-2 px-3 font-mono text-slate-400">{row.confederation}</td>
                       <td className="py-2 px-3 font-mono font-bold text-emerald-400 text-right tabular-nums">
                         {row.points.toFixed(1)}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-slate-400 text-right tabular-nums">
+                        {prevPts.toFixed(1)}
                       </td>
                       <td className="py-2 px-3 font-mono font-bold text-right tabular-nums whitespace-nowrap">
                         {ptDelta > 0.05 ? (
@@ -1381,8 +1853,16 @@ export const NationalTeamTab: React.FC<Props> = ({
                           <span className="text-slate-500">±0.0</span>
                         )}
                       </td>
+                      <td className="py-2 px-3 text-[11px] font-bold whitespace-nowrap">
+                        <span className={isProvisional ? 'text-amber-300' : 'text-emerald-300'}>
+                          {isProvisional ? t.ntStatusProvisional : t.ntStatusOfficial}
+                        </span>
+                      </td>
                       <td className="py-2 px-3 font-mono text-[11px] text-slate-300 whitespace-nowrap">
                         {(() => {
+                          if (isProvisional && row.lastMatchResultSummary) {
+                            return row.lastMatchResultSummary;
+                          }
                           const rec = row.lastWindowRecord as unknown;
                           if (typeof rec === 'string' && rec.trim().length > 0) return rec;
                           if (rec && typeof rec === 'object') {
@@ -1391,21 +1871,21 @@ export const NationalTeamTab: React.FC<Props> = ({
                               return `${r.wins ?? 0}W-${r.draws ?? 0}D-${r.losses ?? 0}L`;
                             }
                           }
-                          return (row.recentForm || []).slice(-5).join(' ') || '—';
+                          return row.lastMatchResultSummary || (row.recentForm || []).slice(-5).join(' ') || '—';
                         })()}
                       </td>
                       <td className="py-2 px-3 font-mono text-[11px] text-slate-400 whitespace-nowrap tabular-nums">
                         {row.lastUpdatedDate || '—'}
                       </td>
-                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                      <td className="py-2 px-3 text-right whitespace-nowrap text-[11px] font-bold">
                         {isPoolComplete ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                          <span className="inline-flex items-center gap-1 text-emerald-300">
                             <Check className="w-3 h-3" />
-                            {tx(`指揮可能 (${ntRec?.squadPlayerIds.length || 0}名)`, `Playable (${ntRec?.squadPlayerIds.length || 0})`)}
+                            {tx(`指揮可能 (${ntRec?.squadPlayerIds.length || 0}名)`, `Playable (${ntRec?.squadPlayerIds.length || 0})`, `Disponible (${ntRec?.squadPlayerIds.length || 0})`)}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-400 text-[10px] font-bold">
-                            {tx('選手データ不足・指揮不可', 'Unavailable')}
+                          <span className="text-slate-500">
+                            {tx('データ不足', 'Unavailable', 'No disp.')}
                           </span>
                         )}
                       </td>

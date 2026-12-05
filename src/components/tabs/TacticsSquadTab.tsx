@@ -13,6 +13,7 @@ import {
   autoArrangeTacticsLineup
 } from '../../engine/tacticsEngine';
 import { FatigueGauge } from '../common/FatigueGauge';
+import { AbstractPlayerAvatar, TacticalOverlaySVG } from '../common/FootballVisuals';
 import { useI18n } from '../../i18n/LanguageContext';
 import { localizeRecoveryState } from '../../i18n/translations';
 
@@ -78,6 +79,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
   const [activeSubTab, setActiveSubTab] = useState<'lineup' | 'instructions' | 'roles'>('lineup');
   const [benchLimitError, setBenchLimitError] = useState<string | null>(null);
   const [autoPlacementMode, setAutoPlacementMode] = useState<AutoPlacementMode>('balanced');
+  const [showTacticalOverlay, setShowTacticalOverlay] = useState<boolean>(true);
 
   // Free Placement Mode & Cross-Device Pointer Drag State
   const pitchRef = useRef<HTMLDivElement | null>(null);
@@ -649,7 +651,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
               <h2 className="text-xl font-bold text-white font-display">
                 {tx('チーム編成・戦術司令塔', 'Squad & Tactical Command', 'Plantilla y Centro Táctico')}
               </h2>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-mono text-xs font-bold flex items-center gap-1 whitespace-nowrap">
+              <span className="text-emerald-400 font-mono text-xs font-bold flex items-center gap-1 whitespace-nowrap">
                 <Sparkles className="w-3 h-3" />
                 {tx('ピッチ配置連動・変形対応', 'Live Pitch Sync', 'Sincronización en vivo')}
               </span>
@@ -808,18 +810,31 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 <span className="font-semibold text-emerald-400 uppercase tracking-wider font-mono">
                   {tx('TACTICAL BOARD', 'TACTICAL BOARD', 'PIZARRA TÁCTICA')} ({tr(tactics.formation)})
                 </span>
-                <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px] font-bold border border-slate-700">
+                <span className="font-mono text-[11px] font-bold text-slate-300">
                   DF:{starterCounts.df} · MF:{starterCounts.mf} · FW:{starterCounts.fw}
                 </span>
                 {selectedPlayerId && (
-                  <span className="px-2 py-0.5 rounded-full bg-yellow-400/20 text-yellow-300 font-bold text-[10px] animate-pulse whitespace-nowrap">
-                    {tx('入替対象を選択中', 'Selecting swap target', 'Seleccionando cambio')}
+                  <span className="text-yellow-300 font-bold text-[11px] whitespace-nowrap">
+                    · {tx('入替対象を選択中', 'Selecting swap target', 'Seleccionando cambio')}
                   </span>
                 )}
               </div>
 
-              {/* Pitch Zoom Controls (Requirement 5: 拡大・縮小操作) */}
-              <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl px-2 py-1 shadow-inner shrink-0">
+              {/* Tactical Overlay Toggle + Pitch Zoom Controls */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowTacticalOverlay(prev => !prev)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                    showTacticalOverlay
+                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                      : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                  title={tx('攻撃ベクトル・守備ブロック表示切替', 'Toggle tactical vectors & defensive block', 'Mostrar vectores tácticos')}
+                >
+                  {tx('戦術図', 'Vectors', 'Vectores')} {showTacticalOverlay ? 'ON' : 'OFF'}
+                </button>
+                <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl px-2 py-1 shadow-inner">
                 <button
                   type="button"
                   onClick={() => setPitchZoom(prev => Math.max(90, prev - 15))}
@@ -849,6 +864,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                     <RotateCcw className="w-3 h-3" />
                   </button>
                 )}
+                </div>
               </div>
             </div>
 
@@ -1015,6 +1031,17 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   </svg>
                 </div>
 
+                {/* Tactical Overlay SVG (Defensive Line, Block Depth, Pressing Trigger, Attacking Vectors, Swap Halo) */}
+                {showTacticalOverlay && (() => {
+                  const selItem = selectedPlayerId ? starters.find(s => s.player?.id === selectedPlayerId) : undefined;
+                  return (
+                    <TacticalOverlaySVG
+                      instructions={tactics.instructions}
+                      selectedCoord={selItem ? { x: selItem.pitchX, y: selItem.pitchY } : null}
+                    />
+                  );
+                })()}
+
                 {/* Starter Player Pins (Enlarged & Re-evaluated: Requirement 1 & 5) */}
                 {starters.map((item) => {
                   const p = item.player;
@@ -1154,18 +1181,16 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                         )}
                       </div>
 
-                      {/* Circle Avatar / Number (Enlarged size: w-12 h-12 sm:w-14 sm:h-14) */}
-                      <div 
-                        className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex flex-col items-center justify-center font-black text-sm sm:text-base shadow-2xl border-2 transition-all ${
-                          isSelected 
-                            ? 'border-yellow-400 bg-yellow-400 text-slate-950 ring-4 ring-yellow-400/50 shadow-yellow-400/40' 
-                            : isUnavailable 
-                              ? 'border-red-500 bg-red-950/90 text-red-200' 
-                              : 'border-white bg-slate-950 text-white group-hover:border-emerald-400'
-                        }`}
-                      >
-                        <span className="leading-none">#{p.shirtNumber}</span>
-                      </div>
+                      {/* Abstract Numbered Jersey Avatar */}
+                      <AbstractPlayerAvatar
+                        position={item.position}
+                        shirtNumber={p.shirtNumber}
+                        primaryColor={userClub?.primaryColor}
+                        size="pitch"
+                        showPositionBadge={false}
+                        isSelected={isSelected}
+                        isUnavailable={isUnavailable}
+                      />
 
                       {/* Name Badge with Condition & Effective OVR */}
                       <div className="bg-slate-950/95 border border-slate-700/90 px-2 py-0.5 rounded-lg mt-1 text-[11px] sm:text-xs text-white flex items-center gap-1.5 shadow-xl whitespace-nowrap">
@@ -1773,7 +1798,51 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Live Tactical Diagram Preview Pitch */}
+            <div className="lg:col-span-4 bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between text-[11px] font-mono">
+                <span className="font-bold text-emerald-400 uppercase tracking-wider">
+                  {tx('戦術連動プレビュー', 'LIVE TACTICAL PREVIEW', 'VISTA TÁCTICA EN VIVO')}
+                </span>
+                <span className="text-slate-400">{tr(tactics.formation)}</span>
+              </div>
+              <div className="relative w-full aspect-[3/4] pitch-pattern rounded-xl border border-emerald-600/40 overflow-hidden select-none">
+                <svg className="absolute inset-0 w-full h-full opacity-35 pointer-events-none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="5%" y="4%" width="90%" height="92%" fill="none" stroke="#fff" strokeWidth="1.5" />
+                  <line x1="5%" y1="50%" x2="95%" y2="50%" stroke="#fff" strokeWidth="1.5" />
+                  <circle cx="50%" cy="50%" r="14%" fill="none" stroke="#fff" strokeWidth="1.5" />
+                  <rect x="25%" y="4%" width="50%" height="16%" fill="none" stroke="#fff" strokeWidth="1.5" />
+                  <rect x="25%" y="80%" width="50%" height="16%" fill="none" stroke="#fff" strokeWidth="1.5" />
+                </svg>
+                <TacticalOverlaySVG instructions={tactics.instructions} />
+                {starters.map(item => {
+                  const p = item.player;
+                  if (!p) return null;
+                  return (
+                    <div
+                      key={p.id}
+                      style={{ left: `${item.pitchX}%`, top: `${item.pitchY}%` }}
+                      className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                    >
+                      <div
+                        className="w-5 h-5 rounded-full border border-white/80 flex items-center justify-center text-[8px] font-mono font-black text-white shadow"
+                        style={{ backgroundColor: userClub?.primaryColor || '#059669' }}
+                      >
+                        {p.shirtNumber}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-mono text-slate-400 pt-0.5">
+                <span className="flex items-center gap-1"><span className="w-2 h-0.5 bg-emerald-400 inline-block" />{tx('攻撃ベクトル', 'Attack Vectors', 'Ataque')}</span>
+                <span className="flex items-center gap-1"><span className="w-2 h-0.5 bg-sky-400 inline-block" />{tx('守備ライン・ブロック', 'Block / Line', 'Bloque')}</span>
+                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400/60 inline-block" />{tx('プレスゾーン', 'Press Zone', 'Presión')}</span>
+              </div>
+            </div>
+
+            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-5">
             {/* Attacking Style */}
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-300">
@@ -1903,6 +1972,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 <option value="ファウルストップ警戒・ボールキープ">{tx('ファウルストップ警戒・ボールキープ（身体を入れて確実にファウル獲得またはキープ）', 'Shield & Keep Ball (Draw fouls, keep control)', 'Proteger balón y forzar faltas')}</option>
               </select>
             </div>
+            </div>
           </div>
         </div>
       )}
@@ -2031,23 +2101,25 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex items-start gap-3">
                   <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
                   <div className="text-xs text-amber-200 leading-relaxed">
-                    {tx(
-                      <>
-                        <strong>背番号 #{shirtConflict.desiredNumber}</strong> は既に <strong className="text-white">{shirtConflict.conflictPlayer.name}</strong> が着用しています。
-                        <div className="mt-1 text-slate-300">
-                          背番号をスワップ（交換）して、{shirtConflict.conflictPlayer.name} には以前の背番号 #{editingShirtPlayer.shirtNumber} を割り当てますか？
-                        </div>
-                      </>,
+                    {language === 'en' ? (
                       <>
                         <strong>#{shirtConflict.desiredNumber}</strong> is already worn by <strong className="text-white">{shirtConflict.conflictPlayer.name}</strong>.
                         <div className="mt-1 text-slate-300">
                           Swap shirt numbers so {shirtConflict.conflictPlayer.name} takes #{editingShirtPlayer.shirtNumber}?
                         </div>
-                      </>,
+                      </>
+                    ) : language === 'es' ? (
                       <>
                         El dorsal <strong>#{shirtConflict.desiredNumber}</strong> ya lo lleva <strong className="text-white">{shirtConflict.conflictPlayer.name}</strong>.
                         <div className="mt-1 text-slate-300">
                           ¿Intercambiar dorsales para que {shirtConflict.conflictPlayer.name} pase a llevar el #{editingShirtPlayer.shirtNumber}?
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <strong>背番号 #{shirtConflict.desiredNumber}</strong> は既に <strong className="text-white">{shirtConflict.conflictPlayer.name}</strong> が着用しています。
+                        <div className="mt-1 text-slate-300">
+                          背番号をスワップ（交換）して、{shirtConflict.conflictPlayer.name} には以前の背番号 #{editingShirtPlayer.shirtNumber} を割り当てますか？
                         </div>
                       </>
                     )}

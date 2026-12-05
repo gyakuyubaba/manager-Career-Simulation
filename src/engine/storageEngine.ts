@@ -170,17 +170,59 @@ function openIDB(): Promise<IDBDatabase> {
       return reject(new Error('IndexedDB is not supported in this environment'));
     }
 
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('IndexedDB open timed out'));
       }
-    };
+    }, 3000);
 
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error('Failed to open IndexedDB'));
+    try {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+      request.onupgradeneeded = (event) => {
+        const db = (event.target as IDBOpenDBRequest).result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        }
+      };
+
+      request.onblocked = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(new Error('IndexedDB open blocked by another connection'));
+        }
+      };
+
+      request.onsuccess = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(request.result);
+        } else {
+          try {
+            request.result.close();
+          } catch {
+            // ignore
+          }
+        }
+      };
+      request.onerror = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(request.error || new Error('Failed to open IndexedDB'));
+        }
+      };
+    } catch (err) {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(err instanceof Error ? err : new Error('Failed to invoke IndexedDB open'));
+      }
+    }
   });
 }
 
@@ -190,15 +232,42 @@ function openIDB(): Promise<IDBDatabase> {
 async function writeEnvelopeToIDB(envelope: SaveEnvelope): Promise<void> {
   try {
     const db = await openIDB();
-    return new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          try { db.close(); } catch {}
+          reject(new Error('IDB write timed out'));
+        }
+      }, 3000);
+
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       const req = store.put(envelope);
 
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error || new Error('IDB put failed'));
-      tx.oncomplete = () => db.close();
-      tx.onerror = () => reject(tx.error || new Error('IDB transaction failed'));
+      req.onsuccess = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve();
+        }
+      };
+      req.onerror = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(req.error || new Error('IDB put failed'));
+        }
+      };
+      tx.oncomplete = () => { try { db.close(); } catch {} };
+      tx.onerror = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(tx.error || new Error('IDB transaction failed'));
+        }
+      };
     });
   } catch (err) {
     // Fallback to in-memory store
@@ -212,15 +281,42 @@ async function writeEnvelopeToIDB(envelope: SaveEnvelope): Promise<void> {
 async function readEnvelopeFromIDB(id: string): Promise<SaveEnvelope | null> {
   try {
     const db = await openIDB();
-    return new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          try { db.close(); } catch {}
+          reject(new Error('IDB read timed out'));
+        }
+      }, 3000);
+
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
       const req = store.get(id);
 
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error || new Error('IDB get failed'));
-      tx.oncomplete = () => db.close();
-      tx.onerror = () => reject(tx.error || new Error('IDB transaction failed'));
+      req.onsuccess = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(req.result || inMemoryStore[id] || null);
+        }
+      };
+      req.onerror = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(req.error || new Error('IDB get failed'));
+        }
+      };
+      tx.oncomplete = () => { try { db.close(); } catch {} };
+      tx.onerror = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(tx.error || new Error('IDB transaction failed'));
+        }
+      };
     });
   } catch (err) {
     return inMemoryStore[id] || null;
@@ -233,15 +329,42 @@ async function readEnvelopeFromIDB(id: string): Promise<SaveEnvelope | null> {
 async function deleteEnvelopeFromIDB(id: string): Promise<void> {
   try {
     const db = await openIDB();
-    return new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          try { db.close(); } catch {}
+          reject(new Error('IDB delete timed out'));
+        }
+      }, 3000);
+
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       const req = store.delete(id);
 
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error || new Error('IDB delete failed'));
-      tx.oncomplete = () => db.close();
-      tx.onerror = () => reject(tx.error || new Error('IDB transaction failed'));
+      req.onsuccess = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve();
+        }
+      };
+      req.onerror = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(req.error || new Error('IDB delete failed'));
+        }
+      };
+      tx.oncomplete = () => { try { db.close(); } catch {} };
+      tx.onerror = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(tx.error || new Error('IDB transaction failed'));
+        }
+      };
     });
   } catch (err) {
     delete inMemoryStore[id];
@@ -557,6 +680,7 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
   }
 
   migrated = ensureNationalWorldState(migrated);
+  migrated.settings = normalizeGameSettings(migrated.settings, migrated.difficultySettings, migrated.autoSubstitutionEnabled);
   migrated.schemaVersion = CURRENT_SCHEMA_VERSION;
   return migrated;
 }
@@ -1000,6 +1124,12 @@ function normalizeLoadedStateFields(state: GameWorldState): GameWorldState {
   }
   if (!Array.isArray(next.processedInternationalWindowIds)) {
     next.processedInternationalWindowIds = [];
+  }
+  if (!Array.isArray(next.processedFifaMatchIds)) {
+    next.processedFifaMatchIds = [];
+  }
+  if (!Array.isArray(next.nationalFriendlyInvitations)) {
+    next.nationalFriendlyInvitations = [];
   }
   if (!Array.isArray(next.news)) {
     next.news = [];

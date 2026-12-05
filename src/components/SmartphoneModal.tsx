@@ -47,6 +47,7 @@ import { ensureTransferPolicyInterview, getPendingTransferInterviews } from '../
 import { resolveTransferInterview } from '../engine/socialRumorEngine';
 import { useI18n } from '../i18n/LanguageContext';
 import { localizeFrontOfficeCategory } from '../i18n/translations';
+import { PositionPictogram, extractPositionFromText, extractScoreFromText } from './common/FootballVisuals';
 
 type SmartphoneAppId =
   | 'launcher'
@@ -96,6 +97,7 @@ export const SmartphoneModal: React.FC<Props> = ({
 
   const unreadTotal = getUnreadSmartphoneCount(safeState);
   const unreadPlayerDms = sp.emails.filter(e => e.senderType === 'player' && !e.isRead).length;
+  const unreadInboxEmails = sp.emails.filter(e => !e.isRead).length;
   const pendingJobOffers = (safeState.managerJobOffers || []).filter(o => o.status === 'pending');
   const pendingNtOffers = (safeState.nationalOffers || []).filter(o => o.status === 'pending');
   const pendingNtInterviews = (safeState.nationalInterviews || []).filter(i => i.status === 'pending');
@@ -121,6 +123,22 @@ export const SmartphoneModal: React.FC<Props> = ({
       smartphone: {
         ...sp,
         emails: sp.emails.map(e => (e.id === emailId ? { ...e, isRead: true } : e))
+      }
+    };
+    onUpdateState(updated);
+  };
+
+  const markAllEmailsRead = (scope: 'mail' | 'player_dm') => {
+    const updated = {
+      ...safeState,
+      smartphone: {
+        ...sp,
+        emails: sp.emails.map(e => {
+          if (scope === 'player_dm') {
+            return e.senderType === 'player' ? { ...e, isRead: true } : e;
+          }
+          return { ...e, isRead: true };
+        })
       }
     };
     onUpdateState(updated);
@@ -230,6 +248,11 @@ export const SmartphoneModal: React.FC<Props> = ({
 
   const handleAcceptNtOffer = (offerId: string, mode: 'sole' | 'dual') => {
     const res = acceptNationalTeamOffer(safeState, offerId, mode);
+    if (!res.success) {
+      setActionBanner(tr(res.message));
+      setTimeout(() => setActionBanner(null), 4000);
+      return;
+    }
     onUpdateState(res.state);
     setActionBanner(tr(res.message));
     setTimeout(() => setActionBanner(null), 4000);
@@ -389,7 +412,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                     id: 'mail' as const,
                     label: tx('メール', 'Mail', 'Correo'),
                     sub: tx('返信・オファー', 'Inbox & Offers', 'Ofertas'),
-                    badge: unreadPlayerDms + pendingJobOffers.length + pendingNtOffers.length,
+                    badge: unreadInboxEmails + pendingJobOffers.length + pendingNtOffers.length,
                     color: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300',
                     icon: Mail
                   },
@@ -552,6 +575,10 @@ export const SmartphoneModal: React.FC<Props> = ({
                   return true;
                 })
                 .map(post => {
+                  const titleText = tr(post.title);
+                  const summaryText = tr(post.summary);
+                  const score = !post.isTransferRumor ? extractScoreFromText(`${titleText} ${summaryText}`) : null;
+                  const pos = extractPositionFromText(`${titleText} ${summaryText}`);
                   const credColor =
                     post.rumorCredibility === '非常に高い'
                       ? 'text-emerald-400'
@@ -574,15 +601,35 @@ export const SmartphoneModal: React.FC<Props> = ({
                           : 'bg-slate-900 border-sky-500/40'
                       }`}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono">
-                        <span className="text-sky-400 uppercase font-bold">
-                          {post.isTransferRumor ? tx('移籍SNS', 'TRANSFER SNS', 'MERCADO SNS') : localizeNewsCat(post.category)}
-                          {post.mediaSource ? ` · ${tr(post.mediaSource)}` : ''}
-                        </span>
-                        <span className="text-slate-400 tabular-nums">{post.date}</span>
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                            <span className="text-sky-400 uppercase font-bold">
+                              {post.isTransferRumor ? tx('移籍SNS', 'TRANSFER SNS', 'MERCADO SNS') : localizeNewsCat(post.category)}
+                              {post.mediaSource ? ` · ${tr(post.mediaSource)}` : ''}
+                            </span>
+                            <span className="text-slate-600">·</span>
+                            <span className="text-slate-400 tabular-nums">{post.date}</span>
+                            {pos && (
+                              <span className="inline-flex items-center gap-0.5 text-slate-300">
+                                <span className="text-slate-600">·</span>
+                                <PositionPictogram position={pos} className="w-3 h-3" />
+                                <span>{pos}</span>
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs font-bold text-white leading-snug">{titleText}</div>
+                          <p className="text-[11px] text-slate-400 line-clamp-1">{summaryText}</p>
+                        </div>
+                        {score && (
+                          <div className="shrink-0 px-2 py-1 rounded-xl bg-slate-950 border border-emerald-500/35 text-center font-mono tabular-nums">
+                            <span className="text-[8px] text-slate-500 block uppercase">FT</span>
+                            <span className="text-xs font-black text-emerald-400 whitespace-nowrap">
+                              {score.home}-{score.away}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                      <div className="text-xs font-bold text-white leading-snug">{tr(post.title)}</div>
-                      <p className="text-[11px] text-slate-400 line-clamp-2">{tr(post.summary)}</p>
                       {post.isTransferRumor && (
                         <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono pt-0.5">
                           <span className={
@@ -604,9 +651,17 @@ export const SmartphoneModal: React.FC<Props> = ({
                           )}
                         </div>
                       )}
-                      <div className="text-[10px] text-emerald-400 font-semibold flex items-center justify-between">
-                        <span>💬 {tx(`SNS反応 ${post.comments.length}件を見る →`, `View ${post.comments.length} SNS Replies →`, `Ver ${post.comments.length} comentarios →`)}</span>
-                        {post.managerStatement && <span className="text-sky-300">🎤 {tx('監督コメント反映済', 'Quote Live', 'Cita Activa')}</span>}
+                      <div className="text-[10px] text-emerald-400 font-semibold flex items-center justify-between pt-0.5">
+                        <span className="flex items-center gap-1 font-mono tabular-nums">
+                          <MessageSquare className="w-3 h-3" />
+                          <span>{tx(`SNS反応 ${post.comments.length}件 →`, `${post.comments.length} SNS Replies →`, `${post.comments.length} comentarios →`)}</span>
+                        </span>
+                        {post.managerStatement && (
+                          <span className="text-sky-300 flex items-center gap-1">
+                            <Mic className="w-3 h-3" />
+                            <span>{tx('監督コメント', 'Quote Live', 'Cita Activa')}</span>
+                          </span>
+                        )}
                       </div>
                     </button>
                   );
@@ -747,8 +802,23 @@ export const SmartphoneModal: React.FC<Props> = ({
                       <div key={cmt.id} className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
                         <div className="flex items-start justify-between gap-2 text-[11px]">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 ${cmt.avatar?.bgClass || 'bg-slate-800 text-slate-300'}`}>
-                              {cmt.avatar?.emoji || '💬'}
+                            <span
+                              className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${
+                                cmt.sentiment === 'positive'
+                                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
+                                  : cmt.sentiment === 'critical'
+                                    ? 'bg-rose-500/15 border-rose-500/35 text-rose-400'
+                                    : cmt.sentiment === 'mixed'
+                                      ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                                      : 'bg-sky-500/15 border-sky-500/35 text-sky-400'
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {/* Faceless geometric fan/reporter silhouette */}
+                              <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor">
+                                <circle cx="12" cy="8" r="3.8" fillOpacity="0.85" />
+                                <path d="M5 19.5c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5v.5H5v-.5z" fillOpacity="0.7" />
+                              </svg>
                             </span>
                             <div className="min-w-0">
                               <div className="font-bold text-white truncate">{tr(cmt.author)}</div>
@@ -940,24 +1010,35 @@ export const SmartphoneModal: React.FC<Props> = ({
                       <div className="text-[11px] font-mono text-emerald-300">
                         {tx('目標', 'Target', 'Objetivo')}: {tr(offer.targetObjective)}
                       </div>
-                      <div className="grid grid-cols-3 gap-1.5 pt-1">
+                      <div className="grid grid-cols-3 gap-1.5 pt-1 relative z-10">
+                        {safeState.userClubId && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAcceptNtOffer(offer.id, 'dual');
+                            }}
+                            className="min-h-[40px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] cursor-pointer"
+                          >
+                            {tx('クラブ兼任', 'Dual Role', 'Doble Cargo')}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => handleAcceptNtOffer(offer.id, 'dual')}
-                          className="min-h-[40px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] cursor-pointer"
-                        >
-                          {tx('クラブ兼任', 'Dual Role', 'Doble Cargo')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleAcceptNtOffer(offer.id, 'sole')}
-                          className="min-h-[40px] rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-[11px] cursor-pointer"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAcceptNtOffer(offer.id, 'sole');
+                          }}
+                          className={`min-h-[40px] rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-[11px] cursor-pointer ${!safeState.userClubId ? 'col-span-2' : ''}`}
                         >
                           {tx('代表専念', 'Sole NT', 'Solo Selección')}
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDeclineNtOffer(offer.id)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeclineNtOffer(offer.id);
+                          }}
                           className="min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-[11px] cursor-pointer"
                         >
                           {tx('辞退', 'Decline', 'Rechazar')}
@@ -1012,33 +1093,72 @@ export const SmartphoneModal: React.FC<Props> = ({
                 </div>
               )}
 
-              <div className="text-xs font-bold text-white">
-                {activeApp === 'player_dm' ? tx('選手からの個別メッセージ', 'Player Direct Messages', 'Mensajes de Jugadores') : tx('受信メールボックス', 'Inbox', 'Bandeja de Entrada')}
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold text-white">
+                  {activeApp === 'player_dm' ? tx('選手からの個別メッセージ', 'Player Direct Messages', 'Mensajes de Jugadores') : tx('受信メールボックス', 'Inbox', 'Bandeja de Entrada')}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => markAllEmailsRead(activeApp === 'player_dm' ? 'player_dm' : 'mail')}
+                  disabled={activeApp === 'player_dm' ? unreadPlayerDms === 0 : unreadInboxEmails === 0}
+                  className="min-h-[34px] px-2.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-emerald-400 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-default whitespace-nowrap shrink-0"
+                >
+                  {tx('すべて既読にする', 'Mark All Read', 'Marcar Todo Leído')}
+                </button>
               </div>
               {sp.emails
                 .filter(e => activeApp === 'mail' || e.senderType === 'player')
-                .map(email => (
-                  <button
-                    key={email.id}
-                    type="button"
-                    onClick={() => markEmailRead(email.id)}
-                    className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer space-y-1 ${
-                      email.isRead
-                        ? 'bg-slate-900/70 border-slate-800'
-                        : 'bg-slate-900 border-emerald-500/40'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-[10px]">
-                      <span className="font-bold text-emerald-400">{tr(email.senderName)}</span>
-                      <span className="text-slate-400 font-mono tabular-nums">{email.date}</span>
-                    </div>
-                    <div className="text-xs font-bold text-white">{tr(email.subject)}</div>
-                    <p className="text-[11px] text-slate-400 line-clamp-2">{tr(email.body)}</p>
-                    <div className="text-[10px] font-semibold text-slate-500">
-                      {email.isReplied ? `✓ ${tx('返信済み', 'Replied', 'Respondido')} (${tr(email.replyChosenLabel || tx('対応済', 'Handled', 'Atendido'))})` : email.replyOptions ? `💬 ${tx('返信選択あり', 'Reply Options Available', 'Opciones de Respuesta')}` : tx('タップして詳細を見る', 'Tap to read', 'Toca para leer')}
-                    </div>
-                  </button>
-                ))}
+                .map(email => {
+                  const isPlayerSender = email.senderType === 'player';
+                  return (
+                    <button
+                      key={email.id}
+                      type="button"
+                      onClick={() => markEmailRead(email.id)}
+                      className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer flex items-start gap-2.5 ${
+                        email.isRead
+                          ? 'bg-slate-900/70 border-slate-800'
+                          : 'bg-slate-900 border-emerald-500/45'
+                      }`}
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${
+                          isPlayerSender
+                            ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                            : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {isPlayerSender ? (
+                          <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor">
+                            <circle cx="12" cy="7.5" r="3.2" fillOpacity="0.85" />
+                            <path d="M6.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5v.5h-11v-.5z" fillOpacity="0.7" />
+                          </svg>
+                        ) : (
+                          <Building2 className="w-4 h-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2 text-[10px]">
+                          <span className="font-bold text-emerald-400 truncate flex items-center gap-1.5">
+                            {!email.isRead && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />}
+                            <span className="truncate">{tr(email.senderName)}</span>
+                          </span>
+                          <span className="text-slate-400 font-mono tabular-nums shrink-0">{email.date}</span>
+                        </div>
+                        <div className="text-xs font-bold text-white truncate">{tr(email.subject)}</div>
+                        <p className="text-[11px] text-slate-400 truncate">{tr(email.body)}</p>
+                        <div className="text-[10px] font-mono text-slate-500 pt-0.5">
+                          {email.isReplied
+                            ? `✓ ${tx('返信済み', 'Replied', 'Respondido')} · ${tr(email.replyChosenLabel || tx('対応済', 'Handled', 'Atendido'))}`
+                            : email.replyOptions
+                              ? tx('返信選択あり →', 'Reply Options →', 'Opciones →')
+                              : tx('詳細を見る →', 'Read →', 'Leer →')}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
             </div>
           )}
 
@@ -1280,13 +1400,29 @@ export const SmartphoneModal: React.FC<Props> = ({
                 (safeState.transferHistory || []).slice(0, 20).map(trItem => (
                   <div key={trItem.id} className="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-xs flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="font-bold text-white truncate">{trItem.playerName}</div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-white truncate">{trItem.playerName}</span>
+                        <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
+                          trItem.type === 'dev_loan'
+                            ? 'bg-purple-950 text-purple-300 border border-purple-800'
+                            : trItem.type === 'loan'
+                            ? 'bg-blue-950 text-blue-300 border border-blue-800'
+                            : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                        }`}>
+                          {trItem.type === 'dev_loan' ? tx('育成レンタル', 'Dev. Loan', 'Cesión Form.') : trItem.type === 'loan' ? tx('レンタル', 'Loan', 'Cesión') : tx('完全移籍', 'Permanent', 'Traspaso')}
+                        </span>
+                        {trItem.timingTag && (
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                            {trItem.timingTag === 'pre_appointment' ? tx('就任前', 'Pre-Appt.', 'Pre-Cargo') : tx('就任後', 'In-Tenure', 'En Cargo')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
                         {safeState.clubs[trItem.sellerClubId]?.shortName || trItem.sellerClubId} → {safeState.clubs[trItem.buyerClubId]?.shortName || trItem.buyerClubId}
                       </div>
                     </div>
                     <div className="text-right shrink-0 font-mono text-emerald-400 font-bold tabular-nums">
-                      €{(trItem.fee / 1000000).toFixed(1)}M
+                      {trItem.fee > 0 ? `€${(trItem.fee / 1000000).toFixed(1)}M` : tx('フリー/0M', 'Free/€0', 'Libre/€0')}
                     </div>
                   </div>
                 ))

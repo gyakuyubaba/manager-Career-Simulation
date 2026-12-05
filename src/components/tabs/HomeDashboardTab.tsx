@@ -1,5 +1,5 @@
 import stadiumImg from '../../assets/images/stadium_pitch_hero_1790585035252.jpg';
-import React from 'react';
+import React, { useState } from 'react';
 import { GameWorldState, MatchFixture, TransferInterviewRequest } from '../../types/game';
 import { formatDateJP, addDays } from '../../engine/dateEngine';
 import { generatePreSeasonInvitations } from '../../engine/preSeasonEngine';
@@ -29,6 +29,7 @@ import { generateClubVisionRoadmap } from '../../engine/clubVisionEngine';
 import { getUnreadSmartphoneCount } from '../../engine/smartphoneEngine';
 import { ensureTransferPolicyInterview, getPendingTransferInterviews } from '../../engine/interviewEngine';
 import { useI18n } from '../../i18n/LanguageContext';
+import { PositionPictogram, extractPositionFromText, extractScoreFromText } from '../common/FootballVisuals';
 
 interface Props {
   state: GameWorldState;
@@ -52,6 +53,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
   onDismissPreSeasonBanner
 }) => {
   const { t: i18n, tx, tr, localizeComp, localizeNewsCat, localizeNat } = useI18n();
+  const [expandedNewsIds, setExpandedNewsIds] = useState<Record<string, boolean>>({});
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
   const activeNt = state.nationalManager?.status === 'active' ? state.nationalManager : null;
   const activeNtRank = activeNt
@@ -308,7 +310,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="text-xs sm:text-sm font-bold text-white leading-snug">{tr(t.name)}</h3>
                       <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold shrink-0">
-                        {localizeNat(t.hostCountry)}
+                        {localizeNat(t.hostCountry || '')}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-relaxed">{tr(t.invitationReason)}</p>
@@ -797,7 +799,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                 <span className={`px-2.5 py-1 rounded-lg font-bold text-xs ${
                   state.boardConfidence >= 70 ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' :
                   state.boardConfidence >= 40 ? 'bg-amber-950 text-amber-300 border border-amber-800' :
-                  'bg-rose-950 text-rose-300 border border-rose-800 animate-pulse'
+                  'bg-rose-950 text-rose-300 border border-rose-800'
                 }`}>
                   {state.boardConfidence}% {state.boardConfidence < 20 ? tx('(解任危機)', '(Sack Threat)', '(En Peligro)') : ''}
                 </span>
@@ -916,8 +918,9 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   className="bg-slate-950/80 border border-slate-800/90 rounded-2xl p-3 cursor-pointer hover:border-emerald-500/50 transition-all flex flex-col justify-between"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono font-bold bg-blue-950 text-blue-300 px-1.5 py-0.5 rounded border border-blue-800">
-                      {p.position}
+                    <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-sky-300">
+                      <PositionPictogram position={p.position} className="w-3.5 h-3.5" />
+                      <span>{p.position}</span>
                     </span>
                     <span 
                       className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
@@ -1039,21 +1042,54 @@ export const HomeDashboardTab: React.FC<Props> = ({
         </div>
 
         <div className="divide-y divide-slate-800/80">
-          {state.news.slice(0, 5).map(item => (
-            <div key={item.id} className="py-3.5 first:pt-0 last:pb-0">
-              <div className="flex items-center gap-2 text-[11px] text-slate-400 mb-1 font-mono">
-                <span className="text-slate-300">{formatDateJP(item.date)}</span>
-                <span>·</span>
-                <span className="uppercase text-emerald-400 font-semibold">{localizeNewsCat(item.category)}</span>
+          {state.news.slice(0, 5).map(item => {
+            const headlineText = tr(item.headline);
+            const bodyText = tr(item.body);
+            const score = item.category === 'match' ? extractScoreFromText(`${headlineText} ${bodyText}`) : null;
+            const pos = extractPositionFromText(`${headlineText} ${bodyText}`);
+            const isExpanded = !!expandedNewsIds[item.id];
+            return (
+              <div key={item.id} className="py-3.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 text-[11px] text-slate-400 mb-1 font-mono tabular-nums">
+                    <span className="text-slate-300">{formatDateJP(item.date)}</span>
+                    <span>·</span>
+                    <span className="uppercase text-emerald-400 font-semibold">{localizeNewsCat(item.category)}</span>
+                    {pos && (
+                      <span className="inline-flex items-center gap-1 text-slate-300">
+                        <span>·</span>
+                        <PositionPictogram position={pos} className="w-3.5 h-3.5" />
+                        <span>{pos}</span>
+                      </span>
+                    )}
+                  </div>
+                  <h4 className="text-sm font-bold text-white leading-snug">
+                    {headlineText}
+                  </h4>
+                  <p className={`text-xs text-slate-400 mt-1 leading-relaxed ${isExpanded ? '' : 'line-clamp-1'}`}>
+                    {bodyText}
+                  </p>
+                  {bodyText.length > 52 && (
+                    <button
+                      type="button"
+                      onClick={() => setExpandedNewsIds(prev => ({ ...prev, [item.id]: !isExpanded }))}
+                      className="mt-1 text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                    >
+                      {isExpanded ? tx('閉じる ▲', 'Show less ▲', 'Menos ▲') : tx('詳細を読む ▼', 'Read more ▼', 'Leer más ▼')}
+                    </button>
+                  )}
+                </div>
+                {score && (
+                  <div className="shrink-0 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-emerald-500/35 text-center font-mono tabular-nums">
+                    <span className="text-[9px] text-slate-500 block uppercase">FT</span>
+                    <span className="text-sm font-black text-emerald-400 whitespace-nowrap">
+                      {score.home} - {score.away}
+                    </span>
+                  </div>
+                )}
               </div>
-              <h4 className="text-sm font-bold text-white hover:text-emerald-300 transition-colors">
-                {tr(item.headline)}
-              </h4>
-              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                {tr(item.body)}
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

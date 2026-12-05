@@ -1051,6 +1051,9 @@ export interface MatchFixture {
   awayNationCode?: string;
   nationalCompetitionId?: string;
   nationalWindowId?: string;
+  isFifaPointsApplied?: boolean;
+  isOfficialAInternational?: boolean;
+  venueName?: string;
   preSeasonMeta?: {
     tournamentId?: string;
     seasonYear?: number;
@@ -1201,6 +1204,8 @@ export interface CompletedTransferRecord {
   buyerClubId: string;
   fee: number;
   type: 'permanent' | 'loan' | 'buy_option' | 'dev_loan';
+  timingTag?: 'pre_appointment' | 'post_appointment';
+  managerClubId?: string;
 }
 
 export interface PendingTransfer {
@@ -1634,18 +1639,22 @@ export interface GameWorldState {
   transferInterviews?: TransferInterviewRequest[];
   emittedTransferNewsKeys?: string[];
   processedStatMatchIds?: string[];
+  processedMatchIds?: string[];
   opponentAnalysisCache?: Record<string, OpponentAnalysisReport>;
 
   // National Team Manager Career (代表監督キャリア)
   fifaRankings?: FIFAWorldRankingEntry[];
   nationalTeams?: Record<string, NationalTeamRecord>;
   nationalOffers?: NationalTeamOffer[];
+  declinedNationalOffers?: Record<string, string>;
   nationalManager?: NationalTeamManagerState | null;
   nationalCompetitions?: NationalCompetitionsState;
   nationalFixtures?: MatchFixture[];
   nationalInterviews?: NationalInterviewRequest[];
   internationalWindows?: InternationalMatchWindow[];
   processedInternationalWindowIds?: string[];
+  processedFifaMatchIds?: string[];
+  nationalFriendlyInvitations?: NationalFriendlyInvitation[];
   lastNationalOfferEvalDate?: string;
   managerHistory?: {
     trophiesWon?: Array<{
@@ -1849,8 +1858,31 @@ export interface FIFAWorldRankingEntry {
   matchesPlayed: number;
   lastWindowRecord?: { wins: number; draws: number; losses: number; matches: number };
   lastUpdatedDate?: string;
+  rankingStatus?: 'provisional' | 'official';
+  provisionalPointsDelta?: number;
+  lastMatchResultSummary?: string;
   recentForm: ('W' | 'D' | 'L')[];
   history: { date: string; rank: number; points: number }[];
+}
+
+export interface NationalFriendlyInvitation {
+  id: string;
+  createdDate: string;
+  windowId: string;
+  windowLabel: string;
+  proposedDate: string;
+  requestingNationCode: string;
+  requestingNationName: string;
+  requestingFlag: string;
+  confederation: ConfederationCode;
+  opponentFifaRank: number;
+  hostType: 'home' | 'away';
+  hostCity: string;
+  matchType: 'friendly';
+  message: string;
+  reasonSummary: string;
+  status: 'pending' | 'held' | 'accepted' | 'declined';
+  fixtureId?: string;
 }
 
 export interface NationalTeamRecord {

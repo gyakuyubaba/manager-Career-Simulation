@@ -26,7 +26,7 @@ import { generateClubVisionRoadmap } from './clubVisionEngine';
 import { initializePlayerSkills } from './skillEngine';
 import { syncPlayerGkAttributes } from './valuationEngine';
 import { calculateCalibratedClubTransferBudget } from './clubBudgetEngine';
-import { ensureSmartphoneState } from './smartphoneEngine';
+import { ensureSmartphoneState, syncClubRostersFromPlayers } from './smartphoneEngine';
 import { GROUP_B_TOURNAMENT_CLUBS } from '../data/europeanCompetitionClubs2026';
 import { initializeTournamentCompetitions } from './cupEngine';
 import { ensurePlayerStaminaProfile, normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
@@ -597,6 +597,8 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
     updatedPlayers = migrated.players;
   }
 
+  // Sync live club rosters strictly from player.clubId before assigning user club & tactics
+  updatedClubs = syncClubRostersFromPlayers(updatedClubs, updatedPlayers);
   Object.values(updatedClubs).forEach(c => {
     c.isUserClub = c.id === chosenClubId;
   });

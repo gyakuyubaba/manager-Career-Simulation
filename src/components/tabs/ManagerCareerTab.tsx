@@ -21,6 +21,46 @@ import { saveGameToStorage } from '../../engine/storageEngine';
 import { generateRandomYouthAcademy } from '../../data/youthGenerator';
 import { getDefaultTacticsForClub } from '../../data/squadPopulator';
 import { SettingsPanel } from '../SettingsPanel';
+import {
+  AbstractPlayerAvatar,
+  AbilityRadarChart,
+  OvrPotBar,
+  PositionPictogram,
+  RadarAxis,
+  TrainingFocus,
+  TrainingFocusDiagram
+} from '../common/FootballVisuals';
+
+function buildYouthRadarAxes(prospect: YouthProspect): RadarAxis[] {
+  const seed = prospect.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const v = (offset: number) => ((seed + offset * 17) % 9) - 4;
+  const base = prospect.ovr;
+  const potGap = Math.max(0, prospect.potential - prospect.ovr);
+  const clamp = (n: number) => Math.max(35, Math.min(99, Math.round(n)));
+
+  if (prospect.position === 'GK') {
+    return [
+      { label: 'SAV', value: clamp(base + 3 + v(1)), compareValue: clamp(base + 3 + potGap) },
+      { label: 'REF', value: clamp(base + 4 + v(2)), compareValue: clamp(base + 4 + potGap) },
+      { label: 'POS', value: clamp(base - 1 + v(3)), compareValue: clamp(base - 1 + potGap) },
+      { label: 'HAN', value: clamp(base + 1 + v(4)), compareValue: clamp(base + 1 + potGap) },
+      { label: 'RUS', value: clamp(base - 3 + v(5)), compareValue: clamp(base - 3 + potGap) },
+      { label: 'PAS', value: clamp(base - 6 + v(6)), compareValue: clamp(base - 6 + potGap) }
+    ];
+  }
+
+  const isFW = ['LW', 'RW', 'CF', 'ST'].includes(prospect.position);
+  const isDF = ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(prospect.position);
+
+  return [
+    { label: 'PAC', value: clamp(base + (isFW ? 5 : isDF ? 0 : 2) + v(1)), compareValue: clamp(base + (isFW ? 5 : 2) + potGap) },
+    { label: 'SHO', value: clamp(base + (isFW ? 6 : isDF ? -14 : -2) + v(2)), compareValue: clamp(base + (isFW ? 6 : isDF ? -10 : 1) + potGap) },
+    { label: 'PAS', value: clamp(base + (isDF ? -4 : isFW ? -2 : 5) + v(3)), compareValue: clamp(base + (isDF ? -2 : 5) + potGap) },
+    { label: 'DRI', value: clamp(base + (isFW ? 4 : isDF ? -6 : 4) + v(4)), compareValue: clamp(base + (isFW ? 5 : 4) + potGap) },
+    { label: 'DEF', value: clamp(base + (isDF ? 6 : isFW ? -22 : -4) + v(5)), compareValue: clamp(base + (isDF ? 6 : isFW ? -18 : -1) + potGap) },
+    { label: 'PHY', value: clamp(base + (isDF ? 4 : -2) + v(6)), compareValue: clamp(base + (isDF ? 4 : 0) + potGap) }
+  ];
+}
 
 interface Props {
   state: GameWorldState;
@@ -52,33 +92,136 @@ export const ManagerCareerTab: React.FC<Props> = ({
 
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
 
-  const trainingOptions = [
+  const trainingOptions: {
+    id: TrainingFocus;
+    label: string;
+    shortTag: string;
+    desc: string;
+    boostedAttrs: { name: string; level: 1 | 2 | 3 }[];
+    fatigueLevel: 1 | 2 | 3 | 4 | 5;
+    injuryRisk: 1 | 2 | 3 | 4 | 5;
+    targetGroup: string;
+  }[] = [
     {
       id: 'バランス総合',
       label: tx('バランス総合', 'Balanced Overall', 'Equilibrio General'),
-      desc: tx('全体的な戦術浸透と基礎フィットネスの向上', 'Improve overall tactical familiarity and base fitness', 'Mejora la familiaridad táctica general y el físico base')
+      shortTag: 'ALL · BALANCED',
+      desc: tx('全体的な戦術浸透と基礎フィットネスの向上', 'Balanced tactical familiarity and base fitness across all lines', 'Mejora táctica y física equilibrada'),
+      boostedAttrs: [
+        { name: 'PAS', level: 2 },
+        { name: 'DRI', level: 2 },
+        { name: 'DEF', level: 2 },
+        { name: 'PHY', level: 2 }
+      ],
+      fatigueLevel: 3,
+      injuryRisk: 2,
+      targetGroup: tx('トップチーム全選手', 'Full First-Team Squad', 'Toda la Plantilla')
     },
     {
       id: '攻撃・連係強化',
       label: tx('攻撃・連係強化', 'Attacking & Link-up', 'Ataque y Asociación'),
-      desc: tx('パススピードとフィニッシュ精度を高める', 'Boost passing tempo and finishing precision', 'Mejora velocidad de pase y precisión de remate')
+      shortTag: 'SHO · PAS · DRI',
+      desc: tx('パススピードとフィニッシュ精度を高める', 'Sharpen final-third combinations and finishing precision', 'Mejora pases filtrados y definición'),
+      boostedAttrs: [
+        { name: 'SHO', level: 3 },
+        { name: 'PAS', level: 3 },
+        { name: 'DRI', level: 2 },
+        { name: 'PAC', level: 1 }
+      ],
+      fatigueLevel: 4,
+      injuryRisk: 3,
+      targetGroup: tx('FW / MF 攻撃ユニット', 'Attackers & Midfielders', 'Delanteros y Medios')
     },
     {
       id: '守備戦術・プレス',
       label: tx('守備戦術・プレス', 'Defensive Shape & Press', 'Defensa y Presión'),
-      desc: tx('守備陣形とプレッシングの連動性を強化', 'Strengthen defensive shape and coordinated pressing', 'Refuerza bloque defensivo y coordinación de presión')
+      shortTag: 'DEF · PHY · GK',
+      desc: tx('守備陣形とプレッシングの連動性を強化', 'Tighten compact defensive lines and coordinated pressing', 'Refuerza bloque defensivo y presión'),
+      boostedAttrs: [
+        { name: 'DEF', level: 3 },
+        { name: 'PHY', level: 3 },
+        { name: 'GK', level: 2 },
+        { name: 'PAS', level: 1 }
+      ],
+      fatigueLevel: 4,
+      injuryRisk: 3,
+      targetGroup: tx('DF / DMF / GK 守備網', 'Defenders, DMs & GKs', 'Defensas, Pivotes y GK')
     },
     {
       id: 'コンディション回復',
       label: tx('コンディション回復', 'Condition Recovery', 'Recuperación Física'),
-      desc: tx('疲労蓄積を大幅に解消（リカバリー重視）', 'Significantly reduce accumulated fatigue (recovery focus)', 'Reduce notablemente la fatiga acumulada (enfoque recuperación)')
+      shortTag: 'REC · STAMINA',
+      desc: tx('疲労蓄積を大幅に解消（リカバリー重視）', 'Active recovery sessions to clear accumulated match fatigue', 'Sesiones regenerativas para eliminar fatiga'),
+      boostedAttrs: [
+        { name: 'STA', level: 3 },
+        { name: 'REC', level: 3 },
+        { name: 'CON', level: 2 }
+      ],
+      fatigueLevel: 1,
+      injuryRisk: 1,
+      targetGroup: tx('連戦疲労の主力中心', 'High-Minutes Starters', 'Titulares Cargados')
     },
     {
       id: '若手重点育成',
       label: tx('若手重点育成', 'Youth Development', 'Desarrollo Juvenil'),
-      desc: tx('21歳以下の選手の能力成長スピードがアップ', 'Accelerate attribute growth for players aged 21 and under', 'Acelera la progresión de jugadores de 21 años o menos')
+      shortTag: 'U21 · GROWTH',
+      desc: tx('21歳以下の選手の能力成長スピードがアップ', 'Accelerate technical & physical progression for U21 talents', 'Acelera progresión de talentos Sub-21'),
+      boostedAttrs: [
+        { name: 'POT', level: 3 },
+        { name: 'DRI', level: 2 },
+        { name: 'PAS', level: 2 },
+        { name: 'PAC', level: 2 }
+      ],
+      fatigueLevel: 3,
+      injuryRisk: 2,
+      targetGroup: tx('21歳以下 & ユース枠', 'U21 & Academy Prospects', 'Sub-21 y Cantera')
     }
-  ] as const;
+  ];
+
+  const [selectedYouthId, setSelectedYouthId] = useState<string | null>(
+    state.youthAcademy[0]?.id || null
+  );
+  const selectedProspect =
+    state.youthAcademy.find(y => y.id === selectedYouthId) || state.youthAcademy[0] || null;
+  const activeTrainingOpt =
+    trainingOptions.find(o => o.id === state.trainingFocus) || trainingOptions[0];
+
+  const getYouthGrowthBadge = (prospect: YouthProspect) => {
+    if (prospect.promoted) {
+      return {
+        label: tx('昇格済み', 'Promoted', 'Ascendido'),
+        color: 'text-slate-400',
+        dot: 'bg-slate-500'
+      };
+    }
+    const headroom = prospect.potential - prospect.ovr;
+    if (prospect.ovr >= 74 || (prospect.potential >= 88 && prospect.ovr >= 70)) {
+      return {
+        label: tx('トップ昇格候補', 'First-Team Ready', 'Listo para Subir'),
+        color: 'text-amber-300',
+        dot: 'bg-amber-400'
+      };
+    }
+    if (headroom >= 16) {
+      return {
+        label: tx('急成長中', 'Rapid Growth', 'Crecimiento Rápido'),
+        color: 'text-emerald-400',
+        dot: 'bg-emerald-400'
+      };
+    }
+    if (headroom >= 10) {
+      return {
+        label: tx('成長中', 'Developing', 'En Progreso'),
+        color: 'text-sky-400',
+        dot: 'bg-sky-400'
+      };
+    }
+    return {
+      label: tx('成長緩やか', 'Steady', 'Estable'),
+      color: 'text-slate-300',
+      dot: 'bg-slate-400'
+    };
+  };
 
   const [youthScoutMessage, setYouthScoutMessage] = useState<string | null>(null);
 
@@ -89,6 +232,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
       ...state,
       youthAcademy: newAcademy
     });
+    setSelectedYouthId(newAcademy[0]?.id || null);
     setYouthScoutMessage(tx(
       'スカウト網が新しい有望ユース選手を発掘・選出しました！',
       'Scouting network has discovered and selected new youth prospects!',
@@ -143,7 +287,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
             <span aria-hidden="true">·</span>
             <span>{tx('哲学:', 'Philosophy:', 'Filosofía:')} {tr(state.manager.style)}</span>
             <span aria-hidden="true">·</span>
-            <span>{tx('名声度:', 'Reputation:', 'Reputación:')} <strong className="text-amber-400 font-mono">{state.manager.reputation}</strong> / 100</span>
+            <span>{tx('名声度:', 'Reputation:', 'Reputación:')} <strong className="text-amber-400 font-mono tabular-nums">{state.manager.reputation}</strong> / 100</span>
           </div>
         </div>
       </div>
@@ -197,67 +341,160 @@ export const ManagerCareerTab: React.FC<Props> = ({
         </button>
       </div>
 
-      {/* SUBSECTION 1: ACADEMY & TRAINING */}
+      {/* SUBSECTION 1: ACADEMY & TRAINING VISUAL DASHBOARD */}
       {subSection === 'academy_training' && (
         <div className="space-y-5">
           
-          {/* Weekly Training Focus */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
-            <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-800">
-              <Dumbbell className="w-4 h-4 text-emerald-400" />
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                {tx('週間トレーニング方針', 'Weekly Training Focus', 'Enfoque de Entrenamiento Semanal')}
-              </h3>
+          {/* Weekly Training Focus — Visual Tactical Selector + Inspector */}
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Dumbbell className="w-4 h-4 text-emerald-400" />
+                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                  {tx('週間トレーニング方針', 'Weekly Training Focus', 'Enfoque de Entrenamiento Semanal')}
+                </h3>
+              </div>
+              <span className="text-xs font-mono text-emerald-400 font-bold">
+                {activeTrainingOpt.label}
+              </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {trainingOptions.map(opt => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onUpdateState({ ...state, trainingFocus: opt.id })}
-                  className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                    state.trainingFocus === opt.id
-                      ? 'bg-emerald-950/40 border-emerald-500 ring-1 ring-emerald-500/30 text-white'
-                      : 'bg-slate-800/40 border-slate-700/60 text-slate-300 hover:border-slate-600'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold">{opt.label}</span>
-                    {state.trainingFocus === opt.id && <Check className="w-4 h-4 text-emerald-400" />}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* Left: 5 Visual Diagram Selector Buttons */}
+              <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {trainingOptions.map(opt => {
+                  const isActive = state.trainingFocus === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onUpdateState({ ...state, trainingFocus: opt.id })}
+                      className={`text-left p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between min-h-[108px] ${
+                        isActive
+                          ? 'bg-emerald-950/45 border-emerald-500 ring-1 ring-emerald-500/35 text-white'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <TrainingFocusDiagram focus={opt.id} active={isActive} className="w-12 h-10 shrink-0" />
+                        {isActive && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                      </div>
+                      <div className="mt-2">
+                        <div className="text-xs font-bold leading-snug">{opt.label}</div>
+                        <div className="text-[10px] font-mono text-slate-400 mt-0.5 truncate">{opt.shortTag}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Right: Selected Training Telemetry & Impact Panel */}
+              <div className="lg:col-span-5 bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-3.5">
+                <div className="flex items-center gap-3 pb-3 border-b border-slate-800/80">
+                  <div className="p-2 rounded-xl bg-slate-900 border border-slate-800 shrink-0">
+                    <TrainingFocusDiagram focus={activeTrainingOpt.id} active className="w-14 h-11" />
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{opt.desc}</p>
-                </button>
-              ))}
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-400">
+                      {tx('適用中メニュー', 'ACTIVE FOCUS', 'ENFOQUE ACTIVO')}
+                    </div>
+                    <h4 className="text-sm font-bold text-white truncate">{activeTrainingOpt.label}</h4>
+                    <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">{activeTrainingOpt.desc}</p>
+                  </div>
+                </div>
+
+                {/* Boosted Attribute Arrows */}
+                <div>
+                  <div className="text-[10px] font-mono text-slate-400 uppercase mb-1.5">
+                    {tx('重点強化項目', 'Attribute Focus', 'Atributos Reforzados')}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-1.5">
+                    {activeTrainingOpt.boostedAttrs.map(attr => (
+                      <div key={attr.name} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800/90 text-xs font-mono">
+                        <span className="font-bold text-slate-200">{attr.name}</span>
+                        <span className="text-emerald-400 font-black tracking-tighter">
+                          {'▲'.repeat(attr.level)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Fatigue & Injury Risk Meters + Target Group */}
+                <div className="grid grid-cols-2 gap-3 pt-1 border-t border-slate-800/80 text-[11px]">
+                  <div>
+                    <div className="flex items-center justify-between text-slate-400 mb-1">
+                      <span>{tx('疲労負荷', 'Fatigue Load', 'Carga Fatiga')}</span>
+                      <span className="font-mono text-white tabular-nums">{activeTrainingOpt.fatigueLevel}/5</span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1">
+                      {[1, 2, 3, 4, 5].map(step => (
+                        <div
+                          key={step}
+                          className={`h-1.5 rounded-full ${
+                            step <= activeTrainingOpt.fatigueLevel
+                              ? activeTrainingOpt.fatigueLevel >= 4 ? 'bg-amber-400' : activeTrainingOpt.fatigueLevel === 1 ? 'bg-emerald-400' : 'bg-sky-400'
+                              : 'bg-slate-800'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between text-slate-400 mb-1">
+                      <span>{tx('負傷リスク', 'Injury Risk', 'Riesgo Lesión')}</span>
+                      <span className="font-mono text-white tabular-nums">{activeTrainingOpt.injuryRisk}/5</span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1">
+                      {[1, 2, 3, 4, 5].map(step => (
+                        <div
+                          key={step}
+                          className={`h-1.5 rounded-full ${
+                            step <= activeTrainingOpt.injuryRisk
+                              ? activeTrainingOpt.injuryRisk >= 3 ? 'bg-rose-400' : 'bg-emerald-400'
+                              : 'bg-slate-800'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-800/80">
+                  <span className="text-slate-400">{tx('重点対象', 'Target Group', 'Grupo Objetivo')}</span>
+                  <span className="font-semibold text-sky-300">{activeTrainingOpt.targetGroup}</span>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Youth Academy Prospects */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3 pb-3 border-b border-slate-800">
+          {/* Youth Academy Dashboard — Master-Detail Split Layout */}
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <GraduationCap className="w-5 h-5 text-blue-400" />
                 <div>
                   <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                    {tx('ユースアカデミー発掘有望株', 'Youth Academy Wonderkids', 'Promesas de la Cantera')}
+                    {tx('ユースアカデミー育成ダッシュボード', 'Youth Academy Dashboard', 'Panel de la Cantera')}
                   </h3>
                   <p className="text-[11px] text-slate-400">
                     {tx(
-                      '世界基準のスカウティングネットワークにより発掘されたアカデミー所属生',
-                      'Academy prospects discovered through our global scouting network',
-                      'Jugadores de academia descubiertos por nuestra red global de ojeadores'
+                      '選手を選択して能力レーダーと昇格適性を確認できます',
+                      'Select a prospect to inspect their radar profile and promotion readiness',
+                      'Selecciona un juvenil para analizar su radar y disponibilidad de ascenso'
                     )}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 self-start sm:self-auto">
-                <span className="text-xs text-slate-400 font-mono font-bold bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-800 whitespace-nowrap">
-                  {tx(`${state.youthAcademy.length} 名`, `${state.youthAcademy.length} Players`, `${state.youthAcademy.length} Jugadores`)}
+                <span className="text-xs text-slate-400 font-mono font-bold tabular-nums">
+                  {tx(`${state.youthAcademy.length} 名在籍`, `${state.youthAcademy.length} Prospects`, `${state.youthAcademy.length} Juveniles`)}
                 </span>
                 <button
                   type="button"
                   onClick={handleScoutNewYouth}
-                  className="min-h-[36px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 cursor-pointer whitespace-nowrap"
                   title={tx('世界・国内スカウト網を再展開して新しいユース選手候補を発掘します', 'Redeploy domestic and global scouts to discover new youth candidates', 'Redespliega ojeadores para descubrir nuevos talentos juveniles')}
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -273,49 +510,166 @@ export const ManagerCareerTab: React.FC<Props> = ({
               </div>
             )}
 
-            <div className="space-y-3">
-              {state.youthAcademy.map(prospect => (
-                <div 
-                  key={prospect.id}
-                  className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-white">{prospect.name}</span>
-                      <span className="text-[10px] bg-blue-950 text-blue-300 font-mono px-1.5 py-0.5 rounded border border-blue-800">
-                        {prospect.position}
-                      </span>
-                      <span className="text-xs text-slate-400 font-mono">{tx(`${prospect.age}歳`, `Age ${prospect.age}`, `${prospect.age} años`)} · {localizeNat(prospect.nationality)}</span>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* Left Column: Compact Prospect Rows */}
+              <div className="lg:col-span-7 divide-y divide-slate-800/70 bg-slate-950/50 border border-slate-800/80 rounded-2xl overflow-hidden">
+                {state.youthAcademy.map(prospect => {
+                  const isSelected = selectedProspect?.id === prospect.id;
+                  const growth = getYouthGrowthBadge(prospect);
+
+                  return (
+                    <div
+                      key={prospect.id}
+                      onClick={() => setSelectedYouthId(prospect.id)}
+                      className={`p-3 sm:px-4 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-emerald-950/35 ring-1 ring-inset ring-emerald-500/45'
+                          : 'hover:bg-slate-800/35'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <AbstractPlayerAvatar
+                          position={prospect.position}
+                          shirtNumber={`U${prospect.age}`}
+                          size="sm"
+                          isSelected={isSelected}
+                        />
+
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-xs sm:text-sm text-white truncate">{prospect.name}</span>
+                            <span className="text-[10px] font-mono text-slate-400 tabular-nums">
+                              {prospect.position} · {tx(`${prospect.age}歳`, `${prospect.age}y`, `${prospect.age}a`)}
+                            </span>
+                            <span className={`inline-flex items-center gap-1 text-[10px] font-bold ${growth.color}`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${growth.dot}`} />
+                              <span>{growth.label}</span>
+                            </span>
+                          </div>
+
+                          <div className="max-w-xs">
+                            <OvrPotBar ovr={prospect.ovr} potential={prospect.potential} compact />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 flex items-center gap-2">
+                        {prospect.promoted ? (
+                          <span className="text-[10px] font-mono text-slate-500 font-bold whitespace-nowrap">
+                            {tx('昇格済', 'Promoted', 'Ascendido')}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onPromoteYouth(prospect);
+                            }}
+                            className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/35 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            {tx('昇格', 'Promote', 'Subir')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Right Column: Sticky Prospect Visual Inspector */}
+              {selectedProspect && (() => {
+                const growth = getYouthGrowthBadge(selectedProspect);
+                const radarAxes = buildYouthRadarAxes(selectedProspect);
+                const youthTrainingActive = state.trainingFocus === '若手重点育成';
+
+                return (
+                  <div className="lg:col-span-5 bg-slate-950/85 border border-slate-800 rounded-2xl p-4 space-y-4 lg:sticky lg:top-20">
+                    {/* Profile Header */}
+                    <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-800/80">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <AbstractPlayerAvatar
+                          position={selectedProspect.position}
+                          shirtNumber={`U${selectedProspect.age}`}
+                          size="lg"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <PositionPictogram position={selectedProspect.position} className="w-4 h-4 shrink-0" />
+                            <span className="text-xs font-mono font-bold text-emerald-400">{selectedProspect.position}</span>
+                            <span className="text-slate-600">·</span>
+                            <span className="text-xs font-mono text-slate-400 tabular-nums">
+                              {tx(`${selectedProspect.age}歳`, `Age ${selectedProspect.age}`, `${selectedProspect.age} años`)}
+                            </span>
+                          </div>
+                          <h4 className="text-base font-extrabold text-white truncate mt-0.5">
+                            {selectedProspect.name}
+                          </h4>
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {localizeNat(selectedProspect.nationality)} · {localizeStyle(selectedProspect.playstyle)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0 font-mono tabular-nums">
+                        <div className="text-xl font-black text-white leading-none">{selectedProspect.ovr}</div>
+                        <div className="text-[10px] text-sky-400 font-bold mt-1">POT {selectedProspect.potential}</div>
+                      </div>
                     </div>
 
-                    <p className="text-xs text-slate-400 mt-1 italic">
-                      {tx('スカウト寸評:', 'Scout Note:', 'Informe:')} &ldquo;{tr(prospect.scoutReport)}&rdquo;
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 mt-2 font-mono">
-                      <span>{tx('現在能力:', 'OVR:', 'MED:')} <strong className="text-white">{prospect.ovr}</strong></span>
-                      <span>{tx('潜在ポテンシャル:', 'POT:', 'POT:')} <strong className="text-emerald-400 font-bold">{prospect.potential}</strong></span>
-                      <span>{tx('プレースタイル:', 'Style:', 'Estilo:')} {localizeStyle(prospect.playstyle)}</span>
+                    {/* OVR vs POT + Growth Indicator */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className={`inline-flex items-center gap-1.5 font-bold ${growth.color}`}>
+                          <span className={`w-2 h-2 rounded-full ${growth.dot}`} />
+                          <span>{growth.label}</span>
+                        </span>
+                        <span className="text-slate-400 font-mono">
+                          {tr(selectedProspect.personality)}
+                        </span>
+                      </div>
+                      <OvrPotBar ovr={selectedProspect.ovr} potential={selectedProspect.potential} />
                     </div>
-                  </div>
 
-                  <div className="shrink-0">
-                    {prospect.promoted ? (
-                      <span className="inline-block px-3 py-1.5 rounded-xl bg-slate-800 text-slate-400 text-xs font-bold whitespace-nowrap">
-                        {tx('トップチーム昇格済', 'Promoted to First Team', 'Ascendido al Primer Equipo')}
-                      </span>
+                    {/* 6-Axis Radar Chart (Current vs Potential Ceiling) */}
+                    <div className="flex flex-col items-center bg-slate-900/70 border border-slate-800/80 rounded-2xl py-2 px-3">
+                      <div className="w-full flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1">
+                        <span>{tx('能力レーダー (現在 vs 潜在)', 'Radar (Now vs Potential)', 'Radar (Actual vs Pot.)')}</span>
+                        <span className="text-sky-400">--- POT</span>
+                      </div>
+                      <AbilityRadarChart axes={radarAxes} size={196} />
+                    </div>
+
+                    {/* Training Synergy & Concise Note */}
+                    <div className="space-y-2 text-[11px]">
+                      <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 border border-slate-800/80">
+                        <span className="text-slate-400">{tx('週間育成連動', 'Training Synergy', 'Sinergia Entreno')}</span>
+                        <span className={`font-bold ${youthTrainingActive ? 'text-emerald-400' : 'text-slate-300'}`}>
+                          {activeTrainingOpt.label} {youthTrainingActive ? '▲▲' : ''}
+                        </span>
+                      </div>
+                      <p className="text-slate-400 leading-relaxed px-1">
+                        {tr(selectedProspect.scoutReport)}
+                      </p>
+                    </div>
+
+                    {/* Promote CTA */}
+                    {selectedProspect.promoted ? (
+                      <div className="w-full min-h-[44px] rounded-xl bg-slate-800 text-slate-400 text-xs font-bold flex items-center justify-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>{tx('トップチーム昇格済', 'Promoted to First Team', 'Ascendido al Primer Equipo')}</span>
+                      </div>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => onPromoteYouth(prospect)}
-                        className="min-h-[38px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-all shadow-md shadow-emerald-500/10 cursor-pointer whitespace-nowrap"
+                        onClick={() => onPromoteYouth(selectedProspect)}
+                        className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 text-xs sm:text-sm font-extrabold transition-all shadow-md shadow-emerald-500/20 cursor-pointer"
                       >
-                        {tx('トップチームへ昇格', 'Promote to First Team', 'Subir al Primer Equipo')}
+                        {tx('トップチームへ昇格させる', 'Promote to First Team', 'Subir al Primer Equipo')}
                       </button>
                     )}
                   </div>
-                </div>
-              ))}
+                );
+              })()}
             </div>
           </div>
 

@@ -384,6 +384,14 @@ const BRACKET_TAG_DICT: Record<string, LocalizedTuple> = {
   '移籍オファー着信': { en: 'TRANSFER OFFER RECEIVED', es: 'OFERTA RECIBIDA' },
   '電撃ハイジャック': { en: 'TRANSFER HIJACK', es: 'ROBO EN EL MERCADO' },
   '買取OP行使': { en: 'BUY OPTION TRIGGERED', es: 'OPCIÓN DE COMPRA EJERCIDA' },
+  '買取OP付きレンタル': { en: 'LOAN WITH BUY OPTION', es: 'CESIÓN CON OPCIÓN DE COMPRA' },
+  '大型移籍決定': { en: 'BLOCKBUSTER TRANSFER', es: 'FICHAJE ESTELAR' },
+  '育成型レンタル': { en: 'DEVELOPMENT LOAN', es: 'CESIÓN FORMATIVA' },
+  '電撃フリー獲得': { en: 'FREE AGENT SIGNING', es: 'FICHAJE LIBRE' },
+  '禁断のライバル移籍': { en: 'SENSATIONAL RIVAL MOVE', es: 'TRASPASO AL ETERNO RIVAL' },
+  'デッドラインデイ': { en: 'DEADLINE DAY', es: 'DÍA DEL CIERRE' },
+  '移籍市場閉幕': { en: 'WINDOW CLOSED', es: 'MERCADO CERRADO' },
+  '移籍合意': { en: 'TRANSFER AGREED', es: 'ACUERDO DE TRASPASO' },
   '契約延長': { en: 'CONTRACT RENEWAL', es: 'RENOVACIÓN' },
   '正式加入': { en: 'OFFICIAL ARRIVAL', es: 'LLEGADA OFICIAL' },
   'レンタル復帰': { en: 'LOAN RETURN', es: 'FIN DE CESIÓN' },
@@ -391,11 +399,26 @@ const BRACKET_TAG_DICT: Record<string, LocalizedTuple> = {
   '完全移籍': { en: 'PERMANENT TRANSFER', es: 'TRASPASO DEFINITIVO' },
   '試合結果': { en: 'MATCH RESULT', es: 'RESULTADO' },
   '第1戦終了': { en: '1ST LEG FULL TIME', es: 'FINAL IDA' },
+  'PK戦決着': { en: 'PENALTY SHOOTOUT', es: 'TANDA DE PENALTIS' },
+  '選手交代': { en: 'SUBSTITUTION', es: 'CAMBIO' },
+  '負傷交代': { en: 'INJURY SUB', es: 'CAMBIO POR LESIÓN' },
+  '負傷退場': { en: 'INJURED OFF', es: 'RETIRADO POR LESIÓN' },
   '大会制覇！': { en: 'CHAMPIONS!', es: '¡CAMPEONES!' },
   '歓喜の戴冠・タイトル獲得！': { en: 'CHAMPIONS! TITLE SECURED!', es: '¡CAMPEONES! ¡TÍTULO CONQUISTADO!' },
   'カップ戦勝利': { en: 'CUP VICTORY', es: 'VICTORIA EN COPA' },
   'カップ戦敗退': { en: 'CUP ELIMINATION', es: 'ELIMINACIÓN EN COPA' },
+  'UCLプレーオフ決定': { en: 'UCL PLAY-OFF DRAW SET', es: 'CRUCES DE PLAY-OFFS UCL' },
+  'UELプレーオフ決定': { en: 'UEL PLAY-OFF DRAW SET', es: 'CRUCES DE PLAY-OFFS UEL' },
+  'UECLプレーオフ決定': { en: 'UECL PLAY-OFF DRAW SET', es: 'CRUCES DE PLAY-OFFS UECL' },
+  'UCLラウンド16進出': { en: 'UCL ROUND OF 16 QUALIFIED', es: 'CLASIFICADO A OCTAVOS UCL' },
+  'UELラウンド16進出': { en: 'UEL ROUND OF 16 QUALIFIED', es: 'CLASIFICADO A OCTAVOS UEL' },
+  'UECLラウンド16進出': { en: 'UECL ROUND OF 16 QUALIFIED', es: 'CLASIFICADO A OCTAVOS UECL' },
   '新体制始動': { en: 'NEW ERA BEGINS', es: 'NUEVA ETAPA' },
+  '新体制発足': { en: 'NEW ERA BEGINS', es: 'NUEVA ETAPA' },
+  '緊急就任': { en: 'MID-SEASON APPOINTMENT', es: 'FICHAJE DE EMERGENCIA' },
+  '新監督就任': { en: 'NEW MANAGER APPOINTED', es: 'NUEVO ENTRENADOR' },
+  '監督電撃就任': { en: 'NEW MANAGER APPOINTED', es: 'NUEVO ENTRENADOR' },
+  '電撃辞任': { en: 'MANAGER RESIGNATION', es: 'DIMISIÓN DEL TÉCNICO' },
   '就任会見': { en: 'UNVEILING PRESSER', es: 'PRESENTACIÓN' },
   '代表監督オファー': { en: 'NATIONAL TEAM OFFER', es: 'OFERTA DE SELECCIÓN' },
   '代表監督会見': { en: 'NATIONAL MANAGER PRESSER', es: 'RUEDA DE PRENSA' },
@@ -404,6 +427,7 @@ const BRACKET_TAG_DICT: Record<string, LocalizedTuple> = {
   '緊急速報': { en: 'URGENT MEDICAL UPDATE', es: 'URGENTE' },
   '戦列復帰': { en: 'INJURY RECOVERY', es: 'ALTA MÉDICA' },
   '現役引退表明': { en: 'RETIREMENT ANNOUNCED', es: 'ANUNCIO DE RETIRADA' },
+  '現役引退': { en: 'RETIREMENT', es: 'RETIRADA' },
   '自動交代': { en: 'AUTO-SUB', es: 'CAMBIO AUTOMÁTICO' },
   '戦術交代': { en: 'TACTICAL SUB', es: 'CAMBIO TÁCTICO' },
   '警告': { en: 'BOARD WARNING', es: 'ADVERTENCIA' },
@@ -427,7 +451,83 @@ const BRACKET_TAG_DICT: Record<string, LocalizedTuple> = {
   '断固拒否': { en: 'BID REJECTED', es: 'OFERTA RECHAZADA' },
   '大型増資': { en: 'CAPITAL INJECTION', es: 'AMPLIACIÓN DE CAPITAL' },
   'メディア会見': { en: 'PRESS CONFERENCE', es: 'RUEDA DE PRENSA' },
+  '公式会見': { en: 'OFFICIAL PRESSER', es: 'RUEDA DE PRENSA OFICIAL' },
+  '記者会見': { en: 'PRESS CONFERENCE', es: 'RUEDA DE PRENSA' },
+  '現地報道': { en: 'LOCAL REPORT', es: 'PRENSA LOCAL' },
+  '戦術の波紋': { en: 'TACTICAL FALLOUT', es: 'POLÉMICA TÁCTICA' },
   '注目対決': { en: 'KEY CLASH', es: 'DUELO CLAVE' }
+};
+
+const EXACT_TEXT_DICT: Record<string, LocalizedTuple> = {
+  // Club Vision titles & descriptions
+  '1部自動昇格の達成': { en: 'Achieve Automatic 1st Division Promotion', es: 'Lograr el Ascenso Automático a Primera' },
+  '2部リーグで上位2位以内に入り、来季のトップリーグ自動昇格権を確定させる。': { en: 'Finish inside the top 2 in the second division to secure automatic promotion.', es: 'Terminar entre los 2 primeros en segunda división para lograr el ascenso directo.' },
+  '国内カップ戦での1部撃破（ベスト16以上）': { en: 'Domestic Cup Run (Round of 16+)', es: 'Copa Nacional (Octavos de Final o más)' },
+  '1部昇格初年度の確実な残留': { en: 'Secure Top-Flight Survival', es: 'Asegurar la Permanencia en Primera' },
+  'トップリーグ中位〜上位への定着': { en: 'Establish Upper Mid-Table Status', es: 'Consolidarse en la Mitad Alta' },
+  '昇格プレーオフ進出または上位フィニッシュ': { en: 'Promotion Play-off Push', es: 'Luchar por el Play-off de Ascenso' },
+  '2〜3年以内での1部昇格達成': { en: 'Win 1st Division Promotion Within 2–3 Seasons', es: 'Lograr el Ascenso en 2–3 Temporadas' },
+  '健全な財政基盤とアカデミー強化': { en: 'Financial Sustainability & Youth Development', es: 'Sostenibilidad Financiera y Cantera' },
+  '国内リーグ優勝の達成': { en: 'Win the Domestic League Title', es: 'Ganar el Título de Liga' },
+  'ACLエリート出場権の確保': { en: 'Qualify for ACL Elite', es: 'Clasificar a la ACL Elite' },
+  'UEFAチャンピオンズリーグでの躍進': { en: 'Deep UEFA Champions League Run', es: 'Gran Campaña en UEFA Champions League' },
+  '主要タイトル複数冠（2冠以上）の獲得': { en: 'Win Multiple Major Trophies (2+)', es: 'Conquistar Doblete o Múltiples Títulos' },
+  'J1トップ3進出とACLE出場権獲得': { en: 'Finish J1 Top 3 & Qualify for ACLE', es: 'Top 3 en J1 y Clasificación ACLE' },
+  'CL出場権（リーグ4位以内）の獲得': { en: 'Top 4 Finish & UCL Qualification', es: 'Top 4 y Clasificación a UCL' },
+  '国内カップ戦でのタイトル獲得': { en: 'Win the Domestic Cup', es: 'Ganar la Copa Nacional' },
+  'リーグタイトルへの本格挑戦': { en: 'Genuine League Title Challenge', es: 'Lucha Real por el Título de Liga' },
+  'トップリーグ残留の早期確定': { en: 'Early Top-Flight Survival Confirmation', es: 'Sellar la Permanencia con Antelación' },
+  'リーグ1桁順位（トップ10進出）': { en: 'Single-Digit League Finish (Top 10)', es: 'Terminar en el Top 10 de Liga' },
+  'UEFAチャンピオンズリーグ出場': { en: 'UEFA Champions League Qualification', es: 'Clasificación a UEFA Champions League' },
+  '欧州カップ戦出場権獲得': { en: 'European Competition Qualification', es: 'Plaza en Competición Europea' },
+  'リーグ1桁順位確保': { en: 'Top-Half / Top-10 League Finish', es: 'Terminar entre los 10 Primeros' },
+  // Front Office categories & templates
+  '1. 移籍・補強': { en: '1. Transfers & Recruitment', es: '1. Fichajes y Refuerzos' },
+  '2. 財政・契約': { en: '2. Finance & Contracts', es: '2. Finanzas y Contratos' },
+  '3. スカッド・選手相談': { en: '3. Squad & Player Welfare', es: '3. Plantilla y Jugadores' },
+  '4. 成績・目標': { en: '4. Results & Objectives', es: '4. Resultados y Objetivos' },
+  '5. クラブ施設・運営': { en: '5. Facilities & Operations', es: '5. Instalaciones y Club' },
+  '6. 監督の意見・対応': { en: '6. Manager Opinions & Issues', es: '6. Opinión del Técnico' },
+  '弱点ポジションの即戦力補強リストを要請する': { en: 'Request immediate reinforcement shortlist for weak positions', es: 'Solicitar lista de refuerzos inmediatos para puestos débiles' },
+  '次回移籍市場に向けた弱点ポジションの事前リストアップを依頼する': { en: 'Request early scouting shortlist for the next transfer window', es: 'Solicitar lista previa de objetivos para el próximo mercado' },
+  'クラブの中長期補強方針（即戦力優先 vs 若手発掘重視）をすり合わせる': { en: 'Align medium/long-term transfer strategy (proven stars vs youth)', es: 'Alinear estrategia de fichajes (rendimiento inmediato vs jóvenes)' },
+  '現在の移籍予算・週給枠・売却余地の詳細報告を求める': { en: 'Request detailed report on transfer budget, wage cap, and sales', es: 'Solicitar informe de presupuesto de fichajes y masa salarial' },
+  '選手売却による資金捻出・給与構造健全化の提案を受ける': { en: 'Receive proposals to raise funds & streamline wage structure', es: 'Recibir propuestas para recaudar fondos y sanear salarios' },
+  '移籍予算の一部を週給予算枠へ再配分（契約延長・高年俸対応）する': { en: 'Reallocate transfer funds into weekly wage budget', es: 'Reasignar parte del presupuesto de fichajes al margen salarial' },
+  'ボードへ補強予算・運営資金の追加支援を打診する': { en: 'Request additional transfer & operating funds from the Board', es: 'Solicitar fondos adicionales de fichajes a la Directiva' },
+  'チーム全体の契約バランスと主力コアの評価を確認する': { en: 'Review overall squad contract balance and core player status', es: 'Revisar el equilibrio contractual de la plantilla y titulares' },
+  '若手選手・ユース出身株のトップチーム起用と成長見込みを確認する': { en: 'Review first-team integration & upside for youth prospects', es: 'Evaluar proyección y minutos de canteranos en el primer equipo' },
+  '順調なチーム成績に対するボード評価と目標ラインを確認する': { en: 'Check Board evaluation and seasonal objective benchmarks', es: 'Confirmar valoración de la Directiva y objetivos de temporada' },
+  '直近の試合結果と取締役会の信頼度について協議する': { en: 'Discuss recent results and current Board confidence', es: 'Analizar resultados recientes y confianza de la Directiva' },
+  '戦術スタイルと現有戦力の噛み合わせについて強化部の分析を求める': { en: 'Ask Sporting Dept. for tactical fit assessment with current squad', es: 'Pedir análisis deportivo sobre encaje táctico de la plantilla' },
+  '今後1ヶ月の勝ち点ノルマとファン期待値の推移を確認する': { en: 'Review next month points target and supporter expectations', es: 'Revisar meta de puntos del próximo mes y expectativas' },
+  '過密日程に備えたメディカル・リカバリー体制の強化を要請する': { en: 'Request medical & recovery upgrades for congested fixtures', es: 'Solicitar mejoras médicas y de recuperación ante calendario exigente' },
+  'スカウト網の重点ターゲット地域・年代の再設定を行う': { en: 'Realign scouting priority regions and target age profiles', es: 'Reajustar regiones prioritarias y edades objetivo del ojeo' },
+  '練習設備・分析スタッフおよびユース育成インフラの改善を提案する': { en: 'Propose upgrades to training grounds, analysts & youth academy', es: 'Proponer mejoras en campos de entrenamiento, análisis y cantera' },
+  '規律・カード累積リスクとロッカールーム統制の確認を行う': { en: 'Review discipline, suspension risks & dressing room control', es: 'Revisar disciplina, riesgo de sanciones y control del vestuario' },
+  '監督としてクラブ強化・日程運営に対する正式な意見を伝える': { en: 'Share formal manager feedback on recruitment and scheduling', es: 'Transmitir opinión formal sobre planificación deportiva y calendario' },
+  // Unexpected events choices
+  'A: 次の試合での先発起用を約束する': { en: 'A: Promise a starting spot in the next match', es: 'A: Prometer titularidad en el próximo partido' },
+  'B: 「ポジションは実力と練習態度で勝ち取るものだ」と説く': { en: 'B: Explain that places are earned through merit and training', es: 'B: Recordar que el puesto se gana entrenando y compitiendo' },
+  'C: 「納得できないなら移籍の道も検討する」と突き放す': { en: 'C: Tell them a transfer can be considered if unhappy', es: 'C: Advertir que puede buscar salida si no acepta su rol' },
+  'A: 次節のトップチームベンチ入りを即決する': { en: 'A: Promote immediately to the matchday bench', es: 'A: Convocarlo de inmediato al banquillo del primer equipo' },
+  'B: 「焦らずじっくり基礎を固めよう」と慎重に指導する': { en: 'B: Advise steady fundamentals without rushing', es: 'B: Pedir calma y consolidar fundamentos paso a paso' },
+  'A: 自分たちのスタイルを信じ、微調整にとどめて正面突破を図る': { en: 'A: Trust our philosophy with minor adjustments', es: 'A: Confiar en nuestra idea con ajustes menores' },
+  // Transfer interview stances
+  '関心を認め能力を高く評価する': { en: 'Acknowledge interest and praise the player', es: 'Reconocer interés y elogiar al jugador' },
+  'メディアの見出しを明確に否定する': { en: 'Firmly deny the media rumors', es: 'Desmentir tajantemente los rumores' },
+  '多くのスカウト候補の一人としてかわす': { en: 'Deflect as one of many scouted targets', es: 'Desviar el tema como un objetivo más' },
+  '交渉の詳細はノーコメントを貫く': { en: 'Stay tight-lipped on negotiation details', es: 'Evitar comentarios sobre negociaciones' },
+  '順調な進展を認め、早期合流への期待を語る': { en: 'Confirm positive progress toward arrival', es: 'Confirmar avances positivos hacia el fichaje' },
+  '正式サインまで油断せず慎重に進めると述べる': { en: 'Urge patience until paperwork is signed', es: 'Pedir cautela hasta firmar el contrato' },
+  '相手クラブと選手代理人の協力に感謝する': { en: 'Thank the selling club and agent', es: 'Agradecer la colaboración de club y agente' },
+  '正式発表前の詳細言及は避ける': { en: 'Decline specifics ahead of official announcement', es: 'Evitar detalles antes del anuncio oficial' },
+  '選手を高く評価し適合性を語る': { en: 'Praise player quality and tactical fit', es: 'Elogiar la calidad y encaje táctico del jugador' },
+  '慎重な姿勢を示す（適性とコストを見極め中）': { en: 'Take a cautious stance on cost and fit', es: 'Mostrar cautela sobre coste y encaje' },
+  '相手クラブへの敬意を表し明言を避ける': { en: 'Show respect to current club and decline comment', es: 'Mostrar respeto al club dueño sin dar pistas' },
+  '現有戦力への信頼を強調し噂を否定する': { en: 'Back current squad and dismiss rumors', es: 'Respaldar a la plantilla actual y negar rumores' },
+  // NT interview common answers
+  '戦術適合とコンディションを最優先した': { en: 'Prioritized tactical fit and peak fitness', es: 'Se priorizó el encaje táctico y estado físico' }
 };
 
 function hasJapanese(str: string): boolean {
@@ -513,8 +613,44 @@ const PHRASE_REPLACEMENTS: Array<[string, string, string]> = [
   ['正式な代表監督就任オファーを提示しました', 'submitted an official national team manager offer', 'presentó una oferta oficial para dirigir a la selección'],
   ['代表監督に就任', 'appointed national team manager', 'nombrado seleccionador nacional'],
   ['代表監督を辞任しました', 'stepped down as national team manager', 'dejó el cargo de seleccionador nacional'],
+  ['代表監督に就任していません。', 'You are not currently managing a national team.', 'Actualmente no diriges ninguna selección nacional.'],
   ['最新招集メンバー', 'Latest National Squad', 'Última Convocatoria'],
   ['一括更新されました', 'have been updated across all nations', 'fueron actualizados para todas las selecciones'],
+  ['国際親善試合の対戦申し込みが届いています。', 'has sent an invitation for an international friendly match.', 'ha enviado una solicitud para disputar un partido amistoso internacional.'],
+  ['異連盟強化マッチ', 'Inter-confederation Friendly', 'Amistoso Interconfederación'],
+  ['FIFAランキング近隣対決', 'Nearby FIFA Rank Matchup', 'Duelo ante rival de ranking similar'],
+  ['東京 (国立競技場)', 'Tokyo (Japan National Stadium)', 'Tokio (Estadio Nacional)'],
+  ['ロンドン (ウェンブリー)', 'London (Wembley Stadium)', 'Londres (Wembley)'],
+  ['マドリード (ベルナベウ)', 'Madrid (Santiago Bernabéu)', 'Madrid (Santiago Bernabéu)'],
+  ['パリ (スタッド・ド・フランス)', 'Paris (Stade de France)', 'París (Stade de France)'],
+  ['ミュンヘン (アリアンツ)', 'Munich (Allianz Arena)', 'Múnich (Allianz Arena)'],
+  ['ローマ (オリンピコ)', 'Rome (Stadio Olimpico)', 'Roma (Estadio Olímpico)'],
+  ['リスボン (ダ・ルス)', 'Lisbon (Estádio da Luz)', 'Lisboa (Estádio da Luz)'],
+  ['アムステルダム (ヨハン・クライフ)', 'Amsterdam (Johan Cruyff Arena)', 'Ámsterdam (Johan Cruyff Arena)'],
+  ['ブリュッセル (ボードゥアン)', 'Brussels (King Baudouin Stadium)', 'Bruselas (Estadio Rey Balduino)'],
+  ['リオデジャネイロ (マラカナン)', 'Rio de Janeiro (Maracanã)', 'Río de Janeiro (Maracaná)'],
+  ['ブエノスアイレス (モヌメンタル)', 'Buenos Aires (El Monumental)', 'Buenos Aires (El Monumental)'],
+  ['ニューヨーク (メットライフ)', 'New York (MetLife Stadium)', 'Nueva York (MetLife Stadium)'],
+  ['メキシコシティ (アステカ)', 'Mexico City (Estadio Azteca)', 'Ciudad de México (Estadio Azteca)'],
+  ['ソウル (ワールドカップ競技場)', 'Seoul (World Cup Stadium)', 'Seúl (Estadio Mundialista)'],
+  ['シドニー (アコー)', 'Sydney (Accor Stadium)', 'Sídney (Accor Stadium)'],
+  ['カサブランカ', 'Casablanca', 'Casablanca'],
+  ['バランキージャ', 'Barranquilla', 'Barranquilla'],
+  ['モンテビデオ (センテナリオ)', 'Montevideo (Estadio Centenario)', 'Montevideo (Estadio Centenario)'],
+  ['ザグレブ', 'Zagreb', 'Zagreb'],
+  ['イスタンブール', 'Istanbul', 'Estambul'],
+  ['バーゼル', 'Basel', 'Basilea'],
+  ['コペンハーゲン', 'Copenhagen', 'Copenhague'],
+  ['トロント', 'Toronto', 'Toronto'],
+  ['ダカール', 'Dakar', 'Dakar'],
+  ['ラゴス', 'Lagos', 'Lagos'],
+  ['カイロ', 'Cairo', 'El Cairo'],
+  ['ナショナルスタジアム', 'National Stadium', 'Estadio Nacional'],
+  ['負傷中のため招集できません。', 'is currently injured and cannot be called up.', 'está lesionado y no puede ser convocado.'],
+  ['クラブ・学業公式日程の都合により招集できません。', 'is unavailable due to club/school official schedule commitments.', 'no está disponible por compromisos oficiales de club/académicos.'],
+  ['他国代表に確定しているため招集できません。', 'is cap-tied to another national team.', 'ya está comprometido con otra selección nacional.'],
+  ['現役引退済みのため招集できません。', 'has retired and cannot be called up.', 'se ha retirado y no puede ser convocado.'],
+  ['現在の状態では代表招集できません。', 'is currently unavailable for international selection.', 'no está disponible para la convocatoria.'],
   ['組み合わせ抽選会が実施されました', 'official draw has been completed', 'se realizó el sorteo oficial'],
   ['ラウンド16の対戦カードが正式決定', 'Round of 16 matchups officially confirmed', 'Cruces de Octavos de Final confirmados'],
   ['決勝トーナメントプレーオフ', 'Knockout Phase Play-offs', 'Play-offs de Eliminatoria'],
@@ -658,6 +794,9 @@ const WORD_FALLBACK_DICT: Array<[string, string, string]> = [
   ['クラブ', 'Club', 'Club'],
   ['チーム', 'Team', 'Equipo'],
   ['代表', 'National Team', 'Selección'],
+  // Additional keywords for fallback cleanup
+  ['契約期間残り', 'Contract remaining ', 'Contrato restante '],
+  ['代表', 'National Team', 'Selección'],
   ['勝利', 'Victory', 'Victoria'],
   ['引き分け', 'Draw', 'Empate'],
   ['敗戦', 'Defeat', 'Derrota'],
@@ -680,6 +819,26 @@ const WORD_FALLBACK_DICT: Array<[string, string, string]> = [
   ['交渉', 'Negotiation', 'Negociación'],
   ['合意', 'Agreed', 'Acuerdo'],
   ['決定', 'Confirmed', 'Confirmado'],
+  ['確定', 'Confirmed', 'Confirmado'],
+  ['閉幕', 'Closed', 'Cerrado'],
+  ['突破', 'Advanced', 'Clasificado'],
+  ['進出', 'Qualified', 'Clasificado'],
+  ['敗退', 'Eliminated', 'Eliminado'],
+  ['招聘', 'Appointed', 'Fichado'],
+  ['就任', 'Appointed', 'Nombrado'],
+  ['退任', 'Stepped Down', 'Dejó el cargo'],
+  ['辞任', 'Resigned', 'Dimitió'],
+  ['解除', 'Terminated', 'Rescindido'],
+  ['打診', 'Approach', 'Consulta'],
+  ['到着', 'Arrived', 'Recibida'],
+  ['合流', 'Joined', 'Incorporado'],
+  ['要求', 'Requested', 'Exige'],
+  ['要請', 'Requested', 'Solicita'],
+  ['相談', 'Discuss', 'Consultar'],
+  ['協議', 'Discuss', 'Debatir'],
+  ['報告', 'Report', 'Informe'],
+  ['約束', 'Promised', 'Prometido'],
+  ['達成', 'Achieved', 'Logrado'],
   ['噂', 'Rumor', 'Rumor'],
   ['注目', 'Featured', 'Destacado'],
   ['分析', 'Analysis', 'Análisis'],
@@ -708,6 +867,7 @@ const WORD_FALLBACK_DICT: Array<[string, string, string]> = [
   ['登録', 'Registered', 'Inscrito'],
   ['開始', 'Start', 'Inicio'],
   ['終了', 'End', 'Fin'],
+  ['続行', 'Continue', 'Continúa'],
   ['未定', 'TBD', 'Por definir'],
   ['なし', 'None', 'Ninguno'],
   ['不明', 'Unknown', 'Desconocido']
@@ -718,6 +878,7 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
   let text = String(raw);
 
   // Fast exact checks across known dictionaries
+  if (EXACT_TEXT_DICT[text]) return EXACT_TEXT_DICT[text][lang];
   if (COMPETITION_DICT[text]) return COMPETITION_DICT[text][lang];
   if (NATIONALITY_DICT[text]) return NATIONALITY_DICT[text][lang];
   if (PLAYSTYLE_DICT[text]) return PLAYSTYLE_DICT[text][lang];
@@ -727,7 +888,20 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
 
   if (!hasJapanese(text)) return text;
 
-  // 1. Structural bracket tags 【...】
+  // 1. Extract leading bracket tag 【...】 so sentence regexes can match cleanly from ^
+  let prefixTag = '';
+  text = text.replace(/^【([^】]+)】\s*/, (_m, inner: string) => {
+    const trimmed = inner.trim();
+    const translated = BRACKET_TAG_DICT[trimmed]
+      ? BRACKET_TAG_DICT[trimmed][lang]
+      : COMPETITION_DICT[trimmed]
+        ? COMPETITION_DICT[trimmed][lang]
+        : localizeDynamicText(trimmed, lang);
+    prefixTag = `[${translated}] `;
+    return '';
+  });
+
+  // Translate any additional inline 【...】 tags
   text = text.replace(/【([^】]+)】/g, (_m, inner: string) => {
     const trimmed = inner.trim();
     if (BRACKET_TAG_DICT[trimmed]) {
@@ -739,8 +913,287 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
     return `[${localizeDynamicText(trimmed, lang)}] `;
   });
 
-  // 2. Common structured match/transfer/injury/SNS full-sentence regexes
-  // Match result headline/body: e.g. "Arsenal 2-1 Chelsea" or "...は 2-1 で決着しました。"
+  // 2. Full-sentence structured regexes BEFORE partial replacements
+  // Transfers (Permanent / Rival / Free Agent / Loan / Dev Loan / Buy Option / Pending / Loan Return / Offer)
+  text = text.replace(
+    /^(.+?)が(?:宿敵)?([^へ\s][^へ]*?)へ(?:完全移籍|電撃加入)！移籍金(€[0-9.]+M).*/,
+    (_m, pName, club, fee) =>
+      lang === 'en'
+        ? `${pName.trim()} completes permanent transfer to ${club.trim()} for ${fee}!`
+        : `¡${pName.trim()} ficha de forma definitiva por ${club.trim()} por ${fee}!`
+  );
+  text = text.replace(
+    /^(.+?)が([^へ]+?)へ1年間のレンタル移籍で合意.*/,
+    (_m, pName, club) =>
+      lang === 'en'
+        ? `${pName.trim()} agrees to join ${club.trim()} on a 1-year loan deal.`
+        : `${pName.trim()} acuerda su cesión por una temporada al ${club.trim()}.`
+  );
+  text = text.replace(
+    /^(?:若手有望株)?(.+?)が([^へ]+?)へ期限付き移籍加入！.*/,
+    (_m, pName, club) =>
+      lang === 'en'
+        ? `${pName.trim()} joins ${club.trim()} on loan!`
+        : `¡${pName.trim()} se une cedido al ${club.trim()}!`
+  );
+  text = text.replace(
+    /^(.+?)が([^へ]+?)へ加入！買取OP\s*(€[0-9.]+M).*/,
+    (_m, pName, club, fee) =>
+      lang === 'en'
+        ? `${pName.trim()} joins ${club.trim()} on loan with a ${fee} buy option!`
+        : `¡${pName.trim()} llega al ${club.trim()} con opción de compra de ${fee}!`
+  );
+  text = text.replace(
+    /^(.+?)が世界的名手(.+?)と契約！移籍金ゼロ.*/,
+    (_m, club, pName) =>
+      lang === 'en'
+        ? `${club.trim()} sign free agent superstar ${pName.trim()} on a €0 deal!`
+        : `¡${club.trim()} ficha libre a la estrella ${pName.trim()} a coste cero!`
+  );
+  text = text.replace(
+    /^(.+?)から(.+?)への獲得打診が到着！.*/,
+    (_m, buyer, player) =>
+      lang === 'en'
+        ? `Transfer bid received from ${buyer.trim()} for ${player.trim()}!`
+        : `¡Llegó una oferta de ${buyer.trim()} por ${player.trim()}!`
+  );
+  text = text.replace(
+    /^(.+?)が期限付き移籍期間満了に伴い(.+?)へ復帰.*/,
+    (_m, player, club) =>
+      lang === 'en'
+        ? `${player.trim()} returns to ${club.trim()} following loan expiration.`
+        : `${player.trim()} regresa al ${club.trim()} tras finalizar su cesión.`
+  );
+  text = text.replace(
+    /^内定の(.+?)が(.+?)へ合流！.*/,
+    (_m, player, club) =>
+      lang === 'en'
+        ? `Pre-agreed signing ${player.trim()} officially links up with ${club.trim()}!`
+        : `¡El fichaje acordado ${player.trim()} se incorpora al ${club.trim()}!`
+  );
+  text = text.replace(
+    /^移籍市場閉幕まで残り(\d+)時間！.*/,
+    (_m, hrs) =>
+      lang === 'en'
+        ? `Only ${hrs} hour(s) remaining until the Transfer Window closes!`
+        : `¡Solo quedan ${hrs} hora(s) para el cierre del mercado!`
+  );
+  text = text.replace(
+    /^白熱のデッドラインデイが終了！全移籍ウィンドウがクローズ.*/,
+    () =>
+      lang === 'en'
+        ? `Dramatic Deadline Day concludes — all transfer windows are now closed.`
+        : `Finaliza un intenso Día de Cierre — todas las ventanas quedan cerradas.`
+  );
+
+  // National team offers & appointments
+  text = text.replace(
+    /^([^\s]+)\s+([^\s]+?)代表が(.+?)監督に正式オファー！.*/,
+    (_m, flag, nat, mgr) =>
+      lang === 'en'
+        ? `${flag} ${localizeNationality(nat.trim(), 'en')} National Team submits official manager offer to ${mgr.trim()}!`
+        : `¡${flag} La selección de ${localizeNationality(nat.trim(), 'es')} ofrece el cargo a ${mgr.trim()}!`
+  );
+  text = text.replace(
+    /^(.+?)氏が([^\s]+)\s+([^\s]+?)代表監督に就任！[（(]([^）)]+)[）)].*/,
+    (_m, mgr, flag, nat, mode) => {
+      const modeStr = mode.includes('専念')
+        ? (lang === 'en' ? 'National Team Only' : 'Dedicación Exclusiva')
+        : (lang === 'en' ? 'Dual Club & NT Role' : 'Doble Cargo');
+      const natLoc = localizeNationality(nat.trim(), lang);
+      return lang === 'en'
+        ? `${mgr.trim()} appointed ${flag} ${natLoc} National Team manager (${modeStr})!`
+        : `¡${mgr.trim()} nombrado seleccionador de ${flag} ${natLoc} (${modeStr})!`;
+    }
+  );
+  text = text.replace(
+    /^(.+?)が(.+?)代表の(.+?)監督が退任.*/,
+    (_m, flag, nat, mgr) =>
+      lang === 'en'
+        ? `${mgr.trim()} steps down as ${flag} ${localizeNationality(nat.trim(), 'en')} National Team manager.`
+        : `${mgr.trim()} deja el cargo de seleccionador de ${flag} ${localizeNationality(nat.trim(), 'es')}.`
+  );
+  // National team friendly invitations & responses
+  text = text.replace(
+    /^(.+?)サッカー協会[（(]FIFA #(\d+)[）)]より、(\d{4}-\d{2}-\d{2})に(.+?)での国際親善試合の対戦申し込みが届いています。?$/,
+    (_m, nat, rank, dt, city) =>
+      lang === 'en'
+        ? `${localizeNationality(nat.trim(), 'en')} FA (FIFA #${rank}) has invited your team to an international friendly on ${dt} in ${localizeDynamicText(city.trim(), 'en')}.`
+        : `La Federación de ${localizeNationality(nat.trim(), 'es')} (FIFA #${rank}) propone un amistoso el ${dt} en ${localizeDynamicText(city.trim(), 'es')}.`
+  );
+  text = text.replace(
+    /^(.+?)代表、(\d{4}-\d{2}-\d{2})に([^\s]+)\s+(.+?)代表と対戦へ$/,
+    (_m, myNat, dt, flag, oppNat) =>
+      lang === 'en'
+        ? `${localizeNationality(myNat.trim(), 'en')} NT scheduled to face ${flag} ${localizeNationality(oppNat.trim(), 'en')} on ${dt}`
+        : `${localizeNationality(myNat.trim(), 'es')} jugará ante ${flag} ${localizeNationality(oppNat.trim(), 'es')} el ${dt}`
+  );
+  text = text.replace(
+    /^(\d{4}-\d{2}-\d{2})の([^\s]+)\s+(.+?)代表戦を受諾し、代表日程に登録しました。?$/,
+    (_m, dt, flag, oppNat) =>
+      lang === 'en'
+        ? `Accepted friendly vs ${flag} ${localizeNationality(oppNat.trim(), 'en')} on ${dt} and added to NT schedule.`
+        : `Amistoso vs ${flag} ${localizeNationality(oppNat.trim(), 'es')} del ${dt} aceptado y añadido al calendario.`
+  );
+  text = text.replace(
+    /^(.+?)代表からの親善試合オファーを辞退しました。?$/,
+    (_m, nat) =>
+      lang === 'en'
+        ? `Declined friendly match invitation from ${localizeNationality(nat.trim(), 'en')}.`
+        : `Rechazaste la invitación de amistoso de ${localizeNationality(nat.trim(), 'es')}.`
+  );
+  text = text.replace(
+    /^(.+?)代表との対戦申し込みを保留リストへ保存しました。?$/,
+    (_m, nat) =>
+      lang === 'en'
+        ? `Saved friendly request from ${localizeNationality(nat.trim(), 'en')} to Hold list.`
+        : `Guardaste la solicitud de amistoso de ${localizeNationality(nat.trim(), 'es')} en espera.`
+  );
+  // National Call-Up eligibility reasons
+  text = text.replace(
+    /^(.+?)は負傷中[（(]復帰予定:\s*([^/\s]+)\s*\/\s*活動開始:\s*([^）)]+)[）)]のため招集できません。?$/,
+    (_m, pName, retDate, winDate) =>
+      lang === 'en'
+        ? `${pName.trim()} is injured (Est. return: ${retDate} / Window opens: ${winDate}) and cannot be called up.`
+        : `${pName.trim()} está lesionado (Regreso: ${retDate} / Ventana: ${winDate}) y no puede ser convocado.`
+  );
+  text = text.replace(
+    /^条件付き招集可[（(]活動前復帰予定:\s*([^）)]+)[）)]$/,
+    (_m, retDate) =>
+      lang === 'en'
+        ? `Conditional call-up allowed (Expected fit by ${retDate})`
+        : `Convocatoria condicional (Alta médica prevista: ${retDate})`
+  );
+  text = text.replace(
+    /^(.+?)は国際試合出場停止中[（(]残(\d+)試合[）)]のため招集できません。?$/,
+    (_m, pName, rem) =>
+      lang === 'en'
+        ? `${pName.trim()} is suspended for international competition (${rem} match(es) left) and cannot be called up.`
+        : `${pName.trim()} está sancionado para partidos internacionales (${rem} partido(s)) y no puede ser convocado.`
+  );
+  // FIFA ranking batch news
+  text = text.replace(
+    /^(.+?)終了・全(\d+)ヶ国のポイント公式確定$/,
+    (_m, winLbl, cnt) =>
+      lang === 'en'
+        ? `${localizeDynamicText(winLbl.trim(), 'en')} Concluded — Official Points Confirmed for ${cnt} Nations`
+        : `${localizeDynamicText(winLbl.trim(), 'es')} finalizada — Puntos oficiales confirmados (${cnt} países)`
+  );
+  text = text.replace(
+    /^(.+?)[（(](\d{4}-\d{2}-\d{2})〜(\d{4}-\d{2}-\d{2})[）)]のメンバー発表時期が迫る$/,
+    (_m, winLbl, s, e) =>
+      lang === 'en'
+        ? `Squad announcement approaching for ${localizeDynamicText(winLbl.trim(), 'en')} (${s}–${e})`
+        : `Se acerca el anuncio de lista para ${localizeDynamicText(winLbl.trim(), 'es')} (${s}–${e})`
+  );
+
+  // Manager / Board news
+  text = text.replace(
+    /^(.+?)、新指揮官に(.+?)氏の就任を発表！.*/,
+    (_m, club, mgr) =>
+      lang === 'en'
+        ? `${club.trim()} officially announce ${mgr.trim()} as their new manager!`
+        : `¡${club.trim()} anuncia oficialmente a ${mgr.trim()} como nuevo entrenador!`
+  );
+  text = text.replace(
+    /^(.+?)、シーズン途中での再建を託し(.+?)監督を招聘！.*/,
+    (_m, club, mgr) =>
+      lang === 'en'
+        ? `${club.trim()} appoint ${mgr.trim()} mid-season to lead club turnaround!`
+        : `¡${club.trim()} ficha a ${mgr.trim()} a mitad de temporada para revertir el rumbo!`
+  );
+  text = text.replace(
+    /^泥沼の(\d+)戦未勝利[：:](.+?)理事会、(.+?)監督へ早期改善を要求.*/,
+    (_m, n, club, mgr) =>
+      lang === 'en'
+        ? `Board demands swift improvement from ${mgr.trim()} after ${n}-match winless run at ${club.trim()}.`
+        : `La directiva de ${club.trim()} exige una reacción inmediata a ${mgr.trim()} tras ${n} partidos sin ganar.`
+  );
+  text = text.replace(
+    /^(.+?)、成績不振を理由に(.+?)監督との契約を正式解除.*/,
+    (_m, club, mgr) =>
+      lang === 'en'
+        ? `${club.trim()} part ways with manager ${mgr.trim()} following poor run of form.`
+        : `${club.trim()} destituye a ${mgr.trim()} debido a la mala racha de resultados.`
+  );
+
+  // Cups, PK & Match logs
+  text = text.replace(
+    /^PK戦\s*\(([^)]+)\)\s*により(.+?)の勝利が決定！.*/,
+    (_m, score, club) =>
+      lang === 'en'
+        ? `${club.trim()} triumph in the penalty shootout (${score.trim()})!`
+        : `¡${club.trim()} se impone en la tanda de penaltis (${score.trim()})!`
+  );
+  text = text.replace(
+    /^(.+?)が2戦合計\s*(\d+\s*-\s*\d+)\s*で突破決定！.*/,
+    (_m, club, agg) =>
+      lang === 'en'
+        ? `${club.trim()} advance on aggregate (${agg})!`
+        : `¡${club.trim()} avanza con un global de ${agg}!`
+  );
+  text = text.replace(
+    /リーグフェーズ9位〜24位による運命の対戦カードが確定！.*/,
+    () =>
+      lang === 'en'
+        ? `League Phase 9th–24th Knockout Play-off ties are officially locked in!`
+        : `¡Cruces confirmados del Play-off entre el 9.º y el 24.º de la Fase Liga!`
+  );
+  text = text.replace(
+    /🔄 選手交代:\s*OUT:\s*(.+?)\s*➔\s*IN:\s*(.+)/,
+    (_m, outP, inP) =>
+      lang === 'en'
+        ? `🔄 Substitution: OUT: ${outP.trim()} ➔ IN: ${inP.trim()}`
+        : `🔄 Cambio: SALE: ${outP.trim()} ➔ ENTRA: ${inP.trim()}`
+  );
+  text = text.replace(
+    /🔄 負傷交代\s*\((\d+)分\):\s*OUT:\s*(.+?)\s*\(負傷退場・全治(\d+)日\)\s*➔\s*IN:\s*(.+)/,
+    (_m, min, outP, days, inP) =>
+      lang === 'en'
+        ? `🔄 Injury Sub (${min}'): OUT: ${outP.trim()} (Est. ${days}d out) ➔ IN: ${inP.trim()}`
+        : `🔄 Cambio por Lesión (${min}'): SALE: ${outP.trim()} (~${days} días) ➔ ENTRA: ${inP.trim()}`
+  );
+  text = text.replace(
+    /🚑 負傷退場\s*\((\d+)分\):\s*(.+?)が負傷によりピッチを去りました[（(]交代枠なし・(\d+)名で試合続行[）)]/,
+    (_m, min, pName, rem) =>
+      lang === 'en'
+        ? `🚑 Injured Off (${min}'): ${pName.trim()} forced off injured (no subs left — continuing with ${rem} men)`
+        : `🚑 Lesión (${min}'): ${pName.trim()} abandona el campo lesionado (sin cambios — sigue con ${rem})`
+  );
+  text = text.replace(
+    /^(.+?)痛手！(.+?)が練習中に負傷離脱（全治約(\d+)日）.*/,
+    (_m, club, pName, days) =>
+      lang === 'en'
+        ? `Blow for ${club.trim()}! ${pName.trim()} ruled out in training (~${days} days).`
+        : `¡Malas noticias para ${club.trim()}! ${pName.trim()} cae lesionado (~${days} días de baja).`
+  );
+
+  // International window label: e.g. "2026年9〜10月 国際Aマッチウィーク"
+  text = text.replace(
+    /^(\d{4})年(\d+(?:〜\d+)?)月\s*国際Aマッチウィーク$/,
+    (_m, yr, mo) =>
+      lang === 'en'
+        ? `${yr} (${mo.replace('〜', '–')}) International Break`
+        : `Fecha FIFA ${yr} (mes ${mo.replace('〜', '–')})`
+  );
+
+  // Front office dynamic templates
+  text = text.replace(
+    /^出場機会の少ない選手[（(](.+?)ら?[）)]の売却・移籍リスト登録を相談する$/,
+    (_m, pName) =>
+      lang === 'en'
+        ? `Discuss selling or transfer-listing fringe players (e.g. ${pName.replace(/ら$/, '').trim()})`
+        : `Analizar venta o lista de transferibles para suplentes (ej. ${pName.replace(/ら$/, '').trim()})`
+  );
+  text = text.replace(
+    /^若手[（(](.+?)[）)]のレンタル移籍による武者修行を提案する$/,
+    (_m, pName) =>
+      lang === 'en'
+        ? `Propose loan move for youth talent ${pName.trim()}`
+        : `Proponer cesión para el joven ${pName.trim()}`
+  );
+
+  // Match result headline/body: e.g. "...が行われ、Arsenal vs Chelseaは 2 - 1 で決着しました。"
   text = text.replace(
     /^(.+?)が行われ、(.+?) vs (.+?)は\s*(\d+)\s*-\s*(\d+)\s*で決着しました。?$/,
     (_m, comp, home, away, hs, as) =>
@@ -779,9 +1232,11 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
   text = text.replace(/(\d+)分後/g, (_m, n) => (lang === 'en' ? `${n}m ago` : `hace ${n} min`));
   text = text.replace(/(\d+)時間後/g, (_m, n) => (lang === 'en' ? `${n}h ago` : `hace ${n} h`));
 
-  // Numeric suffixes
+  // Numeric suffixes & match minutes
+  text = text.replace(/(\d+)分(?![間後])/g, (_m, n) => `${n}'`);
   text = text.replace(/(\d+)歳/g, (_m, n) => (lang === 'en' ? `${n} yrs` : `${n} años`));
   text = text.replace(/(\d+)日/g, (_m, n) => (lang === 'en' ? `${n} days` : `${n} días`));
+  text = text.replace(/(\d+)時間/g, (_m, n) => (lang === 'en' ? `${n}h` : `${n} h`));
   text = text.replace(/(\d+)試合/g, (_m, n) => (lang === 'en' ? `${n} matches` : `${n} partidos`));
   text = text.replace(/(\d+)戦(\d+)勝(\d+)分(\d+)敗/g, (_m, m, w, d, l) =>
     lang === 'en' ? `${m}P ${w}W-${d}D-${l}L` : `${m}PJ ${w}V-${d}E-${l}D`
@@ -790,12 +1245,16 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
     lang === 'en' ? `${w}W-${d}D-${l}L` : `${w}V-${d}E-${l}D`
   );
   text = text.replace(/(\d+)名/g, (_m, n) => (lang === 'en' ? `${n} players` : `${n} jugadores`));
-  text = text.replace(/(\d+)位/g, (_m, n) => (lang === 'en' ? `#${n}` : `#${n}`));
+  text = text.replace(/(\d+)位/g, (_m, n) => `#${n}`);
   text = text.replace(/第(\d+)節/g, (_m, n) => (lang === 'en' ? `Matchday ${n}` : `Jornada ${n}`));
   text = text.replace(/第(\d+)戦/g, (_m, n) => (lang === 'en' ? `Leg ${n}` : `Partido ${n}`));
   text = text.replace(/(\d+)年/g, (_m, n) => `${n}`);
 
-  // 3. Apply all dictionaries (longest match first order already structured)
+  if (!hasJapanese(text)) {
+    return cleanSpacing(text);
+  }
+
+  // 3. Apply all dictionaries
   for (const [ja, loc] of Object.entries(COMPETITION_DICT)) {
     if (text.includes(ja)) text = text.split(ja).join(loc[lang]);
   }
@@ -822,7 +1281,7 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
   }
 
   if (!hasJapanese(text)) {
-    return cleanSpacing(text);
+    return cleanSpacing(prefixTag + text);
   }
 
   // 4. Granular fallback word-level replacement + punctuation normalization
@@ -846,10 +1305,10 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
     .replace(/・/g, ' · ')
     .replace(/／/g, ' / ')
     .replace(/〜/g, ' – ')
+    .replace(/！/g, '!')
     .replace(/→/g, ' -> ');
 
-  // 5. If isolated residual Japanese particles/kana/kanji still exist inside mixed strings,
-  // clean grammatical particles cleanly without corrupting proper names or numbers.
+  // 5. Clean residual particles & common connectors/suffixes
   if (hasJapanese(text)) {
     text = text
       .replace(/について/g, lang === 'en' ? ' regarding ' : ' sobre ')
@@ -876,11 +1335,12 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
       .replace(/しました/g, lang === 'en' ? ' completed' : ' completado')
       .replace(/しています/g, lang === 'en' ? ' ongoing' : ' en curso')
       .replace(/されました/g, lang === 'en' ? ' finalized' : ' finalizado')
+      .replace(/氏/g, '')
       .replace(/([A-Za-z0-9\])])(は|が|を|に|で|へ|と|も|の)([A-Za-z0-9\[("])/g, '$1 $3')
       .replace(/[\u3040-\u309f]+/g, ' ');
   }
 
-  return cleanSpacing(text);
+  return cleanSpacing(prefixTag + text);
 }
 
 function cleanSpacing(str: string): string {

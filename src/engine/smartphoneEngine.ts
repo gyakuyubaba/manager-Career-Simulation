@@ -35,6 +35,47 @@ const LEAGUE_LABELS: Record<string, string> = {
   'pro-league': 'ベルギー・プロ・リーグ'
 };
 
+export function syncClubRostersFromPlayers(
+  clubs: Record<string, Club>,
+  players: Record<string, Player>
+): Record<string, Club> {
+  const rebuiltPlayerIds: Record<string, string[]> = {};
+  Object.keys(clubs).forEach(cid => {
+    rebuiltPlayerIds[cid] = [];
+  });
+
+  // Preserve current club roster ordering where player.clubId still matches
+  Object.entries(clubs).forEach(([cid, club]) => {
+    if (!club || cid === 'free_agent') return;
+    const seen = new Set<string>();
+    (club.playerIds || []).forEach(pid => {
+      const p = players[pid];
+      if (p && p.clubId === cid && !seen.has(pid)) {
+        seen.add(pid);
+        rebuiltPlayerIds[cid].push(pid);
+      }
+    });
+  });
+
+  // Ensure any transferred / loaned-in / free-agent-signed players are registered on their live club
+  Object.values(players).forEach(p => {
+    if (!p || !p.clubId || p.clubId === 'free_agent') return;
+    const bucket = rebuiltPlayerIds[p.clubId];
+    if (bucket && !bucket.includes(p.id)) {
+      bucket.push(p.id);
+    }
+  });
+
+  const nextClubs: Record<string, Club> = {};
+  Object.entries(clubs).forEach(([cid, club]) => {
+    nextClubs[cid] = {
+      ...club,
+      playerIds: cid === 'free_agent' ? [] : (rebuiltPlayerIds[cid] || [])
+    };
+  });
+  return nextClubs;
+}
+
 export function ensureSmartphoneState(state: GameWorldState): GameWorldState {
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
   const initialDate = state.currentDate || '2026-07-01';
@@ -1037,19 +1078,21 @@ export function respondToManagerJobOffer(
     };
   }
 
-  // ACCEPT -> Transition manager cleanly while preserving career history, trophies, stats
-  const targetClub = withSp.clubs[offer.clubId];
-  if (!targetClub) return { state: withSp, message: '移行先クラブが見つかりません。' };
+  // ACCEPT -> Transition manager cleanly while preserving career history, trophies, stats, and transferHistory
+  const rawTargetClub = withSp.clubs[offer.clubId];
+  if (!rawTargetClub) return { state: withSp, message: '移行先クラブが見つかりません。' };
 
   const oldClubId = withSp.userClubId;
   const pastManagedClubIds = Array.from(new Set([...(withSp.pastManagedClubIds || []), ...(oldClubId ? [oldClubId] : [])]));
 
-  const updatedClubs = { ...withSp.clubs };
+  // Synchronize all club rosters strictly from live players (reflecting all completed loans & permanent deals)
+  const updatedClubs = syncClubRostersFromPlayers(withSp.clubs, withSp.players);
   if (oldClubId && updatedClubs[oldClubId]) {
     updatedClubs[oldClubId] = { ...updatedClubs[oldClubId], isUserClub: false };
   }
+  const targetClub = updatedClubs[offer.clubId];
   updatedClubs[targetClub.id] = {
-    ...updatedClubs[targetClub.id],
+    ...targetClub,
     isUserClub: true,
     transferBudget: offer.transferBudget
   };
@@ -1070,6 +1113,10 @@ export function respondToManagerJobOffer(
       ...withSp,
       userClubId: targetClub.id,
       isManagerFreeAgent: false,
+      manager: {
+        ...withSp.manager,
+        managerAppointmentDate: withSp.currentDate
+      },
       managerAppointmentDate: withSp.currentDate,
       pastManagedClubIds,
       boardConfidence: 85,
