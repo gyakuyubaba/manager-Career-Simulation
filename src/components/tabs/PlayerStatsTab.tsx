@@ -953,7 +953,9 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-lg font-bold text-white">{inspectingPlayer.name}</h3>
-                  <span className="font-mono text-xs text-slate-400">#{inspectingPlayer.shirtNumber}</span>
+                  <span className="font-mono text-xs text-slate-400">
+                    {inspectingPlayer.shirtNumber >= 1 && inspectingPlayer.shirtNumber <= 99 ? `#${inspectingPlayer.shirtNumber}` : '--'}
+                  </span>
                 </div>
                 <div className="text-xs text-slate-400 mt-0.5">
                   {state.clubs[inspectingPlayer.clubId]?.name || inspectingPlayer.clubId}

@@ -12,41 +12,104 @@ interface Props {
   className?: string;
 }
 
-export function getFatigueInfo(fatigue: number): { clamped: number; label: string; labelText: string; barColor: string; textColor: string } {
-  const clamped = Math.max(0, Math.min(100, Math.round(fatigue)));
+export interface StaminaTierInfo {
+  staminaPct: number;
+  tier: 'fresh' | 'light' | 'moderate' | 'critical';
+  barColor: string;
+  textColor: string;
+  badgeClass: string;
+}
 
-  // User specification:
-  // - 溜まってなかったら (0〜25%): 鮮やかな緑 (bg-emerald-400 / 元気・万全)
-  // - あまり溜まってなかったら (26〜50%): ライムグリーン (bg-lime-400 / 軽い疲労)
-  // - まあまあ溜まってたら (51〜74%): オレンジ・アンバー (bg-amber-400 / 疲労あり)
-  // - めっちゃ溜まってたら (75〜100%): 鮮烈な赤 (bg-rose-500 / 限界・高疲労)
-  let barColor = 'bg-emerald-400';
-  let textColor = 'text-emerald-400';
-  let labelText = '疲労なし';
+/**
+ * Remaining stamina percentage derived canonically from player or numeric fatigue (0..100).
+ */
+export function getPlayerStaminaPercent(playerOrFatigue: number | { fatigue?: number } | undefined | null): number {
+  const rawFatigue =
+    typeof playerOrFatigue === 'number'
+      ? playerOrFatigue
+      : typeof playerOrFatigue?.fatigue === 'number'
+        ? playerOrFatigue.fatigue
+        : 0;
+  const clampedFatigue = Math.max(0, Math.min(100, Math.round(rawFatigue)));
+  return Math.max(0, Math.min(100, 100 - clampedFatigue));
+}
 
-  if (clamped >= 85) {
-    barColor = 'bg-rose-500';
-    textColor = 'text-rose-400';
-    labelText = '極度の疲労';
-  } else if (clamped >= 70) {
-    barColor = 'bg-rose-500';
-    textColor = 'text-rose-400';
-    labelText = 'かなり疲労';
-  } else if (clamped >= 45) {
-    barColor = 'bg-amber-400';
-    textColor = 'text-amber-400';
-    labelText = '疲労あり';
-  } else if (clamped >= 20) {
-    barColor = 'bg-lime-400';
-    textColor = 'text-lime-400';
-    labelText = '軽い疲労';
-  } else {
-    barColor = 'bg-emerald-400';
-    textColor = 'text-emerald-400';
-    labelText = '疲労なし';
+/**
+ * Canonical 4-tier stamina color classification across all screens:
+ * - 75–100%: Green (万全 / 元気)
+ * - 50–74%: Yellow (軽疲労)
+ * - 25–49%: Orange (疲労蓄積)
+ * - <25%: Red (限界 / 危険)
+ */
+export function getStaminaTier(staminaPct: number): StaminaTierInfo {
+  const pct = Math.max(0, Math.min(100, Math.round(staminaPct)));
+  if (pct >= 75) {
+    return {
+      staminaPct: pct,
+      tier: 'fresh',
+      barColor: 'bg-emerald-500',
+      textColor: 'text-emerald-400',
+      badgeClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
+    };
   }
+  if (pct >= 50) {
+    return {
+      staminaPct: pct,
+      tier: 'light',
+      barColor: 'bg-yellow-400',
+      textColor: 'text-yellow-300',
+      badgeClass: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/35'
+    };
+  }
+  if (pct >= 25) {
+    return {
+      staminaPct: pct,
+      tier: 'moderate',
+      barColor: 'bg-orange-500',
+      textColor: 'text-orange-400',
+      badgeClass: 'bg-orange-500/15 text-orange-400 border-orange-500/35'
+    };
+  }
+  return {
+    staminaPct: pct,
+    tier: 'critical',
+    barColor: 'bg-rose-500',
+    textColor: 'text-rose-400',
+    badgeClass: 'bg-rose-500/15 text-rose-400 border-rose-500/35'
+  };
+}
 
-  return { clamped, label: labelText, labelText, barColor, textColor };
+export function getFatigueInfo(fatigue: number): {
+  clamped: number;
+  staminaRemaining: number;
+  label: string;
+  labelText: string;
+  barColor: string;
+  textColor: string;
+  tier: StaminaTierInfo['tier'];
+} {
+  const clamped = Math.max(0, Math.min(100, Math.round(fatigue || 0)));
+  const staminaRemaining = getPlayerStaminaPercent(clamped);
+  const tierInfo = getStaminaTier(staminaRemaining);
+
+  const labelText =
+    tierInfo.tier === 'fresh'
+      ? '疲労なし'
+      : tierInfo.tier === 'light'
+        ? '軽い疲労'
+        : tierInfo.tier === 'moderate'
+          ? '疲労あり'
+          : '限界・高疲労';
+
+  return {
+    clamped,
+    staminaRemaining,
+    label: labelText,
+    labelText,
+    barColor: tierInfo.barColor,
+    textColor: tierInfo.textColor,
+    tier: tierInfo.tier
+  };
 }
 
 export const FatigueGauge: React.FC<Props> = ({
@@ -59,26 +122,26 @@ export const FatigueGauge: React.FC<Props> = ({
   className = ''
 }) => {
   const { t } = useI18n();
-  const { clamped, barColor, textColor } = getFatigueInfo(fatigue);
+  const { staminaRemaining, barColor, textColor, tier } = getFatigueInfo(fatigue);
 
   const localizedLabel =
-    clamped >= 85 ? t.fatigueExhausted
-    : clamped >= 70 ? t.fatigueHigh
-    : clamped >= 45 ? t.fatigueModerate
-    : clamped >= 20 ? t.fatigueLight
-    : t.fatigueFresh;
+    tier === 'fresh'
+      ? t.fatigueFresh
+      : tier === 'light'
+        ? t.fatigueLight
+        : tier === 'moderate'
+          ? t.fatigueModerate
+          : staminaRemaining < 15
+            ? t.fatigueExhausted
+            : t.fatigueHigh;
 
-  // Remaining stamina capacity: 100 when fresh (0 fatigue), draining as fatigue grows
-  const staminaRemaining = Math.max(0, 100 - clamped);
-  const barWidth = Math.max(8, staminaRemaining);
+  const barWidth = staminaRemaining === 0 ? 0 : Math.max(6, staminaRemaining);
 
-  // Height sizing: clearly visible sleek horizontal bars
   const hClass = size === 'xs' ? 'h-2' : size === 'sm' ? 'h-2.5' : size === 'md' ? 'h-3' : 'h-3.5';
   const textClass = size === 'xs' ? 'text-[9px]' : size === 'sm' ? 'text-[10px]' : 'text-xs';
 
   return (
     <div className={`space-y-0.5 select-none ${className}`} title={`${t.remainingStaminaLabel}: ${staminaRemaining}% (${localizedLabel})`}>
-      {/* Optional header row: only if showFraction/showCondition/showLabel is explicitly requested */}
       {(showFraction || showLabel || (showCondition && condition)) && (
         <div className={`flex items-center justify-between gap-1 leading-none ${textClass}`}>
           <div className="flex items-center gap-1.5">
@@ -99,9 +162,8 @@ export const FatigueGauge: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Progress Bar Track: high-contrast dark capsule with vibrant inner gauge */}
       <div className={`w-full bg-slate-950/95 rounded-full overflow-hidden border border-slate-600/70 shadow-md ${hClass}`}>
-        <div 
+        <div
           className={`h-full rounded-full transition-all duration-300 shadow-sm ${barColor}`}
           style={{ width: `${barWidth}%` }}
         />
@@ -110,9 +172,9 @@ export const FatigueGauge: React.FC<Props> = ({
   );
 };
 
-export const ConditionDot: React.FC<{ condition: PlayerCondition; showLabel?: boolean }> = ({ 
-  condition, 
-  showLabel = false 
+export const ConditionDot: React.FC<{ condition: PlayerCondition; showLabel?: boolean }> = ({
+  condition,
+  showLabel = false
 }) => {
   const { t } = useI18n();
 

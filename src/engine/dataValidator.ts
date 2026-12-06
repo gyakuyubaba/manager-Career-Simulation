@@ -1070,12 +1070,26 @@ export function REPAIR_SAVE_DATA_INTEGRITY(
     }
   });
 
-  // 3. Repair player stats: separate any pre-season stats from official competitive stats
+  // 3. Repair player stats: separate any pre-season stats from official competitive stats (active season only)
+  const activeSeasonYear = parseInt((state.season || '2026/27').split('/')[0], 10) || 2026;
+  const activeSeasonId = state.season || `${activeSeasonYear}/${String(activeSeasonYear + 1).slice(2)}`;
+  const activeSeasonStart = `${activeSeasonYear}-07-01`;
+  const activeSeasonEnd = `${activeSeasonYear + 1}-06-30`;
+  const isCurrentSeasonFixture = (f: MatchFixture) =>
+    f.seasonId ? f.seasonId === activeSeasonId : (f.date >= activeSeasonStart && f.date <= activeSeasonEnd);
+
   const officialFinishedFixtures = repairedFixtures.filter(
-    f => f.status === 'finished' && f.competition !== 'pre-season' && f.competitionType !== 'preseason'
+    f =>
+      f.status === 'finished' &&
+      isCurrentSeasonFixture(f) &&
+      f.competition !== 'pre-season' &&
+      f.competitionType !== 'preseason'
   );
   const preseasonFinishedFixtures = repairedFixtures.filter(
-    f => f.status === 'finished' && (f.competition === 'pre-season' || f.competitionType === 'preseason')
+    f =>
+      f.status === 'finished' &&
+      isCurrentSeasonFixture(f) &&
+      (f.competition === 'pre-season' || f.competitionType === 'preseason')
   );
 
   const repairedPlayers = { ...state.players };

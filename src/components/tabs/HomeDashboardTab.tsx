@@ -29,7 +29,7 @@ import { generateClubVisionRoadmap } from '../../engine/clubVisionEngine';
 import { getUnreadSmartphoneCount } from '../../engine/smartphoneEngine';
 import { ensureTransferPolicyInterview, getPendingTransferInterviews } from '../../engine/interviewEngine';
 import { useI18n } from '../../i18n/LanguageContext';
-import { PositionPictogram, extractPositionFromText, extractScoreFromText } from '../common/FootballVisuals';
+import { PositionPictogram, extractPositionFromText, extractScoreFromText, getContrastInkColor } from '../common/FootballVisuals';
 
 interface Props {
   state: GameWorldState;
@@ -63,22 +63,24 @@ export const HomeDashboardTab: React.FC<Props> = ({
   const pendingNtInterviewsCount = (state.nationalInterviews || []).filter(i => i.status === 'pending').length;
   const unreadSmartphone = getUnreadSmartphoneCount(state);
 
-  // Next upcoming user club fixture
+  // Next upcoming user club fixture (chronologically earliest)
   const nextFixture = state.userClubId
-    ? state.fixtures.find(
-        f => (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId) && f.status === 'upcoming'
-      )
+    ? [...state.fixtures]
+        .filter(f => (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId) && f.status === 'upcoming')
+        .sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0]
     : undefined;
 
   // Next upcoming National Team fixture
   const nextNtFixture = activeNt
-    ? (state.nationalFixtures || []).find(
-        f =>
-          f.status === 'upcoming' &&
-          (f.isUserMatch ||
-            f.homeNationCode === activeNt.activeNationCode ||
-            f.awayNationCode === activeNt.activeNationCode)
-      )
+    ? [...(state.nationalFixtures || [])]
+        .filter(
+          f =>
+            f.status === 'upcoming' &&
+            (f.isUserMatch ||
+              f.homeNationCode === activeNt.activeNationCode ||
+              f.awayNationCode === activeNt.activeNationCode)
+        )
+        .sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0]
     : undefined;
 
   const opponentClub = nextFixture && state.userClubId
@@ -508,8 +510,11 @@ export const HomeDashboardTab: React.FC<Props> = ({
             {/* Home Team */}
             <div className="flex flex-col items-center text-center">
               <div 
-                className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center font-bold text-white text-base sm:text-xl shadow-lg mb-2"
-                style={{ backgroundColor: isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor }}
+                className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center font-bold text-base sm:text-xl shadow-lg mb-2 border border-white/15"
+                style={{
+                  backgroundColor: isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor,
+                  color: getContrastInkColor(isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor)
+                }}
               >
                 {isHomeMatch ? userClub?.shortName : opponentClub.shortName}
               </div>
@@ -539,8 +544,11 @@ export const HomeDashboardTab: React.FC<Props> = ({
             {/* Away Team */}
             <div className="flex flex-col items-center text-center">
               <div 
-                className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center font-bold text-white text-base sm:text-xl shadow-lg mb-2"
-                style={{ backgroundColor: !isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor }}
+                className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center font-bold text-base sm:text-xl shadow-lg mb-2 border border-white/15"
+                style={{
+                  backgroundColor: !isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor,
+                  color: getContrastInkColor(!isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor)
+                }}
               >
                 {!isHomeMatch ? userClub?.shortName : opponentClub.shortName}
               </div>

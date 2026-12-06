@@ -1755,13 +1755,24 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   >
                     {/* Left: Abstract Kit Avatar + Core Info + OVR/POT mini bar */}
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <AbstractPlayerAvatar
-                        position={p.position}
-                        shirtNumber={p.shirtNumber}
-                        primaryColor={club?.primaryColor}
-                        size="sm"
-                        isSelected={isInspected}
-                      />
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectPlayer(p);
+                        }}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                        title={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
+                        aria-label={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
+                      >
+                        <AbstractPlayerAvatar
+                          position={p.position}
+                          shirtNumber={p.shirtNumber}
+                          primaryColor={club?.primaryColor}
+                          size="sm"
+                          isSelected={isInspected}
+                        />
+                      </button>
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <button
@@ -1928,12 +1939,20 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
               {/* Target Identity Header */}
               <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-800">
                 <div className="flex items-center gap-3 min-w-0">
-                  <AbstractPlayerAvatar
-                    position={inspectedPlayer.position}
-                    shirtNumber={inspectedPlayer.shirtNumber}
-                    primaryColor={club?.primaryColor}
-                    size="lg"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => onSelectPlayer(inspectedPlayer)}
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                    title={tx(`${inspectedPlayer.name}の詳細を開く`, `Inspect ${inspectedPlayer.name}`, `Ver ${inspectedPlayer.name}`)}
+                    aria-label={tx(`${inspectedPlayer.name}の詳細を開く`, `Inspect ${inspectedPlayer.name}`, `Ver ${inspectedPlayer.name}`)}
+                  >
+                    <AbstractPlayerAvatar
+                      position={inspectedPlayer.position}
+                      shirtNumber={inspectedPlayer.shirtNumber}
+                      primaryColor={club?.primaryColor}
+                      size="lg"
+                    />
+                  </button>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
                       <span className="font-bold text-emerald-400">{inspectedPlayer.position}</span>

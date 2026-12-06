@@ -1735,6 +1735,23 @@ export function finalizeMatchResultAndPlayerStats(params: {
     updatedPlayers[pId] = progressed;
   });
 
+  // Ensure unused bench players also synchronize matchStartStamina/matchEndStamina cleanly (with zero drain)
+  Object.keys(unusedBenchMap).forEach(pId => {
+    const existing = updatedPlayers[pId];
+    if (!existing) return;
+    const avail = Math.max(0, Math.min(100, 100 - Math.round(existing.fatigue || 0)));
+    updatedPlayers[pId] = {
+      ...existing,
+      matchStartStamina: avail,
+      matchEndStamina: avail,
+      currentMatchStamina: avail,
+      inMatchStamina: avail,
+      accumulatedFatigue: Math.round(existing.fatigue || 0),
+      recoveryState: deriveRecoveryStateLabel(existing.fatigue || 0),
+      lastFatigueAppliedFixtureId: fixture.id
+    };
+  });
+
   const finalHomeShots = Math.max(homeScore, params.homeShots ?? countedShotsHome);
   const finalAwayShots = Math.max(awayScore, params.awayShots ?? countedShotsAway);
   const finalHomeOnTarget = Math.max(homeScore, params.homeShotsOnTarget ?? countedOnTargetHome);
@@ -1983,7 +2000,111 @@ export function simulateFullMatch(
     let defense = (dfPower * 0.65 + gkPower * 0.35) * (isHomeTeam ? 1.03 : 1.0) * profile.freeDefenseFactor * freshMult;
     if (profile.isSolidDefense) defense *= 1.14;
 
-    return { fwPower, mfPower, dfPower, gkPower, attack, defense };
+    // Synchronize all 6 tactical instruction axes with match engine simulation
+    const instr = tactics.instructions || ({} as TeamTactics['instructions']);
+    const attStyle = String(instr.attackingStyle || '');
+    const defStyle = String(instr.defensiveStyle || '');
+    const pressInt = String(instr.pressIntensity || '');
+    const defLine = String(instr.defensiveLine || '');
+    const tempo = String(instr.tempo || '');
+    const counterUrg = String(instr.counterUrgency || '');
+
+    let possessionBonus = 0;
+    let tempoPaceMult = 1.0;
+    let counterDangerBonus = 1.0;
+
+    if (attStyle.includes('ティキタカ')) {
+      possessionBonus += 5.5;
+      attack *= 1.035;
+    } else if (attStyle.includes('ポゼッション')) {
+      possessionBonus += 4.5;
+      attack *= 1.02;
+    } else if (attStyle.includes('ポジショナル') || attStyle.includes('ハーフスペース')) {
+      possessionBonus += 2.5;
+      attack *= 1.035;
+    } else if (attStyle.includes('サイド攻撃')) {
+      attack *= profile.wingCount >= 2 ? 1.045 : 1.015;
+    } else if (attStyle.includes('中央突破')) {
+      attack *= profile.centralCount >= 4 ? 1.04 : 1.015;
+    } else if (attStyle.includes('ダイレクト・カウンター')) {
+      possessionBonus -= 4.5;
+      counterDangerBonus *= 1.05;
+    } else if (attStyle.includes('ロングボール')) {
+      possessionBonus -= 3.5;
+      attack *= 1.015;
+    } else if (attStyle.includes('偽9番')) {
+      possessionBonus += 3.0;
+      attack *= 1.025;
+    }
+
+    if (defStyle.includes('ゲーゲンプレス')) {
+      attack *= 1.045;
+      defense *= 0.975;
+      possessionBonus += 3.0;
+    } else if (defStyle.includes('ハイプレス')) {
+      attack *= 1.03;
+      defense *= 0.985;
+      possessionBonus += 2.0;
+    } else if (defStyle.includes('カテナチオ') || defStyle.includes('ローブロック')) {
+      defense *= 1.07;
+      attack *= 0.965;
+      possessionBonus -= 4.0;
+    } else if (defStyle.includes('オールコート')) {
+      defense *= 1.03;
+      attack *= 1.02;
+    } else if (defStyle.includes('サイド誘導')) {
+      defense *= 1.025;
+    }
+
+    if (pressInt.includes('非常に激しい') || pressInt.includes('相手CB・GK')) {
+      possessionBonus += 2.5;
+      attack *= 1.025;
+      defense *= 0.985;
+    } else if (pressInt.includes('激しい')) {
+      possessionBonus += 1.5;
+      attack *= 1.015;
+    } else if (pressInt.includes('控えめ') || pressInt.includes('リトリート')) {
+      defense *= 1.03;
+      possessionBonus -= 2.0;
+    } else if (pressInt.includes('セカンドボール')) {
+      possessionBonus += 1.5;
+      defense *= 1.015;
+    }
+
+    if (defLine.includes('超ハイライン')) {
+      possessionBonus += 2.5;
+      attack *= 1.03;
+      defense *= 0.965;
+    } else if (defLine.includes('ハイライン')) {
+      possessionBonus += 1.5;
+      attack *= 1.015;
+      defense *= 0.985;
+    } else if (defLine.includes('ディープライン')) {
+      defense *= 1.045;
+      attack *= 0.975;
+      possessionBonus -= 2.5;
+    }
+
+    if (tempo.includes('超高速') || tempo.includes('ハイテンポ')) {
+      tempoPaceMult = 1.06;
+      attack *= 1.02;
+    } else if (tempo.includes('速い')) {
+      tempoPaceMult = 1.03;
+    } else if (tempo.includes('落ち着') || tempo.includes('ゆっくり')) {
+      tempoPaceMult = 0.96;
+      possessionBonus += 2.5;
+      defense *= 1.015;
+    }
+
+    if (counterUrg.includes('最優先')) {
+      counterDangerBonus *= 1.05;
+      possessionBonus -= 2.0;
+    } else if (counterUrg.includes('自陣保持') || counterUrg.includes('ボール保持')) {
+      possessionBonus += 3.0;
+      counterDangerBonus *= 0.97;
+    }
+
+    return { fwPower, mfPower, dfPower, gkPower, attack, defense, possessionBonus, tempoPaceMult, counterDangerBonus };
   };
 
   let homeScore = options?.initialScore ? options.initialScore[0] : 0;
@@ -2484,8 +2605,9 @@ export function simulateFullMatch(
     }
 
     // --- HOME ATTACK ATTEMPT ---
-    const homeAttackRatio = Math.max(0.7, Math.min(1.4, homeRatings.attack / Math.max(40, awayRatings.defense)));
-    const homeChanceThreshold = 0.42 * homeAttackRatio * phaseChanceMultiplier * homeTrailingBonus;
+    const homeCounterMult = awayRatings.defense < homeRatings.defense ? homeRatings.counterDangerBonus : 1.0;
+    const homeAttackRatio = Math.max(0.7, Math.min(1.42, (homeRatings.attack * homeCounterMult) / Math.max(40, awayRatings.defense)));
+    const homeChanceThreshold = 0.42 * homeAttackRatio * homeRatings.tempoPaceMult * phaseChanceMultiplier * homeTrailingBonus;
 
     if (rng() < homeChanceThreshold && currentHomePitch.length > 0) {
       homeShots++;
@@ -2499,8 +2621,8 @@ export function simulateFullMatch(
 
         if (isGoal) {
           homeScore++;
-          const scorer = selectScorer(currentHomePitch, homeTactics, rng);
-          const assister = selectAssister(currentHomePitch, scorer.id, rng);
+          const scorer = selectScorer(currentHomePitch, effectiveHomeTactics, rng);
+          const assister = selectAssister(currentHomePitch, scorer.id, rng, effectiveHomeTactics);
           playerGoals[scorer.id] = (playerGoals[scorer.id] || 0) + 1;
           if (assister?.id) playerAssists[assister.id] = (playerAssists[assister.id] || 0) + 1;
           playerShots[scorer.id] = (playerShots[scorer.id] || 0) + 1;
@@ -2557,8 +2679,9 @@ export function simulateFullMatch(
     }
 
     // --- AWAY ATTACK ATTEMPT ---
-    const awayAttackRatio = Math.max(0.7, Math.min(1.4, awayRatings.attack / Math.max(40, homeRatings.defense)));
-    const awayChanceThreshold = 0.38 * awayAttackRatio * phaseChanceMultiplier * awayTrailingBonus;
+    const awayCounterMult = homeRatings.defense < awayRatings.defense ? awayRatings.counterDangerBonus : 1.0;
+    const awayAttackRatio = Math.max(0.7, Math.min(1.42, (awayRatings.attack * awayCounterMult) / Math.max(40, homeRatings.defense)));
+    const awayChanceThreshold = 0.38 * awayAttackRatio * awayRatings.tempoPaceMult * phaseChanceMultiplier * awayTrailingBonus;
 
     if (rng() < awayChanceThreshold && currentAwayPitch.length > 0) {
       awayShots++;
@@ -2572,8 +2695,8 @@ export function simulateFullMatch(
 
         if (isGoal) {
           awayScore++;
-          const scorer = selectScorer(currentAwayPitch, awayTactics, rng);
-          const assister = selectAssister(currentAwayPitch, scorer.id, rng);
+          const scorer = selectScorer(currentAwayPitch, effectiveAwayTactics, rng);
+          const assister = selectAssister(currentAwayPitch, scorer.id, rng, effectiveAwayTactics);
           playerGoals[scorer.id] = (playerGoals[scorer.id] || 0) + 1;
           if (assister?.id) playerAssists[assister.id] = (playerAssists[assister.id] || 0) + 1;
           playerShots[scorer.id] = (playerShots[scorer.id] || 0) + 1;
@@ -2994,7 +3117,10 @@ export function simulateFullMatch(
     }
   }
 
-  const homePossession = Math.min(72, Math.max(28, Math.round((homeRatings.attack / (homeRatings.attack + awayRatings.attack)) * 100)));
+  const rawPossession = ((homeRatings.mfPower * 0.55 + homeRatings.attack * 0.45) /
+    Math.max(1, homeRatings.mfPower * 0.55 + homeRatings.attack * 0.45 + awayRatings.mfPower * 0.55 + awayRatings.attack * 0.45)) * 100
+    + (homeRatings.possessionBonus - awayRatings.possessionBonus);
+  const homePossession = Math.min(72, Math.max(28, Math.round(rawPossession)));
 
   return finalizeMatchResultAndPlayerStats({
     fixture,
@@ -3063,8 +3189,10 @@ export function resimulateRemainingMatchFromMinute(
   );
 }
 
-// Helper: Realistic Scorer Selection based on position, attributes, and skills
+// Helper: Realistic Scorer Selection based on position, tactical instructions, attributes, and skills
 function selectScorer(pitchPlayers: Player[], tactics?: TeamTactics, rng: () => number = Math.random): Player {
+  const attStyle = String(tactics?.instructions?.attackingStyle || '');
+  const counterUrg = String(tactics?.instructions?.counterUrgency || '');
   const weights = pitchPlayers.map(p => {
     let w = 1.0;
     if (['ST', 'CF'].includes(p.position)) {
@@ -3075,10 +3203,25 @@ function selectScorer(pitchPlayers: Player[], tactics?: TeamTactics, rng: () => 
       w = 18.0;
     } else if (['CM', 'CDM'].includes(p.position)) {
       w = 9.0;
-    } else if (['CB', 'RB', 'LB'].includes(p.position)) {
+    } else if (['CB', 'RB', 'LB', 'LWB', 'RWB'].includes(p.position)) {
       w = 4.5;
     } else if (p.position === 'GK') {
       w = 0.05;
+    }
+
+    if (attStyle.includes('サイド攻撃') && ['ST', 'CF', 'RW', 'LW'].includes(p.position)) {
+      w *= 1.18;
+    } else if ((attStyle.includes('中央突破') || attStyle.includes('ティキタカ')) && ['CAM', 'CM', 'ST', 'CF'].includes(p.position)) {
+      w *= 1.25;
+    } else if (attStyle.includes('偽9番') && ['CAM', 'LW', 'RW', 'CF'].includes(p.position)) {
+      w *= 1.32;
+    } else if (attStyle.includes('ロングボール') && ['ST', 'CF'].includes(p.position)) {
+      w *= 1.28;
+    } else if (attStyle.includes('ハーフスペース') && ['CAM', 'LW', 'RW'].includes(p.position)) {
+      w *= 1.22;
+    }
+    if ((attStyle.includes('カウンター') || counterUrg.includes('最優先')) && (p.pace || 70) >= 80 && p.position !== 'GK') {
+      w *= 1.18;
     }
 
     const mods = getPlayerSkillMatchModifiers(p);
@@ -3101,20 +3244,21 @@ function selectScorer(pitchPlayers: Player[], tactics?: TeamTactics, rng: () => 
   return pitchPlayers[0];
 }
 
-// Helper: Realistic Assister Selection based on position, passing, and playmaking skills
-function selectAssister(pitchPlayers: Player[], scorerId: string, rng: () => number = Math.random): Player | undefined {
+// Helper: Realistic Assister Selection based on position, tactical instructions, passing, and playmaking skills
+function selectAssister(pitchPlayers: Player[], scorerId: string, rng: () => number = Math.random, tactics?: TeamTactics): Player | undefined {
   const eligible = pitchPlayers.filter(p => p.id !== scorerId && p.position !== 'GK');
   if (eligible.length === 0) return undefined;
 
   if (rng() > 0.78) return undefined;
 
+  const attStyle = String(tactics?.instructions?.attackingStyle || '');
   const weights = eligible.map(p => {
     let w = 1.0;
     if (['CAM', 'CM'].includes(p.position)) {
       w = 38.0;
     } else if (['LW', 'RW', 'LM', 'RM'].includes(p.position)) {
       w = 34.0;
-    } else if (['LB', 'RB'].includes(p.position)) {
+    } else if (['LB', 'RB', 'LWB', 'RWB'].includes(p.position)) {
       w = 16.0;
     } else if (['ST', 'CF'].includes(p.position)) {
       w = 14.0;
@@ -3122,6 +3266,16 @@ function selectAssister(pitchPlayers: Player[], scorerId: string, rng: () => num
       w = 6.0;
     } else if (p.position === 'GK') {
       w = 0.2;
+    }
+
+    if (attStyle.includes('サイド攻撃') && ['LW', 'RW', 'LM', 'RM', 'LB', 'RB', 'LWB', 'RWB'].includes(p.position)) {
+      w *= 1.45;
+    } else if ((attStyle.includes('中央突破') || attStyle.includes('ティキタカ')) && ['CAM', 'CM', 'CDM'].includes(p.position)) {
+      w *= 1.38;
+    } else if (attStyle.includes('ロングボール') && ['CB', 'CDM', 'CM', 'LB', 'RB'].includes(p.position)) {
+      w *= 1.35;
+    } else if (attStyle.includes('ハーフスペース') && ['CAM', 'CM', 'LW', 'RW'].includes(p.position)) {
+      w *= 1.28;
     }
 
     const mods = getPlayerSkillMatchModifiers(p);

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { GameWorldState, LeagueKey, MatchFixture, CupKey } from '../../types/game';
 import { ENABLE_J_LEAGUE } from '../../data/clubsData';
 import { formatDateJP } from '../../engine/dateEngine';
-import { SUPPORTED_CUPS, getEuropeanLeaguePhaseStandings, getTournamentBracket, getTournamentStatus } from '../../engine/cupEngine';
+import { SUPPORTED_CUPS, getEuropeanLeaguePhaseStandings, getTournamentBracket, getTournamentStatus, isFixtureInSeason } from '../../engine/cupEngine';
 import { Trophy, Calendar, CheckCircle2, Clock, Shield, Swords, Globe } from 'lucide-react';
 
 import { PlayerStatsTab } from './PlayerStatsTab';
@@ -48,8 +48,10 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
 
   const standings = state.standings[selectedLeague] || [];
 
-  // Filter fixtures for selected league
-  const leagueFixtures = state.fixtures.filter(f => f.competition === selectedLeague || f.competition === 'pre-season');
+  // Filter fixtures for selected league (current season only)
+  const leagueFixtures = state.fixtures.filter(
+    f => (f.competition === selectedLeague || f.competition === 'pre-season') && isFixtureInSeason(f, state.season)
+  );
 
   // Cup data
   const currentCupMeta = SUPPORTED_CUPS.find(c => c.id === selectedCup) || SUPPORTED_CUPS[0];
@@ -58,16 +60,17 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
   const euroStandings = isEuroCup
     ? getEuropeanLeaguePhaseStandings(selectedCup as 'ucl' | 'uel' | 'uecl', state.clubs, state.fixtures, {
         participantClubIds: state.tournaments?.[selectedCup]?.participantClubIds,
-        europeanQualifications: state.europeanQualifications
+        europeanQualifications: state.europeanQualifications,
+        seasonId: state.season
       })
     : [];
   const bracketRounds = getTournamentBracket(selectedCup, state);
-  const cupFixtures = state.fixtures.filter(f => f.competition === selectedCup);
+  const cupFixtures = state.fixtures.filter(f => f.competition === selectedCup && isFixtureInSeason(f, state.season));
 
-  // Requirement 10: Official league match recent 5 form (newest on left)
+  // Requirement 10: Official league match recent 5 form (newest on left, current season)
   const getRecentLeagueForm = (clubId: string, league: LeagueKey): ('W' | 'D' | 'L')[] => {
     const finishedLeagueFixtures = state.fixtures
-      .filter(f => f.competition === league && f.status === 'finished' && (f.homeClubId === clubId || f.awayClubId === clubId))
+      .filter(f => f.competition === league && f.status === 'finished' && isFixtureInSeason(f, state.season) && (f.homeClubId === clubId || f.awayClubId === clubId))
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
     return finishedLeagueFixtures.slice(0, 5).map(f => {
@@ -82,7 +85,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
 
   const getRecentCupForm = (clubId: string, cup: CupKey): ('W' | 'D' | 'L')[] => {
     const finishedCupFixtures = state.fixtures
-      .filter(f => f.competition === cup && f.status === 'finished' && (f.homeClubId === clubId || f.awayClubId === clubId))
+      .filter(f => f.competition === cup && f.status === 'finished' && isFixtureInSeason(f, state.season) && (f.homeClubId === clubId || f.awayClubId === clubId))
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
     return finishedCupFixtures.slice(0, 5).map(f => {

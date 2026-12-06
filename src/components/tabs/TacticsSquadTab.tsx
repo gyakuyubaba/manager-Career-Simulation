@@ -12,10 +12,12 @@ import {
   resetFreePlacementToFormation,
   autoArrangeTacticsLineup
 } from '../../engine/tacticsEngine';
-import { FatigueGauge } from '../common/FatigueGauge';
-import { AbstractPlayerAvatar, TacticalOverlaySVG } from '../common/FootballVisuals';
+import { FatigueGauge, getPlayerStaminaPercent, getStaminaTier } from '../common/FatigueGauge';
+import { AbstractPlayerAvatar, TacticalOverlaySVG, getContrastInkColor } from '../common/FootballVisuals';
 import { useI18n } from '../../i18n/LanguageContext';
 import { localizeRecoveryState } from '../../i18n/translations';
+
+const formatShirtTag = (n?: number): string => (n && n >= 1 && n <= 99 ? `#${n}` : '--');
 
 interface Props {
   state: GameWorldState;
@@ -1038,6 +1040,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                     <TacticalOverlaySVG
                       instructions={tactics.instructions}
                       selectedCoord={selItem ? { x: selItem.pitchX, y: selItem.pitchY } : null}
+                      starterCoords={starters.map(s => ({ x: s.pitchX, y: s.pitchY, position: s.position }))}
                     />
                   );
                 })()}
@@ -1181,19 +1184,31 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                         )}
                       </div>
 
-                      {/* Abstract Numbered Jersey Avatar */}
-                      <AbstractPlayerAvatar
-                        position={item.position}
-                        shirtNumber={p.shirtNumber}
-                        primaryColor={userClub?.primaryColor}
-                        size="pitch"
-                        showPositionBadge={false}
-                        isSelected={isSelected}
-                        isUnavailable={isUnavailable}
-                      />
+                      {/* Abstract Numbered Jersey Avatar (Click opens player details) */}
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectPlayer(p);
+                        }}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer"
+                        title={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
+                        aria-label={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
+                      >
+                        <AbstractPlayerAvatar
+                          position={item.position}
+                          shirtNumber={p.shirtNumber}
+                          primaryColor={userClub?.primaryColor}
+                          size="pitch"
+                          showPositionBadge={false}
+                          isSelected={isSelected}
+                          isUnavailable={isUnavailable}
+                        />
+                      </button>
 
                       {/* Name Badge with Condition & Effective OVR */}
-                      <div className="bg-slate-950/95 border border-slate-700/90 px-2 py-0.5 rounded-lg mt-1 text-[11px] sm:text-xs text-white flex items-center gap-1.5 shadow-xl whitespace-nowrap">
+                      <div className="bg-slate-950/95 border border-slate-700/90 px-2 py-0.5 rounded-lg mt-0.5 text-[11px] sm:text-xs text-white flex items-center gap-1.5 shadow-xl whitespace-nowrap">
                         {renderConditionDot(p.condition)}
                         <span className="font-bold truncate max-w-[85px] sm:max-w-[110px]">{p.name.split(' ')[0]}</span>
                         <span className="text-emerald-400 font-mono font-black">{fit.effectiveOvr}</span>
@@ -1223,7 +1238,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                     {state.players[selectedPlayerId].position}
                   </span>
                   <span className="font-mono text-slate-400 text-xs">
-                    #{state.players[selectedPlayerId].shirtNumber}
+                    {formatShirtTag(state.players[selectedPlayerId].shirtNumber)}
                   </span>
                   <span className="font-bold text-white text-xs">
                     {state.players[selectedPlayerId].name}
@@ -1254,7 +1269,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                     className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-yellow-300 text-xs font-bold whitespace-nowrap cursor-pointer border border-yellow-500/40"
                     title={tx('背番号を変更する', 'Edit Shirt Number', 'Cambiar dorsal')}
                   >
-                    #{state.players[selectedPlayerId].shirtNumber} {tx('番号変更', 'Shirt #', 'Dorsal')}
+                    {formatShirtTag(state.players[selectedPlayerId].shirtNumber)} {tx('番号変更', 'Shirt #', 'Dorsal')}
                   </button>
                   <button
                     type="button"
@@ -1357,7 +1372,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                               setShirtConflict(null);
                             }}
                           >
-                            #{p.shirtNumber}
+                            {formatShirtTag(p.shirtNumber)}
                           </td>
                           <td className="py-2.5 px-2">
                             <span className="font-bold text-emerald-400 font-mono">{p.position}</span>
@@ -1392,14 +1407,20 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             )}
                           </td>
                           <td className="py-2.5 px-2 text-right font-mono tabular-nums">
-                            <div className="text-[11px] font-bold">
-                              <span className={p.fatigue > 45 ? 'text-rose-400' : p.fatigue > 25 ? 'text-amber-300' : 'text-emerald-400'}>
-                                {Math.max(0, 100 - Math.round(p.fatigue ?? 0))}%
-                              </span>
-                            </div>
-                            <div className="text-[9px] text-slate-400">
-                              STA {p.stamina ?? 75} · {localizeRecoveryState(p.recoveryState, language)}
-                            </div>
+                            {(() => {
+                              const remSta = getPlayerStaminaPercent(p);
+                              const tier = getStaminaTier(remSta);
+                              return (
+                                <>
+                                  <div className="text-[11px] font-bold">
+                                    <span className={tier.textColor}>{remSta}%</span>
+                                  </div>
+                                  <div className="text-[9px] text-slate-400 whitespace-nowrap">
+                                    STA {p.stamina ?? 75} · {localizeRecoveryState(p.recoveryState, language)}
+                                  </div>
+                                </>
+                              );
+                            })()}
                           </td>
                           <td className="py-2.5 px-2 text-center">
                             {isInjured ? (
@@ -1466,11 +1487,13 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 </span>
               </div>
 
-              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                 {benchPlayers.map(p => {
                   const isSelected = selectedPlayerId === p.id;
                   const isInjured = p.injury?.isInjured || p.injuryStatus === 'INJURED';
                   const isSuspended = p.suspension?.isSuspended;
+                  const remSta = getPlayerStaminaPercent(p);
+                  const tier = getStaminaTier(remSta);
 
                   return (
                     <div
@@ -1502,7 +1525,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                           setSelectedPlayerId(p.id);
                         }
                       }}
-                      className={`flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer ${
+                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2.5 sm:p-3 rounded-xl border transition-all cursor-pointer ${
                         isSelected 
                           ? 'border-yellow-400 bg-yellow-950/30' 
                           : selectedPlayerId
@@ -1510,55 +1533,82 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             : 'border-slate-800 hover:border-slate-700 bg-slate-950/50'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span 
-                          className="w-5 text-slate-500 hover:text-yellow-300 font-mono text-[11px] font-bold cursor-pointer transition-colors shrink-0"
-                          title={tx('クリックして背番号を変更', 'Click to edit shirt number', 'Clic para cambiar dorsal')}
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setEditingShirtPlayer(p);
-                            setShirtInputNumber(p.shirtNumber);
-                            setShirtConflict(null);
+                            onSelectPlayer(p);
                           }}
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                          title={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
+                          aria-label={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
                         >
-                          #{p.shirtNumber}
-                        </span>
-                        <span className="w-8 font-bold text-blue-400 font-mono text-xs shrink-0">{p.position}</span>
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-white truncate">{p.name}</div>
-                          <div className="text-[10px] text-slate-500">
-                            {p.age}{tx('歳', 'y', 'a')} · STA {p.stamina ?? 75} · {tx('残', 'Rem ', 'Rest. ')}
-                            <span className={p.fatigue > 45 ? 'text-amber-300 font-mono' : 'text-emerald-400 font-mono'}>
-                              {Math.max(0, 100 - Math.round(p.fatigue ?? 0))}%
+                          <AbstractPlayerAvatar
+                            position={p.position}
+                            shirtNumber={p.shirtNumber}
+                            primaryColor={userClub?.primaryColor}
+                            size="xs"
+                            showPositionBadge={false}
+                            isSelected={isSelected}
+                            isUnavailable={isInjured || isSuspended}
+                          />
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className="text-slate-400 hover:text-yellow-300 font-mono text-[11px] font-bold cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                              title={tx('クリックして背番号を変更', 'Click to edit shirt number', 'Clic para cambiar dorsal')}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingShirtPlayer(p);
+                                setShirtInputNumber(p.shirtNumber);
+                                setShirtConflict(null);
+                              }}
+                            >
+                              {formatShirtTag(p.shirtNumber)}
                             </span>
-                            {' · '}{localizeRecoveryState(p.recoveryState, language)}
+                            <span className="font-bold text-blue-400 font-mono text-xs shrink-0 whitespace-nowrap">{p.position}</span>
+                            <span className="text-xs sm:text-sm font-bold text-white truncate">{p.name}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-400 mt-0.5 font-mono tabular-nums">
+                            <span className="whitespace-nowrap">{p.age}{tx('歳', 'y', 'a')}</span>
+                            <span className="whitespace-nowrap">STA {p.stamina ?? 75}</span>
+                            <span className={`font-bold whitespace-nowrap ${tier.textColor}`}>
+                              {tx('残', 'Rem ', 'Rest. ')}{remSta}%
+                            </span>
+                            <span className="text-slate-400 font-sans whitespace-nowrap">
+                              {localizeRecoveryState(p.recoveryState, language)}
+                            </span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        {renderConditionDot(p.condition)}
-                        <span className="text-xs font-mono font-bold text-white">{p.ovr}</span>
-                        {(() => {
-                          const bInit = p.initialOvr ?? p.ovr;
-                          const bExact = p.exactOvr ?? p.ovr;
-                          const bDelta = Math.round((bExact - bInit) * 10) / 10;
-                          if (bDelta === 0) return null;
-                          return (
-                            <span 
-                              className={`px-1 py-0.5 rounded text-[9px] font-mono font-bold ${
-                                bDelta > 0 ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-rose-950 text-rose-400 border border-rose-800'
-                              }`}
-                              title={tx(`成長差分: ${bDelta > 0 ? `+${bDelta}` : bDelta}`, `OVR Growth: ${bDelta > 0 ? `+${bDelta}` : bDelta}`, `Cambio OVR: ${bDelta > 0 ? `+${bDelta}` : bDelta}`)}
-                            >
-                              {bDelta > 0 ? `+${bDelta}` : bDelta}
-                            </span>
-                          );
-                        })()}
+                      <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t border-slate-800/70 sm:border-t-0">
+                        <div className="flex items-center gap-2 shrink-0">
+                          {renderConditionDot(p.condition)}
+                          <span className="text-xs font-mono font-bold text-white tabular-nums">{p.ovr}</span>
+                          {(() => {
+                            const bInit = p.initialOvr ?? p.ovr;
+                            const bExact = p.exactOvr ?? p.ovr;
+                            const bDelta = Math.round((bExact - bInit) * 10) / 10;
+                            if (bDelta === 0) return null;
+                            return (
+                              <span 
+                                className={`px-1 py-0.5 rounded text-[9px] font-mono font-bold ${
+                                  bDelta > 0 ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-rose-950 text-rose-400 border border-rose-800'
+                                }`}
+                                title={tx(`成長差分: ${bDelta > 0 ? `+${bDelta}` : bDelta}`, `OVR Growth: ${bDelta > 0 ? `+${bDelta}` : bDelta}`, `Cambio OVR: ${bDelta > 0 ? `+${bDelta}` : bDelta}`)}
+                              >
+                                {bDelta > 0 ? `+${bDelta}` : bDelta}
+                              </span>
+                            );
+                          })()}
+                        </div>
                         {selectedPlayerId && selectedPlayerId !== p.id ? (
                           <button
                             type="button"
-                            className="px-2 py-1 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold whitespace-nowrap"
+                            className="min-h-[34px] px-2.5 py-1 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold whitespace-nowrap"
                           >
                             {tx('入替', 'Swap', 'Cambiar')}
                           </button>
@@ -1567,14 +1617,14 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); onSelectPlayer(p); }}
-                              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] border border-slate-700 cursor-pointer whitespace-nowrap"
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] border border-slate-700 cursor-pointer whitespace-nowrap"
                             >
                               {tx('詳細', 'Info', 'Info')}
                             </button>
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); setReplacingPlayer(p); }}
-                              className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 text-[10px] font-bold border border-emerald-500/40 cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 text-[10px] font-bold border border-emerald-500/40 cursor-pointer flex items-center gap-1 whitespace-nowrap"
                               title={tx('別の選手と入れ替える', 'Replace with another player', 'Reemplazar jugador')}
                             >
                               <ArrowLeftRight className="w-2.5 h-2.5" />
@@ -1583,7 +1633,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); handleDemoteToOutOfSquad(p.id); }}
-                              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-red-300 text-[10px] border border-slate-700 whitespace-nowrap"
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-red-300 text-[10px] border border-slate-700 whitespace-nowrap"
                               title={tx('ベンチ外へ移動', 'Move to Reserves', 'Enviar a reservas')}
                             >
                               {tx('外す', 'Drop', 'Bajar')}
@@ -1612,7 +1662,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                     )}
                   </p>
                 </div>
-                <span className="text-xs text-slate-400 font-mono">{reservePlayers.length}{tx('名', '', '')}</span>
+                <span className="text-xs text-slate-400 font-mono whitespace-nowrap shrink-0">{reservePlayers.length}{tx('名', '', '')}</span>
               </div>
 
               {reservePlayers.length === 0 ? (
@@ -1624,10 +1674,12 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   )}
                 </div>
               ) : (
-                <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                   {reservePlayers.map(p => {
                     const isInjured = p.injury?.isInjured || p.injuryStatus === 'INJURED';
-                    const isFatigued = p.fatigue > 45;
+                    const remSta = getPlayerStaminaPercent(p);
+                    const tier = getStaminaTier(remSta);
+                    const isLowStamina = remSta < 50;
                     const isSuspended = p.suspension?.isSuspended;
                     const isSelected = selectedPlayerId === p.id;
 
@@ -1661,7 +1713,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             setSelectedPlayerId(p.id);
                           }
                         }}
-                        className={`flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer ${
+                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2.5 sm:p-3 rounded-xl border transition-all cursor-pointer ${
                           isSelected 
                             ? 'border-yellow-400 bg-yellow-950/30'
                             : selectedPlayerId && !isInjured && !isSuspended
@@ -1669,27 +1721,46 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                               : 'border-slate-800/80 bg-slate-950/40 hover:border-slate-700'
                         }`}
                       >
-                        {/* Requirement 4: 選手名、ポジション、OVR、年齢、コンディション、出場可否 */}
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span 
-                            className="w-5 text-slate-600 hover:text-yellow-300 font-mono text-[11px] font-bold cursor-pointer transition-colors shrink-0"
-                            title={tx('クリックして背番号を変更', 'Click to edit shirt number', 'Clic para cambiar dorsal')}
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <button
+                            type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setEditingShirtPlayer(p);
-                              setShirtInputNumber(p.shirtNumber);
-                              setShirtConflict(null);
+                              onSelectPlayer(p);
                             }}
+                            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                            title={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
+                            aria-label={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
                           >
-                            #{p.shirtNumber}
-                          </span>
-                          <span className="w-8 font-semibold text-slate-400 font-mono text-xs shrink-0">{p.position}</span>
-                          <div className="min-w-0">
-                            <div className="text-xs sm:text-sm font-bold text-slate-200 truncate flex items-center gap-2">
-                              <span>{p.name}</span>
-                              <span className="text-[11px] font-mono text-slate-400 font-normal">({p.age}{tx('歳', 'y', 'a')})</span>
+                            <AbstractPlayerAvatar
+                              position={p.position}
+                              shirtNumber={p.shirtNumber}
+                              primaryColor={userClub?.primaryColor}
+                              size="xs"
+                              showPositionBadge={false}
+                              isSelected={isSelected}
+                              isUnavailable={isInjured || isSuspended}
+                            />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className="text-slate-500 hover:text-yellow-300 font-mono text-[11px] font-bold cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                                title={tx('クリックして背番号を変更', 'Click to edit shirt number', 'Clic para cambiar dorsal')}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingShirtPlayer(p);
+                                  setShirtInputNumber(p.shirtNumber);
+                                  setShirtConflict(null);
+                                }}
+                              >
+                                {formatShirtTag(p.shirtNumber)}
+                              </span>
+                              <span className="font-semibold text-slate-300 font-mono text-xs shrink-0 whitespace-nowrap">{p.position}</span>
+                              <span className="text-xs sm:text-sm font-bold text-slate-100 truncate">{p.name}</span>
+                              <span className="text-[11px] font-mono text-slate-400 font-normal whitespace-nowrap">({p.age}{tx('歳', 'y', 'a')})</span>
                             </div>
-                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5">
                               {isInjured && (
                                 <span className="px-1.5 py-0.2 rounded bg-red-950 text-red-400 text-[9px] font-bold border border-red-800 whitespace-nowrap">
                                   {tx(
@@ -1699,9 +1770,9 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                                   )}
                                 </span>
                               )}
-                              {isFatigued && (
-                                <span className="px-1.5 py-0.2 rounded bg-amber-950 text-amber-400 text-[9px] font-bold border border-amber-800 whitespace-nowrap">
-                                  {tx(`疲労高 (${Math.round(p.fatigue)}%)`, `Fatigued (${Math.round(p.fatigue)}%)`, `Fatiga (${Math.round(p.fatigue)}%)`)}
+                              {isLowStamina && (
+                                <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border whitespace-nowrap ${tier.badgeClass}`}>
+                                  {tx(`残スタミナ低下 (${remSta}%)`, `Low Stamina (${remSta}%)`, `Baja Energía (${remSta}%)`)}
                                 </span>
                               )}
                               {isSuspended && (
@@ -1714,22 +1785,23 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                                   {tx('出場可', 'Available', 'Disponible')}
                                 </span>
                               )}
-                              <span className="text-[10px] text-slate-500 font-mono">
-                                STA {p.stamina ?? 75} · {Math.max(0, 100 - Math.round(p.fatigue ?? 0))}% ({localizeRecoveryState(p.recoveryState, language)})
+                              <span className="text-[10px] text-slate-400 font-mono tabular-nums whitespace-nowrap">
+                                STA {p.stamina ?? 75} · <span className={tier.textColor}>{remSta}%</span> ({localizeRecoveryState(p.recoveryState, language)})
                               </span>
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          {renderConditionDot(p.condition)}
-                          <span className="text-xs font-mono font-bold text-slate-300">{p.ovr}</span>
-                          
+                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t border-slate-800/70 sm:border-t-0">
+                          <div className="flex items-center gap-2 shrink-0">
+                            {renderConditionDot(p.condition)}
+                            <span className="text-xs font-mono font-bold text-slate-200 tabular-nums">{p.ovr}</span>
+                          </div>
                           {selectedPlayerId && selectedPlayerId !== p.id ? (
                             <button
                               type="button"
                               disabled={isInjured || isSuspended}
-                              className={`px-2 py-1 rounded text-[10px] font-bold whitespace-nowrap ${
+                              className={`min-h-[34px] px-2.5 py-1 rounded text-[10px] font-bold whitespace-nowrap ${
                                 isInjured || isSuspended 
                                   ? 'bg-slate-800 text-slate-600 cursor-not-allowed' 
                                   : 'bg-emerald-500 text-slate-950'
@@ -1742,14 +1814,14 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                               <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); onSelectPlayer(p); }}
-                                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] border border-slate-700 cursor-pointer whitespace-nowrap"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] border border-slate-700 cursor-pointer whitespace-nowrap"
                               >
                                 {tx('詳細', 'Info', 'Info')}
                               </button>
                               <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); setReplacingPlayer(p); }}
-                                className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 text-[10px] font-bold border border-emerald-500/40 cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 text-[10px] font-bold border border-emerald-500/40 cursor-pointer flex items-center gap-1 whitespace-nowrap"
                                 title={tx('別の選手と入れ替える', 'Replace with another player', 'Reemplazar jugador')}
                               >
                                 <ArrowLeftRight className="w-2.5 h-2.5" />
@@ -1759,7 +1831,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                                 type="button"
                                 disabled={isInjured || isSuspended}
                                 onClick={(e) => { e.stopPropagation(); handlePromoteToBench(p.id); }}
-                                className={`px-2 py-1 rounded text-[10px] border font-semibold whitespace-nowrap ${
+                                className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[10px] border font-semibold whitespace-nowrap ${
                                   isInjured || isSuspended
                                     ? 'bg-slate-900 text-slate-600 border-slate-800 cursor-not-allowed'
                                     : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-emerald-400 border-slate-700'
@@ -1819,6 +1891,9 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 {starters.map(item => {
                   const p = item.player;
                   if (!p) return null;
+                  const kitBg = userClub?.primaryColor || '#059669';
+                  const inkCol = getContrastInkColor(kitBg);
+                  const numLabel = p.shirtNumber > 0 && p.shirtNumber <= 99 ? p.shirtNumber : '--';
                   return (
                     <div
                       key={p.id}
@@ -1826,10 +1901,14 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                       className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
                     >
                       <div
-                        className="w-5 h-5 rounded-full border border-white/80 flex items-center justify-center text-[8px] font-mono font-black text-white shadow"
-                        style={{ backgroundColor: userClub?.primaryColor || '#059669' }}
+                        className="w-5 h-5 rounded-full border flex items-center justify-center text-[8px] font-mono font-black shadow"
+                        style={{
+                          backgroundColor: kitBg,
+                          color: inkCol,
+                          borderColor: inkCol === '#0f172a' ? 'rgba(15,23,42,0.45)' : 'rgba(255,255,255,0.8)'
+                        }}
                       >
-                        {p.shirtNumber}
+                        {numLabel}
                       </div>
                     </div>
                   );

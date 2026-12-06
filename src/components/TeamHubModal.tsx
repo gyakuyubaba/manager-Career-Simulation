@@ -6,6 +6,8 @@ import { Check, MessageSquare, Search, Shield, Users, X, Globe } from 'lucide-re
 import { isPlayerUnavailableDueToNationalDuty } from '../engine/nationalTeamEngine';
 import { useI18n } from '../i18n/LanguageContext';
 import { localizeRecoveryState } from '../i18n/translations';
+import { AbstractPlayerAvatar } from './common/FootballVisuals';
+import { getPlayerStaminaPercent, getStaminaTier } from './common/FatigueGauge';
 
 interface Props {
   state: GameWorldState;
@@ -64,7 +66,12 @@ export const TeamHubModal: React.FC<Props> = ({
 
   const openContractNegotiation = (p: Player) => {
     setNegotiatingPlayerId(p.id);
-    setProposedWage(Math.max(5000, Math.round((p.wage * 1.1) / 1000) * 1000));
+    const activeProm =
+      p.salaryPromise && (p.salaryPromise.status === 'active' || p.salaryPromise.status === 'expired' || p.salaryPromise.status === 're_demanding')
+        ? p.salaryPromise
+        : null;
+    const defaultSuggested = Math.max(5000, Math.round((p.wage * 1.1) / 1000) * 1000);
+    setProposedWage(activeProm ? Math.max(defaultSuggested, activeProm.promisedWage) : defaultSuggested);
     setProposedYears(Math.min(5, Math.max(2, (p.contractYears || 2) + 1)));
     setProposedRole(p.squadRole);
     setNegotiationDone(false);
@@ -72,11 +79,17 @@ export const TeamHubModal: React.FC<Props> = ({
     setChatHistory([
       {
         sender: 'player',
-        text: tx(
-          `${p.name}（${p.age}歳 / OVR ${p.ovr}）の代理人です。現在の週給は €${p.wage.toLocaleString()}、契約残年数は ${p.contractYears}年、チーム内の役割は「${localizeRole(p.squadRole)}」です。契約更新・役割見直しのご提案をお聞かせください。`,
-          `I am the agent for ${p.name} (Age ${p.age} / OVR ${p.ovr}). Current wage is €${p.wage.toLocaleString()}/wk with ${p.contractYears} yr(s) left and role "${localizeRole(p.squadRole)}". Let us hear your renewal proposal.`,
-          `Soy el representante de ${p.name} (${p.age} años / OVR ${p.ovr}). Su salario actual es €${p.wage.toLocaleString()}/sem, le quedan ${p.contractYears} año(s) y su rol es "${localizeRole(p.squadRole)}". Escuchamos su propuesta de renovación.`
-        )
+        text: activeProm
+          ? tx(
+              `${p.name}（${p.age}歳 / OVR ${p.ovr}）の代理人です。先日約束された昇給交渉（目標週給目安 €${activeProm.requestedMinWage.toLocaleString()}以上 / 期限 ${activeProm.deadlineDate}）について正式な条件をご提示ください。現在の週給は €${p.wage.toLocaleString()}です。`,
+              `Agent for ${p.name} (Age ${p.age} / OVR ${p.ovr}). Regarding your promised wage review (target €${activeProm.requestedMinWage.toLocaleString()}+/wk by ${activeProm.deadlineDate}), current wage is €${p.wage.toLocaleString()}/wk. Please share your offer.`,
+              `Representante de ${p.name} (${p.age} años / OVR ${p.ovr}). Respecto a la revisión salarial prometida (objetivo €${activeProm.requestedMinWage.toLocaleString()}+/sem antes del ${activeProm.deadlineDate}), su salario actual es €${p.wage.toLocaleString()}/sem.`
+            )
+          : tx(
+              `${p.name}（${p.age}歳 / OVR ${p.ovr}）の代理人です。現在の週給は €${p.wage.toLocaleString()}、契約残年数は ${p.contractYears}年、チーム内の役割は「${localizeRole(p.squadRole)}」です。契約更新・役割見直しのご提案をお聞かせください。`,
+              `I am the agent for ${p.name} (Age ${p.age} / OVR ${p.ovr}). Current wage is €${p.wage.toLocaleString()}/wk with ${p.contractYears} yr(s) left and role "${localizeRole(p.squadRole)}". Let us hear your renewal proposal.`,
+              `Soy el representante de ${p.name} (${p.age} años / OVR ${p.ovr}). Su salario actual es €${p.wage.toLocaleString()}/sem, le quedan ${p.contractYears} año(s) y su rol es "${localizeRole(p.squadRole)}". Escuchamos su propuesta de renovación.`
+            )
       }
     ]);
   };
@@ -152,26 +165,77 @@ export const TeamHubModal: React.FC<Props> = ({
       return;
     }
 
-    // Agreement reached -> atomically update player, wage spend, market value, and smartphone notification
+    // Agreement reached -> atomically update player, wage spend, salary promise fulfillment, negotiation history & market value
+    const activePromise =
+      negotiatingPlayer.salaryPromise &&
+      (negotiatingPlayer.salaryPromise.status === 'active' ||
+        negotiatingPlayer.salaryPromise.status === 'expired' ||
+        negotiatingPlayer.salaryPromise.status === 're_demanding')
+        ? negotiatingPlayer.salaryPromise
+        : undefined;
+    const isPromiseFulfilled = Boolean(
+      activePromise && (proposedWage >= activePromise.requestedMinWage || proposedWage >= Math.round(currentWage * 1.05))
+    );
+    const nextPromise = isPromiseFulfilled && activePromise
+      ? {
+          ...activePromise,
+          status: 'fulfilled' as const,
+          resolvedDate: state.currentDate
+        }
+      : negotiatingPlayer.salaryPromise;
+
+    const historyEntry = {
+      id: `neg_${negotiatingPlayer.id}_${state.currentDate}_${Date.now()}`,
+      date: state.currentDate,
+      type: (isPromiseFulfilled ? 'promise_fulfilled' : wageDelta > 0 ? 'wage_raise' : 'contract_renewal') as
+        | 'promise_fulfilled'
+        | 'wage_raise'
+        | 'contract_renewal',
+      previousWage: currentWage,
+      newWage: proposedWage,
+      note: isPromiseFulfilled
+        ? `昇給約束を達成（週給 €${currentWage.toLocaleString()} → €${proposedWage.toLocaleString()} / ${proposedYears}年）`
+        : `契約・条件改定合意（週給 €${currentWage.toLocaleString()} → €${proposedWage.toLocaleString()} / ${proposedYears}年 / ${proposedRole}）`
+    };
+
     const updatedPlayerRaw: Player = {
       ...negotiatingPlayer,
       wage: proposedWage,
       contractYears: proposedYears,
       contractYearsRemaining: proposedYears,
       squadRole: proposedRole,
-      managerTrust: Math.min(100, trust + 8),
-      satisfaction: Math.min(100, (negotiatingPlayer.satisfaction ?? 75) + 10)
+      managerTrust: Math.min(100, trust + (isPromiseFulfilled ? 12 : 8)),
+      satisfaction: Math.min(100, (negotiatingPlayer.satisfaction ?? 75) + (isPromiseFulfilled ? 15 : 10)),
+      salaryPromise: nextPromise,
+      negotiationHistory: [historyEntry, ...(negotiatingPlayer.negotiationHistory || [])].slice(0, 20)
     };
     const revaluedPlayer = recalculateDynamicMarketValue(
       updatedPlayerRaw,
       state.currentDate,
-      `契約更新・役割見直し（${proposedYears}年）`
+      isPromiseFulfilled ? `昇給約束達成・契約更新（${proposedYears}年）` : `契約更新・役割見直し（${proposedYears}年）`
     );
 
     const updatedClub: Club = {
       ...userClub,
       currentWageSpend: Math.max(0, userClub.currentWageSpend + wageDelta)
     };
+
+    const nextCooldownDate = (() => {
+      const base = new Date(`${state.currentDate}T00:00:00Z`);
+      base.setUTCDate(base.getUTCDate() + 180);
+      return base.toISOString().slice(0, 10);
+    })();
+
+    const updatedSmartphone = state.smartphone
+      ? {
+          ...state.smartphone,
+          playerDmCooldowns: {
+            ...(state.smartphone.playerDmCooldowns || {}),
+            [`${revaluedPlayer.id}_wage`]: nextCooldownDate,
+            [`${revaluedPlayer.id}_contract`]: nextCooldownDate
+          }
+        }
+      : state.smartphone;
 
     let nextState: GameWorldState = {
       ...state,
@@ -182,7 +246,8 @@ export const TeamHubModal: React.FC<Props> = ({
       clubs: {
         ...state.clubs,
         [updatedClub.id]: updatedClub
-      }
+      },
+      smartphone: updatedSmartphone
     };
 
     nextState = upsertTransferRumorAndPost(nextState, {
@@ -282,6 +347,34 @@ export const TeamHubModal: React.FC<Props> = ({
                 </button>
               </div>
 
+              {negotiatingPlayer.salaryPromise &&
+                (negotiatingPlayer.salaryPromise.status === 'active' ||
+                  negotiatingPlayer.salaryPromise.status === 'expired' ||
+                  negotiatingPlayer.salaryPromise.status === 're_demanding') && (
+                <div className={`p-3 rounded-2xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                  negotiatingPlayer.salaryPromise.status === 'active'
+                    ? 'bg-amber-950/50 border-amber-500/40'
+                    : 'bg-orange-950/60 border-orange-500/50'
+                }`}>
+                  <span className="font-bold text-amber-200">
+                    {negotiatingPlayer.salaryPromise.status === 'active'
+                      ? tx(
+                          `昇給交渉の約束が有効（目標目安: €${negotiatingPlayer.salaryPromise.requestedMinWage.toLocaleString()}/週以上）`,
+                          `Active Salary Promise (Target: €${negotiatingPlayer.salaryPromise.requestedMinWage.toLocaleString()}+/wk)`,
+                          `Promesa salarial activa (Objetivo: €${negotiatingPlayer.salaryPromise.requestedMinWage.toLocaleString()}+/sem)`
+                        )
+                      : tx(
+                          `昇給約束が${negotiatingPlayer.salaryPromise.status === 're_demanding' ? '再要求中' : '期限切れ'}（目標目安: €${negotiatingPlayer.salaryPromise.requestedMinWage.toLocaleString()}/週以上）`,
+                          `Salary Promise ${negotiatingPlayer.salaryPromise.status === 're_demanding' ? 'Re-demanding' : 'Expired'} (Target: €${negotiatingPlayer.salaryPromise.requestedMinWage.toLocaleString()}+/wk)`,
+                          `Promesa salarial ${negotiatingPlayer.salaryPromise.status === 're_demanding' ? 'reclamada' : 'expirada'}`
+                        )}
+                  </span>
+                  <span className="font-mono text-[11px] text-amber-300 tabular-nums">
+                    {tx('期限', 'Due', 'Plazo')}: {negotiatingPlayer.salaryPromise.secondDeadlineDate || negotiatingPlayer.salaryPromise.deadlineDate}
+                  </span>
+                </div>
+              )}
+
               {/* Chat Dialogue Bubbles */}
               <div className="space-y-2.5 max-h-56 overflow-y-auto p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
                 {chatHistory.map((msg, idx) => {
@@ -360,6 +453,22 @@ export const TeamHubModal: React.FC<Props> = ({
                   </div>
                 </div>
               )}
+
+              {(negotiatingPlayer.negotiationHistory || []).length > 0 && (
+                <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+                  <div className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                    {tx('交渉・約束履歴', 'Negotiation & Promise History', 'Historial de Negociaciones')}
+                  </div>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                    {(negotiatingPlayer.negotiationHistory || []).slice(0, 6).map(entry => (
+                      <div key={entry.id} className="flex items-center justify-between gap-2 text-[11px] py-1 border-b border-slate-800/70 last:border-b-0">
+                        <span className="text-slate-300 truncate">{entry.note}</span>
+                        <span className="font-mono text-slate-500 shrink-0 tabular-nums">{entry.date}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             /* Squad List Overview */
@@ -404,26 +513,70 @@ export const TeamHubModal: React.FC<Props> = ({
                   const apps = st?.appearances || 0;
                   const starts = st?.starts || 0;
                   const subs = st?.subAppearances ?? Math.max(0, apps - starts);
+                  const remSta = getPlayerStaminaPercent(p);
+                  const tier = getStaminaTier(remSta);
                   return (
                     <div
                       key={p.id}
                       className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 flex flex-col justify-between gap-2.5"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="px-1.5 py-0.5 rounded bg-blue-950 text-blue-300 text-[10px] font-mono font-bold border border-blue-800">
-                              {p.position}
-                            </span>
-                            <span className="font-bold text-sm text-white truncate">{p.name}</span>
-                            {isNtAway && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[10px] font-bold">
-                                <Globe className="w-2.5 h-2.5" /> {tx('代表招集中', 'Intl Duty', 'Convocado')}
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => onInspectPlayer(p)}
+                            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                            title={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
+                            aria-label={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
+                          >
+                            <AbstractPlayerAvatar
+                              position={p.position}
+                              shirtNumber={p.shirtNumber}
+                              primaryColor={userClub.primaryColor}
+                              size="sm"
+                              isUnavailable={p.injury?.isInjured || p.suspension?.isSuspended}
+                            />
+                          </button>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="px-1.5 py-0.5 rounded bg-blue-950 text-blue-300 text-[10px] font-mono font-bold border border-blue-800">
+                                {p.position}
                               </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-slate-400 mt-1 font-mono tabular-nums">
-                            {tx(`${p.age}歳`, `Age ${p.age}`, `${p.age} años`)} · {tx('役割', 'Role', 'Rol')}: <span className="text-slate-200 font-sans">{localizeRole(p.squadRole)}</span> · {tx('信頼', 'Trust', 'Confianza')} {p.managerTrust ?? 75}%
+                              <span className="font-bold text-sm text-white truncate">{p.name}</span>
+                              {p.salaryPromise?.status === 'active' && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-bold whitespace-nowrap">
+                                  {tx('約束中', 'Promised', 'Prometido')}
+                                </span>
+                              )}
+                              {p.salaryPromise?.status === 'fulfilled' && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold whitespace-nowrap">
+                                  {tx('履行済み', 'Fulfilled', 'Cumplida')}
+                                </span>
+                              )}
+                              {p.salaryPromise?.status === 'expired' && (
+                                <span className="px-1.5 py-0.5 rounded bg-orange-500/20 border border-orange-500/40 text-orange-300 text-[10px] font-bold whitespace-nowrap">
+                                  {tx('期限切れ', 'Expired', 'Expirada')}
+                                </span>
+                              )}
+                              {p.salaryPromise?.status === 're_demanding' && (
+                                <span className="px-1.5 py-0.5 rounded bg-orange-500/25 border border-orange-400/50 text-orange-200 text-[10px] font-bold whitespace-nowrap">
+                                  {tx('再要求中', 'Re-demanding', 'Reclamando')}
+                                </span>
+                              )}
+                              {(p.salaryPromise?.status === 'rejected' || p.salaryPromise?.status === 'broken') && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold whitespace-nowrap">
+                                  {tx(p.salaryPromise.status === 'rejected' ? '拒否済み' : '未履行', p.salaryPromise.status === 'rejected' ? 'Rejected' : 'Broken', 'Rechazada')}
+                                </span>
+                              )}
+                              {isNtAway && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[10px] font-bold">
+                                  <Globe className="w-2.5 h-2.5" /> {tx('代表招集中', 'Intl Duty', 'Convocado')}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-1 font-mono tabular-nums">
+                              {tx(`${p.age}歳`, `Age ${p.age}`, `${p.age} años`)} · {tx('役割', 'Role', 'Rol')}: <span className="text-slate-200 font-sans">{localizeRole(p.squadRole)}</span> · {tx('信頼', 'Trust', 'Confianza')} {p.managerTrust ?? 75}%
+                            </div>
                           </div>
                         </div>
                         <div className="text-right shrink-0">
@@ -457,7 +610,7 @@ export const TeamHubModal: React.FC<Props> = ({
 
                       <div className="flex items-center justify-between text-[11px] text-slate-300 font-mono tabular-nums pt-1 border-t border-slate-800/80">
                         <span>{t.wage} €{p.wage.toLocaleString()}</span>
-                        <span>STA {p.stamina ?? 75} ({Math.max(0, 100 - Math.round(p.fatigue ?? 0))}%)</span>
+                        <span>STA {p.stamina ?? 75} (<span className={`font-bold ${tier.textColor}`}>{remSta}%</span>)</span>
                         <span className="text-slate-400 font-sans text-[10px]">{localizeRecoveryState(p.recoveryState, language)}</span>
                         <span className="text-emerald-400">€{(p.marketValue / 1000000).toFixed(1)}M</span>
                       </div>

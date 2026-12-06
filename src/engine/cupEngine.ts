@@ -100,10 +100,9 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     startDateMonthDay: '01-09',
     endDateMonthDay: '05-15',
     rounds: [
-      { name: '3回戦 (R64)', dateMonthDay: '01-09', matchCount: 8 },
-      { name: '4回戦 (R32)', dateMonthDay: '01-30', matchCount: 8 },
-      { name: '5回戦 (ラウンド16)', dateMonthDay: '02-27', matchCount: 8 },
-      { name: '準々決勝', dateMonthDay: '03-27', matchCount: 4 },
+      { name: '3回戦 (R32)', dateMonthDay: '01-09', matchCount: 16 },
+      { name: '4回戦 (ベスト16)', dateMonthDay: '01-30', matchCount: 8 },
+      { name: '準々決勝', dateMonthDay: '02-27', matchCount: 4 },
       { name: '準決勝 (ウェンブリー)', dateMonthDay: '04-24', matchCount: 2 },
       { name: '決勝 (ウェンブリー)', dateMonthDay: '05-15', matchCount: 1 }
     ]
@@ -118,11 +117,10 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     startDateMonthDay: '08-25',
     endDateMonthDay: '02-28',
     rounds: [
-      { name: '2回戦', dateMonthDay: '08-25', matchCount: 8 },
-      { name: '3回戦 (R32)', dateMonthDay: '09-22', matchCount: 8 },
-      { name: '4回戦 (ラウンド16)', dateMonthDay: '10-27', matchCount: 8 },
-      { name: '準々決勝', dateMonthDay: '12-15', matchCount: 4 },
-      { name: '準決勝 (2試合制)', dateMonthDay: '01-12', matchCount: 2, isTwoLegged: true },
+      { name: '2回戦 (R32)', dateMonthDay: '08-25', matchCount: 16 },
+      { name: '4回戦 (ベスト16)', dateMonthDay: '10-28', matchCount: 8 },
+      { name: '準々決勝', dateMonthDay: '12-16', matchCount: 4 },
+      { name: '準決勝', dateMonthDay: '01-13', matchCount: 2 },
       { name: '決勝 (ウェンブリー)', dateMonthDay: '02-28', matchCount: 1 }
     ]
   },
@@ -134,15 +132,14 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     country: 'スペイン',
     logo: '⚔️',
     format: 'knockout-bracket',
-    startDateMonthDay: '10-28',
-    endDateMonthDay: '04-24',
+    startDateMonthDay: '10-29',
+    endDateMonthDay: '04-25',
     rounds: [
-      { name: '1回戦 (R64)', dateMonthDay: '10-28', matchCount: 8 },
-      { name: 'ラウンド32', dateMonthDay: '01-05', matchCount: 8 },
-      { name: 'ラウンド16', dateMonthDay: '01-19', matchCount: 8 },
-      { name: '準々決勝', dateMonthDay: '02-02', matchCount: 4 },
-      { name: '準決勝 (2試合制)', dateMonthDay: '02-23', matchCount: 2, isTwoLegged: true },
-      { name: '決勝 (セビージャ・カルトゥハ)', dateMonthDay: '04-24', matchCount: 1 }
+      { name: 'ラウンド32', dateMonthDay: '10-29', matchCount: 16 },
+      { name: 'ベスト16', dateMonthDay: '01-13', matchCount: 8 },
+      { name: '準々決勝', dateMonthDay: '02-03', matchCount: 4 },
+      { name: '準決勝', dateMonthDay: '03-04', matchCount: 2 },
+      { name: '決勝 (セビージャ・カルトゥハ)', dateMonthDay: '04-25', matchCount: 1 }
     ]
   },
   // Germany
@@ -153,14 +150,13 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     country: 'ドイツ',
     logo: '🦅',
     format: 'knockout-bracket',
-    startDateMonthDay: '08-16',
+    startDateMonthDay: '10-28',
     endDateMonthDay: '05-22',
     rounds: [
-      { name: '1回戦 (R64)', dateMonthDay: '08-16', matchCount: 8 },
-      { name: '2回戦 (R32)', dateMonthDay: '10-28', matchCount: 8 },
-      { name: 'ラウンド16', dateMonthDay: '12-02', matchCount: 8 },
+      { name: '2回戦 (R32)', dateMonthDay: '10-28', matchCount: 16 },
+      { name: 'ベスト16', dateMonthDay: '12-02', matchCount: 8 },
       { name: '準々決勝', dateMonthDay: '02-03', matchCount: 4 },
-      { name: '準決勝', dateMonthDay: '04-06', matchCount: 2 },
+      { name: '準決勝', dateMonthDay: '04-21', matchCount: 2 },
       { name: '決勝 (ベルリン・オリンピアシュタディオン)', dateMonthDay: '05-22', matchCount: 1 }
     ]
   },
@@ -172,14 +168,13 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     country: 'イタリア',
     logo: '🇮🇹',
     format: 'knockout-bracket',
-    startDateMonthDay: '08-10',
+    startDateMonthDay: '09-23',
     endDateMonthDay: '05-19',
     rounds: [
-      { name: '予選・1回戦', dateMonthDay: '08-10', matchCount: 8 },
-      { name: 'ラウンド32', dateMonthDay: '09-24', matchCount: 8 },
-      { name: 'ラウンド16', dateMonthDay: '12-03', matchCount: 8 },
+      { name: 'ラウンド32', dateMonthDay: '09-23', matchCount: 16 },
+      { name: 'ベスト16', dateMonthDay: '12-03', matchCount: 8 },
       { name: '準々決勝', dateMonthDay: '01-07', matchCount: 4 },
-      { name: '準決勝 (2試合制)', dateMonthDay: '04-07', matchCount: 2, isTwoLegged: true },
+      { name: '準決勝', dateMonthDay: '04-01', matchCount: 2 },
       { name: '決勝 (スタディオ・オリンピコ)', dateMonthDay: '05-19', matchCount: 1 }
     ]
   },
@@ -191,15 +186,14 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     country: 'フランス',
     logo: '🐓',
     format: 'knockout-bracket',
-    startDateMonthDay: '01-08',
-    endDateMonthDay: '05-08',
+    startDateMonthDay: '01-03',
+    endDateMonthDay: '05-22',
     rounds: [
-      { name: 'ラウンド64', dateMonthDay: '01-08', matchCount: 8 },
-      { name: 'ラウンド32', dateMonthDay: '01-22', matchCount: 8 },
-      { name: 'ラウンド16', dateMonthDay: '02-04', matchCount: 8 },
-      { name: '準々決勝', dateMonthDay: '03-03', matchCount: 4 },
-      { name: '準決勝', dateMonthDay: '04-07', matchCount: 2 },
-      { name: '決勝 (スタッド・ド・フランス)', dateMonthDay: '05-08', matchCount: 1 }
+      { name: 'ラウンド32', dateMonthDay: '01-03', matchCount: 16 },
+      { name: 'ベスト16', dateMonthDay: '02-04', matchCount: 8 },
+      { name: '準々決勝', dateMonthDay: '03-04', matchCount: 4 },
+      { name: '準決勝', dateMonthDay: '04-22', matchCount: 2 },
+      { name: '決勝 (サンドニ)', dateMonthDay: '05-22', matchCount: 1 }
     ]
   },
   // Japan
@@ -213,10 +207,10 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     startDateMonthDay: '09-02',
     endDateMonthDay: '01-01',
     rounds: [
-      { name: '3回戦 (R32)', dateMonthDay: '09-02', matchCount: 8 },
+      { name: '3回戦 (R32)', dateMonthDay: '09-02', matchCount: 16 },
       { name: 'ラウンド16', dateMonthDay: '10-14', matchCount: 8 },
       { name: '準々決勝', dateMonthDay: '11-04', matchCount: 4 },
-      { name: '準決勝', dateMonthDay: '12-09', matchCount: 2 },
+      { name: '準決勝', dateMonthDay: '12-12', matchCount: 2 },
       { name: '決勝 (国立競技場)', dateMonthDay: '01-01', matchCount: 1 }
     ]
   },
@@ -230,9 +224,9 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     startDateMonthDay: '08-26',
     endDateMonthDay: '11-18',
     rounds: [
-      { name: '1stラウンド (R32)', dateMonthDay: '08-26', matchCount: 8 },
-      { name: 'プライムステージ 準々決勝', dateMonthDay: '09-23', matchCount: 4 },
-      { name: 'プライムステージ 準決勝 (2試合制)', dateMonthDay: '10-21', matchCount: 2, isTwoLegged: true },
+      { name: '1stラウンド (R16)', dateMonthDay: '08-26', matchCount: 8 },
+      { name: 'プライムステージ 準々決勝', dateMonthDay: '09-09', matchCount: 4 },
+      { name: 'プライムステージ 準決勝', dateMonthDay: '10-24', matchCount: 2 },
       { name: '決勝 (国立競技場)', dateMonthDay: '11-18', matchCount: 1 }
     ]
   },
@@ -244,14 +238,13 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     country: 'トルコ',
     logo: '🇹🇷',
     format: 'knockout-bracket',
-    startDateMonthDay: '10-29',
+    startDateMonthDay: '01-14',
     endDateMonthDay: '05-19',
     rounds: [
-      { name: '4回戦 (R32)', dateMonthDay: '10-29', matchCount: 8 },
-      { name: 'ラウンド16', dateMonthDay: '01-14', matchCount: 8 },
+      { name: 'ベスト16', dateMonthDay: '01-14', matchCount: 8 },
       { name: '準々決勝', dateMonthDay: '02-11', matchCount: 4 },
-      { name: '準決勝 (2試合制)', dateMonthDay: '04-07', matchCount: 2, isTwoLegged: true },
-      { name: '決勝', dateMonthDay: '05-19', matchCount: 1 }
+      { name: '準決勝', dateMonthDay: '04-21', matchCount: 2 },
+      { name: '決勝 (アタテュルク)', dateMonthDay: '05-19', matchCount: 1 }
     ]
   },
   // Portugal
@@ -262,13 +255,12 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     country: 'ポルトガル',
     logo: '🇵🇹',
     format: 'knockout-bracket',
-    startDateMonthDay: '10-18',
+    startDateMonthDay: '12-18',
     endDateMonthDay: '05-23',
     rounds: [
-      { name: '3回戦 (R32)', dateMonthDay: '10-18', matchCount: 8 },
-      { name: 'ラウンド16', dateMonthDay: '01-10', matchCount: 8 },
-      { name: '準々決勝', dateMonthDay: '02-05', matchCount: 4 },
-      { name: '準決勝 (2試合制)', dateMonthDay: '04-14', matchCount: 2, isTwoLegged: true },
+      { name: 'ベスト16', dateMonthDay: '12-18', matchCount: 8 },
+      { name: '準々決勝', dateMonthDay: '02-11', matchCount: 4 },
+      { name: '準決勝', dateMonthDay: '04-21', matchCount: 2 },
       { name: '決勝 (ジャモール)', dateMonthDay: '05-23', matchCount: 1 }
     ]
   },
@@ -280,14 +272,13 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     country: 'オランダ',
     logo: '🇳🇱',
     format: 'knockout-bracket',
-    startDateMonthDay: '10-29',
+    startDateMonthDay: '01-14',
     endDateMonthDay: '04-18',
     rounds: [
-      { name: '1回戦 (R32)', dateMonthDay: '10-29', matchCount: 8 },
-      { name: '2回戦 (R16)', dateMonthDay: '12-17', matchCount: 8 },
+      { name: 'ベスト16', dateMonthDay: '01-14', matchCount: 8 },
       { name: '準々決勝', dateMonthDay: '02-04', matchCount: 4 },
       { name: '準決勝', dateMonthDay: '03-03', matchCount: 2 },
-      { name: '決勝 (デ・カイプ)', dateMonthDay: '04-18', matchCount: 1 }
+      { name: '決勝 (ロッテルダム)', dateMonthDay: '04-18', matchCount: 1 }
     ]
   },
   // Belgium
@@ -298,13 +289,12 @@ export const SUPPORTED_CUPS: CupTournamentMeta[] = [
     country: 'ベルギー',
     logo: '🇧🇪',
     format: 'knockout-bracket',
-    startDateMonthDay: '10-29',
+    startDateMonthDay: '12-04',
     endDateMonthDay: '05-01',
     rounds: [
-      { name: 'ラウンド32', dateMonthDay: '10-29', matchCount: 8 },
-      { name: 'ラウンド16', dateMonthDay: '12-04', matchCount: 8 },
+      { name: 'ベスト16', dateMonthDay: '12-04', matchCount: 8 },
       { name: '準々決勝', dateMonthDay: '01-15', matchCount: 4 },
-      { name: '準決勝 (2試合制)', dateMonthDay: '02-05', matchCount: 2, isTwoLegged: true },
+      { name: '準決勝', dateMonthDay: '02-10', matchCount: 2 },
       { name: '決勝 (ボードゥアン国王競技場)', dateMonthDay: '05-01', matchCount: 1 }
     ]
   }
@@ -368,11 +358,24 @@ export function getTournamentStatus(
  * Generate European League Phase (36 teams) Standings
  * If tournament has NOT reached matchdays or 0 matches played, displays 0-0-0 with NO fake games.
  */
+export function isFixtureInSeason(fixture: MatchFixture, seasonString: string): boolean {
+  if (fixture.seasonId) return fixture.seasonId === seasonString;
+  const seasonYear = parseInt(seasonString.split('/')[0], 10) || 2026;
+  const startIso = `${seasonYear}-07-01`;
+  const endIso = `${seasonYear + 1}-06-30`;
+  return fixture.date >= startIso && fixture.date <= endIso;
+}
+
+/**
+ * Generate European League Phase (36 teams) Standings
+ * If tournament has NOT reached matchdays or 0 matches played, displays 0-0-0 with NO fake games.
+ */
 export function getEuropeanLeaguePhaseStandings(
   cupId: 'ucl' | 'uel' | 'uecl',
   clubs: Record<string, Club>,
   fixtures: MatchFixture[],
   options?: {
+    seasonId?: string;
     participantClubIds?: string[];
     europeanQualifications?: {
       uclClubIds?: string[];
@@ -440,7 +443,11 @@ export function getEuropeanLeaguePhaseStandings(
     );
   };
   const cupFixtures = fixtures.filter(
-    f => f.competition === cupId && f.status === 'finished' && !isKnockoutFixture(f)
+    f =>
+      f.competition === cupId &&
+      f.status === 'finished' &&
+      !isKnockoutFixture(f) &&
+      (!options?.seasonId || isFixtureInSeason(f, options.seasonId))
   );
 
   const rows: StandingsRow[] = sliceClubs.map(club => {
@@ -507,16 +514,20 @@ export function getTournamentBracket(
   if (!meta) return [];
 
   const seasonYear = parseInt(state.season?.split('/')[0], 10) || 2026;
-  const cupStatusInfo = getTournamentStatus(cupId, state.currentDate, seasonYear);
+  const currentSeasonId = `${seasonYear}/${String(seasonYear + 1).slice(2)}`;
+  const existingChampId = state.tournaments?.[cupId]?.championClubId;
+  const cupStatusInfo = getTournamentStatus(cupId, state.currentDate, seasonYear, existingChampId);
+  void cupStatusInfo;
 
-  // Find all fixtures belonging to this cup
-  const cupFixtures = state.fixtures.filter(f => f.competition === cupId);
+  // Scope fixtures strictly to this competition and active season so multi-season histories stay separate
+  const cupFixtures = state.fixtures.filter(
+    f => f.competition === cupId && isFixtureInSeason(f, currentSeasonId)
+  );
 
-  // Group by rounds: For European cups include 決勝Tプレーオフ (5 rounds: Playoff, R16, QF, SF, Final)
+  // Use authoritative round definitions from SUPPORTED_CUPS (16->8->4->2->1 or 8->4->2->1)
   const isEuro = meta.format === 'european-league-phase';
-  const knockoutRoundsMeta = meta.rounds.filter(r => !r.name.includes('リーグフェーズ'));
-  const targetRounds = isEuro ? knockoutRoundsMeta : knockoutRoundsMeta.slice(-4);
-  const counts = isEuro ? [8, 8, 4, 2, 1] : [8, 4, 2, 1];
+  const targetRounds = meta.rounds.filter(r => !r.name.includes('リーグフェーズ'));
+  const counts = targetRounds.map(r => r.matchCount || 1);
 
   // Pick participating clubs
   let participatingClubs: Club[] = [];
@@ -532,7 +543,7 @@ export function getTournamentBracket(
     participatingClubs = Object.values(state.clubs).filter(c => {
       if (c.id === 'free_agent' || c.isTournamentOnly || (c.league as string) === 'uefa-tournament') return false;
       if (cupId === 'emperors-cup' || cupId === 'levain-cup') {
-        return c.league === 'j1-league' || c.league === 'j2-league';
+        return c.league === 'j1-league' || c.league === 'j2-league' || c.league === 'j3-league';
       }
       if (cupId === 'fa-cup' || cupId === 'carabao-cup') {
         return c.league === 'premier-league' || c.league === 'championship';
@@ -559,22 +570,23 @@ export function getTournamentBracket(
   participatingClubs.sort((a, b) => (b.reputation || 50) - (a.reputation || 50));
 
   const resultRounds: { roundName: string; status: TournamentStatus; matches: BracketMatchNode[] }[] = [];
+  const sortByMatchIndex = (arr: MatchFixture[]) =>
+    [...arr].sort((a, b) => {
+      const ma = parseInt(a.id.match(/_m(\d+)_/)?.[1] || '0', 10);
+      const mb = parseInt(b.id.match(/_m(\d+)_/)?.[1] || '0', 10);
+      return ma - mb;
+    });
 
   targetRounds.forEach((roundMeta, rIdx) => {
     const roundMonth = parseInt(roundMeta.dateMonthDay.split('-')[0], 10);
     const roundYear = roundMonth >= 7 && roundMonth <= 12 ? seasonYear : seasonYear + 1;
     const roundDate = `${roundYear}-${roundMeta.dateMonthDay}`;
 
-    // Round status based strictly on current date
     let roundStatus: TournamentStatus = 'not_started';
     if (state.currentDate >= roundDate) {
       roundStatus = 'in_progress';
     }
 
-    const matchCount = counts[rIdx] || 1;
-    const matches: BracketMatchNode[] = [];
-
-    // Collect all fixtures matching this tournament round in deterministic order
     const roundPrefix = isEuro
       ? (rIdx === 0 ? 'Play-off'
         : rIdx === 1 ? 'Round of 16'
@@ -583,7 +595,7 @@ export function getTournamentBracket(
         : 'Final')
       : roundMeta.name;
 
-    const roundFixtures = cupFixtures.filter(f => {
+    const roundFixtures = sortByMatchIndex(cupFixtures.filter(f => {
       if (isEuro) {
         if (rIdx === 4) {
           return f.round === 'Final' || f.isFinal || Boolean(f.competitionName?.includes('決勝') && !f.competitionName?.includes('準'));
@@ -592,22 +604,28 @@ export function getTournamentBracket(
         if (isLeg2Only) return false;
         return Boolean(f.round?.startsWith(roundPrefix) || f.competitionName?.includes(roundMeta.name));
       }
+      if (f.id.startsWith(`fix_${cupId}_r${rIdx + 1}_`)) return true;
       return Boolean(
-        f.round?.includes(roundMeta.name) ||
+        f.round === roundMeta.name ||
         f.competitionName?.includes(roundMeta.name) ||
-        f.roundId?.includes(`r${rIdx}`) ||
+        f.roundId?.includes(`_r${rIdx}`) ||
         (roundMeta.name.includes('準々決勝') && (f.round?.includes('Quarter-Final') || f.round?.includes('準々決勝'))) ||
         (roundMeta.name.includes('準決勝') && (f.round?.includes('Semi-Final') || f.round?.includes('準決勝'))) ||
-        (roundMeta.name.includes('決勝') && !roundMeta.name.includes('準') && (f.round === 'Final' || f.round?.includes('決勝')))
+        (roundMeta.name.includes('決勝') && !roundMeta.name.includes('準') && (f.round === 'Final' || f.isFinal || f.round?.includes('決勝')))
       );
-    });
+    }));
+
+    const matchCount = !isEuro && roundFixtures.length > 0 && roundFixtures.length <= (counts[rIdx] || 16)
+      ? Math.max(roundFixtures.length, counts[rIdx] || 1)
+      : (counts[rIdx] || 1);
+    const matches: BracketMatchNode[] = [];
 
     for (let m = 0; m < matchCount; m++) {
-      // Find matching fixture in state.fixtures by exact match index m
+      const canonicalId = `fix_${cupId}_r${rIdx + 1}_m${m}_${seasonYear}`;
       const matchedFixture =
+        cupFixtures.find(f => f.id === canonicalId) ||
         roundFixtures.find(f => f.id.includes(`_m${m}_`)) ||
-        roundFixtures[m] ||
-        cupFixtures.find(f => f.id === `fix_${cupId}_r${rIdx + 1}_m${m}_${seasonYear}`);
+        roundFixtures[m];
 
       let homeClub: Club | undefined;
       let awayClub: Club | undefined;
@@ -616,7 +634,6 @@ export function getTournamentBracket(
         homeClub = state.clubs[matchedFixture.homeClubId];
         awayClub = state.clubs[matchedFixture.awayClubId];
       } else if (!isEuro && rIdx === 0 && participatingClubs.length >= 2) {
-        // First knockout round for domestic cups: seed from participating clubs
         homeClub = participatingClubs[(m * 2) % participatingClubs.length];
         awayClub = participatingClubs[(m * 2 + 1) % participatingClubs.length];
         if (matchedFixture && homeClub && awayClub) {
@@ -624,7 +641,6 @@ export function getTournamentBracket(
           if (!matchedFixture.awayClubId || matchedFixture.awayClubId === 'tbd') matchedFixture.awayClubId = awayClub.id;
         }
       } else if (!isEuro || rIdx >= 2) {
-        // Subsequent rounds (QF, SF, Final): derive dynamically from previous round winners if finished
         const prevRound = resultRounds[rIdx - 1];
         if (prevRound && prevRound.matches) {
           const m1 = prevRound.matches[m * 2];
@@ -968,6 +984,7 @@ export function populateEuropeanKnockoutFixtures(state: GameWorldState): boolean
               poLeg1Fixtures[m].isUserMatch = Boolean(
                 state.userClubId && (lowSeed.clubId === state.userClubId || highSeed.clubId === state.userClubId)
               );
+              ensureResolvedCupFixtureConflictFree(poLeg1Fixtures[m], state.fixtures, state.currentDate, seasonYear);
             }
             if (poLeg2Fixtures[m]) {
               poLeg2Fixtures[m].homeClubId = highSeed.clubId;
@@ -976,6 +993,7 @@ export function populateEuropeanKnockoutFixtures(state: GameWorldState): boolean
               poLeg2Fixtures[m].isUserMatch = Boolean(
                 state.userClubId && (highSeed.clubId === state.userClubId || lowSeed.clubId === state.userClubId)
               );
+              ensureResolvedCupFixtureConflictFree(poLeg2Fixtures[m], state.fixtures, state.currentDate, seasonYear);
             }
             changed = true;
           }
@@ -1024,6 +1042,77 @@ export function populateEuropeanKnockoutFixtures(state: GameWorldState): boolean
   });
 
   return changed;
+}
+
+/**
+ * Ensures a newly-resolved knockout/cup fixture never shares a date with another
+ * fixture involving either participating club (or falls in the past).
+ */
+export function ensureResolvedCupFixtureConflictFree(
+  fix: MatchFixture,
+  allFixtures: MatchFixture[],
+  minDateIso: string | undefined,
+  seasonYear: number
+): void {
+  if (
+    !fix ||
+    fix.status !== 'upcoming' ||
+    fix.isNationalTeamMatch ||
+    !fix.homeClubId ||
+    !fix.awayClubId ||
+    fix.homeClubId === 'tbd' ||
+    fix.awayClubId === 'tbd'
+  ) {
+    return;
+  }
+
+  const seasonStartIso = `${seasonYear}-07-01`;
+  const seasonEndIso = `${seasonYear + 1}-06-15`;
+  const effectiveMin = minDateIso && minDateIso > seasonStartIso ? minDateIso : seasonStartIso;
+
+  const occupiedDates = new Set<string>();
+  for (const other of allFixtures) {
+    if (!other || other.id === fix.id || other.isNationalTeamMatch) continue;
+    if (other.date < seasonStartIso || other.date > seasonEndIso) continue;
+    if (
+      other.homeClubId === fix.homeClubId ||
+      other.awayClubId === fix.homeClubId ||
+      other.homeClubId === fix.awayClubId ||
+      other.awayClubId === fix.awayClubId
+    ) {
+      occupiedDates.add(other.date);
+    }
+  }
+
+  if (fix.date >= effectiveMin && !occupiedDates.has(fix.date)) {
+    return;
+  }
+
+  const isIntBreak = (iso: string): boolean => {
+    const md = iso.slice(5);
+    return (
+      (md >= '09-01' && md <= '09-09') ||
+      (md >= '10-06' && md <= '10-14') ||
+      (md >= '11-10' && md <= '11-18') ||
+      (md >= '03-22' && md <= '03-30')
+    );
+  };
+
+  const baseIso = fix.date >= effectiveMin ? fix.date : effectiveMin;
+  const baseMs = new Date(`${baseIso}T12:00:00Z`).getTime();
+  const offsets = [1, 2, -1, 3, -2, 4, -3, 5, 6, 7, 8, 9, 10, 12, 14, -4, -5];
+
+  for (const avoidBreak of [true, false]) {
+    for (const off of offsets) {
+      const candidateIso = new Date(baseMs + off * 86400000).toISOString().slice(0, 10);
+      if (candidateIso < effectiveMin || candidateIso > seasonEndIso) continue;
+      if (avoidBreak && isIntBreak(candidateIso)) continue;
+      if (!occupiedDates.has(candidateIso)) {
+        fix.date = candidateIso;
+        return;
+      }
+    }
+  }
 }
 
 /**
@@ -1106,12 +1195,14 @@ export function advanceEuropeanKnockoutBrackets(state: GameWorldState): boolean 
           r16.leg1[m].awayClubId = top8Club.clubId;
           r16.leg1[m].leg = 1;
           r16.leg1[m].isUserMatch = Boolean(state.userClubId && (playoffWinnerId === state.userClubId || top8Club.clubId === state.userClubId));
+          ensureResolvedCupFixtureConflictFree(r16.leg1[m], state.fixtures, state.currentDate, seasonYear);
         }
         if (r16.leg2[m] && top8Club && playoffWinnerId) {
           r16.leg2[m].homeClubId = top8Club.clubId;
           r16.leg2[m].awayClubId = playoffWinnerId;
           r16.leg2[m].leg = 2;
           r16.leg2[m].isUserMatch = Boolean(state.userClubId && (playoffWinnerId === state.userClubId || top8Club.clubId === state.userClubId));
+          ensureResolvedCupFixtureConflictFree(r16.leg2[m], state.fixtures, state.currentDate, seasonYear);
         }
         changed = true;
       }
@@ -1151,12 +1242,14 @@ export function advanceEuropeanKnockoutBrackets(state: GameWorldState): boolean 
             qf.leg1[m].awayClubId = w2;
             qf.leg1[m].leg = 1;
             qf.leg1[m].isUserMatch = Boolean(state.userClubId && (w1 === state.userClubId || w2 === state.userClubId));
+            ensureResolvedCupFixtureConflictFree(qf.leg1[m], state.fixtures, state.currentDate, seasonYear);
           }
           if (qf.leg2[m]) {
             qf.leg2[m].homeClubId = w2;
             qf.leg2[m].awayClubId = w1;
             qf.leg2[m].leg = 2;
             qf.leg2[m].isUserMatch = Boolean(state.userClubId && (w1 === state.userClubId || w2 === state.userClubId));
+            ensureResolvedCupFixtureConflictFree(qf.leg2[m], state.fixtures, state.currentDate, seasonYear);
           }
           changed = true;
         }
@@ -1180,12 +1273,14 @@ export function advanceEuropeanKnockoutBrackets(state: GameWorldState): boolean 
             sf.leg1[m].awayClubId = w2;
             sf.leg1[m].leg = 1;
             sf.leg1[m].isUserMatch = Boolean(state.userClubId && (w1 === state.userClubId || w2 === state.userClubId));
+            ensureResolvedCupFixtureConflictFree(sf.leg1[m], state.fixtures, state.currentDate, seasonYear);
           }
           if (sf.leg2[m]) {
             sf.leg2[m].homeClubId = w2;
             sf.leg2[m].awayClubId = w1;
             sf.leg2[m].leg = 2;
             sf.leg2[m].isUserMatch = Boolean(state.userClubId && (w1 === state.userClubId || w2 === state.userClubId));
+            ensureResolvedCupFixtureConflictFree(sf.leg2[m], state.fixtures, state.currentDate, seasonYear);
           }
           changed = true;
         }
@@ -1207,6 +1302,118 @@ export function advanceEuropeanKnockoutBrackets(state: GameWorldState): boolean 
         finalFixtures[0].awayClubId = w2;
         finalFixtures[0].isFinal = true;
         finalFixtures[0].isUserMatch = Boolean(state.userClubId && (w1 === state.userClubId || w2 === state.userClubId));
+        ensureResolvedCupFixtureConflictFree(finalFixtures[0], state.fixtures, state.currentDate, seasonYear);
+        changed = true;
+      }
+    }
+
+    // 5. Completed Final -> persist championClubId & completed status
+    const finalFix = finalFixtures[0];
+    if (finalFix && finalFix.status === 'finished' && finalFix.homeScore !== undefined && finalFix.awayScore !== undefined) {
+      const championId = finalFix.winnerClubId || (
+        finalFix.penaltyShootout
+          ? (finalFix.penaltyShootout.winnerClubId || (finalFix.penaltyShootout.homeScore > finalFix.penaltyShootout.awayScore ? finalFix.homeClubId : finalFix.awayClubId))
+          : finalFix.homeScore > finalFix.awayScore
+            ? finalFix.homeClubId
+            : finalFix.awayScore > finalFix.homeScore
+              ? finalFix.awayClubId
+              : resolveDeterministicTiebreakWinner(finalFix.homeClubId, finalFix.awayClubId, state.clubs, finalFix.id)
+      );
+      if (championId && state.tournaments?.[cupId] && state.tournaments[cupId].championClubId !== championId) {
+        state.tournaments[cupId] = {
+          ...state.tournaments[cupId],
+          championClubId: championId,
+          status: 'completed'
+        };
+        changed = true;
+      }
+    }
+  });
+
+  return changed;
+}
+
+/**
+ * Advances completed domestic cup rounds (R1 -> R2 -> ... -> Final) deterministically,
+ * populates next-round teams, updates isUserMatch, and records championClubId on Finals.
+ */
+export function advanceDomesticCupBrackets(state: GameWorldState): boolean {
+  let changed = false;
+  const seasonYear = parseInt(state.season?.split('/')[0], 10) || 2026;
+  const currentSeasonId = `${seasonYear}/${String(seasonYear + 1).slice(2)}`;
+  const domesticCups = SUPPORTED_CUPS.filter(c => c.format === 'knockout-bracket');
+
+  const resolveSingleWinner = (f: MatchFixture): string | undefined => {
+    if (f.status !== 'finished') return undefined;
+    if (f.winnerClubId && state.clubs[f.winnerClubId]) return f.winnerClubId;
+    if (f.penaltyShootout) {
+      return (
+        f.penaltyShootout.winnerClubId ||
+        (f.penaltyShootout.homeScore > f.penaltyShootout.awayScore ? f.homeClubId : f.awayClubId)
+      );
+    }
+    if ((f.homeScore ?? 0) > (f.awayScore ?? 0)) return f.homeClubId;
+    if ((f.awayScore ?? 0) > (f.homeScore ?? 0)) return f.awayClubId;
+    return resolveDeterministicTiebreakWinner(f.homeClubId, f.awayClubId, state.clubs, f.id);
+  };
+
+  domesticCups.forEach(meta => {
+    const cupFixtures = state.fixtures.filter(
+      f => f.competition === meta.id && isFixtureInSeason(f, currentSeasonId)
+    );
+    if (cupFixtures.length === 0) return;
+
+    const fixtureMap = new Map<string, MatchFixture>();
+    cupFixtures.forEach(f => fixtureMap.set(f.id, f));
+
+    for (let r = 1; r < meta.rounds.length; r++) {
+      const nextCount = meta.rounds[r].matchCount;
+      for (let m = 0; m < nextCount; m++) {
+        const nextFix = fixtureMap.get(`fix_${meta.id}_r${r + 1}_m${m}_${seasonYear}`);
+        if (!nextFix) continue;
+        const prev1 = fixtureMap.get(`fix_${meta.id}_r${r}_m${m * 2}_${seasonYear}`);
+        const prev2 = fixtureMap.get(`fix_${meta.id}_r${r}_m${m * 2 + 1}_${seasonYear}`);
+
+        const w1 = prev1 ? resolveSingleWinner(prev1) : undefined;
+        const w2 = prev2 ? resolveSingleWinner(prev2) : undefined;
+
+        if (w1 && (!nextFix.homeClubId || nextFix.homeClubId === 'tbd')) {
+          nextFix.homeClubId = w1;
+          changed = true;
+        }
+        if (w2 && (!nextFix.awayClubId || nextFix.awayClubId === 'tbd')) {
+          nextFix.awayClubId = w2;
+          changed = true;
+        }
+        if (
+          nextFix.status === 'upcoming' &&
+          nextFix.homeClubId &&
+          nextFix.homeClubId !== 'tbd' &&
+          nextFix.awayClubId &&
+          nextFix.awayClubId !== 'tbd'
+        ) {
+          ensureResolvedCupFixtureConflictFree(nextFix, state.fixtures, state.currentDate, seasonYear);
+        }
+        if (state.userClubId && nextFix.status === 'upcoming') {
+          const shouldUser = nextFix.homeClubId === state.userClubId || nextFix.awayClubId === state.userClubId;
+          if (Boolean(nextFix.isUserMatch) !== shouldUser) {
+            nextFix.isUserMatch = shouldUser;
+            changed = true;
+          }
+        }
+      }
+    }
+
+    const finalFix = fixtureMap.get(`fix_${meta.id}_r${meta.rounds.length}_m0_${seasonYear}`) ||
+      cupFixtures.find(f => f.isFinal || f.round === 'Final');
+    if (finalFix && finalFix.status === 'finished') {
+      const champId = resolveSingleWinner(finalFix);
+      if (champId && state.tournaments?.[meta.id] && state.tournaments[meta.id].championClubId !== champId) {
+        state.tournaments[meta.id] = {
+          ...state.tournaments[meta.id],
+          championClubId: champId,
+          status: 'completed'
+        };
         changed = true;
       }
     }

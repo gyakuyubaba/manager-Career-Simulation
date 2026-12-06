@@ -25,6 +25,10 @@ import {
 import { advanceOneDay, fastForwardUntil, FastForwardTargetType, applyMatchResultToWorld, simulatePendingAIFixturesForDate, advanceDeadlineHours } from './engine/dateEngine';
 import { exerciseLoanBuyOption } from './engine/transferEngine';
 import { updatePlayerShirtNumber } from './engine/dataValidator';
+import { initializePlayerSkills } from './engine/skillEngine';
+import { recalculateDynamicMarketValue, syncPlayerGkAttributes } from './engine/valuationEngine';
+import { calculatePlayerPositionProficiency } from './data/playerPositionsHelper';
+import { normalizeCompatiblePlaystyle } from './data/realPlayersDatabase';
 import {
   generatePreSeasonInvitations,
   initializePreSeasonTournament,
@@ -54,7 +58,7 @@ import { SmartphoneModal } from './components/SmartphoneModal';
 import { TeamHubModal } from './components/TeamHubModal';
 import { TransferInterviewModal } from './components/tabs/TransferInterviewModal';
 import { resolveUnexpectedEvent } from './engine/unexpectedEventsEngine';
-import { recordMatchSmartphoneUpdate } from './engine/smartphoneEngine';
+import { cleanupOldClubNotificationsForClubChange, recordMatchSmartphoneUpdate } from './engine/smartphoneEngine';
 import { upsertTransferRumorAndPost } from './engine/socialRumorEngine';
 import { useI18n } from './i18n/LanguageContext';
 import { localizeDynamicText } from './i18n/dynamicTranslator';
@@ -435,32 +439,73 @@ export default function App() {
   const handlePromoteYouth = (prospect: YouthProspect) => {
     if (!gameState || !gameState.userClubId) return;
 
+    const userClub = gameState.clubs[gameState.userClubId];
+    if (!userClub) return;
+
+    const usedNums = new Set<number>(
+      Object.values(gameState.players)
+        .filter(p => p.clubId === gameState.userClubId && p.shirtNumber >= 1 && p.shirtNumber <= 99)
+        .map(p => p.shirtNumber)
+    );
+    const isGK = prospect.position === 'GK';
+    const preferredPool = isGK
+      ? [12, 13, 22, 23, 31, 32, 33, 40, 41, 49, 50, ...Array.from({ length: 69 }, (_, i) => i + 31)]
+      : [...Array.from({ length: 70 }, (_, i) => i + 30), ...Array.from({ length: 18 }, (_, i) => i + 12), ...Array.from({ length: 10 }, (_, i) => i + 2)];
+    const assignedShirtNumber = preferredPool.find(n => !usedNums.has(n)) ?? 38;
+
     const newPlayerId = `promoted_${prospect.id}_${Date.now()}`;
-    const newPlayer: Player = {
+    const baseStamina = prospect.stamina ?? (isGK ? 66 : 74);
+    const paceVal = prospect.pace ?? (isGK ? 45 : 74);
+    const shootingVal = prospect.shooting ?? (isGK ? 24 : 64);
+    const passingVal = prospect.passing ?? 70;
+    const dribblingVal = prospect.dribbling ?? (isGK ? 34 : 71);
+    const defendingVal = prospect.defending ?? (['CB', 'LB', 'RB', 'LWB', 'RWB', 'CDM'].includes(prospect.position) ? 69 : isGK ? 32 : 48);
+    const physicalVal = prospect.physical ?? 66;
+    const gkVal = prospect.gk ?? (isGK ? prospect.ovr : 14);
+    const normalizedStyle = normalizeCompatiblePlaystyle(prospect.position, prospect.playstyle);
+
+    const draftPlayer: Player = {
       id: newPlayerId,
       name: prospect.name,
       age: prospect.age,
-      birthDate: `${2026 - prospect.age}-08-10`,
+      birthDate: prospect.birthDate || `${2026 - prospect.age}-08-10`,
+      birthCountry: prospect.birthCountry,
       nationality: prospect.nationality,
+      eligibleNationalities: prospect.eligibleNationalities && prospect.eligibleNationalities.length > 0
+        ? prospect.eligibleNationalities
+        : [prospect.nationality],
       position: prospect.position,
       altPositions: [],
-      preferredFoot: '右',
+      preferredFoot: prospect.preferredFoot || '右',
       ovr: prospect.ovr,
+      initialOvr: prospect.ovr,
+      exactOvr: prospect.ovr,
       potential: prospect.potential,
-      pace: 76,
-      shooting: 68,
-      passing: 72,
-      dribbling: 74,
-      defending: 50,
-      physical: 65,
-      gk: 10,
+      pace: paceVal,
+      shooting: shootingVal,
+      passing: passingVal,
+      dribbling: dribblingVal,
+      defending: defendingVal,
+      physical: physicalVal,
+      gk: gkVal,
+      stamina: baseStamina,
+      maxStamina: baseStamina,
+      matchStartStamina: 100,
+      currentMatchStamina: 100,
+      matchEndStamina: 100,
+      inMatchStamina: 100,
+      accumulatedFatigue: 0,
+      recoveryState: '万全',
       marketValue: 2500000,
       wage: 8000,
       contractYears: 3,
       clubId: gameState.userClubId,
+      currentClubId: gameState.userClubId,
       squadRole: '若手・育成枠',
+      squadStatus: 'RESERVE',
+      injuryStatus: 'FIT',
       isLoaned: false,
-      playstyle: prospect.playstyle,
+      playstyle: normalizedStyle,
       personality: prospect.personality,
       managerTrust: 85,
       relationships: [],
@@ -469,11 +514,17 @@ export default function App() {
       injury: { isInjured: false },
       suspension: { isSuspended: false, matchesRemaining: 0 },
       stats: { appearances: 0, starts: 0, minutes: 0, goals: 0, assists: 0, cleanSheets: 0, yellowCards: 0, redCards: 0, avgRating: 0 },
-      shirtNumber: 38
+      shirtNumber: assignedShirtNumber,
+      isYouthRegen: true
     };
+    draftPlayer.positionProficiency = calculatePlayerPositionProficiency(draftPlayer);
+    const newPlayer = recalculateDynamicMarketValue(
+      syncPlayerGkAttributes(initializePlayerSkills(draftPlayer)),
+      gameState.currentDate,
+      'アカデミー昇格'
+    );
 
     const updatedPlayers = { ...gameState.players, [newPlayerId]: newPlayer };
-    const userClub = gameState.clubs[gameState.userClubId];
     const updatedClubs = {
       ...gameState.clubs,
       [userClub.id]: {
@@ -490,7 +541,7 @@ export default function App() {
       id: `news_prom_${Date.now()}`,
       date: gameState.currentDate,
       headline: `【アカデミー昇格】${userClub.name}、期待の新星${prospect.name}のトップ昇格を発表！`,
-      body: `下部組織から逸材がトップチーム入り。${prospect.position}の${prospect.name}（${prospect.age}歳）がプロ契約を締結しました。指揮官は「将来を担う偉大なタレント」と太鼓判を押しています。`,
+      body: `下部組織から逸材がトップチーム入り。${prospect.position}の${prospect.name}（${prospect.age}歳・背番号${assignedShirtNumber}）がプロ契約を締結しました。指揮官は「将来を担う偉大なタレント」と太鼓判を押しています。`,
       category: 'youth',
       relatedClubId: userClub.id,
       relatedPlayerId: newPlayerId,
@@ -505,7 +556,7 @@ export default function App() {
       news: [promoteNews, ...gameState.news]
     });
 
-    setDayAlertMessage(`【昇格完了】${prospect.name} がトップチームに登録されました！`);
+    setDayAlertMessage(`【昇格完了】${prospect.name}（#${assignedShirtNumber}）がトップチームに登録されました！`);
   };
 
   const handleToggleTransferList = (playerId: string) => {
@@ -629,18 +680,23 @@ export default function App() {
               category: 'press',
               importance: 'high'
             };
-            setGameState({
-              ...gameState,
-              userClubId: null, // Transitions immediately to PHASE 2: ClubOfferModal with 5 offers!
-              isManagerFreeAgent: false,
-              isSacked: false,
-              boardConfidence: 85,
-              fanApproval: 80,
-              consecutiveLosses: 0,
-              consecutiveWinless: 0,
-              clubs: updatedClubs,
-              news: [sackedNews, ...gameState.news]
-            });
+            const transitioned = cleanupOldClubNotificationsForClubChange(
+              {
+                ...gameState,
+                userClubId: null, // Transitions immediately to PHASE 2: ClubOfferModal with 5 offers!
+                isManagerFreeAgent: false,
+                isSacked: false,
+                boardConfidence: 85,
+                fanApproval: 80,
+                consecutiveLosses: 0,
+                consecutiveWinless: 0,
+                clubs: updatedClubs,
+                news: [sackedNews, ...gameState.news]
+              },
+              oldClubId,
+              null
+            );
+            setGameState(transitioned);
           }}
         />
       </ErrorBoundary>
@@ -1003,26 +1059,28 @@ export default function App() {
       )}
 
       {/* PLAYER DETAILS INSPECTOR MODAL */}
-      {inspectingPlayer && (
+      {inspectingPlayer && (() => {
+        const liveInspectingPlayer = gameState.players[inspectingPlayer.id] || inspectingPlayer;
+        return (
         <ErrorBoundary
           fallbackTitle={tx('選手詳細画面の表示エラー', 'Player Details Error', 'Error de Ficha del Jugador')}
           resetLabel={tx('閉じる', 'Close', 'Cerrar')}
           onResetView={() => setInspectingPlayer(null)}
         >
         <PlayerDetailModal
-          player={inspectingPlayer}
-          club={stateClubForPlayer(gameState, inspectingPlayer.clubId)}
+          player={liveInspectingPlayer}
+          club={stateClubForPlayer(gameState, liveInspectingPlayer.clubId)}
           userClub={gameState.userClubId ? gameState.clubs[gameState.userClubId] : null}
           manager={gameState.manager}
           standings={gameState.standings}
           tournaments={gameState.tournaments}
           clubs={gameState.clubs}
-          isUserPlayer={inspectingPlayer.clubId === gameState.userClubId}
+          isUserPlayer={liveInspectingPlayer.clubId === gameState.userClubId}
           isShortlisted={Boolean(
-            (gameState.shortlistPlayerIds && gameState.shortlistPlayerIds.includes(inspectingPlayer.id)) || inspectingPlayer.isOnShortlist
+            (gameState.shortlistPlayerIds && gameState.shortlistPlayerIds.includes(liveInspectingPlayer.id)) || liveInspectingPlayer.isOnShortlist
           )}
           hasDeclaredInterest={Boolean(
-            (gameState.declaredInterestPlayerIds && gameState.declaredInterestPlayerIds.includes(inspectingPlayer.id)) || inspectingPlayer.userDeclaredInterest
+            (gameState.declaredInterestPlayerIds && gameState.declaredInterestPlayerIds.includes(liveInspectingPlayer.id)) || liveInspectingPlayer.userDeclaredInterest
           )}
           onToggleShortlist={(pId) => {
             const currentList = gameState.shortlistPlayerIds || [];
@@ -1166,7 +1224,8 @@ export default function App() {
           onClose={() => setInspectingPlayer(null)}
         />
         </ErrorBoundary>
-      )}
+        );
+      })()}
 
       {/* BALLON D'OR CEREMONY MODAL */}
       {gameState?.activeBallonDorCeremony && (

@@ -3,7 +3,7 @@ import { ENABLE_J_LEAGUE } from '../data/clubsData';
 import { simulateFullMatch, calculatePlayerInjuryRisk, INJURY_VARIETIES, getRandomWeightedInjury } from './matchEngine';
 import { simulateAITransfers, processShortlistCompetingOffers } from './transferEngine';
 import { getDefaultTacticsForClub } from '../data/squadPopulator';
-import { generateSeasonFixtures } from './fixtureGenerator';
+import { generateSeasonFixtures, deconflictClubFixtureDates } from './fixtureGenerator';
 import {
   processPreSeasonMatchRewards,
   advancePreSeasonTournamentState,
@@ -13,7 +13,15 @@ import { evaluateMatchBoardConfidence, getBoardConfidenceStage } from './boardCo
 import { updateClubVisionAfterSeason } from './clubVisionEngine';
 import { checkAndAdvanceBallonDor } from './ballonDorEngine';
 import { isType2PlayerUnavailableOnDate } from './scoutEngine';
-import { initializeTournamentCompetitions, populateEuropeanKnockoutFixtures, advanceEuropeanPlayoffWinnersToRoundOf16, advanceEuropeanKnockoutBrackets } from './cupEngine';
+import {
+  initializeTournamentCompetitions,
+  populateEuropeanKnockoutFixtures,
+  advanceEuropeanPlayoffWinnersToRoundOf16,
+  advanceEuropeanKnockoutBrackets,
+  advanceDomesticCupBrackets,
+  ensureResolvedCupFixtureConflictFree,
+  isFixtureInSeason
+} from './cupEngine';
 import { evaluateDailyUnexpectedEvent } from './unexpectedEventsEngine';
 import { processSkillDeclineCheck, initializePlayerSkills } from './skillEngine';
 import { recalculateDynamicMarketValue, syncPlayerGkAttributes } from './valuationEngine';
@@ -34,6 +42,8 @@ import {
 } from './nationalTeamEngine';
 import { processDailyNationalCompetitions } from './nationalTournamentsEngine';
 import { refreshOpponentAnalysisForUpcomingFixtures } from './opponentAnalysisEngine';
+import { generateSingleRandomYouthProspect } from '../data/youthGenerator';
+import { calculatePlayerPositionProficiency } from '../data/playerPositionsHelper';
 
 // Get competition category for isolated disciplinary suspensions
 export function getCompetitionCategory(competition: string): CompetitionCategory {
@@ -283,7 +293,8 @@ export function determineMatchOutcome(fixture: {
 export function applyMatchResultToWorld(
   state: GameWorldState,
   fixture: MatchFixture,
-  updatedPlayers?: Record<string, Player>
+  updatedPlayers?: Record<string, Player>,
+  options?: { skipStandingsRebuild?: boolean }
 ): GameWorldState {
   if (!state || !fixture || !fixture.id) return state;
 
@@ -559,9 +570,9 @@ export function applyMatchResultToWorld(
   // 2. Update standings if this is an official league fixture (never include cups or preseason)
   let standings = { ...state.standings };
   const isOfficialLeague = STANDINGS_LEAGUES.includes(finalFixture.competition as LeagueKey);
-  if (isOfficialLeague) {
-    // Rebuilding standings ensures clean recalculation without ghost points or duplicates, even if scores were corrected
-    standings = rebuildStandingsFromMatchResults(fixtures, state.clubs, standings);
+  if (isOfficialLeague && !options?.skipStandingsRebuild) {
+    // Rebuilding standings strictly scoped to the active season ensures clean recalculation without ghost points or prior-season bleed
+    standings = rebuildStandingsFromMatchResults(fixtures, state.clubs, standings, state.season);
   }
 
   // 3. Update player season stats from events (Requirement 2: プレシーズン・代表個人成績混入防止)
@@ -680,6 +691,7 @@ export function applyMatchResultToWorld(
 
   let updatedNews = [...state.news];
   let clubTitlesHistory = { ...(state.clubTitlesHistory || {}) };
+  let updatedTournaments = state.tournaments ? { ...state.tournaments } : undefined;
 
   // Handle 2-legged ties
   const isLeg1Fixture = finalFixture.leg === 1 || finalFixture.round?.includes('Leg 1') || finalFixture.round?.includes('第1戦');
@@ -712,7 +724,11 @@ export function applyMatchResultToWorld(
           ...fixtures[leg2Idx],
           homeClubId: finalFixture.awayClubId,
           awayClubId: finalFixture.homeClubId,
-          leg: 2
+          leg: 2,
+          isUserMatch: Boolean(
+            state.userClubId &&
+            (finalFixture.awayClubId === state.userClubId || finalFixture.homeClubId === state.userClubId)
+          )
         };
       }
     }
@@ -780,7 +796,7 @@ export function applyMatchResultToWorld(
 
     const winnerClub = state.clubs[winnerId];
     const loserClub = state.clubs[loserId];
-    
+
     // Requirement 15: Strictly distinguish true Final from Quarter-Final and Semi-Final!
     const roundLower = (finalFixture.round || '').toLowerCase();
     const compLower = (finalFixture.competitionName || '').toLowerCase();
@@ -813,6 +829,14 @@ export function applyMatchResultToWorld(
       });
       clubTitlesHistory[winnerId] = winnerTitles;
 
+      if (updatedTournaments && (updatedTournaments as any)[finalFixture.competition]) {
+        (updatedTournaments as any)[finalFixture.competition] = {
+          ...(updatedTournaments as any)[finalFixture.competition],
+          championClubId: winnerId,
+          status: 'completed'
+        };
+      }
+
       if (isWinnerUser) {
         state.manager.careerTrophies = (state.manager.careerTrophies || 0) + 1;
       }
@@ -833,8 +857,7 @@ export function applyMatchResultToWorld(
         importance: 'high'
       });
     } else {
-      // Find if there is a next round fixture in this competition that needs teams
-      // Check for structured match index progression: e.g. fix_fa-cup_r1_m0_2026 -> fix_fa-cup_r2_m0_2026
+      // Advance winner into next round fixture deterministically and synchronize isUserMatch
       let nextRoundFixture: MatchFixture | undefined;
       const matchIdParts = finalFixture.id.match(/^fix_([a-z0-9_-]+)_r(\d+)_m(\d+)_(\d+)$/);
       if (matchIdParts) {
@@ -842,31 +865,43 @@ export function applyMatchResultToWorld(
         const nextR = parseInt(rStr, 10) + 1;
         const nextM = Math.floor(parseInt(mStr, 10) / 2);
         const targetId = `fix_${cupKey}_r${nextR}_m${nextM}_${yearStr}`;
-        nextRoundFixture = fixtures.find(f => f.id === targetId);
-        if (nextRoundFixture) {
+        const nextIdx = fixtures.findIndex(f => f.id === targetId);
+        if (nextIdx !== -1) {
           const isHomeSlot = parseInt(mStr, 10) % 2 === 0;
-          if (isHomeSlot) {
-            nextRoundFixture.homeClubId = winnerId;
-          } else {
-            nextRoundFixture.awayClubId = winnerId;
-          }
+          const updatedNext: MatchFixture = {
+            ...fixtures[nextIdx],
+            homeClubId: isHomeSlot ? winnerId : fixtures[nextIdx].homeClubId,
+            awayClubId: !isHomeSlot ? winnerId : fixtures[nextIdx].awayClubId
+          };
+          updatedNext.isUserMatch = Boolean(
+            state.userClubId && (updatedNext.homeClubId === state.userClubId || updatedNext.awayClubId === state.userClubId)
+          );
+          fixtures[nextIdx] = updatedNext;
+          nextRoundFixture = updatedNext;
         }
       }
 
-      if (!nextRoundFixture) {
-        nextRoundFixture = fixtures.find(f => 
-          f.competition === finalFixture.competition && 
-          f.status === 'upcoming' && 
+      if (!nextRoundFixture && !['ucl', 'uel', 'uecl'].includes(finalFixture.competition)) {
+        const nextIdx = fixtures.findIndex(f =>
+          f.competition === finalFixture.competition &&
+          (!f.seasonId || !finalFixture.seasonId || f.seasonId === finalFixture.seasonId) &&
+          f.status === 'upcoming' &&
           f.date > finalFixture.date &&
           (!f.homeClubId || !f.awayClubId || f.homeClubId === 'tbd' || f.awayClubId === 'tbd')
         );
 
-        if (nextRoundFixture) {
-          if (!nextRoundFixture.homeClubId || nextRoundFixture.homeClubId === 'tbd') {
-            nextRoundFixture.homeClubId = winnerId;
-          } else if (!nextRoundFixture.awayClubId || nextRoundFixture.awayClubId === 'tbd') {
-            nextRoundFixture.awayClubId = winnerId;
-          }
+        if (nextIdx !== -1) {
+          const curNext = fixtures[nextIdx];
+          const updatedNext: MatchFixture = {
+            ...curNext,
+            homeClubId: (!curNext.homeClubId || curNext.homeClubId === 'tbd') ? winnerId : curNext.homeClubId,
+            awayClubId: (curNext.homeClubId && curNext.homeClubId !== 'tbd' && (!curNext.awayClubId || curNext.awayClubId === 'tbd')) ? winnerId : curNext.awayClubId
+          };
+          updatedNext.isUserMatch = Boolean(
+            state.userClubId && (updatedNext.homeClubId === state.userClubId || updatedNext.awayClubId === state.userClubId)
+          );
+          fixtures[nextIdx] = updatedNext;
+          nextRoundFixture = updatedNext;
         }
       }
 
@@ -948,6 +983,7 @@ export function applyMatchResultToWorld(
     players,
     news: updatedNews,
     clubTitlesHistory,
+    ...(updatedTournaments ? { tournaments: updatedTournaments } : {}),
     boardConfidence,
     fanApproval,
     consecutiveLosses,
@@ -962,6 +998,8 @@ export function applyMatchResultToWorld(
   if (['ucl', 'uel', 'uecl'].includes(finalFixture.competition)) {
     populateEuropeanKnockoutFixtures(baseResultState);
     advanceEuropeanKnockoutBrackets(baseResultState);
+  } else if (isKnockout) {
+    advanceDomesticCupBrackets(baseResultState);
   }
 
   if (finalFixture.competition === 'pre-season') {
@@ -1574,19 +1612,105 @@ export function advanceOneDay(
   }
 
   // -------------------------------------------------------------
-  // 【1 & 3. 試合シミュレーション：ユーザー戦・AI戦の完全処理】
+  // 【1 & 3. 試合シミュレーション：ユーザー戦・AI戦の完全処理（衝突解消・期限切れ安全処理）】
   // -------------------------------------------------------------
-  const activeTodayFixtures = state.fixtures.filter(f => f.date === nextDate);
-  const userFixture = activeTodayFixtures.find(f => (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId) && f.status === 'upcoming');
+  // Ensure European & domestic brackets are populated before matching today's fixtures
+  populateEuropeanKnockoutFixtures(state);
+  advanceEuropeanKnockoutBrackets(state);
+  advanceDomesticCupBrackets(state);
 
-  // Handle User Club Match
-  if (userFixture) {
+  const isConcreteClubPair = (f: MatchFixture) =>
+    Boolean(f.homeClubId && f.awayClubId && f.homeClubId !== 'tbd' && f.awayClubId !== 'tbd' && state.clubs[f.homeClubId] && state.clubs[f.awayClubId]);
+
+  const isUserSideMatch = (f: MatchFixture) =>
+    Boolean(state.userClubId && (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId));
+
+  const compPriority = (f: MatchFixture) => {
+    if (f.competition === 'ucl' || f.competition === 'uel' || f.competition === 'uecl') return 4;
+    if (f.competition.includes('cup') || ['copa-del-rey', 'coppa-italia', 'dfb-pokal', 'coupe-de-france', 'taca-de-portugal', 'knvb-beker'].includes(f.competition)) return 3;
+    if (f.competition === 'pre-season') return 1;
+    return 2;
+  };
+
+  const findNextFreeDateForMatch = (homeClubId: string, awayClubId: string, startIso: string): string => {
+    const occupied = new Set<string>();
+    state.fixtures.forEach(fx => {
+      if (fx.status !== 'finished' && (fx.homeClubId === homeClubId || fx.awayClubId === homeClubId || fx.homeClubId === awayClubId || fx.awayClubId === awayClubId)) {
+        occupied.add(fx.date);
+      }
+    });
+    for (let off = 1; off <= 7; off++) {
+      const cand = addDays(startIso, off);
+      if (!occupied.has(cand)) return cand;
+    }
+    return addDays(startIso, 2);
+  };
+
+  // Resolve any overdue AI fixtures cleanly before handling today
+  const overdueAiFixtures = state.fixtures.filter(
+    f => f.date < nextDate && f.status === 'upcoming' && !isUserSideMatch(f) && isConcreteClubPair(f)
+  );
+  overdueAiFixtures.forEach(f => {
+    const homeClub = state.clubs[f.homeClubId];
+    const awayClub = state.clubs[f.awayClubId];
+    if (homeClub && awayClub) {
+      const homeTac = getDefaultTacticsForClub(homeClub, state.players);
+      const awayTac = getDefaultTacticsForClub(awayClub, state.players);
+      const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, state.players, undefined, {
+        fatigueRateMultiplier
+      });
+      state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
+    }
+  });
+
+  // Collect overdue or today's user-club matches so none are ever stranded or skipped
+  const overdueUserFixtures = state.fixtures.filter(
+    f => f.date < nextDate && f.status === 'upcoming' && isUserSideMatch(f) && isConcreteClubPair(f)
+  );
+  if (overdueUserFixtures.length > 0 && !autoSimulateUserMatch) {
+    // Re-anchor any missed/overdue concrete user match onto today so the user never loses it
+    const overdueIds = new Set(overdueUserFixtures.map(f => f.id));
+    state.fixtures = state.fixtures.map(f =>
+      overdueIds.has(f.id) ? { ...f, date: nextDate, isUserMatch: true } : f
+    );
+  }
+
+  let dueUserFixtures = state.fixtures.filter(
+    f =>
+      ((autoSimulateUserMatch && f.date <= nextDate) || (!autoSimulateUserMatch && f.date === nextDate)) &&
+      f.status === 'upcoming' &&
+      isUserSideMatch(f) &&
+      isConcreteClubPair(f)
+  );
+
+  if (dueUserFixtures.length > 0) {
+    dueUserFixtures = [...dueUserFixtures].sort((a, b) => {
+      const pDiff = compPriority(b) - compPriority(a);
+      if (pDiff !== 0) return pDiff;
+      return a.date.localeCompare(b.date);
+    });
+
     if (!autoSimulateUserMatch) {
-      // Manual match day stop: always refresh Pre-Match Opponent Analysis report
+      // If two user fixtures collided on the exact same date, defer the lower-priority match +1..+7 days
+      if (dueUserFixtures.length > 1) {
+        const primary = dueUserFixtures[0];
+        const deferredUpdates = new Map<string, string>();
+        dueUserFixtures.slice(1).forEach(sec => {
+          deferredUpdates.set(sec.id, findNextFreeDateForMatch(sec.homeClubId, sec.awayClubId, nextDate));
+        });
+        state.fixtures = state.fixtures.map(f =>
+          deferredUpdates.has(f.id)
+            ? { ...f, date: deferredUpdates.get(f.id)!, isUserMatch: true }
+            : f.id === primary.id
+              ? { ...f, isUserMatch: true }
+              : f
+        );
+      }
+
+      const primaryUserFixture = state.fixtures.find(f => f.id === dueUserFixtures[0].id) || dueUserFixtures[0];
       state = refreshOpponentAnalysisForUpcomingFixtures(state);
-      const oppClubId = userFixture.homeClubId === state.userClubId ? userFixture.awayClubId : userFixture.homeClubId;
-      
-      // Type 2 High School player conflict check
+      const oppClubId = primaryUserFixture.homeClubId === state.userClubId ? primaryUserFixture.awayClubId : primaryUserFixture.homeClubId;
+
       let type2Notice = '';
       if (state.userClubId) {
         const userClubPlayers = Object.values(state.players).filter(p => p.clubId === state.userClubId);
@@ -1600,29 +1724,33 @@ export function advanceOneDay(
         updatedState: state,
         stoppedReason: `【MATCH DAY】本日 ${state.clubs[oppClubId]?.shortName || state.clubs[oppClubId]?.name || '対戦相手'} 戦が予定されています！${type2Notice}`,
         hasUserMatchToday: true,
-        userMatchFixture: userFixture
+        userMatchFixture: { ...primaryUserFixture, isUserMatch: true }
       };
     } else {
-      // Fast forward auto-simulate user match via full match engine (Requirement 3)
-      const homeClub = state.clubs[userFixture.homeClubId];
-      const awayClub = state.clubs[userFixture.awayClubId];
-      if (homeClub && awayClub) {
-        const isUserHome = userFixture.homeClubId === state.userClubId;
-        const homeTac = isUserHome ? state.tactics : getDefaultTacticsForClub(homeClub, state.players);
-        const awayTac = !isUserHome ? state.tactics : getDefaultTacticsForClub(awayClub, state.players);
-        const userAutoSub = state.settings?.match?.defaultAutoSub ?? state.autoSubstitutionEnabled ?? true;
-        const simRes = simulateFullMatch(userFixture, homeClub, awayClub, homeTac, awayTac, state.players, undefined, {
-          fatigueRateMultiplier,
-          skipAutoSubsForClubId: userAutoSub ? undefined : (state.userClubId || undefined)
-        });
-        state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers);
-        userSimulatedFixture = simRes.fixture;
+      // Simulate all due user fixtures cleanly during fast-forward
+      for (const userFix of dueUserFixtures) {
+        const homeClub = state.clubs[userFix.homeClubId];
+        const awayClub = state.clubs[userFix.awayClubId];
+        if (homeClub && awayClub) {
+          const isUserHome = userFix.homeClubId === state.userClubId;
+          const homeTac = isUserHome ? state.tactics : getDefaultTacticsForClub(homeClub, state.players);
+          const awayTac = !isUserHome ? state.tactics : getDefaultTacticsForClub(awayClub, state.players);
+          const userAutoSub = state.settings?.match?.defaultAutoSub ?? state.autoSubstitutionEnabled ?? true;
+          const simRes = simulateFullMatch(userFix, homeClub, awayClub, homeTac, awayTac, state.players, undefined, {
+            fatigueRateMultiplier,
+            skipAutoSubsForClubId: userAutoSub ? undefined : (state.userClubId || undefined)
+          });
+          state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
+          userSimulatedFixture = simRes.fixture;
+        }
       }
     }
   }
 
-  // Simulate all AI fixtures scheduled for today (or pending up to nextDate) across all competitions (Requirement 1 & 3)
-  const pendingFixtures = state.fixtures.filter(f => f.date <= nextDate && f.status === 'upcoming' && !f.isUserMatch);
+  // Simulate all AI fixtures due up to nextDate across all competitions (with concrete non-tbd clubs)
+  const pendingFixtures = state.fixtures.filter(
+    f => f.date <= nextDate && f.status === 'upcoming' && !isUserSideMatch(f) && isConcreteClubPair(f)
+  );
   pendingFixtures.forEach(f => {
     const homeClub = state.clubs[f.homeClubId];
     const awayClub = state.clubs[f.awayClubId];
@@ -1632,12 +1760,15 @@ export function advanceOneDay(
       const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, state.players, undefined, {
         fatigueRateMultiplier
       });
-      state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers);
+      state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
     }
   });
 
-  // Re-synchronize standings from match records (Requirement 1 & 11)
-  state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings);
+  // Advance any European/domestic rounds unlocked by today's results & rebuild current-season standings once
+  populateEuropeanKnockoutFixtures(state);
+  advanceEuropeanKnockoutBrackets(state);
+  advanceDomesticCupBrackets(state);
+  state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings, state.season);
 
   // Dynamic Season Transition check (Specification 8 & 9: 7月のシーズン更新と昇降格・2年目以降のプレシーズン開始)
   const currentSeasonYear = parseInt(state.season.split('/')[0], 10) || 2026;
@@ -1725,6 +1856,116 @@ export function advanceOneDay(
       state = recordMatchSmartphoneUpdate(state, userSimulatedFixture);
     }
 
+    // Salary promise deadline lifecycle: active -> expired -> (smartphone re_demanding) -> rejected (single-fire penalty)
+    const expiredPromiseNotices: Array<{ id: string; date: string; type: 'contract'; title: string; message: string; relatedPlayerId: string; relatedClubId?: string; isRead: boolean }> = [];
+    const expiredPromiseNews: NewsItem[] = [];
+    Object.values(state.players).forEach(pl => {
+      const prom = pl.salaryPromise;
+      if (!prom) return;
+
+      // Stage 1: active passes initial deadline -> expired (single-fire mild dissatisfaction; opens re-demand window)
+      if (prom.status === 'active' && nextDate > prom.deadlineDate && !prom.initialPenaltyApplied) {
+        const secondDeadline = addDays(nextDate, 14);
+        state.players[pl.id] = {
+          ...pl,
+          satisfaction: Math.max(15, (pl.satisfaction ?? 75) - 6),
+          managerTrust: Math.max(15, (pl.managerTrust ?? 75) - 5),
+          salaryPromise: {
+            ...prom,
+            status: 'expired',
+            initialPenaltyApplied: true,
+            secondDeadlineDate: secondDeadline
+          }
+        };
+
+        if (pl.clubId === state.userClubId) {
+          expiredPromiseNotices.push({
+            id: `sp_notice_prom_exp_${pl.id}_${prom.id}`,
+            date: nextDate,
+            type: 'contract',
+            title: `${pl.name}：昇給約束の期限超過`,
+            message: `${pl.name}との昇給交渉期限（${prom.deadlineDate}）が過ぎました（期限切れ）。近いうちに本人から再要求DMが届く可能性があります。`,
+            relatedPlayerId: pl.id,
+            relatedClubId: pl.clubId,
+            isRead: false
+          });
+        }
+      } else if (
+        prom.status === 're_demanding' &&
+        prom.secondDeadlineDate &&
+        nextDate > prom.secondDeadlineDate &&
+        !prom.dissatisfactionApplied
+      ) {
+        // Stage 2: Re-demand left unanswered past final deadline -> rejected (single-fire final penalty + history)
+        const brokenEntry = {
+          id: `neg_broken_${prom.id}`,
+          date: nextDate,
+          type: 'promise_broken' as const,
+          previousWage: pl.wage,
+          newWage: pl.wage,
+          note: `昇給再要求を期限内に履行せず破談（目安 €${Math.round((prom.requestedMinWage || pl.wage) / 1000)}k/週・再期限 ${prom.secondDeadlineDate}）`
+        };
+        const existingHist = pl.negotiationHistory || [];
+        const nextHist = existingHist.some(h => h.id === brokenEntry.id)
+          ? existingHist
+          : [brokenEntry, ...existingHist].slice(0, 12);
+
+        state.players[pl.id] = {
+          ...pl,
+          satisfaction: Math.max(10, (pl.satisfaction ?? 75) - 12),
+          managerTrust: Math.max(10, (pl.managerTrust ?? 75) - 8),
+          salaryPromise: {
+            ...prom,
+            status: 'rejected',
+            resolvedDate: nextDate,
+            dissatisfactionApplied: true
+          },
+          negotiationHistory: nextHist
+        };
+
+        if (pl.clubId === state.userClubId) {
+          expiredPromiseNotices.push({
+            id: `sp_notice_prom_broken_${pl.id}_${prom.id}`,
+            date: nextDate,
+            type: 'contract',
+            title: `${pl.name}：昇給約束が拒否扱い（不履行）`,
+            message: `${pl.name}の昇給再要求への対応期限（${prom.secondDeadlineDate}）を過ぎたため、選手の満足度と信頼が大幅に低下しました。`,
+            relatedPlayerId: pl.id,
+            relatedClubId: pl.clubId,
+            isRead: false
+          });
+          expiredPromiseNews.push({
+            id: `news_prom_broken_${pl.id}_${prom.id}`,
+            date: nextDate,
+            headline: `【選手不満】${pl.name}、クラブとの昇給再交渉不調に強い失望`,
+            body: `${state.clubs[state.userClubId]?.name || 'クラブ'}の${pl.name}は、再要求期限（${prom.secondDeadlineDate}）までに昇給オファーが提示されなかったことに強い不満を示しています。`,
+            category: 'board',
+            relatedClubId: pl.clubId,
+            relatedPlayerId: pl.id,
+            importance: 'medium'
+          });
+        }
+      }
+    });
+
+    if (expiredPromiseNotices.length > 0 && state.smartphone) {
+      const existingNoticeIds = new Set(state.smartphone.clubNotices.map(n => n.id));
+      const freshNotices = expiredPromiseNotices.filter(n => !existingNoticeIds.has(n.id));
+      if (freshNotices.length > 0) {
+        state.smartphone = {
+          ...state.smartphone,
+          clubNotices: [...freshNotices, ...state.smartphone.clubNotices].slice(0, 60)
+        };
+      }
+    }
+    if (expiredPromiseNews.length > 0) {
+      const existingNewsIds = new Set(state.news.map(n => n.id));
+      const freshNews = expiredPromiseNews.filter(n => !existingNewsIds.has(n.id));
+      if (freshNews.length > 0) {
+        state.news = [...freshNews, ...state.news].slice(0, 120);
+      }
+    }
+
     // Smartphone daily events (manager/skill notifications silenced)
     void skillDeclineNotices;
     state = processDailySmartphoneEvents(state, nextDate);
@@ -1761,6 +2002,11 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
   const hasForYear = (competition: string, yr: number) =>
     state.fixtures.some(f => f.competition === competition && (f.id.endsWith(`_${yr}`) || f.seasonId === seasonString));
 
+  const pushPlayoffFixture = (fix: MatchFixture) => {
+    ensureResolvedCupFixtureConflictFree(fix, state.fixtures, state.currentDate, currentYear);
+    state.fixtures.push(fix);
+  };
+
   // 1. EFL Championship (England): 3rd vs 6th, 4th vs 5th -> Final at Wembley
   if ((state.currentDate || '') >= `${nextYear}-05-03`) {
     const champRows = state.standings['championship'] || [];
@@ -1771,7 +2017,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
         const seed5 = champRows[4].clubId;
         const seed6 = champRows[5].clubId;
 
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_champ_po_sf1_${nextYear}`,
           date: `${nextYear}-05-12`,
           competition: 'championship-playoffs',
@@ -1784,7 +2030,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           isUserMatch: Boolean(state.userClubId && (seed3 === state.userClubId || seed6 === state.userClubId))
         });
 
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_champ_po_sf2_${nextYear}`,
           date: `${nextYear}-05-13`,
           competition: 'championship-playoffs',
@@ -1797,7 +2043,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           isUserMatch: Boolean(state.userClubId && (seed4 === state.userClubId || seed5 === state.userClubId))
         });
 
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_champ_po_final_${nextYear}`,
           date: `${nextYear}-05-25`,
           competition: 'championship-playoffs',
@@ -1821,6 +2067,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           fin.homeClubId = w1;
           fin.awayClubId = w2;
           fin.isUserMatch = Boolean(state.userClubId && (w1 === state.userClubId || w2 === state.userClubId));
+          ensureResolvedCupFixtureConflictFree(fin, state.fixtures, state.currentDate, currentYear);
           changed = true;
         }
       }
@@ -1832,7 +2079,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
     const segRows = state.standings['segunda-division'] || [];
     if (segRows.length >= 6) {
       if (!hasForYear('segunda-playoffs', nextYear)) {
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_seg_po_sf1_${nextYear}`,
           date: `${nextYear}-06-03`,
           competition: 'segunda-playoffs',
@@ -1844,7 +2091,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           status: 'upcoming',
           isUserMatch: Boolean(state.userClubId && (segRows[2].clubId === state.userClubId || segRows[5].clubId === state.userClubId))
         });
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_seg_po_sf2_${nextYear}`,
           date: `${nextYear}-06-04`,
           competition: 'segunda-playoffs',
@@ -1856,7 +2103,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           status: 'upcoming',
           isUserMatch: Boolean(state.userClubId && (segRows[3].clubId === state.userClubId || segRows[4].clubId === state.userClubId))
         });
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_seg_po_final_${nextYear}`,
           date: `${nextYear}-06-11`,
           competition: 'segunda-playoffs',
@@ -1880,6 +2127,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           fin.homeClubId = w1;
           fin.awayClubId = w2;
           fin.isUserMatch = Boolean(state.userClubId && (w1 === state.userClubId || w2 === state.userClubId));
+          ensureResolvedCupFixtureConflictFree(fin, state.fixtures, state.currentDate, currentYear);
           changed = true;
         }
       }
@@ -1891,7 +2139,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
     const j2Rows = state.standings['j2-league'] || [];
     if (j2Rows.length >= 6) {
       if (!hasForYear('j2-playoffs', currentYear)) {
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_j2_po_sf1_${currentYear}`,
           date: `${currentYear}-12-01`,
           competition: 'j2-playoffs',
@@ -1903,7 +2151,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           status: 'upcoming',
           isUserMatch: Boolean(state.userClubId && (j2Rows[2].clubId === state.userClubId || j2Rows[5].clubId === state.userClubId))
         });
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_j2_po_sf2_${currentYear}`,
           date: `${currentYear}-12-01`,
           competition: 'j2-playoffs',
@@ -1915,7 +2163,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           status: 'upcoming',
           isUserMatch: Boolean(state.userClubId && (j2Rows[3].clubId === state.userClubId || j2Rows[4].clubId === state.userClubId))
         });
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_j2_po_final_${currentYear}`,
           date: `${currentYear}-12-07`,
           competition: 'j2-playoffs',
@@ -1939,6 +2187,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           fin.homeClubId = w1;
           fin.awayClubId = w2;
           fin.isUserMatch = Boolean(state.userClubId && (w1 === state.userClubId || w2 === state.userClubId));
+          ensureResolvedCupFixtureConflictFree(fin, state.fixtures, state.currentDate, currentYear);
           changed = true;
         }
       }
@@ -1950,7 +2199,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
     const j3Rows = state.standings['j3-league'] || [];
     if (j3Rows.length >= 6) {
       if (!hasForYear('j3-playoffs', currentYear)) {
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_j3_po_sf1_${currentYear}`,
           date: `${currentYear}-12-01`,
           competition: 'j3-playoffs',
@@ -1962,7 +2211,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           status: 'upcoming',
           isUserMatch: Boolean(state.userClubId && (j3Rows[2].clubId === state.userClubId || j3Rows[5].clubId === state.userClubId))
         });
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_j3_po_sf2_${currentYear}`,
           date: `${currentYear}-12-01`,
           competition: 'j3-playoffs',
@@ -1974,7 +2223,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           status: 'upcoming',
           isUserMatch: Boolean(state.userClubId && (j3Rows[3].clubId === state.userClubId || j3Rows[4].clubId === state.userClubId))
         });
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_j3_po_final_${currentYear}`,
           date: `${currentYear}-12-07`,
           competition: 'j3-playoffs',
@@ -1998,6 +2247,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           fin.homeClubId = w1;
           fin.awayClubId = w2;
           fin.isUserMatch = Boolean(state.userClubId && (w1 === state.userClubId || w2 === state.userClubId));
+          ensureResolvedCupFixtureConflictFree(fin, state.fixtures, state.currentDate, currentYear);
           changed = true;
         }
       }
@@ -2009,7 +2259,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
     const sbRows = state.standings['serie-b'] || [];
     if (sbRows.length >= 6) {
       if (!hasForYear('serie-b-playoffs', nextYear)) {
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_sb_po_sf1_${nextYear}`,
           date: `${nextYear}-05-22`,
           competition: 'serie-b-playoffs',
@@ -2021,7 +2271,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           status: 'upcoming',
           isUserMatch: Boolean(state.userClubId && (sbRows[2].clubId === state.userClubId || sbRows[5].clubId === state.userClubId))
         });
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_sb_po_sf2_${nextYear}`,
           date: `${nextYear}-05-23`,
           competition: 'serie-b-playoffs',
@@ -2033,7 +2283,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           status: 'upcoming',
           isUserMatch: Boolean(state.userClubId && (sbRows[3].clubId === state.userClubId || sbRows[4].clubId === state.userClubId))
         });
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_sb_po_final_${nextYear}`,
           date: `${nextYear}-05-29`,
           competition: 'serie-b-playoffs',
@@ -2057,6 +2307,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           fin.homeClubId = w1;
           fin.awayClubId = w2;
           fin.isUserMatch = Boolean(state.userClubId && (w1 === state.userClubId || w2 === state.userClubId));
+          ensureResolvedCupFixtureConflictFree(fin, state.fixtures, state.currentDate, currentYear);
           changed = true;
         }
       }
@@ -2071,7 +2322,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
       const blClubId = blRows[15].clubId;
       const bl2ClubId = bl2Rows[2].clubId;
       if (!hasForYear('bundesliga-relegation-playoffs', nextYear)) {
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_bl_po_leg1_${nextYear}`,
           date: `${nextYear}-05-21`,
           competition: 'bundesliga-relegation-playoffs',
@@ -2084,7 +2335,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           status: 'upcoming',
           isUserMatch: Boolean(state.userClubId && (bl2ClubId === state.userClubId || blClubId === state.userClubId))
         });
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_bl_po_leg2_${nextYear}`,
           date: `${nextYear}-05-24`,
           competition: 'bundesliga-relegation-playoffs',
@@ -2110,7 +2361,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
       const l1ClubId = l1Rows[15].clubId;
       const l2ClubId = l2Rows[2].clubId;
       if (!hasForYear('ligue-1-barrages', nextYear)) {
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_l1_po_leg1_${nextYear}`,
           date: `${nextYear}-05-23`,
           competition: 'ligue-1-barrages',
@@ -2123,7 +2374,7 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           status: 'upcoming',
           isUserMatch: Boolean(state.userClubId && (l2ClubId === state.userClubId || l1ClubId === state.userClubId))
         });
-        state.fixtures.push({
+        pushPlayoffFixture({
           id: `fix_l1_po_leg2_${nextYear}`,
           date: `${nextYear}-05-28`,
           competition: 'ligue-1-barrages',
@@ -2794,10 +3045,18 @@ export function processSeasonEndPromotionsAndRelegations(
       : undefined;
 
   const nextFixtureIds = new Set(nextFixtures.map(f => f.id));
+  // Preserve ALL finished historical matches across seasons (tagged with seasonId & cleared of upcoming user flag)
+  const archivedFinishedFixtures = (state.fixtures || [])
+    .filter(f => f.status === 'finished' && !nextFixtureIds.has(f.id))
+    .map(f => ({
+      ...f,
+      seasonId: f.seasonId || endingSeason,
+      isUserMatch: false
+    }));
   const preservedFutureFixtures = (state.fixtures || []).filter(
     f => f.status === 'upcoming' && f.date >= nextDate && !nextFixtureIds.has(f.id)
   );
-  const mergedNextFixtures = [...playoffFixtures, ...nextFixtures, ...preservedFutureFixtures]
+  const mergedNextFixtures = [...archivedFinishedFixtures, ...playoffFixtures, ...nextFixtures, ...preservedFutureFixtures]
     .sort((a, b) => a.date.localeCompare(b.date));
 
   let rolledState: GameWorldState = {
@@ -2818,6 +3077,8 @@ export function processSeasonEndPromotionsAndRelegations(
     clubVision: updatedVision,
     news: [mainNews, ...transferListingNewsList, ...(state.news || [])]
   };
+
+  rolledState = validateAndRepairSeasonSchedule(rolledState).state;
 
   for (const expPlayer of expiredPlayersForNews) {
     rolledState = upsertTransferRumorAndPost(rolledState, {
@@ -3058,7 +3319,8 @@ export function updateStandingsAfterMatch(standings: StandingsRow[], fixture: Ma
 export function rebuildStandingsFromMatchResults(
   fixtures: MatchFixture[],
   clubs: Record<string, Club>,
-  currentStandings?: Record<string, StandingsRow[]>
+  currentStandings?: Record<string, StandingsRow[]>,
+  targetSeasonId?: string
 ): Record<LeagueKey, StandingsRow[]> {
   const standingsMap: Record<string, Record<string, StandingsRow>> = {};
 
@@ -3083,12 +3345,14 @@ export function rebuildStandingsFromMatchResults(
     };
   });
 
-  // 2. Aggregate all finished fixtures strictly once (deduplicate by match ID, official leagues only)
+  // 2. Aggregate all finished fixtures strictly once (deduplicate by match ID, active season only, official leagues only)
   const processedFixtureIds = new Set<string>();
   const validFixtures = (fixtures || []).filter(f => {
     if (!f || !f.id || processedFixtureIds.has(f.id)) return false;
     processedFixtureIds.add(f.id);
-    return f.status === 'finished' && f.homeScore !== undefined && f.awayScore !== undefined;
+    if (f.status !== 'finished' || f.homeScore === undefined || f.awayScore === undefined) return false;
+    if (targetSeasonId && !isFixtureInSeason(f, targetSeasonId)) return false;
+    return true;
   });
 
   validFixtures.forEach(fixture => {
@@ -3157,6 +3421,233 @@ export function rebuildStandingsFromMatchResults(
 export const REBUILD_STANDINGS_FROM_MATCH_RESULTS = rebuildStandingsFromMatchResults;
 
 /**
+ * Self-heals and validates season schedules across initial generation, mid-season loads (e.g. Feb 2027),
+ * time skips, and multi-season rollovers without erasing finished match history or career progress.
+ */
+export function validateAndRepairSeasonSchedule(inputState: GameWorldState): {
+  state: GameWorldState;
+  repairsCount: number;
+  logs: string[];
+} {
+  let state: GameWorldState = { ...inputState };
+  let repairsCount = 0;
+  const logs: string[] = [];
+
+  const currentSeasonYear = parseInt((state.season || '2026/27').split('/')[0], 10) || 2026;
+  const currentSeasonId = `${currentSeasonYear}/${String(currentSeasonYear + 1).slice(2)}`;
+  if (!state.season) {
+    state.season = currentSeasonId;
+    repairsCount++;
+  }
+
+  // 1. Deduplicate fixtures by id and stamp seasonId on legacy un-tagged fixtures in active window
+  const seenIds = new Set<string>();
+  const deduped: MatchFixture[] = [];
+  (state.fixtures || []).forEach(f => {
+    if (!f || !f.id || seenIds.has(f.id)) {
+      repairsCount++;
+      return;
+    }
+    seenIds.add(f.id);
+    const stamped = f.seasonId
+      ? { ...f }
+      : {
+          ...f,
+          seasonId: isFixtureInSeason(f, currentSeasonId)
+            ? currentSeasonId
+            : `${parseInt((f.date || `${currentSeasonYear}-08-01`).slice(0, 4), 10)}/${String((parseInt((f.date || `${currentSeasonYear}-08-01`).slice(0, 4), 10) + 1)).slice(2)}`
+        };
+    deduped.push(stamped);
+  });
+  state.fixtures = deduped;
+
+  // 2. Ensure complete active-season fixtures exist (full round-robin, spring schedule, domestic cups, & UEFA competitions)
+  const seasonFixtures = state.fixtures.filter(f => isFixtureInSeason(f, currentSeasonId));
+  const hasLeagueFixtures = seasonFixtures.some(f => STANDINGS_LEAGUES.includes(f.competition as LeagueKey));
+  const userClub = state.userClubId ? state.clubs?.[state.userClubId] : undefined;
+  const userHasUpcomingOrFinishedSeasonLeague = !userClub || userClub.isTournamentOnly ||
+    seasonFixtures.some(
+      f =>
+        f.competition === userClub.league &&
+        (f.homeClubId === userClub.id || f.awayClubId === userClub.id)
+    );
+  const userLeagueClubCount = userClub && !userClub.isTournamentOnly
+    ? Object.values(state.clubs || {}).filter(c => c.league === userClub.league && !c.isTournamentOnly).length
+    : 0;
+  const userLeagueExpectedMatches = userLeagueClubCount >= 4 ? (userLeagueClubCount - 1) * 2 : 0;
+  const userLeagueActualMatches = userClub && !userClub.isTournamentOnly
+    ? seasonFixtures.filter(
+        f => f.competition === userClub.league && (f.homeClubId === userClub.id || f.awayClubId === userClub.id)
+      ).length
+    : 0;
+  const isUserLeagueIncomplete =
+    Boolean(userClub && !userClub.isTournamentOnly && userLeagueExpectedMatches >= 8 && userLeagueActualMatches < userLeagueExpectedMatches);
+
+  const springStartIso = `${currentSeasonYear + 1}-02-01`;
+  const isSpringScheduleMissing =
+    Boolean(
+      userClub &&
+      !userClub.isTournamentOnly &&
+      state.currentDate <= `${currentSeasonYear + 1}-04-15` &&
+      !seasonFixtures.some(
+        f =>
+          !f.isNationalTeamMatch &&
+          f.date >= springStartIso &&
+          (f.homeClubId === userClub.id || f.awayClubId === userClub.id)
+      )
+    );
+
+  const hasEuroSeasonFixtures = seasonFixtures.some(f => f.competition === 'ucl' || f.competition === 'uel' || f.competition === 'uecl');
+  const hasEuroKoFixtures = seasonFixtures.some(
+    f => (f.competition === 'ucl' || f.competition === 'uel' || f.competition === 'uecl') && f.date >= `${currentSeasonYear + 1}-02-01`
+  );
+
+  if (
+    !hasLeagueFixtures ||
+    !userHasUpcomingOrFinishedSeasonLeague ||
+    isUserLeagueIncomplete ||
+    isSpringScheduleMissing ||
+    !hasEuroSeasonFixtures ||
+    !hasEuroKoFixtures
+  ) {
+    const regenerated = generateSeasonFixtures(
+      state.clubs,
+      state.userClubId,
+      currentSeasonYear,
+      state.manager,
+      state.selectedPreSeason,
+      state.europeanQualifications
+    );
+    const existingIds = new Set(state.fixtures.map(f => f.id));
+    const existingLeaguePairs = new Set<string>();
+    const existingOtherRoundCounts = new Map<string, number>();
+
+    seasonFixtures.forEach(sf => {
+      if (STANDINGS_LEAGUES.includes(sf.competition as LeagueKey)) {
+        existingLeaguePairs.add(`${sf.competition}__${sf.homeClubId}__${sf.awayClubId}`);
+      } else {
+        const rk = `${sf.competition}__${sf.round || ''}`;
+        existingOtherRoundCounts.set(rk, (existingOtherRoundCounts.get(rk) || 0) + 1);
+      }
+    });
+
+    const additions: MatchFixture[] = [];
+
+    regenerated.forEach(rf => {
+      if (existingIds.has(rf.id)) return;
+      if (STANDINGS_LEAGUES.includes(rf.competition as LeagueKey)) {
+        const pairKey = `${rf.competition}__${rf.homeClubId}__${rf.awayClubId}`;
+        if (!existingLeaguePairs.has(pairKey)) {
+          // Only restore missing fixtures that haven't been passed/played or are missing in this club's league
+          if (rf.date >= state.currentDate || rf.competition === userClub?.league) {
+            existingLeaguePairs.add(pairKey);
+            additions.push(rf);
+          }
+        }
+      } else {
+        const rk = `${rf.competition}__${rf.round || ''}`;
+        if ((existingOtherRoundCounts.get(rk) || 0) === 0 || (['ucl', 'uel', 'uecl'].includes(rf.competition) && rf.date >= `${currentSeasonYear + 1}-02-01` && !hasEuroKoFixtures)) {
+          additions.push(rf);
+        }
+      }
+    });
+
+    if (additions.length > 0) {
+      state.fixtures = [...state.fixtures, ...additions];
+      repairsCount += additions.length;
+      logs.push(`[日程補完] ${currentSeasonId}の不足試合(${additions.length}件)を安全に補完しました。`);
+    }
+  }
+
+  // 3. Ensure tournaments structure matches active seasonYear
+  if (!state.tournaments || Object.keys(state.tournaments).length === 0) {
+    state.tournaments = initializeTournamentCompetitions(
+      currentSeasonYear,
+      state.clubs,
+      state.currentDate,
+      state.europeanQualifications
+    );
+    repairsCount++;
+  }
+
+  // 4. Settle any overdue past concrete fixtures from older saves (e.g. stranded Dec/Jan UCL LP before Feb 2027)
+  const overduePast = state.fixtures.filter(
+    f =>
+      f.status === 'upcoming' &&
+      f.date < state.currentDate &&
+      isFixtureInSeason(f, currentSeasonId) &&
+      f.homeClubId !== 'tbd' &&
+      f.awayClubId !== 'tbd' &&
+      Boolean(state.clubs?.[f.homeClubId] && state.clubs?.[f.awayClubId])
+  );
+
+  if (overduePast.length > 0) {
+    overduePast.forEach(f => {
+      const hc = state.clubs[f.homeClubId];
+      const ac = state.clubs[f.awayClubId];
+      if (hc && ac) {
+        const isUserHome = f.homeClubId === state.userClubId;
+        const isUserAway = f.awayClubId === state.userClubId;
+        const hTac = isUserHome ? state.tactics : getDefaultTacticsForClub(hc, state.players);
+        const aTac = isUserAway ? state.tactics : getDefaultTacticsForClub(ac, state.players);
+        const simRes = simulateFullMatch(f, hc, ac, hTac, aTac, state.players);
+        state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
+      }
+    });
+    repairsCount += overduePast.length;
+    logs.push(`[未消化過去試合復旧] 期日経過済みの未消化試合(${overduePast.length}件)を確定処理しました。`);
+  }
+
+  // 5. Advance European LP -> PO -> R16 -> QF -> SF -> Final & Domestic Cup brackets
+  if (populateEuropeanKnockoutFixtures(state)) repairsCount++;
+  if (advanceEuropeanKnockoutBrackets(state)) repairsCount++;
+  if (advanceDomesticCupBrackets(state)) repairsCount++;
+
+  // Settle any newly populated concrete KO fixtures whose match date already passed in legacy saves
+  for (let pass = 0; pass < 4; pass++) {
+    const newlyOverdue = state.fixtures.filter(
+      f =>
+        f.status === 'upcoming' &&
+        f.date < state.currentDate &&
+        isFixtureInSeason(f, currentSeasonId) &&
+        f.homeClubId !== 'tbd' &&
+        f.awayClubId !== 'tbd' &&
+        Boolean(state.clubs?.[f.homeClubId] && state.clubs?.[f.awayClubId])
+    );
+    if (newlyOverdue.length === 0) break;
+    newlyOverdue.forEach(f => {
+      const hc = state.clubs[f.homeClubId];
+      const ac = state.clubs[f.awayClubId];
+      if (hc && ac) {
+        const hTac = f.homeClubId === state.userClubId ? state.tactics : getDefaultTacticsForClub(hc, state.players);
+        const aTac = f.awayClubId === state.userClubId ? state.tactics : getDefaultTacticsForClub(ac, state.players);
+        const simRes = simulateFullMatch(f, hc, ac, hTac, aTac, state.players);
+        state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
+      }
+    });
+    repairsCount += newlyOverdue.length;
+    populateEuropeanKnockoutFixtures(state);
+    advanceEuropeanKnockoutBrackets(state);
+    advanceDomesticCupBrackets(state);
+  }
+
+  // 6. De-conflict upcoming same-day double-bookings & sync isUserMatch flags
+  state.fixtures = deconflictClubFixtureDates(state.fixtures, currentSeasonYear).map(f => ({
+    ...f,
+    isUserMatch: Boolean(
+      state.userClubId &&
+      f.status === 'upcoming' &&
+      (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId)
+    )
+  }));
+
+  // 7. Reconcile active-season league standings
+  state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings, currentSeasonId);
+
+  return { state, repairsCount, logs };
+}
+
+/**
  * Simulate all pending AI matches on or before a given date and sync standings
  */
 export function simulatePendingAIFixturesForDate(
@@ -3165,7 +3656,12 @@ export function simulatePendingAIFixturesForDate(
 ): GameWorldState {
   let currentState = { ...state };
   const fixturesToSimulate = currentState.fixtures.filter(
-    f => f.date <= date && f.status === 'upcoming' && !f.isUserMatch
+    f =>
+      f.date <= date &&
+      f.status === 'upcoming' &&
+      !f.isUserMatch &&
+      f.homeClubId !== 'tbd' &&
+      f.awayClubId !== 'tbd'
   );
 
   const fatigueRateSetting = currentState.settings?.career?.fatigueAccumulationRate;
@@ -3181,12 +3677,16 @@ export function simulatePendingAIFixturesForDate(
       const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, currentState.players, undefined, {
         fatigueRateMultiplier
       });
-      currentState = applyMatchResultToWorld(currentState, simRes.fixture, simRes.updatedPlayers);
+      currentState = applyMatchResultToWorld(currentState, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
     }
   });
 
-  // Synchronize standings
-  currentState.standings = rebuildStandingsFromMatchResults(currentState.fixtures, currentState.clubs, currentState.standings);
+  populateEuropeanKnockoutFixtures(currentState);
+  advanceEuropeanKnockoutBrackets(currentState);
+  advanceDomesticCupBrackets(currentState);
+
+  // Synchronize standings strictly for current season
+  currentState.standings = rebuildStandingsFromMatchResults(currentState.fixtures, currentState.clubs, currentState.standings, currentState.season);
   return currentState;
 }
 
@@ -3478,66 +3978,82 @@ export function advanceDeadlineHours(
   };
 }
 
-// Requirement 18: Multi-club AI Youth Academy Regens
+// Requirement 18: Multi-club AI Youth Academy Regens (Region-Aware & Conflict-Free Numbers)
 export function generateAIClubsYouthPromotions(currentState: GameWorldState): GameWorldState {
   const state = { ...currentState };
   const players = { ...state.players };
   const clubs = { ...state.clubs };
   const news = [...state.news];
-
-  const positions: ('GK' | 'CB' | 'LB' | 'RB' | 'CDM' | 'CM' | 'CAM' | 'LM' | 'RM' | 'LW' | 'RW' | 'ST' | 'CF')[] = [
-    'GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LM', 'RM', 'LW', 'RW', 'ST', 'CF'
-  ];
-  const firstNames = ['Lucas', 'Mateo', 'Enzo', 'Liam', 'Noah', 'Leo', 'Max', 'Kai', 'Alex', 'Theo', 'Ken', 'Ren', 'Haruto', 'Sota', 'Yuto', 'Gabriel', 'Julian', 'Felix', 'Arthur', 'Oliver'];
-  const lastNames = ['Silva', 'Santos', 'Garcia', 'Fernandez', 'Muller', 'Schmidt', 'Dubois', 'Laurent', 'Rossi', 'Bianchi', 'Tanaka', 'Sato', 'Suzuki', 'Smith', 'Jones', 'Davies', 'Moreno', 'Alvarez', 'Costa', 'Pereira'];
+  const seasonYear = parseInt((state.currentDate || '2026-07-01').slice(0, 4), 10) || 2026;
 
   Object.values(clubs).forEach(club => {
     if (club.id === 'free_agent' || club.isTournamentOnly || (club.league as string) === 'uefa-tournament') return;
+    const usedNums = new Set<number>(
+      club.playerIds
+        .map(id => players[id]?.shirtNumber)
+        .filter((n): n is number => typeof n === 'number' && n >= 1 && n <= 99)
+    );
+
     // 1-2 youth players per club
     const count = 1 + (Math.random() < 0.4 ? 1 : 0);
+    const youthFac = club.youthFacility || 3;
     for (let i = 0; i < count; i++) {
-      const pos = positions[Math.floor(Math.random() * positions.length)];
-      const fName = firstNames[Math.floor(Math.random() * firstNames.length)];
-      const lName = lastNames[Math.floor(Math.random() * lastNames.length)];
-      const name = `${fName} ${lName}`;
-      const regenId = `regen_${club.id}_${Date.now()}_${i}_${Math.floor(Math.random() * 1000)}`;
-
-      const youthFac = club.youthFacility || 3;
-      const baseOvr = 60 + Math.floor(youthFac * 1.5) + Math.floor(Math.random() * 6);
-      const potBonus = Math.floor(youthFac * 2) + Math.floor(Math.random() * 10);
-      const potential = Math.min(93, baseOvr + 12 + potBonus);
-      const age = 16 + Math.floor(Math.random() * 3);
-
+      const prospect = generateSingleRandomYouthProspect(i + 1, club.country || '日本');
+      const pos = prospect.position;
       const isGK = pos === 'GK';
-      const regenPlayer: Player = {
+      const regenId = `regen_${club.id}_${seasonYear}_${i}_${Math.floor(Math.random() * 100000)}`;
+
+      const facBonus = Math.floor((youthFac - 3) * 1.2);
+      const baseOvr = Math.max(54, Math.min(73, prospect.ovr + facBonus));
+      const potential = Math.max(baseOvr + 10, Math.min(93, prospect.potential + facBonus));
+      const preferredPool = isGK
+        ? [12, 13, 22, 23, 31, 32, 33, 40, 41, 49, 50, ...Array.from({ length: 69 }, (_, k) => k + 31)]
+        : [...Array.from({ length: 70 }, (_, k) => k + 30), ...Array.from({ length: 18 }, (_, k) => k + 12)];
+      const shirtNumber = preferredPool.find(n => !usedNums.has(n)) ?? (30 + i);
+      usedNums.add(shirtNumber);
+
+      const baseStamina = prospect.stamina ?? (isGK ? 66 : 74);
+      const draftRegen: Player = {
         id: regenId,
-        name,
-        age,
-        birthDate: `${2026 - age}-03-15`,
-        nationality: club.country === 'jp' ? '日本' : (club.country === 'es' ? 'スペイン' : (club.country === 'de' ? 'ドイツ' : (club.country === 'it' ? 'イタリア' : (club.country === 'fr' ? 'フランス' : 'イングランド')))),
+        name: prospect.name,
+        age: prospect.age,
+        birthDate: prospect.birthDate || `${seasonYear - prospect.age}-03-15`,
+        birthCountry: prospect.birthCountry,
+        nationality: prospect.nationality,
+        eligibleNationalities: prospect.eligibleNationalities && prospect.eligibleNationalities.length > 0
+          ? prospect.eligibleNationalities
+          : [prospect.nationality],
         position: pos,
         altPositions: [],
-        preferredFoot: Math.random() < 0.75 ? '右' : '左',
+        preferredFoot: prospect.preferredFoot || (Math.random() < 0.75 ? '右' : '左'),
         ovr: baseOvr,
         initialOvr: baseOvr,
         exactOvr: baseOvr,
         ovrGrowthProgress: 0,
         potential,
-        pace: isGK ? 50 : 65 + Math.floor(Math.random() * 15),
-        shooting: isGK ? 30 : 60 + Math.floor(Math.random() * 15),
-        passing: 60 + Math.floor(Math.random() * 15),
-        dribbling: isGK ? 40 : 62 + Math.floor(Math.random() * 15),
-        defending: isGK ? 40 : (['CB', 'LB', 'RB', 'CDM'].includes(pos) ? 68 + Math.floor(Math.random() * 10) : 50),
-        physical: 62 + Math.floor(Math.random() * 12),
-        gk: isGK ? baseOvr : 20,
+        pace: prospect.pace ?? (isGK ? 45 : 70),
+        shooting: prospect.shooting ?? (isGK ? 24 : 62),
+        passing: prospect.passing ?? 66,
+        dribbling: prospect.dribbling ?? (isGK ? 34 : 68),
+        defending: prospect.defending ?? (['CB', 'LB', 'RB', 'LWB', 'RWB', 'CDM'].includes(pos) ? 68 : isGK ? 32 : 48),
+        physical: prospect.physical ?? 64,
+        gk: prospect.gk ?? (isGK ? baseOvr : 14),
+        stamina: baseStamina,
+        maxStamina: baseStamina,
+        matchStartStamina: 100,
+        currentMatchStamina: 100,
+        matchEndStamina: 100,
+        inMatchStamina: 100,
+        accumulatedFatigue: 0,
+        recoveryState: '万全',
         marketValue: Math.round(baseOvr * 30000 * (potential / 70)),
         wage: 1500 + Math.floor(Math.random() * 2000),
         contractYears: 3,
         clubId: club.id,
         currentClubId: club.id,
         squadRole: '若手・育成枠',
-        playstyle: 'バランス型',
-        personality: '努力家',
+        playstyle: normalizeCompatiblePlaystyle(pos, prospect.playstyle),
+        personality: prospect.personality || '努力家',
         managerTrust: 70,
         relationships: [],
         injury: { isInjured: false, recoveryDays: 0 },
@@ -3546,16 +4062,13 @@ export function generateAIClubsYouthPromotions(currentState: GameWorldState): Ga
         fatigue: 0,
         condition: 'yellow',
         squadStatus: 'RESERVE',
-        shirtNumber: 30 + Math.floor(Math.random() * 69),
+        shirtNumber,
         stats: { appearances: 0, starts: 0, minutes: 0, goals: 0, assists: 0, cleanSheets: 0, yellowCards: 0, redCards: 0, avgRating: 0, saves: 0, goalsConceded: 0 },
         isYouthRegen: true,
         isType2: false
       };
-
-      const initializedRegen = initializePlayerSkills({
-        ...regenPlayer,
-        playstyle: normalizeCompatiblePlaystyle(pos, regenPlayer.playstyle)
-      });
+      draftRegen.positionProficiency = calculatePlayerPositionProficiency(draftRegen);
+      const initializedRegen = syncPlayerGkAttributes(initializePlayerSkills(draftRegen));
       players[regenId] = recalculateDynamicMarketValue(initializedRegen, state.currentDate, 'アカデミー昇格');
       if (!club.playerIds.includes(regenId)) {
         club.playerIds = [...club.playerIds, regenId];

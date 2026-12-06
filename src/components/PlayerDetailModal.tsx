@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Player, Club, LeagueKey, StandingsRow, TournamentCompetitionsState } from '../types/game';
-import { FatigueGauge, ConditionDot } from './common/FatigueGauge';
+import { FatigueGauge, ConditionDot, getPlayerStaminaPercent, getStaminaTier } from './common/FatigueGauge';
 import { PlayablePositionsMap } from './common/PlayablePositionsMap';
 import { PlayerGrowthView } from './common/PlayerGrowthView';
 import {
@@ -116,12 +116,14 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 
                 {isUserPlayer && onUpdateShirtNumber ? (
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-yellow-300 font-mono font-bold">#{player.shirtNumber}</span>
+                    <span className="text-xs text-yellow-300 font-mono font-bold">
+                      {player.shirtNumber >= 1 && player.shirtNumber <= 99 ? `#${player.shirtNumber}` : '--'}
+                    </span>
                     <button
                       type="button"
                       onClick={() => {
                         setIsEditingNumber(!isEditingNumber);
-                        setShirtNumInput(player.shirtNumber);
+                        setShirtNumInput(player.shirtNumber >= 1 && player.shirtNumber <= 99 ? player.shirtNumber : 1);
                         setConflict(null);
                       }}
                       className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700 cursor-pointer whitespace-nowrap"
@@ -130,7 +132,9 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     </button>
                   </div>
                 ) : (
-                  <span className="text-xs text-slate-400 font-mono">#{player.shirtNumber}</span>
+                  <span className="text-xs text-slate-400 font-mono">
+                    {player.shirtNumber >= 1 && player.shirtNumber <= 99 ? `#${player.shirtNumber}` : '--'}
+                  </span>
                 )}
               </div>
 
@@ -791,7 +795,9 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 {(player.matchStartStamina !== undefined || player.matchEndStamina !== undefined) && (
                   <div className="text-[10px] text-slate-400 font-mono tabular-nums pt-1 border-t border-slate-800/70 flex items-center justify-between">
                     <span>{t.preMatchStaminaLabel}: {Math.round(player.matchStartStamina ?? 100)}%</span>
-                    <span>{t.postMatchStaminaLabel}: {Math.round(player.matchEndStamina ?? (100 - (player.fatigue || 0)))}%</span>
+                    <span className={getStaminaTier(Math.round(player.matchEndStamina ?? getPlayerStaminaPercent(player))).textColor}>
+                      {t.postMatchStaminaLabel}: {Math.round(player.matchEndStamina ?? getPlayerStaminaPercent(player))}%
+                    </span>
                   </div>
                 )}
               </div>
@@ -840,9 +846,9 @@ export const PlayerDetailModal: React.FC<Props> = ({
                         <span className="w-2 h-2 rounded-full bg-emerald-500" />
                         {tx('HEALTHY (出場可能)', 'HEALTHY (Available)', 'APTO (Disponible)')}
                       </span>
-                      {player.fatigue >= 70 && (
-                        <div className="text-[10px] text-amber-400 font-bold">
-                          {tx(`【疲労蓄積警告: ${player.fatigue}%】負傷リスク上昇中`, `[Fatigue Warning: ${player.fatigue}%] High Injury Risk`, `[Alerta Fatiga: ${player.fatigue}%] Alto Riesgo`)}
+                      {getPlayerStaminaPercent(player) < 25 && (
+                        <div className="text-[10px] text-rose-400 font-bold">
+                          {tx(`【残スタミナ低下警告: ${getPlayerStaminaPercent(player)}%】負傷リスク上昇中`, `[Low Stamina Warning: ${getPlayerStaminaPercent(player)}%] High Injury Risk`, `[Alerta Energía: ${getPlayerStaminaPercent(player)}%] Alto Riesgo`)}
                         </div>
                       )}
                     </div>
@@ -850,6 +856,73 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 </div>
               </div>
             </div>
+
+            {(player.salaryPromise || (player.negotiationHistory && player.negotiationHistory.length > 0)) && (
+              <div className="bg-slate-950/90 border border-slate-800 rounded-2xl p-3.5 mb-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                    {tx('昇給約束・契約交渉履歴', 'Salary Promise & Contract Log', 'Promesa Salarial e Historial')}
+                  </span>
+                  {player.salaryPromise && (
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded border whitespace-nowrap ${
+                        player.salaryPromise.status === 'active'
+                          ? 'bg-amber-950/70 text-amber-300 border-amber-700/60'
+                          : player.salaryPromise.status === 'fulfilled'
+                          ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
+                          : player.salaryPromise.status === 'expired' || player.salaryPromise.status === 're_demanding'
+                          ? 'bg-orange-950/70 text-orange-300 border-orange-700/60'
+                          : 'bg-rose-950/70 text-rose-300 border-rose-700/60'
+                      }`}
+                    >
+                      {player.salaryPromise.status === 'active'
+                        ? tx(`約束中 (期限: ${player.salaryPromise.deadlineDate})`, `Promised (Due ${player.salaryPromise.deadlineDate})`, `Promesa Activa (${player.salaryPromise.deadlineDate})`)
+                        : player.salaryPromise.status === 'fulfilled'
+                        ? tx('履行済み', 'Fulfilled', 'Cumplida')
+                        : player.salaryPromise.status === 'expired'
+                        ? tx(`期限切れ (${player.salaryPromise.deadlineDate})`, `Expired (${player.salaryPromise.deadlineDate})`, `Expirada (${player.salaryPromise.deadlineDate})`)
+                        : player.salaryPromise.status === 're_demanding'
+                        ? tx(`再要求中 (再期限: ${player.salaryPromise.secondDeadlineDate || player.salaryPromise.deadlineDate})`, `Re-demanding (Due ${player.salaryPromise.secondDeadlineDate || player.salaryPromise.deadlineDate})`, `Reclamando`)
+                        : player.salaryPromise.status === 'rejected'
+                        ? tx('拒否済み', 'Rejected', 'Rechazada')
+                        : tx('未履行', 'Broken', 'Incumplida')}
+                    </span>
+                  )}
+                </div>
+                {player.salaryPromise && (
+                  <div className="text-[11px] text-slate-300 flex flex-wrap items-center gap-3 font-mono tabular-nums">
+                    <span>
+                      {tx('約束目標週給', 'Promised Target')}:{' '}
+                      <strong className="text-emerald-400">
+                        €{(((player.salaryPromise.promisedWage || player.salaryPromise.requestedMinWage) || 0) / 1000).toFixed(0)}k/wk
+                      </strong>
+                    </span>
+                    <span className="text-slate-500">·</span>
+                    <span>
+                      {tx('合意日', 'Promised')}: {player.salaryPromise.createdDate}
+                    </span>
+                    {player.salaryPromise.resolvedDate && (
+                      <>
+                        <span className="text-slate-500">·</span>
+                        <span>
+                          {tx('確定日', 'Resolved')}: {player.salaryPromise.resolvedDate}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                )}
+                {player.negotiationHistory && player.negotiationHistory.length > 0 && (
+                  <div className="space-y-1.5 pt-2 border-t border-slate-800/80 max-h-36 overflow-y-auto">
+                    {player.negotiationHistory.slice(0, 6).map(entry => (
+                      <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+                        <span className="text-slate-200">{entry.note}</span>
+                        <span className="text-[10px] font-mono text-slate-500 tabular-nums">{entry.date}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Playable Positions Map (守れるポジション・適性一覧) */}
             <div className="mb-4">

@@ -335,7 +335,7 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
 
   // === Spain ===
   'real_madrid': [
-    { name: 'Yan Diomande', position: 'RW', age: 19, nationality: 'コートジボワール', ovr: 78, shirtNumber: 25, preferredFoot: '右', playstyle: 'ドリブラー' }
+    { name: 'Yan Diomande', position: 'RW', age: 19, nationality: 'コートジボワール', ovr: 78, shirtNumber: 26, preferredFoot: '右', playstyle: 'ドリブラー' }
   ],
   'atletico_madrid': [
     { name: 'Clément Lenglet', position: 'CB', age: 31, nationality: 'フランス', ovr: 77, shirtNumber: 15, preferredFoot: '左', playstyle: 'ボール運べるCB' },
@@ -940,9 +940,23 @@ export function applyVerified2026_27RosterUpdates(
   movePlayer('bou_huijsen', 'real_madrid', { shirtNumber: 24, ovr: 83 });
   movePlayer('sl_benfica_new26_7_lvarocarre', 'real_madrid', { shirtNumber: 18, ovr: 82 });
   movePlayer('mci_silva', 'real_madrid', { shirtNumber: 20, ovr: 87 });
-  movePlayer('che_cucurella', 'real_madrid', { shirtNumber: 3, ovr: 82 });
-  movePlayer('liv_konate', 'real_madrid', { shirtNumber: 5, ovr: 84 });
-  movePlayer('int_dumfries', 'real_madrid', { shirtNumber: 2, ovr: 83 });
+  movePlayer('che_cucurella', 'real_madrid', { shirtNumber: 30, ovr: 82 });
+  movePlayer('liv_konate', 'real_madrid', { shirtNumber: 4, ovr: 84 });
+  movePlayer('int_dumfries', 'real_madrid', { shirtNumber: 25, ovr: 83 });
+  movePlayer('real_madrid_esp26_3_frangarca', 'real_betis', { ovr: 78 });
+  movePlayer('real_madrid_esp26_6_daniceball', 'real_betis', { ovr: 79 });
+  movePlayer('real_madrid_esp26_10_ralasencio', 'real_madrid', { shirtNumber: 2, ovr: 79, potential: 85 });
+  movePlayer('levante_esp26_19_carlosesp', 'real_madrid', {
+    shirtNumber: 19,
+    position: 'ST',
+    age: 21,
+    birthDate: '2005-07-24',
+    ovr: 76,
+    potential: 85,
+    playstyle: 'ターゲットマン',
+    altPositions: ['CF'],
+    secondaryPositions: ['CF']
+  });
 
   movePlayer('espanyol_esp26_1_joangarca', 'barcelona', { shirtNumber: 13, ovr: 83 });
   movePlayer('man_united_11_marcusrash', 'barcelona', { shirtNumber: 14, ovr: 82, isLoaned: true });
@@ -1249,6 +1263,42 @@ export function applyVerified2026_27RosterUpdates(
   movePlayer('JP_000243', 'jubilo-iwata', { shirtNumber: 33 }); // 乾 貴士 -> ジュビロ磐田
   movePlayer('JP_000186', 'sint_truiden', { shirtNumber: 10 }); // 荒木 遼太郎 -> シント＝トロイデンVV
   movePlayer('tochigi-sc_jtop26_13_大森渚生', 'kashima-antlers', { shirtNumber: 3 }); // 大森 渚生 -> 鹿島アントラーズ
+
+  // 2026/27 Verified European Window Audit (verified Dec 2026)
+  movePlayer('fa_dani_carvajal', 'getafe', { shirtNumber: 14, ovr: 83 }); // Dani Carvajal -> Getafe (#14)
+  movePlayer('nottingham_forest_eur26_10_elliotande', 'man_city', { shirtNumber: 5, ovr: 82 }); // Elliot Anderson -> Man City (#5)
+  movePlayer('rennes_fra26_13_jrmyjacque', 'liverpool', { shirtNumber: 5, ovr: 79 }); // Jérémy Jacquet -> Liverpool (#5)
+  movePlayer('fen_livakovic', 'barcelona', { shirtNumber: 25, ovr: 82 }); // Dominik Livaković -> FC Barcelona (#25)
+  movePlayer('nec_nijmegen_new26_20_kentoshiog', 'wolfsburg', { shirtNumber: 7, ovr: 74, name: '塩貝 健人 (Kento Shiogai)' }); // Kento Shiogai -> VfL Wolfsburg (#7)
+  if (registry['real_madrid_esp26_4_jessvallej']) {
+    registry['real_madrid_esp26_4_jessvallej'].shirtNumber = 29;
+  }
+  addVerifiedIfAbsent('real_madrid', {
+    name: 'Thiago Pitarch',
+    position: 'CM',
+    age: 19,
+    birthDate: '2007-08-03',
+    nationality: 'スペイン',
+    ovr: 70,
+    potential: 85,
+    shirtNumber: 27,
+    preferredFoot: '右',
+    playstyle: 'チャンスメイカー',
+    altPositions: ['CAM', 'CDM']
+  }, 'v26_pitarch');
+  addVerifiedIfAbsent('udinese', {
+    name: 'David Alaba',
+    position: 'CB',
+    age: 34,
+    birthDate: '1992-06-24',
+    nationality: 'オーストリア',
+    ovr: 81,
+    potential: 81,
+    shirtNumber: 5,
+    preferredFoot: '左',
+    playstyle: 'ボール運べるCB',
+    altPositions: ['LB', 'CDM']
+  }, 'v26_alaba');
 
   // Verified Youth Promotion: 三井寺 眞 (Shin Miidera) @ Yokohama F. Marinos
   if (

@@ -30,7 +30,7 @@ import { calculatePlayerPositionProficiency } from '../data/playerPositionsHelpe
 import { buildCompletePlayersRegistry, populateClubsWithDefaultSquads, getDefaultTacticsForClub } from '../data/squadPopulator';
 import { generateRandomYouthAcademy } from '../data/youthGenerator';
 import { REPAIR_SAVE_DATA_INTEGRITY, extractNameMatchTokens } from './dataValidator';
-import { rebuildStandingsFromMatchResults, determineMatchOutcome } from './dateEngine';
+import { rebuildStandingsFromMatchResults, determineMatchOutcome, validateAndRepairSeasonSchedule } from './dateEngine';
 import { initializePlayerSkills } from './skillEngine';
 import { normalizeAllPlayerMarketValues, syncPlayerGkAttributes } from './valuationEngine';
 import { rebalanceExistingSaveClubBudgets } from './clubBudgetEngine';
@@ -45,7 +45,7 @@ import { getSavedLanguage } from '../i18n/translations';
 import { deduplicateClubShirtNumbers } from '../data/official2026_27RosterPatch';
 
 export const CURRENT_SCHEMA_VERSION = 13;
-export const CURRENT_ROSTER_DATA_VERSION = '2026_27_V9_VERIFIED_2026_11';
+export const CURRENT_ROSTER_DATA_VERSION = '2026_27_V10_VERIFIED_2026_12';
 export const APP_CODE_VERSION = '2026.2.6';
 export const DB_NAME = 'FootballManager2026_CareerDB';
 export const DB_VERSION = 1;
@@ -408,7 +408,7 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
     });
 
     if (migrated.clubs) {
-      migrated.standings = rebuildStandingsFromMatchResults(migrated.fixtures, migrated.clubs, migrated.standings);
+      migrated.standings = rebuildStandingsFromMatchResults(migrated.fixtures, migrated.clubs, migrated.standings, migrated.season);
     }
   }
 
@@ -946,7 +946,7 @@ export function merge2026_27MasterRosterIntoSave(savedState: GameWorldState): {
 
   const baseMergedState: GameWorldState = {
     ...savedState,
-    season: '2026/27',
+    season: savedState.season || '2026/27',
     rosterDataVersion: CURRENT_ROSTER_DATA_VERSION,
     autoSubstitutionEnabled: savedState.autoSubstitutionEnabled ?? savedState.tactics?.autoSubstitutionEnabled ?? true,
     players: nextPlayers,
@@ -1180,7 +1180,8 @@ export async function loadGameFromStorage(): Promise<{
         }
         state = normalizeLoadedStateFields(state);
         const repaired = REPAIR_SAVE_DATA_INTEGRITY(state);
-        return { state: repaired.state, source: 'indexeddb_primary', migrated };
+        const scheduleRepaired = validateAndRepairSeasonSchedule(repaired.state);
+        return { state: scheduleRepaired.state, source: 'indexeddb_primary', migrated };
       } else {
         console.warn('Primary save failed integrity check, falling back to backup 1:', check.errors);
       }
@@ -1199,7 +1200,8 @@ export async function loadGameFromStorage(): Promise<{
         }
         state = normalizeLoadedStateFields(state);
         const repaired = REPAIR_SAVE_DATA_INTEGRITY(state);
-        return { state: repaired.state, source: 'indexeddb_backup_1', migrated: true };
+        const scheduleRepaired = validateAndRepairSeasonSchedule(repaired.state);
+        return { state: scheduleRepaired.state, source: 'indexeddb_backup_1', migrated: true };
       }
     }
 
@@ -1216,7 +1218,8 @@ export async function loadGameFromStorage(): Promise<{
         }
         state = normalizeLoadedStateFields(state);
         const repaired = REPAIR_SAVE_DATA_INTEGRITY(state);
-        return { state: repaired.state, source: 'indexeddb_backup_2', migrated: true };
+        const scheduleRepaired = validateAndRepairSeasonSchedule(repaired.state);
+        return { state: scheduleRepaired.state, source: 'indexeddb_backup_2', migrated: true };
       }
     }
 
@@ -1226,7 +1229,7 @@ export async function loadGameFromStorage(): Promise<{
       let migratedState = migrateGameState(legacyState, 1);
       migratedState = merge2026_27MasterRosterIntoSave(migratedState).state;
       const repaired = REPAIR_SAVE_DATA_INTEGRITY(migratedState);
-      migratedState = repaired.state;
+      migratedState = validateAndRepairSeasonSchedule(repaired.state).state;
       // Migrate permanently into IndexedDB so it's immune to quota
       await saveGameToStorage(migratedState);
       return { state: migratedState, source: 'legacy_localstorage', migrated: true };
@@ -1330,6 +1333,7 @@ export function importSaveDataFromJSON(jsonString: string): { success: boolean; 
     }
     migratedState = normalizeLoadedStateFields(migratedState);
     migratedState = REPAIR_SAVE_DATA_INTEGRITY(migratedState).state;
+    migratedState = validateAndRepairSeasonSchedule(migratedState).state;
     return { success: true, state: migratedState };
   } catch (err: any) {
     return { success: false, error: `JSONパース失敗: ${err?.message || '無効なファイル形式です'}` };

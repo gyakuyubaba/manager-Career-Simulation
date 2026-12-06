@@ -44,8 +44,8 @@ import { determineMatchOutcome } from '../../engine/dateEngine';
 import { buildMatchEntitiesForNationalFixture, isPlayerUnavailableDueToNationalDuty } from '../../engine/nationalTeamEngine';
 import { generateOpponentAnalysis } from '../../engine/opponentAnalysisEngine';
 import { computeLiveMatchRatings, computeMatchStandouts } from '../../engine/matchRatingEngine';
-import { FatigueGauge, ConditionDot } from '../common/FatigueGauge';
-import { AbstractPlayerAvatar, TacticalOverlaySVG } from '../common/FootballVisuals';
+import { FatigueGauge, ConditionDot, getStaminaTier } from '../common/FatigueGauge';
+import { AbstractPlayerAvatar, TacticalOverlaySVG, getContrastInkColor } from '../common/FootballVisuals';
 import { PlayerReplacementModal } from '../PlayerReplacementModal';
 import { useI18n } from '../../i18n/LanguageContext';
 import { localizeRecoveryState } from '../../i18n/translations';
@@ -279,7 +279,8 @@ export const MatchSimulationView: React.FC<Props> = ({
   ): number => {
     // Prevent double-adding post-match delta once the match has already finalized fatigue on state.players
     if (matchPhase === 'finished' || p.lastFatigueAppliedFixtureId === fixture.id) {
-      return Math.min(100, Math.round(p.fatigue ?? 0));
+      const resolved = (matchPhase === 'finished' && completedUpdatedPlayersRef.current?.[p.id]) || p;
+      return Math.min(100, Math.round(resolved.fatigue ?? 0));
     }
     const subInEv = eventsList.find(
       e => e.type === 'sub' && e.clubId === clubId && e.subInPlayerId === p.id
@@ -606,7 +607,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         events: finalEvents,
         homeScore: finalScore[0],
         awayScore: finalScore[1],
-        extraTimePlayed: minute > 90 || activeSim.fixture.extraTimePlayed,
+        extraTimePlayed: minuteRef.current > 90 || activeSim.fixture.extraTimePlayed,
         penaltyShootout: finalPk as any,
         playersRegistry: registryForFinal,
         rng: createPRNG(effectiveSeed),
@@ -629,7 +630,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         awayScore: finalScore[1],
         winnerClubId: outcome.winnerClubId,
         resultType: outcome.resultType,
-        extraTimePlayed: minute > 90 || activeSim.fixture.extraTimePlayed,
+        extraTimePlayed: minuteRef.current > 90 || activeSim.fixture.extraTimePlayed,
         penaltyShootout: finalPk,
         events: finalEvents,
         isResultApplied: false
@@ -1512,25 +1513,32 @@ export const MatchSimulationView: React.FC<Props> = ({
   const homeGoals = revealedEvents.filter(e => isRegularGoal(e) && e.clubId === homeClub.id);
   const awayGoals = revealedEvents.filter(e => isRegularGoal(e) && e.clubId === awayClub.id);
 
+  const displayPlayers = useMemo(() => {
+    if (matchPhase === 'finished' && completedUpdatedPlayersRef.current) {
+      return { ...simPlayers, ...completedUpdatedPlayersRef.current };
+    }
+    return simPlayers;
+  }, [matchPhase, simPlayers, simulatedResult]);
+
   // User club and opponent starters for lineup and fatigue view (always live)
-  const userStarters = tactics.lineup.starters.map(s => simPlayers[s.playerId]).filter(Boolean);
-  const userBench = tactics.lineup.bench.map(id => simPlayers[id]).filter(Boolean);
+  const userStarters = tactics.lineup.starters.map(s => displayPlayers[s.playerId]).filter(Boolean);
+  const userBench = tactics.lineup.bench.map(id => displayPlayers[id]).filter(Boolean);
 
   const homeTactics = homeLiveTactics;
   const awayTactics = awayLiveTactics;
 
   const homeStartersList = homeTactics.lineup.starters.map(s => ({
     ...s,
-    player: simPlayers[s.playerId]
+    player: displayPlayers[s.playerId]
   })).filter(s => Boolean(s.player));
 
   const awayStartersList = awayTactics.lineup.starters.map(s => ({
     ...s,
-    player: simPlayers[s.playerId]
+    player: displayPlayers[s.playerId]
   })).filter(s => Boolean(s.player));
 
-  const homeBenchList = (homeTactics.lineup.bench || []).map(id => simPlayers[id]).filter(Boolean);
-  const awayBenchList = (awayTactics.lineup.bench || []).map(id => simPlayers[id]).filter(Boolean);
+  const homeBenchList = (homeTactics.lineup.bench || []).map(id => displayPlayers[id]).filter(Boolean);
+  const awayBenchList = (awayTactics.lineup.bench || []).map(id => displayPlayers[id]).filter(Boolean);
 
   // Live Match Ratings (0.0 - 10.0) updated dynamically during live play
   const liveMatchRatings = useMemo(() => {
@@ -1614,8 +1622,8 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
             </div>
             <div 
-              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center font-black text-sm text-white shrink-0 border border-white/20 shadow-md"
-              style={{ backgroundColor: homeClub?.primaryColor }}
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center font-black text-sm shrink-0 border border-white/20 shadow-md"
+              style={{ backgroundColor: homeClub?.primaryColor, color: getContrastInkColor(homeClub?.primaryColor) }}
             >
               {homeClub?.shortName}
             </div>
@@ -1669,8 +1677,8 @@ export const MatchSimulationView: React.FC<Props> = ({
           {/* Away Club */}
           <div className="flex items-center gap-2 sm:gap-3 flex-1 justify-start text-left min-w-0">
             <div 
-              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center font-black text-sm text-white shrink-0 border border-white/20 shadow-md"
-              style={{ backgroundColor: awayClub?.primaryColor }}
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center font-black text-sm shrink-0 border border-white/20 shadow-md"
+              style={{ backgroundColor: awayClub?.primaryColor, color: getContrastInkColor(awayClub?.primaryColor) }}
             >
               {awayClub?.shortName}
             </div>
@@ -4279,7 +4287,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                   <div key={p.id} className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[10px] text-slate-500 font-mono">#{p.shirtNumber}</span>
+                        <span className="text-[10px] text-slate-500 font-mono">
+                          {p.shirtNumber >= 1 && p.shirtNumber <= 99 ? `#${p.shirtNumber}` : '--'}
+                        </span>
                         <span className="text-xs font-bold text-blue-400 font-mono w-7 shrink-0">{p.position}</span>
                         <span className="text-xs font-bold text-white truncate">{p.name}</span>
                       </div>
@@ -4291,7 +4301,7 @@ export const MatchSimulationView: React.FC<Props> = ({
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-400">
                       <span>{t.naturalStaminaLabel}: <strong className="text-slate-200">{naturalSta}</strong></span>
-                      <span>{t.remainingStaminaLabel}: <strong className="text-emerald-300">{remainingStamina}%</strong></span>
+                      <span>{t.remainingStaminaLabel}: <strong className={getStaminaTier(remainingStamina).textColor}>{remainingStamina}%</strong></span>
                       <span>{t.preMatchStaminaLabel} {preStamina}% → {remainingStamina}%</span>
                       <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">{recState}</span>
                     </div>
@@ -5129,7 +5139,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 postFixture?.stats?.matchAwards ||
                 computeMatchStandouts({
                   playerMatchStats: rawStatsRecord,
-                  players: simPlayers,
+                  players: displayPlayers,
                   clubs: state.clubs,
                   homeClubId: homeClub?.id || fixture.homeClubId,
                   awayClubId: awayClub?.id || fixture.awayClubId,
@@ -5144,7 +5154,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               const matchStatsList = statEntries.map(([playerId, stat]) => ({
                 ...stat,
                 playerId,
-                playerName: simPlayers[playerId]?.name || tx('選手', 'Player', 'Jugador'),
+                playerName: displayPlayers[playerId]?.name || tx('選手', 'Player', 'Jugador'),
                 isMotm: postFixture?.motmPlayerId === playerId || standouts.motm?.playerId === playerId
               }));
 

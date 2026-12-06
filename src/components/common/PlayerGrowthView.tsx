@@ -366,7 +366,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
           <span className="font-bold text-amber-300 block">{tx('監督・育成スタッフ寸評:', 'Coaching Staff Report:', 'Informe del Cuerpo Técnico:')}</span>
           <p className="text-slate-400 text-[11px] leading-relaxed">
             {phase.desc}{' '}
-            {player.fatigue >= 70
+            {(player.fatigue ?? 0) >= 55
               ? tx(
                   '現在疲労が蓄積しているため、1試合休養を挟むことでコンディション低下を防ぎ、安定した成長曲線を維持できます。',
                   'Fatigue is accumulating; resting him for a match will prevent condition drops and sustain his growth curve.',

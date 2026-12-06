@@ -5,13 +5,14 @@ import {
 } from '../../engine/scoutEngine';
 import { 
   Compass, Sparkles, CheckCircle2, AlertCircle, Shield, Award, UserCheck, Star, 
-  MapPin, Send, Zap, ChevronRight
+  MapPin, Send, Zap, ChevronRight, X
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
 import {
   AbstractPlayerAvatar,
   AbilityRadarChart,
   OvrPotBar,
+  StatBar,
   buildPlayerRadarAxes
 } from '../common/FootballVisuals';
 
@@ -25,6 +26,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
   const [selectedRegionId, setSelectedRegionId] = useState<string>(SCOUT_REGIONS[0].id);
   const [selectedCategory, setSelectedCategory] = useState<'japan' | 'overseas'>('japan');
   const [signingModalProspect, setSigningModalProspect] = useState<ScoutProspect | null>(null);
+  const [inspectedProspect, setInspectedProspect] = useState<ScoutProspect | null>(null);
   const [asType2Registration, setAsType2Registration] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
@@ -245,12 +247,20 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                     {/* Header with Abstract Avatar */}
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <AbstractPlayerAvatar
-                          position={prospect.position}
-                          shirtNumber={`U${prospect.age}`}
-                          size="md"
-                          primaryColor={isGenerational ? '#b45309' : undefined}
-                        />
+                        <button
+                          type="button"
+                          onClick={() => setInspectedProspect(prospect)}
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                          title={tx(`${prospect.name}の詳細を見る`, `Inspect ${prospect.name}`, `Ver ${prospect.name}`)}
+                          aria-label={tx(`${prospect.name}の詳細を見る`, `Inspect ${prospect.name}`, `Ver ${prospect.name}`)}
+                        >
+                          <AbstractPlayerAvatar
+                            position={prospect.position}
+                            shirtNumber={`U${prospect.age}`}
+                            size="md"
+                            primaryColor={isGenerational ? '#b45309' : undefined}
+                          />
+                        </button>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <h4 className="text-sm font-bold text-white truncate">{prospect.name}</h4>
@@ -339,6 +349,94 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
+      {/* PROSPECT DETAIL MODAL */}
+      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
+      {inspectedProspect && (
+        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <AbstractPlayerAvatar
+                  position={inspectedProspect.position}
+                  shirtNumber={`U${inspectedProspect.age}`}
+                  size="lg"
+                  primaryColor={inspectedProspect.isGenerationalTalent ? '#b45309' : undefined}
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-lg font-bold text-white truncate">{inspectedProspect.name}</h3>
+                    <span className="text-xs font-mono font-black text-emerald-400">OVR {inspectedProspect.ovr}</span>
+                    <span className="text-xs font-mono font-bold text-sky-400">POT {inspectedProspect.potential}</span>
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    {inspectedProspect.position} · {localizeNat(inspectedProspect.nationality)} · {tx(`${inspectedProspect.age}歳`, `${inspectedProspect.age}y`, `${inspectedProspect.age}a`)}
+                  </div>
+                  <div className="text-[11px] text-slate-300 font-semibold mt-0.5">
+                    {tr(inspectedProspect.schoolOrAcademy || inspectedProspect.originRegion)}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectedProspect(null)}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer shrink-0"
+                aria-label={tx('閉じる', 'Close', 'Cerrar')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <OvrPotBar ovr={inspectedProspect.ovr} potential={inspectedProspect.potential} />
+
+            <div className="flex justify-center bg-slate-950/70 border border-slate-800 rounded-2xl py-3">
+              <AbilityRadarChart
+                axes={buildPlayerRadarAxes(inspectedProspect as any, true)}
+                size={210}
+                accentColor={inspectedProspect.isGenerationalTalent ? '#fbbf24' : '#10b981'}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 bg-slate-950/60 border border-slate-800 rounded-2xl p-3">
+              <StatBar label="PACE" value={(inspectedProspect as any).pace ?? Math.round(inspectedProspect.ovr)} />
+              <StatBar label="SHO" value={(inspectedProspect as any).shooting ?? Math.round(inspectedProspect.ovr)} />
+              <StatBar label="PAS" value={(inspectedProspect as any).passing ?? Math.round(inspectedProspect.ovr)} />
+              <StatBar label="DRI" value={(inspectedProspect as any).dribbling ?? Math.round(inspectedProspect.ovr)} />
+              <StatBar label="DEF" value={(inspectedProspect as any).defending ?? Math.round(inspectedProspect.ovr)} />
+              <StatBar label="PHY" value={(inspectedProspect as any).physical ?? Math.round(inspectedProspect.ovr)} />
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/50 border border-slate-800/80 rounded-2xl p-3">
+              {tr(inspectedProspect.scoutReport)}
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setInspectedProspect(null)}
+                className="min-h-[40px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+              >
+                {tx('閉じる', 'Close', 'Cerrar')}
+              </button>
+              {!signedPlayerId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const p = inspectedProspect;
+                    setInspectedProspect(null);
+                    setSigningModalProspect(p);
+                    setAsType2Registration(false);
+                  }}
+                  className="min-h-[40px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer"
+                >
+                  {tx('契約画面へ', 'Proceed to Sign', 'Ir a fichar')}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

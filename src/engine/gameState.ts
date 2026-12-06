@@ -26,7 +26,11 @@ import { generateClubVisionRoadmap } from './clubVisionEngine';
 import { initializePlayerSkills } from './skillEngine';
 import { syncPlayerGkAttributes } from './valuationEngine';
 import { calculateCalibratedClubTransferBudget } from './clubBudgetEngine';
-import { ensureSmartphoneState, syncClubRostersFromPlayers } from './smartphoneEngine';
+import {
+  cleanupOldClubNotificationsForClubChange,
+  ensureSmartphoneState,
+  syncClubRostersFromPlayers
+} from './smartphoneEngine';
 import { GROUP_B_TOURNAMENT_CLUBS } from '../data/europeanCompetitionClubs2026';
 import { initializeTournamentCompetitions } from './cupEngine';
 import { ensurePlayerStaminaProfile, normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
@@ -706,9 +710,14 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
     clubVision
   };
 
+  const previousClubId = state.userClubId;
+  const cleanedBaseState = previousClubId && previousClubId !== chosenClubId
+    ? cleanupOldClubNotificationsForClubChange(baseNextState, previousClubId, chosenClubId)
+    : baseNextState;
+
   const nextState: GameWorldState = {
-    ...baseNextState,
-    smartphone: ensureSmartphoneState(baseNextState).smartphone
+    ...cleanedBaseState,
+    smartphone: ensureSmartphoneState(cleanedBaseState).smartphone
   };
 
   saveGameState(nextState);

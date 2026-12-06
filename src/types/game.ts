@@ -324,6 +324,32 @@ export interface Player {
   nationalCareerStats?: PlayerStats;
   nationalCaps?: number;
   nationalGoals?: number;
+  salaryPromise?: SalaryPromiseRecord;
+  negotiationHistory?: ContractNegotiationEntry[];
+}
+
+export interface SalaryPromiseRecord {
+  id: string;
+  createdDate: string;
+  deadlineDate: string;
+  requestedMinWage: number;
+  promisedWage: number;
+  status: 'active' | 'fulfilled' | 'expired' | 're_demanding' | 'rejected' | 'broken';
+  resolvedDate?: string;
+  dissatisfactionApplied?: boolean;
+  reDemandCount?: number;
+  lastReDemandDate?: string;
+  secondDeadlineDate?: string;
+  initialPenaltyApplied?: boolean;
+}
+
+export interface ContractNegotiationEntry {
+  id: string;
+  date: string;
+  type: 'dm_promise' | 'wage_raise' | 'contract_renewal' | 'promise_fulfilled' | 'promise_broken' | 'wage_rejected';
+  previousWage: number;
+  newWage: number;
+  note: string;
 }
 
 export type SkillCategory = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
@@ -569,7 +595,7 @@ export interface SmartphoneEmailReplyOption {
   label: string;
   replyPreview: string;
   outcomeDescription: string;
-  effectType: 'trust_up' | 'trust_down' | 'promise_minutes' | 'transfer_allow' | 'loan_allow' | 'wage_talk' | 'acknowledge';
+  effectType: 'trust_up' | 'trust_down' | 'promise_minutes' | 'transfer_allow' | 'loan_allow' | 'wage_talk' | 'wage_reject' | 'acknowledge';
 }
 
 export interface SmartphoneEmail {
@@ -587,9 +613,10 @@ export interface SmartphoneEmail {
   replyText?: string;
   replyDate?: string;
   relatedPlayerId?: string;
+  relatedClubId?: string;
   relatedOfferId?: string;
   triggerKey?: string;
-  dmTopic?: 'playtime' | 'contract' | 'wage' | 'loan' | 'transfer' | 'role';
+  dmTopic?: 'playtime' | 'contract' | 'wage' | 'wage_redemand' | 'loan' | 'transfer' | 'role';
   replyOptions?: SmartphoneEmailReplyOption[];
 }
 
@@ -600,6 +627,7 @@ export interface SmartphoneNotification {
   title: string;
   message: string;
   relatedPlayerId?: string;
+  relatedClubId?: string;
   isRead: boolean;
 }
 
@@ -1238,10 +1266,22 @@ export interface YouthProspect {
   id: string;
   name: string;
   age: number;
+  birthDate?: string;
   nationality: string;
+  birthCountry?: string;
+  eligibleNationalities?: string[];
+  preferredFoot?: '右' | '左' | '両足';
   position: Position;
   ovr: number;
   potential: number;
+  pace?: number;
+  shooting?: number;
+  passing?: number;
+  dribbling?: number;
+  defending?: number;
+  physical?: number;
+  gk?: number;
+  stamina?: number;
   playstyle: PlayStyle;
   personality: PlayerPersonality;
   scoutReport: string;

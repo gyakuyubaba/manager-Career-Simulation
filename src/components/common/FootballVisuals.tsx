@@ -14,6 +14,22 @@ export function getPositionGroup(pos?: string): PositionGroup {
   return 'MF';
 }
 
+export function getContrastInkColor(hex?: string): '#0f172a' | '#ffffff' {
+  if (!hex || typeof hex !== 'string') return '#ffffff';
+  const cleaned = hex.trim().replace('#', '');
+  let fullHex = cleaned;
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    fullHex = cleaned.split('').map(c => c + c).join('');
+  }
+  if (!/^[0-9a-fA-F]{6}$/.test(fullHex)) return '#ffffff';
+  const rRaw = parseInt(fullHex.slice(0, 2), 16) / 255;
+  const gRaw = parseInt(fullHex.slice(2, 4), 16) / 255;
+  const bRaw = parseInt(fullHex.slice(4, 6), 16) / 255;
+  const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const lum = 0.2126 * toLinear(rRaw) + 0.7152 * toLinear(gRaw) + 0.0722 * toLinear(bRaw);
+  return lum > 0.52 ? '#0f172a' : '#ffffff';
+}
+
 export function getPosGroupAccent(group: PositionGroup): {
   stroke: string;
   fill: string;
@@ -139,6 +155,10 @@ export const AbstractPlayerAvatar: React.FC<AbstractPlayerAvatarProps> = ({
   const accent = getPosGroupAccent(group);
   const kitColor = isUnavailable ? '#7f1d1d' : primaryColor || (group === 'GK' ? '#b45309' : '#065f46');
   const strokeColor = isSelected ? '#facc15' : isUnavailable ? '#ef4444' : accent.stroke;
+  const inkColor = getContrastInkColor(kitColor);
+  const isLightKit = inkColor === '#0f172a';
+  const jerseyStroke = isLightKit ? '#64748b' : '#e2e8f0';
+  const textHaloStroke = isLightKit ? 'rgba(255,255,255,0.5)' : 'rgba(15,23,42,0.65)';
 
   const sizeClasses: Record<NonNullable<AbstractPlayerAvatarProps['size']>, string> = {
     xs: 'w-8 h-8',
@@ -148,9 +168,16 @@ export const AbstractPlayerAvatar: React.FC<AbstractPlayerAvatarProps> = ({
     pitch: 'w-11 h-11 sm:w-12 sm:h-12'
   };
 
-  const displayLabel =
-    shirtNumber !== undefined && shirtNumber !== null && String(shirtNumber).trim() !== ''
-      ? String(shirtNumber)
+  const hasValidNum =
+    shirtNumber !== undefined &&
+    shirtNumber !== null &&
+    String(shirtNumber).trim() !== '' &&
+    (typeof shirtNumber === 'number' ? shirtNumber > 0 && shirtNumber <= 99 : !Number.isNaN(Number(shirtNumber)) ? Number(shirtNumber) > 0 && Number(shirtNumber) <= 99 : true);
+
+  const displayLabel = hasValidNum
+    ? String(shirtNumber).trim()
+    : shirtNumber !== undefined
+      ? '--'
       : position;
 
   return (
@@ -174,8 +201,8 @@ export const AbstractPlayerAvatar: React.FC<AbstractPlayerAvatarProps> = ({
         <path
           d="M17 26.5L23.5 22.5H27.5C28.5 24.5 30 25.5 32 25.5C34 25.5 35.5 24.5 36.5 22.5H40.5L47 26.5L49.5 34.5L43.5 37V51.5H20.5V37L14.5 34.5L17 26.5Z"
           fill={kitColor}
-          stroke="#e2e8f0"
-          strokeOpacity="0.7"
+          stroke={jerseyStroke}
+          strokeOpacity="0.78"
           strokeWidth="1.6"
           strokeLinejoin="round"
         />
@@ -192,9 +219,12 @@ export const AbstractPlayerAvatar: React.FC<AbstractPlayerAvatarProps> = ({
           x="32"
           y="42.5"
           textAnchor="middle"
-          fill="#ffffff"
+          fill={inkColor}
+          stroke={textHaloStroke}
+          strokeWidth="1.5"
+          paintOrder="stroke"
           fontSize={displayLabel.length >= 3 ? '10' : '13'}
-          fontWeight="800"
+          fontWeight="900"
           fontFamily="JetBrains Mono, ui-monospace, monospace"
         >
           {displayLabel}
@@ -670,37 +700,88 @@ export const MatchRatingSparkline: React.FC<{
 export const TacticalOverlaySVG: React.FC<{
   instructions?: TeamTactics['instructions'];
   selectedCoord?: { x: number; y: number } | null;
+  starterCoords?: Array<{ x: number; y: number; position: string }>;
   className?: string;
-}> = ({ instructions, selectedCoord, className = '' }) => {
+}> = ({ instructions, selectedCoord, starterCoords, className = '' }) => {
   if (!instructions && !selectedCoord) return null;
 
-  const defLine = instructions?.defensiveLine || '標準';
-  const defStyle = instructions?.defensiveStyle || 'ミドルブロック';
-  const press = instructions?.pressIntensity || '標準的';
-  const attStyle = instructions?.attackingStyle || 'ポゼッション・パス';
+  const defLine = String(instructions?.defensiveLine || '標準');
+  const defStyle = String(instructions?.defensiveStyle || 'ミドルブロック');
+  const press = String(instructions?.pressIntensity || '標準的');
+  const attStyle = String(instructions?.attackingStyle || 'ポゼッション・パス');
+  const tempo = String(instructions?.tempo || '標準');
+  const counterUrg = String(instructions?.counterUrgency || 'バランス');
+  const extraInstructions = instructions as Record<string, unknown> | undefined;
+  const passingStyle = String(extraInstructions?.passingStyle || '');
+  const widthSetting = String(extraInstructions?.width || '');
+
+  // Helper to convert pitch % (0-100) to SVG viewBox (0-300 x 0-400)
+  const toSvgX = (px: number) => Math.max(18, Math.min(282, (px / 100) * 300));
+  const toSvgY = (py: number) => Math.max(30, Math.min(370, (py / 100) * 400));
+
+  const defs = (starterCoords || []).filter(s => ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(s.position));
+  const mids = (starterCoords || []).filter(s => ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(s.position));
+  const fwds = (starterCoords || []).filter(s => ['ST', 'CF', 'LW', 'RW'].includes(s.position));
+
+  const avgDefY = defs.length > 0 ? defs.reduce((acc, s) => acc + toSvgY(s.y), 0) / defs.length : 284;
 
   // Defensive line Y (0=opponent goal, 400=own goal)
-  let lineY = 270;
-  if (defLine.includes('超ハイライン')) lineY = 212;
-  else if (defLine.includes('ハイライン')) lineY = 236;
-  else if (defLine.includes('ディープライン')) lineY = 312;
+  let lineY = Math.round(avgDefY * 0.4 + 272 * 0.6);
+  if (defLine.includes('超ハイライン')) lineY = Math.min(212, Math.round(avgDefY - 38));
+  else if (defLine.includes('ハイライン')) lineY = Math.min(242, Math.round(avgDefY - 18));
+  else if (defLine.includes('ディープライン') || defLine.includes('低め')) lineY = Math.max(308, Math.round(avgDefY + 14));
 
-  const blockTop = defStyle.includes('ハイプレス') || defStyle.includes('ゲーゲン')
-    ? lineY - 95
-    : defStyle.includes('ローブロック') || defStyle.includes('カテナチオ')
-      ? lineY - 45
-      : lineY - 70;
-
+  const isLowBlock = defStyle.includes('ローブロック') || defStyle.includes('カテナチオ') || defStyle.includes('引いて');
   const isHighPress =
     defStyle.includes('ハイプレス') ||
     defStyle.includes('ゲーゲン') ||
+    defStyle.includes('オールコート') ||
     press.includes('非常に激しい') ||
-    press.includes('相手CB・GK');
+    press.includes('相手CB・GK') ||
+    press.includes('激しい');
+  const isMiddleBlock = !isLowBlock && !isHighPress;
 
+  const blockHeight = isHighPress ? 96 : isLowBlock ? 50 : 76;
+  const blockTop = Math.max(46, lineY - blockHeight);
+
+  const isSecondBall = press.includes('セカンドボール');
+  const isRetreatPress = press.includes('控えめ') || press.includes('リトリート');
+  const isManMarking = defStyle.includes('マンツーマン');
   const isTouchlineTrap = defStyle.includes('サイド誘導');
-  const isWingPlay = attStyle.includes('サイド攻撃');
+
+  const isLongCounter =
+    attStyle.includes('ロングカウンター') ||
+    attStyle.includes('ロングボール') ||
+    passingStyle.includes('ロング') ||
+    passingStyle.includes('ダイレクトロング');
+  const isCounter =
+    !isLongCounter &&
+    (attStyle.includes('カウンター') ||
+      attStyle.includes('堅守速攻') ||
+      counterUrg.includes('最優先') ||
+      counterUrg.includes('高い'));
+  const isWingPlay = attStyle.includes('サイド攻撃') || widthSetting.includes('広め') || widthSetting.includes('ワイド');
+  const isCentralBreakthrough =
+    attStyle.includes('中央突破') ||
+    attStyle.includes('中央') ||
+    widthSetting.includes('狭め') ||
+    widthSetting.includes('中央圧縮');
   const isHalfSpace = attStyle.includes('ハーフスペース') || attStyle.includes('ポジショナル');
-  const isCentral = attStyle.includes('中央突破') || attStyle.includes('カウンター') || attStyle.includes('偽9番') || attStyle.includes('ロングボール');
+  const isTikiTaka = attStyle.includes('ティキタカ');
+  const isFalse9 = attStyle.includes('偽9番');
+  const isPossession =
+    isTikiTaka ||
+    isHalfSpace ||
+    isFalse9 ||
+    attStyle.includes('ポゼッション') ||
+    passingStyle.includes('ショート');
+
+  const isFastTempo = tempo.includes('速い') || tempo.includes('超高速');
+  const isSlowTempo = tempo.includes('落ち着') || tempo.includes('ゆっくり');
+
+  const topFwd = fwds.length > 0 ? [...fwds].sort((a, b) => a.y - b.y)[0] : { x: 50, y: 20, position: 'ST' };
+  const targetFwdX = toSvgX(topFwd.x);
+  const targetFwdY = toSvgY(topFwd.y);
 
   return (
     <svg
@@ -711,7 +792,10 @@ export const TacticalOverlaySVG: React.FC<{
     >
       <defs>
         <marker id="tactical-arrow-att" markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto">
-          <path d="M0,0 L6,3 L0,6 Z" fill="#34d399" fillOpacity="0.85" />
+          <path d="M0,0 L6,3 L0,6 Z" fill="#34d399" fillOpacity="0.88" />
+        </marker>
+        <marker id="tactical-arrow-counter" markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#fbbf24" fillOpacity="0.92" />
         </marker>
       </defs>
 
@@ -719,39 +803,130 @@ export const TacticalOverlaySVG: React.FC<{
       {instructions && (
         <g>
           <rect
-            x="16"
-            y={Math.max(40, blockTop)}
-            width="268"
-            height={Math.max(36, lineY - Math.max(40, blockTop))}
-            fill="#38bdf8"
-            fillOpacity="0.08"
+            x={isLowBlock ? '34' : isMiddleBlock ? '22' : '16'}
+            y={blockTop}
+            width={isLowBlock ? '232' : isMiddleBlock ? '256' : '268'}
+            height={Math.max(40, lineY - blockTop)}
+            rx={isLowBlock ? '12' : '5'}
+            fill={isLowBlock ? '#0ea5e9' : isHighPress ? '#f59e0b' : '#38bdf8'}
+            fillOpacity={isLowBlock ? '0.13' : isMiddleBlock ? '0.09' : '0.06'}
+            stroke={isMiddleBlock ? '#38bdf8' : isLowBlock ? '#38bdf8' : 'none'}
+            strokeOpacity={isMiddleBlock || isLowBlock ? '0.35' : '0'}
+            strokeWidth="1.2"
+            strokeDasharray={isLowBlock ? '5 3' : '6 5'}
           />
           <line
-            x1="16"
+            x1={isLowBlock ? '32' : '16'}
             y1={lineY}
-            x2="284"
+            x2={isLowBlock ? '268' : '284'}
             y2={lineY}
             stroke="#38bdf8"
-            strokeOpacity="0.55"
-            strokeWidth="1.5"
+            strokeOpacity="0.65"
+            strokeWidth="1.7"
             strokeDasharray="6 4"
           />
+          <text
+            x={isLowBlock ? '38' : '24'}
+            y={lineY - 4}
+            fill="#7dd3fc"
+            fillOpacity="0.75"
+            fontSize="8"
+            fontWeight="700"
+            fontFamily="JetBrains Mono, monospace"
+          >
+            {isHighPress ? 'HIGH LINE' : isLowBlock ? 'LOW BLOCK' : 'MID BLOCK'}
+          </text>
+          {isManMarking && (
+            <g stroke="#38bdf8" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="3 3">
+              <line x1="75" y1={blockTop + 10} x2="75" y2={lineY - 6} />
+              <line x1="150" y1={blockTop + 10} x2="150" y2={lineY - 6} />
+              <line x1="225" y1={blockTop + 10} x2="225" y2={lineY - 6} />
+            </g>
+          )}
+          {/* Low-block compact backline & midfield lateral link */}
+          {isLowBlock && defs.length >= 2 && (
+            <polyline
+              points={[...defs].sort((a, b) => a.x - b.x).map(d => `${toSvgX(d.x)},${toSvgY(d.y)}`).join(' ')}
+              fill="none"
+              stroke="#38bdf8"
+              strokeOpacity="0.45"
+              strokeWidth="1.4"
+              strokeDasharray="4 3"
+            />
+          )}
+          {/* Middle-block compact horizontal midfield band links */}
+          {isMiddleBlock && mids.length >= 2 && (
+            <polyline
+              points={[...mids].sort((a, b) => a.x - b.x).map(m => `${toSvgX(m.x)},${toSvgY(m.y)}`).join(' ')}
+              fill="none"
+              stroke="#38bdf8"
+              strokeOpacity="0.45"
+              strokeWidth="1.4"
+              strokeDasharray="5 4"
+            />
+          )}
         </g>
       )}
 
-      {/* Pressing Trigger Zones */}
+      {/* High Press Zone + Forward Pressing Connectors */}
       {instructions && isHighPress && (
+        <g>
+          <ellipse
+            cx={targetFwdX}
+            cy={Math.max(76, Math.min(130, targetFwdY + 26))}
+            rx={press.includes('非常に激しい') || defStyle.includes('ゲーゲン') ? '98' : '82'}
+            ry="44"
+            fill="#f59e0b"
+            fillOpacity="0.1"
+            stroke="#f59e0b"
+            strokeOpacity="0.52"
+            strokeWidth="1.5"
+            strokeDasharray="5 4"
+          />
+          {mids.slice(0, 3).map((m, idx) => (
+            <line
+              key={`press_link_${idx}`}
+              x1={toSvgX(m.x)}
+              y1={toSvgY(m.y)}
+              x2={targetFwdX}
+              y2={Math.max(72, targetFwdY + 8)}
+              stroke="#34d399"
+              strokeOpacity="0.55"
+              strokeWidth="1.6"
+              strokeDasharray="4 4"
+              markerEnd="url(#tactical-arrow-att)"
+            />
+          ))}
+        </g>
+      )}
+
+      {instructions && isSecondBall && (
         <ellipse
           cx="150"
-          cy="108"
-          rx="84"
-          ry="44"
+          cy="196"
+          rx="74"
+          ry="34"
           fill="#f59e0b"
           fillOpacity="0.09"
           stroke="#f59e0b"
           strokeOpacity="0.4"
           strokeWidth="1.2"
           strokeDasharray="4 4"
+        />
+      )}
+
+      {instructions && isRetreatPress && (
+        <ellipse
+          cx="150"
+          cy={Math.min(338, lineY - 12)}
+          rx="70"
+          ry="28"
+          fill="#38bdf8"
+          fillOpacity="0.08"
+          stroke="#38bdf8"
+          strokeOpacity="0.35"
+          strokeWidth="1.1"
+          strokeDasharray="3 3"
         />
       )}
 
@@ -762,37 +937,96 @@ export const TacticalOverlaySVG: React.FC<{
         </g>
       )}
 
-      {/* Attacking Direction Vectors */}
+      {/* Wing Play Wide Lanes & Cutback Dashed Arrows */}
       {instructions && isWingPlay && (
-        <g stroke="#34d399" strokeOpacity="0.65" strokeWidth="2.2" fill="none" markerEnd="url(#tactical-arrow-att)">
-          <path d="M48 250 C42 180, 42 120, 62 74" strokeDasharray="5 4" />
-          <path d="M252 250 C258 180, 258 120, 238 74" strokeDasharray="5 4" />
-          <path d="M68 70 Q 112 60, 138 66" />
-          <path d="M232 70 Q 188 60, 162 66" />
+        <g stroke="#34d399" strokeOpacity="0.68" strokeWidth={isFastTempo ? '2.4' : '2'} fill="none" markerEnd="url(#tactical-arrow-att)">
+          <path d="M40 264 C30 185, 30 120, 48 74" strokeDasharray={isFastTempo ? '7 3' : '5 4'} />
+          <path d="M260 264 C270 185, 270 120, 252 74" strokeDasharray={isFastTempo ? '7 3' : '5 4'} />
+          <path d="M56 72 Q 108 58, 138 70" strokeDasharray="4 3" />
+          <path d="M244 72 Q 192 58, 162 70" strokeDasharray="4 3" />
         </g>
       )}
 
+      {/* Central Breakthrough Twin Piercing Lanes */}
+      {instructions && isCentralBreakthrough && (
+        <g stroke="#34d399" strokeOpacity="0.72" strokeWidth="2.1" fill="none" markerEnd="url(#tactical-arrow-att)">
+          <path d="M128 262 L138 78" strokeDasharray="6 3" />
+          <path d="M172 262 L162 78" strokeDasharray="6 3" />
+          <ellipse cx="150" cy="142" rx="34" ry="26" fill="#34d399" fillOpacity="0.08" stroke="#34d399" strokeOpacity="0.45" strokeWidth="1.2" strokeDasharray="3 3" markerEnd="none" />
+        </g>
+      )}
+
+      {/* Half-Space Penetration Lanes */}
       {instructions && isHalfSpace && (
-        <g stroke="#34d399" strokeOpacity="0.65" strokeWidth="2.2" fill="none" markerEnd="url(#tactical-arrow-att)">
-          <path d="M98 240 L98 92" strokeDasharray="5 4" />
-          <path d="M202 240 L202 92" strokeDasharray="5 4" />
-          <path d="M150 220 L150 112" strokeOpacity="0.35" strokeDasharray="3 4" />
+        <g stroke="#34d399" strokeOpacity="0.65" strokeWidth="2.1" fill="none" markerEnd="url(#tactical-arrow-att)">
+          <path d="M94 246 L94 86" strokeDasharray="5 4" />
+          <path d="M206 246 L206 86" strokeDasharray="5 4" />
+          <path d="M150 220 L150 112" strokeOpacity="0.38" strokeDasharray="3 4" />
         </g>
       )}
 
-      {instructions && isCentral && (
-        <g stroke="#34d399" strokeOpacity="0.7" strokeWidth="2.4" fill="none" markerEnd="url(#tactical-arrow-att)">
-          <path d="M150 260 L150 76" strokeDasharray="5 4" />
-          <path d="M114 210 L138 118" strokeOpacity="0.45" />
-          <path d="M186 210 L162 118" strokeOpacity="0.45" />
+      {/* Tiki-Taka Short Triangle Network */}
+      {instructions && isTikiTaka && (
+        <g stroke="#34d399" strokeOpacity="0.62" strokeWidth="1.8" fill="none" markerEnd="url(#tactical-arrow-att)">
+          <path d="M150 250 L110 202 L150 156 L190 202 Z" strokeOpacity="0.5" strokeDasharray="3 3" markerEnd="none" />
+          <path d="M116 190 L142 114" strokeDasharray="4 3" />
+          <path d="M184 190 L158 114" strokeDasharray="4 3" />
         </g>
       )}
 
-      {instructions && !isWingPlay && !isHalfSpace && !isCentral && (
-        <g stroke="#34d399" strokeOpacity="0.55" strokeWidth="2" fill="none" markerEnd="url(#tactical-arrow-att)">
-          <path d="M150 235 L150 96" strokeDasharray="5 4" />
-          <path d="M88 215 Q 115 155, 132 105" strokeOpacity="0.4" strokeDasharray="4 4" />
-          <path d="M212 215 Q 185 155, 168 105" strokeOpacity="0.4" strokeDasharray="4 4" />
+      {/* False 9 Drop-In & Diagonal Wide Runs */}
+      {instructions && isFalse9 && (
+        <g stroke="#34d399" strokeOpacity="0.65" strokeWidth="2" fill="none" markerEnd="url(#tactical-arrow-att)">
+          <path d="M150 96 L150 162" strokeOpacity="0.55" strokeDasharray="4 3" />
+          <path d="M74 204 Q 108 130, 134 80" strokeDasharray="5 3" />
+          <path d="M226 204 Q 192 130, 166 80" strokeDasharray="5 3" />
+        </g>
+      )}
+
+      {/* Standard Possession Passing Triangles between live midfielders & striker */}
+      {instructions && isPossession && !isTikiTaka && !isHalfSpace && !isFalse9 && !isWingPlay && !isCentralBreakthrough && (
+        <g stroke="#34d399" strokeOpacity="0.6" strokeWidth={isFastTempo ? '2.2' : '1.8'} fill="none" markerEnd="url(#tactical-arrow-att)">
+          {mids.length >= 2 ? (
+            <>
+              {mids.slice(0, 3).map((m, idx) => (
+                <path
+                  key={`poss_link_${idx}`}
+                  d={`M${toSvgX(m.x)} ${toSvgY(m.y)} L${targetFwdX} ${targetFwdY + 8}`}
+                  strokeDasharray={isSlowTempo ? '3 4' : '4 3'}
+                />
+              ))}
+              <path
+                d={`M${toSvgX(mids[0].x)} ${toSvgY(mids[0].y)} L${toSvgX(mids[mids.length - 1].x)} ${toSvgY(mids[mids.length - 1].y)}`}
+                strokeOpacity="0.4"
+                strokeDasharray="3 3"
+                markerEnd="none"
+              />
+            </>
+          ) : (
+            <>
+              <path d="M150 250 L150 84" strokeDasharray="4 3" />
+              <path d="M98 214 L136 112" strokeOpacity="0.45" strokeDasharray="4 4" />
+              <path d="M202 214 L164 112" strokeOpacity="0.45" strokeDasharray="4 4" />
+            </>
+          )}
+        </g>
+      )}
+
+      {/* Long Counter Sweeping Vertical Channel Trajectories */}
+      {instructions && isLongCounter && (
+        <g stroke="#fbbf24" strokeOpacity="0.78" strokeWidth="2.3" fill="none" markerEnd="url(#tactical-arrow-counter)">
+          <path d={`M150 308 Q 172 188, ${targetFwdX} 72`} strokeDasharray="8 4" />
+          <path d="M116 292 Q 86 184, 86 78" strokeOpacity="0.58" strokeDasharray="7 4" />
+          <path d="M184 292 Q 214 184, 214 78" strokeOpacity="0.58" strokeDasharray="7 4" />
+        </g>
+      )}
+
+      {/* Fast Counter Transition Vectors */}
+      {instructions && isCounter && (
+        <g stroke="#fbbf24" strokeOpacity="0.75" strokeWidth="2.2" fill="none" markerEnd="url(#tactical-arrow-counter)">
+          <path d={`M150 276 L${targetFwdX} 70`} strokeDasharray="7 3" />
+          <path d="M94 236 L70 92" strokeOpacity="0.55" strokeDasharray="6 4" />
+          <path d="M206 236 L230 92" strokeOpacity="0.55" strokeDasharray="6 4" />
         </g>
       )}
 

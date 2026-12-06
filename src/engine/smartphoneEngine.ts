@@ -163,6 +163,7 @@ export function ensureSmartphoneState(state: GameWorldState): GameWorldState {
             senderRole: 'スポーティングディレクター',
             subject: `${state.manager.name}監督への就任ご挨拶と今季方針`,
             body: `${state.manager.name}監督、改めまして${userClub.name}へようこそ。今季のクラブ目標は「${userClub.target}」、移籍予算は€${((userClub.transferBudget || 0) / 1000000).toFixed(1)}Mとなっております。補強方針や放出リストのご相談があればいつでもスマホの「フロントとの連絡」からお送りください。`,
+            relatedClubId: userClub.id,
             isRead: false,
             isReplied: false
           },
@@ -223,6 +224,7 @@ export function ensureSmartphoneState(state: GameWorldState): GameWorldState {
           senderRole: 'スポーティングディレクター',
           subject: `${state.manager.name}監督への就任ご挨拶と今季方針`,
           body: `${state.manager.name}監督、改めまして${userClub.name}へようこそ。今季のクラブ目標は「${userClub.target}」、移籍予算は€${(userClub.transferBudget / 1000000).toFixed(1)}Mとなっております。補強方針や放出リストのご相談があればいつでもスマホの「フロントとの連絡」からお送りください。`,
+          relatedClubId: userClub.id,
           isRead: false,
           isReplied: false
         }
@@ -237,6 +239,7 @@ export function ensureSmartphoneState(state: GameWorldState): GameWorldState {
           type: 'board',
           title: 'クラブ公式通達：2026/27シーズン運営開始',
           message: `目標「${userClub.target}」の達成と持続可能なクラブ運営をよろしくお願いいたします。`,
+          relatedClubId: userClub.id,
           isRead: false
         }
       ]
@@ -485,7 +488,7 @@ export function evaluateManagerJobOffers(
   };
 }
 
-type PlayerDmTopic = 'playtime' | 'contract' | 'wage' | 'loan' | 'transfer' | 'role';
+type PlayerDmTopic = 'playtime' | 'contract' | 'wage' | 'wage_redemand' | 'loan' | 'transfer' | 'role';
 
 function addIsoDays(dateStr: string, days: number): string {
   const d = new Date(`${dateStr}T00:00:00Z`);
@@ -508,7 +511,7 @@ function deterministicUnitRoll(seedText: string): number {
   return ((hash >>> 0) % 10000) / 10000;
 }
 
-function computeExpectedFairWage(player: Player, club: Club): number {
+export function computeExpectedFairWage(player: Player, club: Club): number {
   const ovr = player.ovr || 70;
   let base = 4000;
   if (ovr >= 90) base = 240000;
@@ -603,6 +606,7 @@ export function processDailySmartphoneEvents(state: GameWorldState, nextDate: st
             isRead: false,
             isReplied: false,
             relatedPlayerId: p.id,
+            relatedClubId: userClub.id,
             triggerKey: key,
             dmTopic: 'playtime',
             replyOptions: [
@@ -652,6 +656,7 @@ export function processDailySmartphoneEvents(state: GameWorldState, nextDate: st
           isRead: false,
           isReplied: false,
           relatedPlayerId: p.id,
+          relatedClubId: userClub.id,
           triggerKey: key,
           dmTopic: 'contract',
           replyOptions: [
@@ -681,9 +686,82 @@ export function processDailySmartphoneEvents(state: GameWorldState, nextDate: st
       });
     }
 
+    // 2.5 Salary promise expired -> re-demand DM lifecycle
+    const prom = p.salaryPromise;
+    const canReDemandWage =
+      prom &&
+      ((prom.status === 'expired' && (prom.reDemandCount ?? 0) < 2) ||
+        (prom.status === 're_demanding' &&
+          (prom.reDemandCount ?? 0) < 2 &&
+          (!prom.lastReDemandDate || diffIsoDays(prom.lastReDemandDate, nextDate) >= 7)));
+    if (canReDemandWage && prom) {
+      candidates.push({
+        player: p,
+        topic: 'wage_redemand',
+        priority: 93,
+        buildEmail: (date, key) => ({
+          id: `sp_mail_${key}`,
+          date,
+          senderType: 'player',
+          senderId: p.id,
+          senderName: p.name,
+          senderRole: `${p.position} · 昇給約束期限切れ`,
+          subject: '【再確認】約束いただいた昇給交渉の件について',
+          body: `監督、以前約束いただいた週給見直し（目安 €${prom.requestedMinWage.toLocaleString()}）の期限を過ぎていますが、まだ正式な提示がありません。今後の信頼関係のためにも、改めて早急にご回答いただけますか？`,
+          isRead: false,
+          isReplied: false,
+          relatedPlayerId: p.id,
+          relatedClubId: userClub.id,
+          triggerKey: key,
+          dmTopic: 'wage_redemand',
+          replyOptions: [
+            {
+              id: 'accept_redemand',
+              label: '改めて昇給交渉の場を設ける（14日以内）',
+              replyPreview: '対応が遅れてすまない。14日以内にチームハブで必ず条件を提示しよう。',
+              outcomeDescription: '再要求中へ更新 / 期限を14日間再設定（未履行で破談）',
+              effectType: 'wage_talk'
+            },
+            {
+              id: 'reject_redemand',
+              label: '今回は条件見送りをはっきり伝える',
+              replyPreview: '現在のクラブ予算状況では要望額の提示は難しい。今回は見送らせてほしい。',
+              outcomeDescription: '信頼度 -10 / 満足度 -14（昇給約束を拒否済みへ更新）',
+              effectType: 'wage_reject'
+            }
+          ]
+        })
+      });
+    }
+
     // 3. Wage dissatisfaction vs OVR / club level
+    // Skip if there is an active/expired/re_demanding salary promise, a recent rejection, or a fulfilled raise/renewal within the last 180 days
+    const hasOngoingOrRecentRejectedPromise =
+      p.salaryPromise?.status === 'active' ||
+      p.salaryPromise?.status === 'expired' ||
+      p.salaryPromise?.status === 're_demanding' ||
+      ((p.salaryPromise?.status === 'rejected' || p.salaryPromise?.status === 'broken') &&
+        !!p.salaryPromise.resolvedDate &&
+        diffIsoDays(p.salaryPromise.resolvedDate, nextDate) < 90);
+    const recentFulfilledPromise =
+      p.salaryPromise?.status === 'fulfilled' &&
+      p.salaryPromise.resolvedDate &&
+      diffIsoDays(p.salaryPromise.resolvedDate, nextDate) < 180;
+    const recentContractRaise = (p.negotiationHistory || []).some(
+      h =>
+        (h.type === 'wage_raise' || h.type === 'contract_renewal' || h.type === 'promise_fulfilled') &&
+        diffIsoDays(h.date, nextDate) < 180
+    );
     const fairWage = computeExpectedFairWage(p, userClub);
-    if (!p.isYouthRegen && p.ovr >= 73 && p.wage < fairWage * 0.65 && (p.age >= 21 || p.squadRole !== '若手・育成枠')) {
+    if (
+      !hasOngoingOrRecentRejectedPromise &&
+      !recentFulfilledPromise &&
+      !recentContractRaise &&
+      !p.isYouthRegen &&
+      p.ovr >= 73 &&
+      p.wage < fairWage * 0.65 &&
+      (p.age >= 21 || p.squadRole !== '若手・育成枠')
+    ) {
       const severeUnderpay = p.wage < fairWage * 0.48 || p.personality === '給与重視';
       candidates.push({
         player: p,
@@ -701,6 +779,7 @@ export function processDailySmartphoneEvents(state: GameWorldState, nextDate: st
           isRead: false,
           isReplied: false,
           relatedPlayerId: p.id,
+          relatedClubId: userClub.id,
           triggerKey: key,
           dmTopic: 'wage',
           replyOptions: [
@@ -708,7 +787,7 @@ export function processDailySmartphoneEvents(state: GameWorldState, nextDate: st
               id: 'promise_wage_review',
               label: 'チームハブで昇給交渉を行うと約束する',
               replyPreview: '貢献度に見合う条件を検討する価値がある。近日中にチームハブで条件を見直そう。',
-              outcomeDescription: '信頼度 +5 / 満足度 +8',
+              outcomeDescription: '信頼度 +5 / 満足度 +8（21日以内にチームハブで昇給交渉を実施）',
               effectType: 'wage_talk'
             },
             {
@@ -741,6 +820,7 @@ export function processDailySmartphoneEvents(state: GameWorldState, nextDate: st
           isRead: false,
           isReplied: false,
           relatedPlayerId: p.id,
+          relatedClubId: userClub.id,
           triggerKey: key,
           dmTopic: 'loan',
           replyOptions: [
@@ -782,6 +862,7 @@ export function processDailySmartphoneEvents(state: GameWorldState, nextDate: st
           isRead: false,
           isReplied: false,
           relatedPlayerId: p.id,
+          relatedClubId: userClub.id,
           triggerKey: key,
           dmTopic: 'transfer',
           replyOptions: [
@@ -822,6 +903,7 @@ export function processDailySmartphoneEvents(state: GameWorldState, nextDate: st
           isRead: false,
           isReplied: false,
           relatedPlayerId: p.id,
+          relatedClubId: userClub.id,
           triggerKey: key,
           dmTopic: 'role',
           replyOptions: [
@@ -853,35 +935,42 @@ export function processDailySmartphoneEvents(state: GameWorldState, nextDate: st
   const eligible = candidates
     .filter(c => {
       const pId = c.player.id;
-      if (lastDmPlayerId && pId === lastDmPlayerId) return false;
+      const isWageRedemand = c.topic === 'wage_redemand';
+      if (!isWageRedemand && lastDmPlayerId && pId === lastDmPlayerId) return false;
       const hasUnreplied = playerEmailsInHistory.some(e => e.relatedPlayerId === pId && !e.isReplied);
       if (hasUnreplied) return false;
 
+      const minRepeatDays = isWageRedemand ? 7 : 55;
       const sameTopicRecent = playerEmailsInHistory.some(
         e =>
           e.relatedPlayerId === pId &&
           (e.dmTopic === c.topic || e.triggerKey?.startsWith(`${c.topic}_${pId}`)) &&
-          diffIsoDays(e.date, nextDate) < 55
+          diffIsoDays(e.date, nextDate) < minRepeatDays
       );
       if (sameTopicRecent) return false;
 
-      const topicCd = nextCooldowns[`${pId}_${c.topic}`];
-      if (topicCd && topicCd > nextDate) return false;
+      if (!isWageRedemand) {
+        const topicCd = nextCooldowns[`${pId}_${c.topic}`];
+        if (topicCd && topicCd > nextDate) return false;
 
-      const playerCd = nextCooldowns[`player_${pId}`];
-      if (playerCd && playerCd > nextDate) return false;
+        const playerCd = nextCooldowns[`player_${pId}`];
+        if (playerCd && playerCd > nextDate) return false;
+      }
 
       return true;
     })
     .sort((a, b) => b.priority - a.priority);
 
+  let updatedPlayersForDm = withSp.players;
+
   if (eligible.length > 0) {
     const distinctIssuePlayers = new Set(candidates.map(c => c.player.id)).size;
     const topCandidate = eligible[0];
     const hasCritical = topCandidate.priority >= 90;
+    const isWageRedemandTop = topCandidate.topic === 'wage_redemand';
     const hasMultiIssue = distinctIssuePlayers >= 2;
-    const monthlyCap = hasMultiIssue ? 3 : 2;
-    const minGapDays = hasCritical ? 7 : hasMultiIssue ? 8 : 13;
+    const monthlyCap = hasCritical ? 4 : hasMultiIssue ? 3 : 2;
+    const minGapDays = isWageRedemandTop ? 0 : hasCritical ? 7 : hasMultiIssue ? 8 : 13;
 
     if (playerMailsThisMonth < monthlyCap && daysSinceLastPlayerMail >= minGapDays) {
       let shouldSend = false;
@@ -904,24 +993,44 @@ export function processDailySmartphoneEvents(state: GameWorldState, nextDate: st
         nextLastPlayerDmDate = nextDate;
         nextLastPlayerDmPlayerId = topCandidate.player.id;
         nextMonthlyCounts[seasonMonth] = playerMailsThisMonth + 1;
-        nextCooldowns[`${topCandidate.player.id}_${topCandidate.topic}`] = addIsoDays(nextDate, 55);
-        nextCooldowns[`player_${topCandidate.player.id}`] = addIsoDays(nextDate, 28);
+        nextCooldowns[`${topCandidate.player.id}_${topCandidate.topic}`] = addIsoDays(nextDate, isWageRedemandTop ? 7 : 55);
+        nextCooldowns[`player_${topCandidate.player.id}`] = addIsoDays(nextDate, isWageRedemandTop ? 14 : 28);
+
+        if (isWageRedemandTop) {
+          const prevPlayer = withSp.players[topCandidate.player.id];
+          if (prevPlayer?.salaryPromise) {
+            updatedPlayersForDm = {
+              ...withSp.players,
+              [prevPlayer.id]: {
+                ...prevPlayer,
+                salaryPromise: {
+                  ...prevPlayer.salaryPromise,
+                  status: 're_demanding',
+                  reDemandCount: (prevPlayer.salaryPromise.reDemandCount ?? 0) + 1,
+                  lastReDemandDate: nextDate,
+                  secondDeadlineDate: addIsoDays(nextDate, 14)
+                }
+              }
+            };
+          }
+        }
       }
     }
   }
 
   // Monthly Front Office / Club Notice check (saved passively on 1st or 15th; zero notification badge)
   const dayNum = parseInt(nextDate.slice(8, 10), 10);
-  if ((dayNum === 1 || dayNum === 15) && !triggerKeys.has(`fo_notice_${nextDate}`)) {
-    triggerKeys.add(`fo_notice_${nextDate}`);
+  if ((dayNum === 1 || dayNum === 15) && !triggerKeys.has(`fo_notice_${nextDate}_${userClub.id}`)) {
+    triggerKeys.add(`fo_notice_${nextDate}_${userClub.id}`);
     const injuredCount = teamPlayers.filter(p => p.injuryStatus === 'INJURED' || p.injury?.isInjured).length;
     const expiringCount = teamPlayers.filter(p => (p.contractYearsRemaining ?? p.contractYears ?? 3) <= 1).length;
     newNotices.push({
-      id: `sp_notice_club_${nextDate}`,
+      id: `sp_notice_club_${nextDate}_${userClub.id}`,
       date: nextDate,
       type: 'board',
       title: `クラブ定例レポート（${nextDate}）`,
       message: `残り移籍予算 €${(userClub.transferBudget / 1000000).toFixed(1)}M / 負傷者 ${injuredCount}名 / 契約残1年以下 ${expiringCount}名。${expiringCount > 0 ? 'チームハブから契約更新をご検討ください。' : 'チーム状態は安定しています。'}`,
+      relatedClubId: userClub.id,
       isRead: true
     });
   }
@@ -929,6 +1038,7 @@ export function processDailySmartphoneEvents(state: GameWorldState, nextDate: st
   void benchIds;
   return {
     ...withSp,
+    players: updatedPlayersForDm,
     smartphone: {
       ...sp,
       emails: [...newEmails, ...sp.emails].slice(0, 80),
@@ -971,10 +1081,104 @@ export function respondToPlayerEmail(
         trust = Math.min(100, trust + 8);
         sat = Math.min(100, sat + 12);
         break;
-      case 'wage_talk':
+      case 'wage_talk': {
         trust = Math.min(100, trust + 5);
         sat = Math.min(100, sat + 8);
+        const existingPromise = p.salaryPromise;
+        const isReDemandReply =
+          email.dmTopic === 'wage_redemand' ||
+          existingPromise?.status === 'expired' ||
+          existingPromise?.status === 're_demanding';
+        const targetClub = p.clubId ? withSp.clubs[p.clubId] : undefined;
+        const targetFair = targetClub ? computeExpectedFairWage(p, targetClub) : p.wage * 1.25;
+        const requestedMinWage = Math.max(
+          existingPromise?.requestedMinWage || 0,
+          p.wage + 1000,
+          Math.round((Math.max(p.wage * 1.1, targetFair * 0.78)) / 1000) * 1000
+        );
+        const promisedWage = Math.max(
+          existingPromise?.promisedWage || 0,
+          requestedMinWage + 1000,
+          Math.round((Math.max(p.wage * 1.18, targetFair * 0.86)) / 1000) * 1000
+        );
+
+        if (isReDemandReply && existingPromise) {
+          const secondDeadline = addIsoDays(withSp.currentDate, 14);
+          p.salaryPromise = {
+            ...existingPromise,
+            requestedMinWage,
+            promisedWage,
+            deadlineDate: secondDeadline,
+            secondDeadlineDate: secondDeadline,
+            status: 're_demanding',
+            reDemandCount: Math.max(1, existingPromise.reDemandCount ?? 1),
+            lastReDemandDate: withSp.currentDate,
+            dissatisfactionApplied: false
+          };
+          p.negotiationHistory = [
+            {
+              id: `neg_redemand_${existingPromise.id}_${withSp.currentDate}`,
+              date: withSp.currentDate,
+              type: 'dm_promise' as const,
+              previousWage: p.wage,
+              newWage: promisedWage,
+              note: `再要求DMにて昇給再交渉を約束（最終期限: ${secondDeadline} / 目安 €${requestedMinWage.toLocaleString()}/週）`
+            },
+            ...(p.negotiationHistory || [])
+          ].slice(0, 20);
+        } else {
+          const promiseId = `sal_prom_${p.id}_${withSp.currentDate}`;
+          p.salaryPromise = {
+            id: promiseId,
+            createdDate: withSp.currentDate,
+            deadlineDate: addIsoDays(withSp.currentDate, 21),
+            requestedMinWage,
+            promisedWage,
+            status: 'active',
+            reDemandCount: 0,
+            dissatisfactionApplied: false
+          };
+          p.negotiationHistory = [
+            {
+              id: `neg_${promiseId}`,
+              date: withSp.currentDate,
+              type: 'dm_promise' as const,
+              previousWage: p.wage,
+              newWage: promisedWage,
+              note: `DMにて昇給交渉を約束（期限: ${p.salaryPromise.deadlineDate} / 目安 €${requestedMinWage.toLocaleString()}/週）`
+            },
+            ...(p.negotiationHistory || [])
+          ].slice(0, 20);
+        }
         break;
+      }
+      case 'wage_reject': {
+        const existingPromise = p.salaryPromise;
+        if (!existingPromise?.dissatisfactionApplied) {
+          trust = Math.max(10, trust - 10);
+          sat = Math.max(10, sat - 14);
+        }
+        if (existingPromise) {
+          p.salaryPromise = {
+            ...existingPromise,
+            status: 'rejected',
+            resolvedDate: withSp.currentDate,
+            dissatisfactionApplied: true
+          };
+        }
+        p.negotiationHistory = [
+          {
+            id: `neg_reject_${p.id}_${withSp.currentDate}`,
+            date: withSp.currentDate,
+            type: 'wage_rejected' as const,
+            previousWage: p.wage,
+            newWage: p.wage,
+            note: `再要求された昇給見直しを見送り（約束拒否）`
+          },
+          ...(p.negotiationHistory || [])
+        ].slice(0, 20);
+        break;
+      }
       case 'trust_down':
         trust = Math.max(10, trust - 6);
         sat = Math.max(10, sat - 8);
@@ -1022,6 +1226,75 @@ export function respondToPlayerEmail(
       ...sp,
       emails: updatedEmails,
       playerDmCooldowns: nextCooldowns
+    }
+  };
+}
+
+/**
+ * Cleans up unresolved old-club notifications, club notices, player DMs, front office threads,
+ * and pending outbound transfer bids when moving to a new club (or becoming a free agent).
+ * Strictly preserves career trophies, manager records, transfer history, and historical news feed.
+ */
+export function cleanupOldClubNotificationsForClubChange(
+  state: GameWorldState,
+  oldClubId: string | null | undefined,
+  newClubId?: string | null
+): GameWorldState {
+  if (!oldClubId || oldClubId === newClubId) return state;
+
+  const withSp = ensureSmartphoneState(state);
+  const sp = withSp.smartphone!;
+  const newClub = newClubId ? withSp.clubs[newClubId] : undefined;
+
+  const cleanedEmails = sp.emails.filter(e => {
+    if (e.senderType === 'club_offer') {
+      return !oldClubId || !e.relatedClubId || e.relatedClubId === newClubId;
+    }
+    if (e.relatedClubId === oldClubId) return false;
+    if (e.senderType === 'player') {
+      if (!newClubId || !e.relatedPlayerId) return false;
+      const pClub = withSp.players[e.relatedPlayerId]?.clubId;
+      return pClub === newClubId;
+    }
+    // Drop previous club front-office / board / scout / medical mail without newClubId match
+    return Boolean(newClubId && e.relatedClubId === newClubId);
+  });
+
+  const cleanedNotices = sp.clubNotices.filter(n => Boolean(newClubId && n.relatedClubId === newClubId));
+
+  const cleanedNotifications = sp.notifications.filter(n => {
+    if (n.relatedClubId === oldClubId) return false;
+    if (!n.relatedClubId && ['injury', 'contract', 'board', 'match', 'transfer'].includes(n.type)) {
+      return false;
+    }
+    return true;
+  });
+
+  const freshThread = [
+    {
+      id: `fo_club_change_${newClubId || 'fa'}_${withSp.currentDate}`,
+      date: withSp.currentDate,
+      sender: 'front_office' as const,
+      text: newClub
+        ? `${newClub.name}強化部・フロントです。前クラブでの通知・連絡事項は整理済みです。下の相談カテゴリーから議題を選択して送信してください（補強・財政・選手・成績・運営・トラブル）。`
+        : '現在はフリーエージェント状態です。新しいクラブからの就任オファーをお待ちください。'
+    }
+  ];
+
+  // Clear pending outbound transfer negotiations belonging to the previous club
+  const nextNegotiations: GameWorldState['negotiations'] = {};
+  void oldClubId;
+
+  return {
+    ...withSp,
+    negotiations: nextNegotiations,
+    smartphone: {
+      ...sp,
+      emails: cleanedEmails,
+      clubNotices: cleanedNotices,
+      notifications: cleanedNotifications,
+      frontOfficeThread: freshThread,
+      lastPlayerDmPlayerId: undefined
     }
   };
 }
@@ -1108,53 +1381,75 @@ export function respondToManagerJobOffer(
 
   const moveNewsTitle = `【監督電撃就任】${withSp.manager.name}監督が${targetClub.name}の新指揮官に就任！`;
 
+  const preCleanState: GameWorldState = {
+    ...withSp,
+    userClubId: targetClub.id,
+    isManagerFreeAgent: false,
+    manager: {
+      ...withSp.manager,
+      managerAppointmentDate: withSp.currentDate
+    },
+    managerAppointmentDate: withSp.currentDate,
+    pastManagedClubIds,
+    boardConfidence: 85,
+    fanApproval: 80,
+    consecutiveLosses: 0,
+    consecutiveWinless: 0,
+    clubs: updatedClubs,
+    tactics: newTactics,
+    fixtures: updatedFixtures,
+    managerJobOffers: remainingOffers,
+    news: [
+      {
+        id: `news_mgr_move_${Date.now()}`,
+        date: withSp.currentDate,
+        headline: moveNewsTitle,
+        body: `${withSp.manager.name}監督が${targetClub.name}からの正式オファーを受諾し、新指揮官として契約を締結しました。これまでのキャリア通算実績（${withSp.manager.wins}勝・タイトル${withSp.manager.careerTrophies}回）はそのまま引き継がれます。`,
+        category: 'board',
+        relatedClubId: targetClub.id,
+        importance: 'high'
+      },
+      ...withSp.news
+    ]
+  };
+
+  const cleanedState = cleanupOldClubNotificationsForClubChange(preCleanState, oldClubId, targetClub.id);
+  const cleanedSp = cleanedState.smartphone!;
+
   return {
     state: {
-      ...withSp,
-      userClubId: targetClub.id,
-      isManagerFreeAgent: false,
-      manager: {
-        ...withSp.manager,
-        managerAppointmentDate: withSp.currentDate
-      },
-      managerAppointmentDate: withSp.currentDate,
-      pastManagedClubIds,
-      boardConfidence: 85,
-      fanApproval: 80,
-      consecutiveLosses: 0,
-      consecutiveWinless: 0,
-      clubs: updatedClubs,
-      tactics: newTactics,
-      fixtures: updatedFixtures,
-      managerJobOffers: remainingOffers,
-      news: [
-        {
-          id: `news_mgr_move_${Date.now()}`,
-          date: withSp.currentDate,
-          headline: moveNewsTitle,
-          body: `${withSp.manager.name}監督が${targetClub.name}からの正式オファーを受諾し、新指揮官として契約を締結しました。これまでのキャリア通算実績（${withSp.manager.wins}勝・タイトル${withSp.manager.careerTrophies}回）はそのまま引き継がれます。`,
-          category: 'board',
-          relatedClubId: targetClub.id,
-          importance: 'high'
-        },
-        ...withSp.news
-      ],
+      ...cleanedState,
       smartphone: {
-        ...sp,
-        emails: sp.emails.map(e =>
-          e.relatedOfferId === offerId ? { ...e, isRead: true, isReplied: true, replyChosenLabel: 'オファーを受諾・就任', replyDate: withSp.currentDate } : e
-        ),
+        ...cleanedSp,
+        emails: [
+          {
+            id: `sp_mail_welcome_move_${targetClub.id}_${withSp.currentDate}`,
+            date: withSp.currentDate,
+            senderType: 'front_office' as const,
+            senderName: `${targetClub.shortName} 強化部・フロント`,
+            senderRole: 'スポーティングディレクター',
+            subject: `${targetClub.name} 新指揮官就任のご挨拶`,
+            body: `${withSp.manager.name}監督、${targetClub.name}へようこそ。目標「${targetClub.target}」の達成に向け、チーム一丸となって戦いましょう。`,
+            relatedClubId: targetClub.id,
+            isRead: false,
+            isReplied: false
+          },
+          ...cleanedSp.emails.map(e =>
+            e.relatedOfferId === offerId ? { ...e, isRead: true, isReplied: true, replyChosenLabel: 'オファーを受諾・就任', replyDate: withSp.currentDate } : e
+          )
+        ].slice(0, 80),
         clubNotices: [
           {
             id: `sp_notice_join_${Date.now()}`,
             date: withSp.currentDate,
-            type: 'board',
+            type: 'board' as const,
             title: `${targetClub.name} 監督就任完了`,
             message: `ようこそ${targetClub.name}へ！目標「${targetClub.target}」に向けて全力を尽くしましょう。`,
+            relatedClubId: targetClub.id,
             isRead: false
           },
-          ...sp.clubNotices
-        ]
+          ...cleanedSp.clubNotices
+        ].slice(0, 60)
       }
     },
     message: `${targetClub.name}の監督に正式就任しました！`
