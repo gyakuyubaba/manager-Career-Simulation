@@ -524,17 +524,36 @@ function deterministicHash(text: string): number {
   return h >>> 0;
 }
 
+const GROUP_B_FALLBACK_FORMATIONS = [
+  '4-2-3-1',
+  '4-3-3',
+  '3-4-2-1',
+  '4-4-2',
+  '3-5-2',
+  '4-1-4-1',
+  '4-3-3 Holding',
+  '3-4-3'
+] as const;
+
 function buildManagerNameForCountry(clubId: string, country: string): string {
   const pool = EUROPEAN_REGIONAL_POOLS[country] || EUROPEAN_REGIONAL_POOLS.DEFAULT;
   const h = deterministicHash(`mgr_${clubId}`);
   const fn = pool.firstNames[h % pool.firstNames.length];
-  const ln = pool.lastNames[(h >> 5) % pool.lastNames.length];
+  const ln = pool.lastNames[(h >>> 5) % pool.lastNames.length];
   return `${fn} ${ln}`;
+}
+
+export function getGroupBPreferredFormation(clubId: string, fallback: string = '4-2-3-1'): string {
+  const profile = GROUP_B_CLUB_PROFILES[clubId];
+  if (profile?.formation) return profile.formation;
+  const h = deterministicHash(`form_${clubId}`);
+  return GROUP_B_FALLBACK_FORMATIONS[h % GROUP_B_FALLBACK_FORMATIONS.length] || fallback;
 }
 
 export function generateGroupBClubRoster(
   club: Club,
-  existingGlobalTokens: Set<string>
+  existingGlobalTokens: Set<string>,
+  preExistingPlayers: Player[] = []
 ): { players: Player[]; managerName: string; formation: string; attackingStyle: string; defensiveStyle: string } {
   const profile = GROUP_B_CLUB_PROFILES[club.id];
   const baseOverall = club.tournamentRatings?.overall ?? Math.max(63, Math.min(79, club.reputation));
@@ -543,9 +562,13 @@ export function generateGroupBClubRoster(
   const defRating = club.tournamentRatings?.defense ?? baseOverall;
   const gkRating = club.tournamentRatings?.gk ?? baseOverall;
 
-  const players: Player[] = [];
+  const players: Player[] = [...preExistingPlayers];
   const usedShirtNumbers = new Set<number>();
   const usedClubPositions: Position[] = [];
+  for (const pre of preExistingPlayers) {
+    if (pre.shirtNumber >= 1 && pre.shirtNumber <= 99) usedShirtNumbers.add(pre.shirtNumber);
+    usedClubPositions.push(pre.position);
+  }
   const rawTagSource = (club.shortName || '').replace(/[^A-Za-z0-9]/g, '') || club.id.replace(/^euro_/, '').replace(/[^A-Za-z0-9]/g, '');
   const shortTag = rawTagSource.toUpperCase().slice(0, 3) || 'EUR';
 
@@ -636,7 +659,7 @@ export function generateGroupBClubRoster(
     let candidateName = '';
     for (let attempt = 0; attempt < 60; attempt++) {
       const fn = pool.firstNames[(seed + attempt * 3) % pool.firstNames.length];
-      const ln = pool.lastNames[((seed >> 4) + attempt * 7) % pool.lastNames.length];
+      const ln = pool.lastNames[((seed >>> 4) + attempt * 7) % pool.lastNames.length];
       const full = `${fn} ${ln}`;
       if (!hasTokenCollision(full)) {
         candidateName = full;
@@ -645,7 +668,7 @@ export function generateGroupBClubRoster(
     }
     if (!candidateName) {
       const fn = pool.firstNames[seed % pool.firstNames.length];
-      const ln = pool.lastNames[(seed >> 3) % pool.lastNames.length];
+      const ln = pool.lastNames[(seed >>> 3) % pool.lastNames.length];
       const midInitials = 'ABCDEFGHJKLMNPRSTVWXYZ';
       for (let mIdx = 0; mIdx < midInitials.length; mIdx++) {
         const tryName = `${fn} ${midInitials[(seed + mIdx) % midInitials.length]}. ${ln}`;
@@ -702,7 +725,7 @@ export function generateGroupBClubRoster(
   return {
     players,
     managerName: profile?.managerName || buildManagerNameForCountry(club.id, club.country),
-    formation: profile?.formation || club.currentFormation || '4-3-3',
+    formation: getGroupBPreferredFormation(club.id, club.currentFormation || '4-2-3-1'),
     attackingStyle: profile?.attackingStyle || 'ポゼッション・パス',
     defensiveStyle: profile?.defensiveStyle || 'ミドルプレス'
   };
@@ -732,15 +755,29 @@ export function injectGroupBRostersIntoRegistry(
 
   for (const seedClub of GROUP_B_TOURNAMENT_CLUBS) {
     const club = nextClubs[seedClub.id] ? { ...nextClubs[seedClub.id] } : { ...seedClub };
-    const cleanExistingIds = (club.playerIds || []).filter(id => !id.startsWith('euro_synth_') && nextPlayers[id]);
+    const preExistingForClub = Object.values(nextPlayers).filter(
+      p => p && p.clubId === club.id && !p.id.startsWith('euro_synth_')
+    );
+    const cleanExistingIds = Array.from(
+      new Set([
+        ...(club.playerIds || []).filter(id => !id.startsWith('euro_synth_') && nextPlayers[id]?.clubId === club.id),
+        ...preExistingForClub.map(p => p.id)
+      ])
+    );
+
+    const profile = GROUP_B_CLUB_PROFILES[club.id];
+    const resolvedFormation = getGroupBPreferredFormation(club.id, club.currentFormation || '4-2-3-1');
+    const resolvedManager = profile?.managerName || club.managerName || buildManagerNameForCountry(club.id, club.country);
 
     if (options?.onlyIfMissing && cleanExistingIds.length >= 20) {
       club.playerIds = cleanExistingIds;
+      club.currentFormation = (club.tactics?.formation || resolvedFormation) as Club['currentFormation'];
+      club.managerName = resolvedManager;
       nextClubs[club.id] = club;
       continue;
     }
 
-    const generated = generateGroupBClubRoster(club, existingTokens);
+    const generated = generateGroupBClubRoster(club, existingTokens, preExistingForClub);
     const assignedIds: string[] = [];
 
     const gks = generated.players.filter(p => p.position === 'GK').sort((a, b) => b.ovr - a.ovr);

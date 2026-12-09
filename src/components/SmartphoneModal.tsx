@@ -1419,13 +1419,27 @@ export const SmartphoneModal: React.FC<Props> = ({
                             ? 'bg-purple-950 text-purple-300 border border-purple-800'
                             : trItem.type === 'loan'
                             ? 'bg-blue-950 text-blue-300 border border-blue-800'
+                            : trItem.type === 'loan_return'
+                            ? 'bg-cyan-950 text-cyan-300 border border-cyan-800'
                             : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                         }`}>
-                          {trItem.type === 'dev_loan' ? tx('育成レンタル', 'Dev. Loan', 'Cesión Form.') : trItem.type === 'loan' ? tx('レンタル', 'Loan', 'Cesión') : tx('完全移籍', 'Permanent', 'Traspaso')}
+                          {trItem.type === 'dev_loan'
+                            ? tx('育成レンタル', 'Dev. Loan', 'Cesión Form.')
+                            : trItem.type === 'loan'
+                            ? tx('レンタル', 'Loan', 'Cesión')
+                            : trItem.type === 'loan_return'
+                            ? tx('レンタル復帰', 'Loan Return', 'Regreso')
+                            : trItem.type === 'buy_option'
+                            ? tx('買取OP', 'Buy Option', 'Op. Compra')
+                            : tx('完全移籍', 'Permanent', 'Traspaso')}
                         </span>
                         {trItem.timingTag && (
                           <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
-                            {trItem.timingTag === 'pre_appointment' ? tx('就任前', 'Pre-Appt.', 'Pre-Cargo') : tx('就任後', 'In-Tenure', 'En Cargo')}
+                            {trItem.timingTag === 'pre_appointment'
+                              ? tx('就任前', 'Pre-Appt.', 'Pre-Cargo')
+                              : trItem.timingTag === 'preseason_history'
+                              ? tx('開幕前履歴', 'Pre-Season', 'Pretemporada')
+                              : tx('就任後', 'In-Tenure', 'En Cargo')}
                           </span>
                         )}
                       </div>

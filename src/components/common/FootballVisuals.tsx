@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { GameWorldState, Player, Position, TeamTactics } from '../../types/game';
 import type { Language } from '../../i18n/translations';
 
@@ -703,6 +703,10 @@ export const TacticalOverlaySVG: React.FC<{
   starterCoords?: Array<{ x: number; y: number; position: string }>;
   className?: string;
 }> = ({ instructions, selectedCoord, starterCoords, className = '' }) => {
+  const rawId = useId().replace(/:/g, '');
+  const attMarkerId = `tactical-arrow-att-${rawId}`;
+  const counterMarkerId = `tactical-arrow-counter-${rawId}`;
+
   if (!instructions && !selectedCoord) return null;
 
   const defLine = String(instructions?.defensiveLine || '標準');
@@ -710,7 +714,7 @@ export const TacticalOverlaySVG: React.FC<{
   const press = String(instructions?.pressIntensity || '標準的');
   const attStyle = String(instructions?.attackingStyle || 'ポゼッション・パス');
   const tempo = String(instructions?.tempo || '標準');
-  const counterUrg = String(instructions?.counterUrgency || 'バランス');
+  const counterUrg = String(instructions?.counterUrgency || '一度落ち着いて組み立て');
   const extraInstructions = instructions as Record<string, unknown> | undefined;
   const passingStyle = String(extraInstructions?.passingStyle || '');
   const widthSetting = String(extraInstructions?.width || '');
@@ -726,10 +730,12 @@ export const TacticalOverlaySVG: React.FC<{
   const avgDefY = defs.length > 0 ? defs.reduce((acc, s) => acc + toSvgY(s.y), 0) / defs.length : 284;
 
   // Defensive line Y (0=opponent goal, 400=own goal)
+  const isVariableLine = defLine.includes('可変');
   let lineY = Math.round(avgDefY * 0.4 + 272 * 0.6);
   if (defLine.includes('超ハイライン')) lineY = Math.min(212, Math.round(avgDefY - 38));
   else if (defLine.includes('ハイライン')) lineY = Math.min(242, Math.round(avgDefY - 18));
   else if (defLine.includes('ディープライン') || defLine.includes('低め')) lineY = Math.max(308, Math.round(avgDefY + 14));
+  else if (isVariableLine) lineY = Math.round(avgDefY - 8);
 
   const isLowBlock = defStyle.includes('ローブロック') || defStyle.includes('カテナチオ') || defStyle.includes('引いて');
   const isHighPress =
@@ -737,33 +743,33 @@ export const TacticalOverlaySVG: React.FC<{
     defStyle.includes('ゲーゲン') ||
     defStyle.includes('オールコート') ||
     press.includes('非常に激しい') ||
-    press.includes('相手CB・GK') ||
-    press.includes('激しい');
+    press.includes('相手CB・GK');
   const isMiddleBlock = !isLowBlock && !isHighPress;
 
   const blockHeight = isHighPress ? 96 : isLowBlock ? 50 : 76;
   const blockTop = Math.max(46, lineY - blockHeight);
 
   const isSecondBall = press.includes('セカンドボール');
-  const isRetreatPress = press.includes('控えめ') || press.includes('リトリート');
+  const isRetreatPress = press.includes('控えめ') || press.includes('リトリート') || press.includes('引き気味');
   const isManMarking = defStyle.includes('マンツーマン');
   const isTouchlineTrap = defStyle.includes('サイド誘導');
 
   const isLongCounter =
-    attStyle.includes('ロングカウンター') ||
     attStyle.includes('ロングボール') ||
+    attStyle.includes('ロングカウンター') ||
     passingStyle.includes('ロング') ||
     passingStyle.includes('ダイレクトロング');
-  const isCounter =
+  const isWideCounter = counterUrg.includes('サイド高速展開');
+  const isDirectCounter =
     !isLongCounter &&
-    (attStyle.includes('カウンター') ||
+    (attStyle.includes('ダイレクト・カウンター') ||
       attStyle.includes('堅守速攻') ||
-      counterUrg.includes('最優先') ||
-      counterUrg.includes('高い'));
+      counterUrg.includes('即カウンター') ||
+      counterUrg.includes('最優先'));
+  const isHoldBall = counterUrg.includes('ボールキープ') || counterUrg.includes('一度落ち着いて');
   const isWingPlay = attStyle.includes('サイド攻撃') || widthSetting.includes('広め') || widthSetting.includes('ワイド');
   const isCentralBreakthrough =
     attStyle.includes('中央突破') ||
-    attStyle.includes('中央') ||
     widthSetting.includes('狭め') ||
     widthSetting.includes('中央圧縮');
   const isHalfSpace = attStyle.includes('ハーフスペース') || attStyle.includes('ポジショナル');
@@ -776,8 +782,8 @@ export const TacticalOverlaySVG: React.FC<{
     attStyle.includes('ポゼッション') ||
     passingStyle.includes('ショート');
 
-  const isFastTempo = tempo.includes('速い') || tempo.includes('超高速');
-  const isSlowTempo = tempo.includes('落ち着') || tempo.includes('ゆっくり');
+  const isFastTempo = tempo.includes('高速') || tempo.includes('ハイテンポ') || tempo.includes('電光石火') || tempo.includes('速い');
+  const isSlowTempo = tempo.includes('じっくり') || tempo.includes('緩急') || tempo.includes('落ち着') || tempo.includes('ゆっくり');
 
   const topFwd = fwds.length > 0 ? [...fwds].sort((a, b) => a.y - b.y)[0] : { x: 50, y: 20, position: 'ST' };
   const targetFwdX = toSvgX(topFwd.x);
@@ -791,10 +797,10 @@ export const TacticalOverlaySVG: React.FC<{
       aria-hidden="true"
     >
       <defs>
-        <marker id="tactical-arrow-att" markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto">
+        <marker id={attMarkerId} markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto">
           <path d="M0,0 L6,3 L0,6 Z" fill="#34d399" fillOpacity="0.88" />
         </marker>
-        <marker id="tactical-arrow-counter" markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto">
+        <marker id={counterMarkerId} markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto">
           <path d="M0,0 L6,3 L0,6 Z" fill="#fbbf24" fillOpacity="0.92" />
         </marker>
       </defs>
@@ -825,16 +831,28 @@ export const TacticalOverlaySVG: React.FC<{
             strokeWidth="1.7"
             strokeDasharray="6 4"
           />
+          {isVariableLine && (
+            <line
+              x1="20"
+              y1={lineY + 14}
+              x2="280"
+              y2={lineY + 14}
+              stroke="#38bdf8"
+              strokeOpacity="0.35"
+              strokeWidth="1.1"
+              strokeDasharray="3 5"
+            />
+          )}
           <text
             x={isLowBlock ? '38' : '24'}
             y={lineY - 4}
             fill="#7dd3fc"
-            fillOpacity="0.75"
+            fillOpacity="0.8"
             fontSize="8"
             fontWeight="700"
             fontFamily="JetBrains Mono, monospace"
           >
-            {isHighPress ? 'HIGH LINE' : isLowBlock ? 'LOW BLOCK' : 'MID BLOCK'}
+            {isVariableLine ? 'FLEX LINE' : defLine.includes('超ハイライン') ? 'ULTRA HIGH' : isHighPress ? 'HIGH LINE' : defStyle.includes('カテナチオ') ? 'CATENACCIO' : isLowBlock ? 'LOW BLOCK' : 'MID BLOCK'}
           </text>
           {isManMarking && (
             <g stroke="#38bdf8" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="3 3">
@@ -894,7 +912,7 @@ export const TacticalOverlaySVG: React.FC<{
               strokeOpacity="0.55"
               strokeWidth="1.6"
               strokeDasharray="4 4"
-              markerEnd="url(#tactical-arrow-att)"
+              markerEnd={`url(#${attMarkerId})`}
             />
           ))}
         </g>
@@ -939,7 +957,7 @@ export const TacticalOverlaySVG: React.FC<{
 
       {/* Wing Play Wide Lanes & Cutback Dashed Arrows */}
       {instructions && isWingPlay && (
-        <g stroke="#34d399" strokeOpacity="0.68" strokeWidth={isFastTempo ? '2.4' : '2'} fill="none" markerEnd="url(#tactical-arrow-att)">
+        <g stroke="#34d399" strokeOpacity="0.68" strokeWidth={isFastTempo ? '2.4' : '2'} fill="none" markerEnd={`url(#${attMarkerId})`}>
           <path d="M40 264 C30 185, 30 120, 48 74" strokeDasharray={isFastTempo ? '7 3' : '5 4'} />
           <path d="M260 264 C270 185, 270 120, 252 74" strokeDasharray={isFastTempo ? '7 3' : '5 4'} />
           <path d="M56 72 Q 108 58, 138 70" strokeDasharray="4 3" />
@@ -949,25 +967,25 @@ export const TacticalOverlaySVG: React.FC<{
 
       {/* Central Breakthrough Twin Piercing Lanes */}
       {instructions && isCentralBreakthrough && (
-        <g stroke="#34d399" strokeOpacity="0.72" strokeWidth="2.1" fill="none" markerEnd="url(#tactical-arrow-att)">
-          <path d="M128 262 L138 78" strokeDasharray="6 3" />
-          <path d="M172 262 L162 78" strokeDasharray="6 3" />
+        <g stroke="#34d399" strokeOpacity="0.72" strokeWidth="2.1" fill="none" markerEnd={`url(#${attMarkerId})`}>
+          <path d="M128 262 L138 78" strokeDasharray={isFastTempo ? '8 3' : '6 3'} />
+          <path d="M172 262 L162 78" strokeDasharray={isFastTempo ? '8 3' : '6 3'} />
           <ellipse cx="150" cy="142" rx="34" ry="26" fill="#34d399" fillOpacity="0.08" stroke="#34d399" strokeOpacity="0.45" strokeWidth="1.2" strokeDasharray="3 3" markerEnd="none" />
         </g>
       )}
 
       {/* Half-Space Penetration Lanes */}
       {instructions && isHalfSpace && (
-        <g stroke="#34d399" strokeOpacity="0.65" strokeWidth="2.1" fill="none" markerEnd="url(#tactical-arrow-att)">
-          <path d="M94 246 L94 86" strokeDasharray="5 4" />
-          <path d="M206 246 L206 86" strokeDasharray="5 4" />
+        <g stroke="#34d399" strokeOpacity="0.65" strokeWidth={isFastTempo ? '2.4' : '2'} fill="none" markerEnd={`url(#${attMarkerId})`}>
+          <path d="M94 246 L94 86" strokeDasharray={isFastTempo ? '7 3' : '5 4'} />
+          <path d="M206 246 L206 86" strokeDasharray={isFastTempo ? '7 3' : '5 4'} />
           <path d="M150 220 L150 112" strokeOpacity="0.38" strokeDasharray="3 4" />
         </g>
       )}
 
       {/* Tiki-Taka Short Triangle Network */}
       {instructions && isTikiTaka && (
-        <g stroke="#34d399" strokeOpacity="0.62" strokeWidth="1.8" fill="none" markerEnd="url(#tactical-arrow-att)">
+        <g stroke="#34d399" strokeOpacity="0.62" strokeWidth="1.8" fill="none" markerEnd={`url(#${attMarkerId})`}>
           <path d="M150 250 L110 202 L150 156 L190 202 Z" strokeOpacity="0.5" strokeDasharray="3 3" markerEnd="none" />
           <path d="M116 190 L142 114" strokeDasharray="4 3" />
           <path d="M184 190 L158 114" strokeDasharray="4 3" />
@@ -976,7 +994,7 @@ export const TacticalOverlaySVG: React.FC<{
 
       {/* False 9 Drop-In & Diagonal Wide Runs */}
       {instructions && isFalse9 && (
-        <g stroke="#34d399" strokeOpacity="0.65" strokeWidth="2" fill="none" markerEnd="url(#tactical-arrow-att)">
+        <g stroke="#34d399" strokeOpacity="0.65" strokeWidth="2" fill="none" markerEnd={`url(#${attMarkerId})`}>
           <path d="M150 96 L150 162" strokeOpacity="0.55" strokeDasharray="4 3" />
           <path d="M74 204 Q 108 130, 134 80" strokeDasharray="5 3" />
           <path d="M226 204 Q 192 130, 166 80" strokeDasharray="5 3" />
@@ -985,7 +1003,7 @@ export const TacticalOverlaySVG: React.FC<{
 
       {/* Standard Possession Passing Triangles between live midfielders & striker */}
       {instructions && isPossession && !isTikiTaka && !isHalfSpace && !isFalse9 && !isWingPlay && !isCentralBreakthrough && (
-        <g stroke="#34d399" strokeOpacity="0.6" strokeWidth={isFastTempo ? '2.2' : '1.8'} fill="none" markerEnd="url(#tactical-arrow-att)">
+        <g stroke="#34d399" strokeOpacity="0.6" strokeWidth={isFastTempo ? '2.2' : '1.8'} fill="none" markerEnd={`url(#${attMarkerId})`}>
           {mids.length >= 2 ? (
             <>
               {mids.slice(0, 3).map((m, idx) => (
@@ -1012,18 +1030,42 @@ export const TacticalOverlaySVG: React.FC<{
         </g>
       )}
 
+      {/* Calm Build-Up / Ball Retention Ring */}
+      {instructions && isHoldBall && !isLongCounter && !isDirectCounter && !isWideCounter && (
+        <ellipse
+          cx="150"
+          cy="218"
+          rx="54"
+          ry="24"
+          fill="#34d399"
+          fillOpacity="0.06"
+          stroke="#34d399"
+          strokeOpacity="0.38"
+          strokeWidth="1.2"
+          strokeDasharray="3 3"
+        />
+      )}
+
       {/* Long Counter Sweeping Vertical Channel Trajectories */}
       {instructions && isLongCounter && (
-        <g stroke="#fbbf24" strokeOpacity="0.78" strokeWidth="2.3" fill="none" markerEnd="url(#tactical-arrow-counter)">
+        <g stroke="#fbbf24" strokeOpacity="0.78" strokeWidth="2.3" fill="none" markerEnd={`url(#${counterMarkerId})`}>
           <path d={`M150 308 Q 172 188, ${targetFwdX} 72`} strokeDasharray="8 4" />
           <path d="M116 292 Q 86 184, 86 78" strokeOpacity="0.58" strokeDasharray="7 4" />
           <path d="M184 292 Q 214 184, 214 78" strokeOpacity="0.58" strokeDasharray="7 4" />
         </g>
       )}
 
-      {/* Fast Counter Transition Vectors */}
-      {instructions && isCounter && (
-        <g stroke="#fbbf24" strokeOpacity="0.75" strokeWidth="2.2" fill="none" markerEnd="url(#tactical-arrow-counter)">
+      {/* Wide Fast Counter Vectors */}
+      {instructions && isWideCounter && !isLongCounter && (
+        <g stroke="#fbbf24" strokeOpacity="0.75" strokeWidth="2.2" fill="none" markerEnd={`url(#${counterMarkerId})`}>
+          <path d="M62 268 Q 38 175, 58 76" strokeDasharray="7 3" />
+          <path d="M238 268 Q 262 175, 242 76" strokeDasharray="7 3" />
+        </g>
+      )}
+
+      {/* Fast Direct Counter Transition Vectors */}
+      {instructions && isDirectCounter && (
+        <g stroke="#fbbf24" strokeOpacity="0.75" strokeWidth="2.2" fill="none" markerEnd={`url(#${counterMarkerId})`}>
           <path d={`M150 276 L${targetFwdX} 70`} strokeDasharray="7 3" />
           <path d="M94 236 L70 92" strokeOpacity="0.55" strokeDasharray="6 4" />
           <path d="M206 236 L230 92" strokeOpacity="0.55" strokeDasharray="6 4" />

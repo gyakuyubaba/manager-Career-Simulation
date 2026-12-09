@@ -23,7 +23,7 @@ import { ensureNationalWorldState } from './nationalTeamEngine';
 import { getSavedLanguage } from '../i18n/translations';
 
 export const CURRENT_SCHEMA_VERSION = 13;
-export const CURRENT_ROSTER_DATA_VERSION = '2026_27_V10_VERIFIED_2026_12';
+export const CURRENT_ROSTER_DATA_VERSION = '2026_27_V11_VERIFIED_2026_12';
 export const APP_CODE_VERSION = '2026.2.6';
 export const DB_NAME = 'FootballManager2026_CareerDB';
 export const DB_VERSION = 1;
@@ -558,6 +558,19 @@ export function normalizeLoadedStateFields(state: GameWorldState): GameWorldStat
   return next;
 }
 
+function isExistingActiveCareerSave(state: GameWorldState | null | undefined): boolean {
+  if (!state || !state.clubs || !state.players) return false;
+  const hasClubs = Object.keys(state.clubs).length > 0;
+  const hasPlayers = Object.keys(state.players).length > 0;
+  if (!hasClubs || !hasPlayers) return false;
+  return Boolean(
+    state.userClubId ||
+    state.rosterDataVersion ||
+    (Array.isArray(state.fixtures) && state.fixtures.length > 0) ||
+    (Array.isArray(state.transferHistory) && state.transferHistory.length > 0)
+  );
+}
+
 /**
  * Public asynchronous API to load game state with automatic fallback & recovery
  */
@@ -577,10 +590,13 @@ export async function loadGameFromStorage(): Promise<{
         let migrated = false;
 
         const needsSchemaMigration = (primary.schemaVersion || 0) < CURRENT_SCHEMA_VERSION;
-        const needsRosterUpdate = !primary.rosterDataVersion || 
-                                  primary.rosterDataVersion !== CURRENT_ROSTER_DATA_VERSION || 
-                                  !state.rosterDataVersion || 
-                                  state.rosterDataVersion !== CURRENT_ROSTER_DATA_VERSION;
+        const isActiveCareer = isExistingActiveCareerSave(state);
+        const needsRosterUpdate =
+          !isActiveCareer &&
+          (!primary.rosterDataVersion ||
+            primary.rosterDataVersion !== CURRENT_ROSTER_DATA_VERSION ||
+            !state.rosterDataVersion ||
+            state.rosterDataVersion !== CURRENT_ROSTER_DATA_VERSION);
 
         if (needsSchemaMigration || needsRosterUpdate) {
           await writeEnvelopeToIDB({ ...primary, id: BACKUP_PRE_MIGRATION_SLOT_ID });
@@ -614,7 +630,12 @@ export async function loadGameFromStorage(): Promise<{
       if (check.isValid) {
         console.info('Restored game state from Backup Generation 1.');
         let state = backup1.state;
-        if (!state.rosterDataVersion || state.rosterDataVersion !== CURRENT_ROSTER_DATA_VERSION) {
+        const isActiveCareer = isExistingActiveCareerSave(state);
+        if ((backup1.schemaVersion || 0) < CURRENT_SCHEMA_VERSION) {
+          const { migrateGameState } = await import('./worldFactory');
+          state = migrateGameState(state, backup1.schemaVersion || 0);
+        }
+        if (!isActiveCareer && (!state.rosterDataVersion || state.rosterDataVersion !== CURRENT_ROSTER_DATA_VERSION)) {
           const { merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
           state = merge2026_27MasterRosterIntoSave(state).state;
           await saveGameToStorage(state);
@@ -633,7 +654,12 @@ export async function loadGameFromStorage(): Promise<{
       if (check.isValid) {
         console.info('Restored game state from Backup Generation 2.');
         let state = backup2.state;
-        if (!state.rosterDataVersion || state.rosterDataVersion !== CURRENT_ROSTER_DATA_VERSION) {
+        const isActiveCareer = isExistingActiveCareerSave(state);
+        if ((backup2.schemaVersion || 0) < CURRENT_SCHEMA_VERSION) {
+          const { migrateGameState } = await import('./worldFactory');
+          state = migrateGameState(state, backup2.schemaVersion || 0);
+        }
+        if (!isActiveCareer && (!state.rosterDataVersion || state.rosterDataVersion !== CURRENT_ROSTER_DATA_VERSION)) {
           const { merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
           state = merge2026_27MasterRosterIntoSave(state).state;
           await saveGameToStorage(state);
@@ -650,7 +676,9 @@ export async function loadGameFromStorage(): Promise<{
     if (legacyState) {
       const { migrateGameState, merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
       let migratedState = migrateGameState(legacyState, 1);
-      migratedState = merge2026_27MasterRosterIntoSave(migratedState).state;
+      if (!isExistingActiveCareerSave(migratedState)) {
+        migratedState = merge2026_27MasterRosterIntoSave(migratedState).state;
+      }
       migratedState = normalizeLoadedStateFields(migratedState);
       const repaired = REPAIR_SAVE_DATA_INTEGRITY(migratedState);
       migratedState = validateAndRepairSeasonSchedule(repaired.state).state;
@@ -753,7 +781,7 @@ export async function importSaveDataFromJSONAsync(jsonString: string): Promise<{
     const { migrateGameState, merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
     let migratedState = migrateGameState(candidateState, parsed.schemaVersion || 1);
     const saveRosterVer = parsed.rosterDataVersion || migratedState.rosterDataVersion;
-    if (!saveRosterVer || saveRosterVer !== CURRENT_ROSTER_DATA_VERSION) {
+    if (!isExistingActiveCareerSave(migratedState) && (!saveRosterVer || saveRosterVer !== CURRENT_ROSTER_DATA_VERSION)) {
       migratedState = merge2026_27MasterRosterIntoSave(migratedState).state;
     }
     migratedState = normalizeLoadedStateFields(migratedState);

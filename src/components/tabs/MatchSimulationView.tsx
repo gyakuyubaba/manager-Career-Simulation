@@ -2794,6 +2794,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
                           <TacticalOverlaySVG
                             instructions={homeTactics.instructions}
+                            starterCoords={homeStartersList.map(st => ({ x: st.pitchX, y: st.pitchY, position: st.position }))}
                             selectedCoord={
                               isEditableHome && selectedPrePitchPlayerId
                                 ? (() => {
@@ -2994,6 +2995,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
                           <TacticalOverlaySVG
                             instructions={awayTactics.instructions}
+                            starterCoords={awayStartersList.map(st => ({ x: st.pitchX, y: st.pitchY, position: st.position }))}
                             selectedCoord={
                               isEditableAway && selectedPrePitchPlayerId
                                 ? (() => {
@@ -4008,6 +4010,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
                       <TacticalOverlaySVG
                         instructions={homeTactics.instructions}
+                        starterCoords={homeStartersList.map(st => ({ x: st.pitchX, y: st.pitchY, position: st.position }))}
                         selectedCoord={
                           isEditableHome && selectedLivePitchPlayerId
                             ? (() => {
@@ -4277,6 +4280,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
                       <TacticalOverlaySVG
                         instructions={awayTactics.instructions}
+                        starterCoords={awayStartersList.map(st => ({ x: st.pitchX, y: st.pitchY, position: st.position }))}
                         selectedCoord={
                           isEditableAway && selectedLivePitchPlayerId
                             ? (() => {

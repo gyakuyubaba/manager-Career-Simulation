@@ -16,7 +16,9 @@ import {
   TeamTactics,
   NewsItem,
   DifficultySettings,
-  DEFAULT_DIFFICULTY_SETTINGS
+  DEFAULT_DIFFICULTY_SETTINGS,
+  CompletedTransferRecord,
+  PlayerTransferHistoryEntry
 } from '../types/game';
 import { ALL_CLUBS, ENABLE_J_LEAGUE } from '../data/clubsData';
 import { J2_20_CLUBS, J3_20_CLUBS } from '../data/jLeagueClubsData';
@@ -357,6 +359,231 @@ export function createNewGameWorld(
         players[id] = enriched;
       });
       return players;
+    })(),
+    transferHistory: (() => {
+      const seedDeals: Array<{
+        id: string;
+        date: string;
+        playerId: string;
+        sellerClubId: string;
+        buyerClubId: string;
+        fee: number;
+        type: CompletedTransferRecord['type'];
+        note?: string;
+      }> = [
+        {
+          id: 'pre_tr_rashford_loan_2025',
+          date: '2025-07-23',
+          playerId: 'man_united_11_marcusrash',
+          sellerClubId: 'man_united',
+          buyerClubId: 'barcelona',
+          fee: 0,
+          type: 'loan',
+          note: 'FCバルセロナへの期限付き移籍（2025/26）'
+        },
+        {
+          id: 'pre_tr_rashford_return_2026',
+          date: '2026-06-30',
+          playerId: 'man_united_11_marcusrash',
+          sellerClubId: 'barcelona',
+          buyerClubId: 'man_united',
+          fee: 0,
+          type: 'loan_return',
+          note: 'レンタル期間満了に伴いマンチェスター・ユナイテッドへ復帰'
+        },
+        {
+          id: 'pre_tr_lammens_2026',
+          date: '2026-07-01',
+          playerId: 'royal_antwerp_new26_1_sennelamme',
+          sellerClubId: 'royal_antwerp',
+          buyerClubId: 'man_united',
+          fee: 20000000,
+          type: 'permanent',
+          note: '2026/27シーズン開幕登録'
+        },
+        {
+          id: 'pre_tr_dorgu_2026',
+          date: '2026-07-01',
+          playerId: 'lecce_ita26_10_patrickdor',
+          sellerClubId: 'lecce',
+          buyerClubId: 'man_united',
+          fee: 30000000,
+          type: 'permanent',
+          note: '2026/27シーズン加入'
+        },
+        {
+          id: 'pre_tr_sesko_2026',
+          date: '2026-07-01',
+          playerId: 'rb_leipzig_11_benjaminek',
+          sellerClubId: 'rb_leipzig',
+          buyerClubId: 'man_united',
+          fee: 65000000,
+          type: 'permanent',
+          note: '2026/27シーズン大型補強'
+        },
+        {
+          id: 'pre_tr_cunha_2026',
+          date: '2026-07-01',
+          playerId: 'wolves_eur26_13_matheuscun',
+          sellerClubId: 'wolves',
+          buyerClubId: 'man_united',
+          fee: 62500000,
+          type: 'permanent',
+          note: '2026/27シーズン加入'
+        },
+        {
+          id: 'pre_tr_mbeumo_2026',
+          date: '2026-07-01',
+          playerId: 'brentford_eur26_13_bryanmbeum',
+          sellerClubId: 'brentford',
+          buyerClubId: 'man_united',
+          fee: 65000000,
+          type: 'permanent',
+          note: '2026/27シーズン加入'
+        },
+        {
+          id: 'pre_tr_baleba_2026',
+          date: '2026-07-01',
+          playerId: 'bha_baleba',
+          sellerClubId: 'brighton',
+          buyerClubId: 'man_united',
+          fee: 60000000,
+          type: 'permanent',
+          note: '2026/27シーズン加入'
+        },
+        {
+          id: 'pre_tr_joan_garcia_2026',
+          date: '2026-07-01',
+          playerId: 'espanyol_esp26_1_joangarca',
+          sellerClubId: 'espanyol',
+          buyerClubId: 'barcelona',
+          fee: 25000000,
+          type: 'permanent',
+          note: '2026/27シーズン加入'
+        },
+        {
+          id: 'pre_tr_rodri_2026',
+          date: '2026-07-01',
+          playerId: 'mci_rodri',
+          sellerClubId: 'man_city',
+          buyerClubId: 'barcelona',
+          fee: 95000000,
+          type: 'permanent',
+          note: '2026/27シーズン大型補強'
+        },
+        {
+          id: 'pre_tr_gordon_2026',
+          date: '2026-07-01',
+          playerId: 'newcastle_9_anthonygor',
+          sellerClubId: 'newcastle',
+          buyerClubId: 'barcelona',
+          fee: 70000000,
+          type: 'permanent',
+          note: '2026/27シーズン加入'
+        },
+        {
+          id: 'pre_tr_adeyemi_2026',
+          date: '2026-07-01',
+          playerId: 'dortmund_10_karimadeye',
+          sellerClubId: 'dortmund',
+          buyerClubId: 'barcelona',
+          fee: 48000000,
+          type: 'permanent',
+          note: '2026/27シーズン加入'
+        },
+        {
+          id: 'pre_tr_terstegen_loan_2026',
+          date: '2026-07-01',
+          playerId: 'bar_terstegen',
+          sellerClubId: 'barcelona',
+          buyerClubId: 'afc_ajax',
+          fee: 0,
+          type: 'loan',
+          note: 'AFCアヤックスへの期限付き移籍'
+        }
+      ];
+
+      const validRecords: CompletedTransferRecord[] = [];
+      seedDeals.forEach(d => {
+        const p = players[d.playerId];
+        if (!p || !clubs[d.sellerClubId] || !clubs[d.buyerClubId]) return;
+        const rec: CompletedTransferRecord = {
+          id: d.id,
+          date: d.date,
+          playerId: d.playerId,
+          playerName: p.name,
+          sellerClubId: d.sellerClubId,
+          buyerClubId: d.buyerClubId,
+          fee: d.fee,
+          type: d.type,
+          timingTag: 'preseason_history',
+          note: d.note
+        };
+        validRecords.push(rec);
+
+        const entry: PlayerTransferHistoryEntry = {
+          id: d.id,
+          date: d.date,
+          season: '2026/27',
+          fromClubId: d.sellerClubId,
+          fromClubName: clubs[d.sellerClubId].name,
+          toClubId: d.buyerClubId,
+          toClubName: clubs[d.buyerClubId].name,
+          fee: d.fee,
+          type: d.type,
+          note: d.note
+        };
+        const prev = Array.isArray(p.transferHistory) ? p.transferHistory : [];
+        if (!prev.some(item => item.id === entry.id)) {
+          p.transferHistory = [entry, ...prev].sort((a, b) => b.date.localeCompare(a.date));
+        }
+      });
+
+      // Attach verified player-level career history for Cancelo & Eric García if present
+      Object.values(players).forEach(p => {
+        if (p.clubId === 'barcelona' && p.name.includes('Cancelo')) {
+          const prev = Array.isArray(p.transferHistory) ? p.transferHistory : [];
+          if (!prev.some(item => item.id === 'pre_tr_cancelo_barca_2026')) {
+            p.transferHistory = [
+              {
+                id: 'pre_tr_cancelo_barca_2026',
+                date: '2026-07-01',
+                season: '2026/27',
+                fromClubId: 'free_agent',
+                fromClubName: 'Al-Hilal',
+                toClubId: 'barcelona',
+                toClubName: clubs['barcelona']?.name || 'FC Barcelona',
+                fee: 0,
+                type: 'permanent',
+                note: 'FCバルセロナへ復帰加入（2026/27）'
+              },
+              ...prev
+            ];
+          }
+        }
+        if (p.clubId === 'barcelona' && p.name.includes('Eric García')) {
+          const prev = Array.isArray(p.transferHistory) ? p.transferHistory : [];
+          if (!prev.some(item => item.id === 'pre_tr_ericgarcia_barca_2024')) {
+            p.transferHistory = [
+              {
+                id: 'pre_tr_ericgarcia_barca_2024',
+                date: '2024-06-30',
+                season: '2024/25',
+                fromClubId: 'girona',
+                fromClubName: clubs['girona']?.name || 'Girona FC',
+                toClubId: 'barcelona',
+                toClubName: clubs['barcelona']?.name || 'FC Barcelona',
+                fee: 0,
+                type: 'loan_return',
+                note: 'ジローナでのローン満了後バルセロナに定着（#24）'
+              },
+              ...prev
+            ];
+          }
+        }
+      });
+
+      return validRecords.sort((a, b) => b.date.localeCompare(a.date));
     })(),
     tactics: initialTactics,
     fixtures,
@@ -979,7 +1206,11 @@ export function merge2026_27MasterRosterIntoSave(savedState: GameWorldState): {
 
   const inGameTransferredPlayerIds = new Set<string>();
   if (Array.isArray(savedState.transferHistory)) {
-    savedState.transferHistory.forEach(rec => inGameTransferredPlayerIds.add(rec.playerId));
+    savedState.transferHistory.forEach(rec => {
+      if (rec.timingTag !== 'preseason_history') {
+        inGameTransferredPlayerIds.add(rec.playerId);
+      }
+    });
   }
 
   Object.values(masterPlayers).forEach(masterPlayer => {

@@ -1358,6 +1358,7 @@ export default function App() {
           standings={gameState.standings}
           tournaments={gameState.tournaments}
           clubs={gameState.clubs}
+          transferHistory={gameState.transferHistory}
           isUserPlayer={liveInspectingPlayer.clubId === gameState.userClubId}
           isShortlisted={Boolean(
             (gameState.shortlistPlayerIds && gameState.shortlistPlayerIds.includes(liveInspectingPlayer.id)) || liveInspectingPlayer.isOnShortlist

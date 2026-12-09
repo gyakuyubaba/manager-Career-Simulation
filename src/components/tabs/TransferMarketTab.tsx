@@ -3042,6 +3042,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           ? tx('就任前', 'Pre-Appt.', 'Pre-Cargo')
                           : deal.timingTag === 'post_appointment'
                           ? tx('就任後', 'In-Tenure', 'En Cargo')
+                          : deal.timingTag === 'preseason_history'
+                          ? tx('開幕前履歴', 'Pre-Season', 'Pretemporada')
                           : null;
                         return (
                           <tr key={deal.id} className="hover:bg-slate-800/40">
@@ -3053,6 +3055,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                                   <span className={`px-1.5 py-0.2 rounded border text-[9px] font-bold ${
                                     deal.timingTag === 'pre_appointment'
                                       ? 'bg-slate-800/80 text-slate-300 border-slate-700'
+                                      : deal.timingTag === 'preseason_history'
+                                      ? 'bg-amber-950/70 text-amber-300 border-amber-800/70'
                                       : 'bg-cyan-950/70 text-cyan-300 border-cyan-800/70'
                                   }`}>
                                     {timingLabel}
@@ -3071,12 +3075,18 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                                   ? 'bg-purple-950 text-purple-300 border border-purple-800'
                                   : deal.type === 'loan'
                                   ? 'bg-blue-950 text-blue-300 border border-blue-800'
+                                  : deal.type === 'loan_return'
+                                  ? 'bg-cyan-950 text-cyan-300 border border-cyan-800'
                                   : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                               }`}>
                                 {deal.type === 'dev_loan'
                                   ? tx('育成レンタル', 'Dev. Loan', 'Cesión Form.')
                                   : deal.type === 'loan'
                                   ? tx('レンタル', 'Loan', 'Cesión')
+                                  : deal.type === 'loan_return'
+                                  ? tx('レンタル復帰', 'Loan Return', 'Regreso')
+                                  : deal.type === 'buy_option'
+                                  ? tx('買取OP', 'Buy Option', 'Op. Compra')
                                   : tx('完全移籍', 'Permanent', 'Traspaso')}
                               </span>
                             </td>

@@ -1061,27 +1061,20 @@ export function populateClubsWithDefaultSquads(
   // Update squad status defaults and full default tactics for EVERY club (including Group B UEFA clubs)
   Object.values(finalClubs).forEach(club => {
     if (club.id === 'free_agent') return;
+    const clubTactics = getDefaultTacticsForClub(club, finalPlayers);
+    club.tactics = clubTactics;
+    const starterSet = new Set(clubTactics.lineup.starters.map(s => s.playerId));
+    const benchSet = new Set(clubTactics.lineup.bench);
     const clubPlayers = club.playerIds.map(id => finalPlayers[id]).filter(Boolean);
-    const clubGks = clubPlayers.filter(p => p.position === 'GK').sort((a, b) => b.ovr - a.ovr);
-    const clubOutfield = clubPlayers.filter(p => p.position !== 'GK').sort((a, b) => b.ovr - a.ovr);
-
-    if (clubGks[0]) clubGks[0].squadStatus = 'STARTING';
-    if (clubGks[1]) clubGks[1].squadStatus = 'BENCH';
-    for (let i = 2; i < clubGks.length; i++) {
-      clubGks[i].squadStatus = 'OUT_OF_SQUAD';
-    }
-
-    clubOutfield.forEach((p, idx) => {
-      if (idx < 10) {
+    clubPlayers.forEach(p => {
+      if (starterSet.has(p.id)) {
         p.squadStatus = 'STARTING';
-      } else if (idx < 18) {
+      } else if (benchSet.has(p.id)) {
         p.squadStatus = 'BENCH';
       } else {
         p.squadStatus = 'OUT_OF_SQUAD';
       }
     });
-
-    club.tactics = getDefaultTacticsForClub(club, finalPlayers);
   });
 
   return { clubs: finalClubs, players: finalPlayers };

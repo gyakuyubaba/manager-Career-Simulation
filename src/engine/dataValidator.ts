@@ -1095,9 +1095,14 @@ export function REPAIR_SAVE_DATA_INTEGRITY(
   const repairedPlayers = { ...state.players };
   const repairedClubs = { ...state.clubs };
 
-  // 3a. Ko Itakura (板倉 滉) club assignment audit: strictly Borussia Mönchengladbach (mgladbach)
+  // 3a. Ko Itakura (板倉 滉) club assignment audit: strictly Borussia Mönchengladbach (mgladbach) unless transferred in-game
+  const inGameTransferIds = new Set(
+    (Array.isArray(state.transferHistory) ? state.transferHistory : [])
+      .filter(th => th.timingTag !== 'preseason_history')
+      .map(th => th.playerId)
+  );
   Object.values(repairedPlayers).forEach(p => {
-    if ((p.name.includes('板倉 滉') || p.id === 'mgladbach_ko_itakura') && p.clubId !== 'mgladbach') {
+    if ((p.name.includes('板倉 滉') || p.id === 'mgladbach_ko_itakura') && p.clubId !== 'mgladbach' && !inGameTransferIds.has(p.id)) {
       const oldClubId = p.clubId;
       if (repairedClubs[oldClubId]) {
         repairedClubs[oldClubId].playerIds = repairedClubs[oldClubId].playerIds.filter(id => id !== p.id);

@@ -143,11 +143,79 @@ const DEFAULT_NATIONAL_MANAGERS: Record<string, string> = {
   KOR: '洪 明甫'
 };
 
+const DEFAULT_NATIONAL_FORMATIONS: Partial<Record<string, FormationName>> = {
+  JPN: '3-4-2-1',
+  ARG: '4-4-2',
+  FRA: '4-2-3-1',
+  ESP: '4-3-3',
+  ENG: '4-2-3-1',
+  BRA: '4-2-3-1',
+  POR: '4-3-3',
+  NED: '4-2-3-1',
+  BEL: '4-2-3-1',
+  ITA: '3-5-2',
+  GER: '4-2-3-1',
+  URU: '4-3-3',
+  COL: '4-2-3-1',
+  CRO: '4-3-3',
+  MAR: '4-1-4-1',
+  USA: '4-2-3-1',
+  SEN: '4-2-3-1',
+  SUI: '3-4-2-1',
+  MEX: '4-3-3',
+  DEN: '3-5-2',
+  IRN: '4-2-3-1',
+  AUT: '4-2-3-1',
+  KOR: '4-2-3-1',
+  ECU: '4-4-2',
+  UKR: '4-2-3-1',
+  AUS: '4-4-2',
+  TUR: '4-2-3-1',
+  SWE: '4-4-2',
+  WAL: '3-4-3',
+  HUN: '3-4-2-1',
+  SRB: '3-4-1-2',
+  CAN: '4-4-2',
+  EGY: '4-3-3',
+  POL: '3-5-2',
+  PAR: '4-4-2',
+  NOR: '4-4-2',
+  ALG: '4-3-3',
+  PER: '3-5-2',
+  CIV: '4-3-3',
+  RUS: '4-2-3-1',
+  CHI: '4-2-3-1',
+  SCO: '4-2-3-1',
+  CZE: '3-4-2-1',
+  NGA: '4-2-3-1',
+  GRE: '4-2-3-1'
+};
+
+const FALLBACK_NATIONAL_FORMATIONS: FormationName[] = [
+  '4-2-3-1',
+  '4-3-3',
+  '4-4-2',
+  '3-4-2-1',
+  '3-5-2',
+  '4-1-4-1',
+  '4-3-3 Holding',
+  '5-3-2'
+];
+
+export function getDefaultNationalFormation(nationCode: string): FormationName {
+  const mapped = DEFAULT_NATIONAL_FORMATIONS[nationCode];
+  if (mapped) return mapped;
+  let sum = 0;
+  for (let i = 0; i < nationCode.length; i++) sum = (sum * 31 + nationCode.charCodeAt(i)) >>> 0;
+  return FALLBACK_NATIONAL_FORMATIONS[sum % FALLBACK_NATIONAL_FORMATIONS.length];
+}
+
 export function createNationalVirtualClub(
   seed: NationSeedSpec,
   playerIds: string[],
-  formation: FormationName = '4-3-3'
+  formation?: FormationName
 ): Club {
+  const resolvedFormation = formation || getDefaultNationalFormation(seed.code);
   return {
     id: `nt_${seed.code}`,
     name: `${seed.name}代表`,
@@ -166,7 +234,7 @@ export function createNationalVirtualClub(
     stadiumCapacity: 60000,
     primaryColor: seed.primaryColor,
     secondaryColor: seed.secondaryColor,
-    currentFormation: formation,
+    currentFormation: resolvedFormation,
     playerIds,
     isTournamentOnly: true
   };
@@ -223,7 +291,8 @@ export function buildTransientOpponentNationalSquad(
     ids.push(pId);
   }
 
-  const club = createNationalVirtualClub(seed, ids, '4-3-3');
+  const formation = getDefaultNationalFormation(seed.code);
+  const club = createNationalVirtualClub(seed, ids, formation);
   const tactics = getDefaultTacticsForClub(club, tempPlayers);
   return { club, players: tempPlayers, tactics };
 }
@@ -267,9 +336,10 @@ export function buildInitialNationalTeams(
       ? selectAutoNationalSquadIds(eligiblePlayerIds, players, 23)
       : [];
 
+    const defaultFormation = getDefaultNationalFormation(seed.code);
     let tactics: TeamTactics;
     if (isComplete) {
-      const virtualClub = createNationalVirtualClub(seed, autoIds, '4-3-3');
+      const virtualClub = createNationalVirtualClub(seed, autoIds, defaultFormation);
       tactics = getDefaultTacticsForClub(virtualClub, players);
     } else {
       const transient = buildTransientOpponentNationalSquad(
@@ -288,7 +358,7 @@ export function buildInitialNationalTeams(
       primaryColor: seed.primaryColor,
       secondaryColor: seed.secondaryColor,
       currentManagerName: DEFAULT_NATIONAL_MANAGERS[seed.code] || `${seed.name}代表監督`,
-      formation: '4-3-3',
+      formation: defaultFormation,
       tactics,
       squadPlayerIds: eligiblePlayerIds,
       announcedPlayerIds: autoIds,

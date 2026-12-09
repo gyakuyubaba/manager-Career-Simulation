@@ -326,6 +326,20 @@ export interface Player {
   nationalGoals?: number;
   salaryPromise?: SalaryPromiseRecord;
   negotiationHistory?: ContractNegotiationEntry[];
+  transferHistory?: PlayerTransferHistoryEntry[];
+}
+
+export interface PlayerTransferHistoryEntry {
+  id: string;
+  date: string;
+  season?: string;
+  fromClubId: string;
+  fromClubName?: string;
+  toClubId: string;
+  toClubName?: string;
+  fee: number;
+  type: 'permanent' | 'loan' | 'loan_return' | 'buy_option' | 'dev_loan';
+  note?: string;
 }
 
 export interface SalaryPromiseRecord {
@@ -1231,9 +1245,10 @@ export interface CompletedTransferRecord {
   sellerClubId: string;
   buyerClubId: string;
   fee: number;
-  type: 'permanent' | 'loan' | 'buy_option' | 'dev_loan';
-  timingTag?: 'pre_appointment' | 'post_appointment';
+  type: 'permanent' | 'loan' | 'loan_return' | 'buy_option' | 'dev_loan';
+  timingTag?: 'pre_appointment' | 'post_appointment' | 'preseason_history';
   managerClubId?: string;
+  note?: string;
 }
 
 export interface PendingTransfer {

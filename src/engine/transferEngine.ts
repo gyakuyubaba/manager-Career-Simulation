@@ -787,7 +787,21 @@ export function executeTransferCompletion(
     loanType: negotiation.negotiationType,
     buyOptionFee: negotiation.buyOptionFee,
     loanOptionBuyFee: negotiation.buyOptionFee,
-    developmentLoan: negotiation.negotiationType === 'dev_loan'
+    developmentLoan: negotiation.negotiationType === 'dev_loan',
+    transferHistory: [
+      {
+        id: `ptr_${Date.now()}_${player.id}`,
+        date: state.currentDate,
+        season: state.season,
+        fromClubId: sellerClub?.id || 'free_agent',
+        fromClubName: sellerClub?.name || 'フリーエージェント',
+        toClubId: buyerClub.id,
+        toClubName: buyerClub.name,
+        fee: transferFee,
+        type: negotiation.negotiationType || (isLoan ? 'loan' : 'permanent')
+      },
+      ...(Array.isArray(player.transferHistory) ? player.transferHistory : [])
+    ]
   };
 
   // 4. Update user tactics lineup if user's club is involved (Requirements 3 & 4)
@@ -1088,7 +1102,21 @@ export function exerciseLoanBuyOption(
     loanStartDate: undefined,
     loanEndDate: undefined,
     contractYears: 3,
-    managerTrust: 95
+    managerTrust: 95,
+    transferHistory: [
+      {
+        id: `ptr_buy_op_${Date.now()}_${player.id}`,
+        date: state.currentDate,
+        season: state.season,
+        fromClubId: sellerClub.id,
+        fromClubName: sellerClub.name,
+        toClubId: buyerClub.id,
+        toClubName: buyerClub.name,
+        fee: buyFee,
+        type: 'buy_option'
+      },
+      ...(Array.isArray(player.transferHistory) ? player.transferHistory : [])
+    ]
   };
 
   const buyNews: NewsItem = {

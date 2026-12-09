@@ -253,6 +253,14 @@ const FOOTBALL_ALIAS_GROUPS: string[][] = [
   ['guler', 'arda guler', 'ギュレル', 'アルダ・ギュレル'],
   ['huijsen', 'dean huijsen', 'ハイセン'],
   ['cubarsi', 'pau cubarsi', 'クバルシ'],
+  ['rashford', 'marcus rashford', 'ラッシュフォード', 'マーカス・ラッシュフォード'],
+  ['eric garcia', 'エリック・ガルシア', 'エリックガルシア'],
+  ['xavi espart', 'espart', 'シャビ・エスパルト', 'シャビエスパルト', 'エスパルト'],
+  ['mason mount', 'mount', 'メイソン・マウント', 'メイソンマウント', 'マウント'],
+  ['roony bardghji', 'bardghji', 'ルーニー・バルドグジ', 'バルドグジ', 'バルジ'],
+  ['patrick dorgu', 'dorgu', 'パトリック・ドルグ', 'ドルグ'],
+  ['ayden heaven', 'heaven', 'エイデン・ヘヴン', 'ヘヴン', 'ヘブン'],
+  ['brian farinas', 'farinas', 'ブライアン・ファリニャス', 'ファリニャス'],
 
   // Japanese Stars (Kanji + Kana + Romaji)
   ['mitoma', 'kaoru mitoma', '三笘薫', '三笘 薫', '三笘', 'みとま', 'ミトマ'],

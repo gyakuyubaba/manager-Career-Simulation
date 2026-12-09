@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Player, Club, LeagueKey, StandingsRow, TournamentCompetitionsState } from '../types/game';
+import { Player, Club, LeagueKey, StandingsRow, TournamentCompetitionsState, CompletedTransferRecord, PlayerTransferHistoryEntry } from '../types/game';
 import { FatigueGauge, ConditionDot, getPlayerStaminaPercent, getStaminaTier } from './common/FatigueGauge';
 import { PlayablePositionsMap } from './common/PlayablePositionsMap';
 import { PlayerGrowthView } from './common/PlayerGrowthView';
@@ -15,7 +15,7 @@ import { localizeRecoveryState } from '../i18n/translations';
 import { getSkillDefinition, SKILL_CATEGORY_LABELS } from '../engine/skillEngine';
 import { syncPlayerGkAttributes } from '../engine/valuationEngine';
 import { calculatePlayerInterestInUserClub } from '../engine/transferEngine';
-import { Shield, Heart, Zap, Award, AlertTriangle, Calendar, DollarSign, X, TrendingUp, UserCheck } from 'lucide-react';
+import { Shield, Heart, Zap, Award, AlertTriangle, Calendar, DollarSign, X, TrendingUp, UserCheck, ArrowRightLeft } from 'lucide-react';
 
 interface Props {
   player: Player | null;
@@ -25,6 +25,7 @@ interface Props {
   standings?: Record<LeagueKey, StandingsRow[]>;
   tournaments?: TournamentCompetitionsState;
   clubs?: Record<string, Club>;
+  transferHistory?: CompletedTransferRecord[];
   isUserPlayer?: boolean;
   isShortlisted?: boolean;
   hasDeclaredInterest?: boolean;
@@ -46,6 +47,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
   standings,
   tournaments,
   clubs,
+  transferHistory,
   isUserPlayer = false,
   isShortlisted = false,
   hasDeclaredInterest = false,
@@ -1145,6 +1147,81 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 <span className="text-xs font-bold text-purple-300 mt-0.5 block">{tr(player.personality)}</span>
               </div>
             </div>
+
+            {/* Player Transfer History */}
+            {(() => {
+              const directEntries: PlayerTransferHistoryEntry[] = Array.isArray(player.transferHistory) ? player.transferHistory : [];
+              const seenIds = new Set(directEntries.map(e => e.id));
+              const worldEntries: PlayerTransferHistoryEntry[] = (transferHistory || [])
+                .filter(rec => rec.playerId === player.id && !seenIds.has(rec.id))
+                .map(rec => ({
+                  id: rec.id,
+                  date: rec.date,
+                  fromClubId: rec.sellerClubId,
+                  fromClubName: clubs?.[rec.sellerClubId]?.name,
+                  toClubId: rec.buyerClubId,
+                  toClubName: clubs?.[rec.buyerClubId]?.name,
+                  fee: rec.fee,
+                  type: rec.type,
+                  note: rec.note
+                }));
+              const mergedTransfers = [...directEntries, ...worldEntries].sort((a, b) => b.date.localeCompare(a.date));
+              if (mergedTransfers.length === 0) return null;
+
+              return (
+                <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <ArrowRightLeft className="w-4 h-4 text-sky-400" />
+                      <span>{tx('移籍履歴・ローン経歴', 'Transfer & Loan History', 'Historial de Traspasos')}</span>
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400 tabular-nums">{mergedTransfers.length}</span>
+                  </div>
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                    {mergedTransfers.map(item => {
+                      const fromLabel = clubs?.[item.fromClubId]?.shortName || clubs?.[item.fromClubId]?.name || item.fromClubName || item.fromClubId;
+                      const toLabel = clubs?.[item.toClubId]?.shortName || clubs?.[item.toClubId]?.name || item.toClubName || item.toClubId;
+                      const badgeLabel =
+                        item.type === 'loan'
+                          ? tx('ローン', 'Loan', 'Cesión')
+                          : item.type === 'loan_return'
+                          ? tx('ローン復帰', 'Loan Return', 'Regreso')
+                          : item.type === 'dev_loan'
+                          ? tx('育成ローン', 'Dev Loan', 'Cesión Form.')
+                          : item.type === 'buy_option'
+                          ? tx('買取OP', 'Buy Option', 'Op. Compra')
+                          : tx('完全移籍', 'Permanent', 'Traspaso');
+                      const badgeClass =
+                        item.type === 'loan' || item.type === 'dev_loan'
+                          ? 'bg-blue-950/80 text-blue-300 border-blue-800/70'
+                          : item.type === 'loan_return'
+                          ? 'bg-cyan-950/80 text-cyan-300 border-cyan-800/70'
+                          : 'bg-emerald-950/80 text-emerald-300 border-emerald-800/70';
+
+                      return (
+                        <div key={item.id} className="p-2.5 rounded-xl bg-slate-900 border border-slate-800/80 text-[11px] space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono text-[10px] text-slate-400 tabular-nums">{item.date}</span>
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeClass}`}>{badgeLabel}</span>
+                              <span className="text-slate-200 font-semibold">
+                                {fromLabel} → <span className="text-emerald-300">{toLabel}</span>
+                              </span>
+                            </div>
+                            <span className="font-mono font-bold text-emerald-400 tabular-nums">
+                              {item.fee > 0 ? `€${(item.fee / 1000000).toFixed(1)}M` : tx('€0 / 復帰', '€0 / Return', '€0')}
+                            </span>
+                          </div>
+                          {item.note && (
+                            <div className="text-[10px] text-slate-400">{tr(item.note)}</div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {player.isSpecialDesignated ? (
               <div className="p-3.5 rounded-xl bg-cyan-950/25 border border-cyan-500/30 mb-4 text-xs text-cyan-200 space-y-1">

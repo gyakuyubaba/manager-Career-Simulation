@@ -1859,7 +1859,10 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   <rect x="25%" y="4%" width="50%" height="16%" fill="none" stroke="#fff" strokeWidth="1.5" />
                   <rect x="25%" y="80%" width="50%" height="16%" fill="none" stroke="#fff" strokeWidth="1.5" />
                 </svg>
-                <TacticalOverlaySVG instructions={tactics.instructions} />
+                <TacticalOverlaySVG
+                  instructions={tactics.instructions}
+                  starterCoords={starters.map(s => ({ x: s.pitchX, y: s.pitchY, position: s.position }))}
+                />
                 {starters.map(item => {
                   const p = item.player;
                   if (!p) return null;

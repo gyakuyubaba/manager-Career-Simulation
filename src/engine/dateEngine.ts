@@ -1364,18 +1364,33 @@ export function advanceOneDay(
         const appointmentDate = state.managerAppointmentDate || state.manager?.managerAppointmentDate;
         const timingTag: 'pre_appointment' | 'post_appointment' =
           appointmentDate && nextDate < appointmentDate ? 'pre_appointment' : 'post_appointment';
+        const loanReturnId = `tr_loan_return_${Date.now()}_${p.id}`;
         state.transferHistory.unshift({
-          id: `tr_loan_return_${Date.now()}_${p.id}`,
+          id: loanReturnId,
           date: nextDate,
           playerId: p.id,
           playerName: p.name,
           sellerClubId: loanClub.id,
           buyerClubId: parentClub.id,
           fee: 0,
-          type: 'loan',
+          type: 'loan_return',
           timingTag,
           managerClubId: state.userClubId || undefined
         });
+        p.transferHistory = [
+          {
+            id: loanReturnId,
+            date: nextDate,
+            season: state.season,
+            fromClubId: loanClub.id,
+            fromClubName: loanClub.name,
+            toClubId: parentClub.id,
+            toClubName: parentClub.name,
+            fee: 0,
+            type: 'loan_return'
+          },
+          ...(Array.isArray(p.transferHistory) ? p.transferHistory : [])
+        ];
 
         const headline = `【レンタル復帰】${p.name}が期限付き移籍期間満了に伴い${parentClub.name}へ復帰`;
         loanReturnNews.push({

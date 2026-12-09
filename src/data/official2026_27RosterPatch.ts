@@ -9,6 +9,7 @@ import {
   extractNameMatchTokens,
   normalizePlayerNameKey
 } from '../engine/dataValidator';
+import { GROUP_B_TOURNAMENT_CLUBS } from './europeanCompetitionClubs2026';
 
 interface ReserveSeed {
   name: string;
@@ -245,7 +246,8 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
   'arsenal': [
     { name: 'Eberechi Eze', position: 'CAM', age: 28, nationality: 'イングランド', ovr: 83, shirtNumber: 10, preferredFoot: '右', playstyle: 'ドリブラー' },
     { name: 'Myles Lewis-Skelly', position: 'LB', age: 19, nationality: 'イングランド', ovr: 77, shirtNumber: 49, preferredFoot: '左', playstyle: 'インバーテッドSB' },
-    { name: 'Max Dowman', position: 'CAM', age: 16, nationality: 'イングランド', ovr: 69, potential: 88, shirtNumber: 56, preferredFoot: '左', playstyle: 'チャンスメイカー', altPositions: ['RW'] }
+    { name: 'Max Dowman', position: 'CAM', age: 16, nationality: 'イングランド', ovr: 69, potential: 88, shirtNumber: 56, preferredFoot: '左', playstyle: 'チャンスメイカー', altPositions: ['RW'] },
+    { name: 'Maldini Kacurri', position: 'CB', age: 20, nationality: 'アルバニア', ovr: 68, potential: 80, shirtNumber: 47, preferredFoot: '右', playstyle: 'ハードタックラー' }
   ],
   'liverpool': [
     { name: 'Freddie Woodman', position: 'GK', age: 29, nationality: 'イングランド', ovr: 73, shirtNumber: 28, preferredFoot: '右', playstyle: 'ショットストッパー' },
@@ -332,6 +334,9 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
     { name: 'Frank Fielding', position: 'GK', age: 38, nationality: 'イングランド', ovr: 65, shirtNumber: 34, preferredFoot: '右', playstyle: '守備的GK' },
     { name: 'Tomás Rigo', position: 'CM', age: 24, nationality: 'スロバキア', ovr: 71, shirtNumber: 18, preferredFoot: '左', playstyle: 'レジスタ' }
   ],
+  'nottingham_forest': [
+    { name: 'Jair Cunha', position: 'CB', age: 21, nationality: 'ブラジル', ovr: 74, potential: 83, shirtNumber: 23, preferredFoot: '右', playstyle: 'ボール運べるCB' }
+  ],
 
   // === Spain ===
   'real_madrid': [
@@ -393,6 +398,9 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
   ],
   'espanyol': [
     { name: 'Pol Tristán', position: 'GK', age: 24, nationality: 'スペイン', ovr: 67, shirtNumber: 33, preferredFoot: '右', playstyle: 'ショットストッパー' }
+  ],
+  'levante': [
+    { name: 'Roger Brugué', position: 'LW', age: 29, nationality: 'スペイン', ovr: 72, shirtNumber: 19, preferredFoot: '右', playstyle: 'インサイドフォワード', altPositions: ['RW'] }
   ],
 
   // === Germany ===
@@ -481,6 +489,9 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
     { name: 'Simone Pafundi', position: 'CAM', age: 20, nationality: 'イタリア', ovr: 72, shirtNumber: 20, preferredFoot: '左', playstyle: 'チャンスメイカー' },
     { name: 'Christian Marietta', position: 'GK', age: 24, nationality: 'イタリア', ovr: 66, shirtNumber: 1, preferredFoot: '右', playstyle: '守備的GK' }
   ],
+  'lecce': [
+    { name: 'Tiago Gabriel', position: 'CB', age: 21, nationality: 'ポルトガル', ovr: 71, potential: 80, shirtNumber: 44, preferredFoot: '右', playstyle: 'ハードタックラー' }
+  ],
 
   // === France ===
   'lille': [
@@ -519,7 +530,8 @@ const VERIFIED_RESERVE_POOL: Record<string, ReserveSeed[]> = {
     { name: 'Octave Joly', position: 'CM', age: 23, nationality: 'フランス', ovr: 67, shirtNumber: 18, preferredFoot: '右', playstyle: 'ボックストゥボックス' }
   ],
   'rennes': [
-    { name: 'Brice Samba', position: 'GK', age: 32, nationality: 'フランス', ovr: 79, shirtNumber: 30, preferredFoot: '左', playstyle: 'ショットストッパー' }
+    { name: 'Brice Samba', position: 'GK', age: 32, nationality: 'フランス', ovr: 79, shirtNumber: 30, preferredFoot: '左', playstyle: 'ショットストッパー' },
+    { name: 'Abdelhamid Aït Boudlal', position: 'CB', age: 20, nationality: 'モロッコ', ovr: 70, potential: 82, shirtNumber: 48, preferredFoot: '右', playstyle: 'ボール運べるCB' }
   ],
   'strasbourg': [
     { name: 'Mateo Del Blanco', position: 'LB', age: 22, nationality: 'アルゼンチン', ovr: 72, shirtNumber: 23, preferredFoot: '左', playstyle: 'オーバーラップSB' },
@@ -601,13 +613,15 @@ export function applyVerified2026_27RosterUpdates(
     }
   };
 
+  const groupBClubIds = new Set(GROUP_B_TOURNAMENT_CLUBS.map(c => c.id));
+
   const movePlayer = (
     id: string,
     targetClubId: string,
-    updates?: Partial<Pick<Player, 'name' | 'shirtNumber' | 'isLoaned' | 'loanFromClubId' | 'parentClubId' | 'ovr' | 'potential' | 'age' | 'position' | 'playstyle' | 'nationality' | 'gk' | 'defending' | 'pace' | 'birthDate' | 'altPositions' | 'secondaryPositions' | 'positionProficiency' | 'isType2Registered' | 'isType2' | 'type2HighSchool' | 'isSpecialDesignated' | 'specialDesignatedUniversity' | 'contractYears'>>
+    updates?: Partial<Pick<Player, 'name' | 'shirtNumber' | 'isLoaned' | 'loanFromClubId' | 'parentClubId' | 'loanClubId' | 'loanStartDate' | 'loanEndDate' | 'preferredFoot' | 'ovr' | 'potential' | 'age' | 'position' | 'playstyle' | 'nationality' | 'gk' | 'defending' | 'pace' | 'birthDate' | 'altPositions' | 'secondaryPositions' | 'positionProficiency' | 'isType2Registered' | 'isType2' | 'type2HighSchool' | 'isSpecialDesignated' | 'specialDesignatedUniversity' | 'contractYears'>>
   ) => {
     const p = registry[id];
-    if (!p || (targetClubId !== 'free_agent' && !clubsMap.has(targetClubId))) return;
+    if (!p || (targetClubId !== 'free_agent' && !clubsMap.has(targetClubId) && !groupBClubIds.has(targetClubId))) return;
     const merged: Player = {
       ...p,
       ...updates,
@@ -904,12 +918,81 @@ export function applyVerified2026_27RosterUpdates(
     );
   }
 
+  // --- Manchester United 2026/27 Official Audit & Marcus Rashford Return ---
   movePlayer('royal_antwerp_new26_1_sennelamme', 'man_united', { shirtNumber: 1, ovr: 81 });
-  movePlayer('leeds_united_eng26_2_karldarlow', 'man_united', { shirtNumber: 26, ovr: 72 });
+  movePlayer('man_united_4_diogodalot', 'man_united', { shirtNumber: 2, ovr: 82 });
+  movePlayer('man_united_15_noussairma', 'man_united', { shirtNumber: 3, ovr: 81 });
+  movePlayer('man_united_2_matthijsde', 'man_united', { shirtNumber: 4, ovr: 85 });
+  movePlayer('man_united_16_harrymagui', 'man_united', { shirtNumber: 5, ovr: 80 });
+  movePlayer('man_united_3_lisandroma', 'man_united', { shirtNumber: 6, ovr: 84 });
+  addVerifiedIfAbsent('man_united', {
+    name: 'Mason Mount',
+    position: 'CAM',
+    age: 27,
+    birthDate: '1999-01-10',
+    nationality: 'イングランド',
+    ovr: 80,
+    potential: 82,
+    shirtNumber: 7,
+    preferredFoot: '右',
+    playstyle: 'チャンスメイカー',
+    altPositions: ['CM', 'LW']
+  }, 'mount');
+  movePlayer('man_united_11_marcusrash', 'man_united', {
+    position: 'LW',
+    altPositions: ['ST'],
+    secondaryPositions: ['ST'],
+    shirtNumber: 9,
+    ovr: 83,
+    potential: 85,
+    age: 28,
+    birthDate: '1997-10-31',
+    isLoaned: false,
+    loanFromClubId: undefined,
+    parentClubId: undefined,
+    loanClubId: undefined,
+    loanStartDate: undefined,
+    loanEndDate: undefined,
+    playstyle: '俊足ドリブラー'
+  });
   movePlayer('wolves_eur26_13_matheuscun', 'man_united', { shirtNumber: 10, ovr: 83 });
+  movePlayer('leeds_united_eng26_2_karldarlow', 'man_united', { shirtNumber: 12, ovr: 72 });
+  movePlayer('lecce_ita26_10_patrickdor', 'man_united', {
+    shirtNumber: 13,
+    ovr: 79,
+    potential: 86,
+    position: 'LB',
+    altPositions: ['LWB', 'LW', 'LM'],
+    secondaryPositions: ['LWB', 'LW', 'LM']
+  });
+  movePlayer('strasbourg_fra26_13_andreysant', 'man_united', { shirtNumber: 17, ovr: 79 });
+  movePlayer('aston_villa_7_youritiele', 'man_united', { shirtNumber: 18, ovr: 82 });
   movePlayer('brentford_eur26_13_bryanmbeum', 'man_united', { shirtNumber: 19, ovr: 83 });
+  movePlayer('bha_baleba', 'man_united', { shirtNumber: 20, ovr: 82 });
+  movePlayer('arsenal_eng26_4_aydenheave', 'man_united', {
+    shirtNumber: 26,
+    ovr: 73,
+    potential: 84,
+    position: 'CB',
+    altPositions: ['LB'],
+    secondaryPositions: ['LB']
+  });
   movePlayer('rb_leipzig_11_benjaminek', 'man_united', { shirtNumber: 30, ovr: 83 });
-  movePlayer('aston_villa_7_youritiele', 'man_united', { shirtNumber: 8, ovr: 82 });
+  removePlayer('man_united_14_casemiro'); // Casemiro -> Inter Miami (MLS)
+  movePlayer('man_united_1_andronana', 'trabzonspor', {
+    shirtNumber: 24,
+    ovr: 82,
+    isLoaned: true,
+    loanFromClubId: 'man_united',
+    parentClubId: 'man_united'
+  });
+  movePlayer('man_united_eng26_1_altaybaynd', 'celta_vigo', {
+    shirtNumber: 25,
+    ovr: 77,
+    isLoaned: true,
+    loanFromClubId: 'man_united',
+    parentClubId: 'man_united'
+  });
 
   movePlayer('parma_zion_suzuki', 'aston_villa', { shirtNumber: 1, ovr: 81 });
   movePlayer('brest_fra26_1_marcobizot', 'aston_villa', { shirtNumber: 40, ovr: 78 });
@@ -958,10 +1041,108 @@ export function applyVerified2026_27RosterUpdates(
     secondaryPositions: ['CF']
   });
 
-  movePlayer('espanyol_esp26_1_joangarca', 'barcelona', { shirtNumber: 13, ovr: 83 });
-  movePlayer('man_united_11_marcusrash', 'barcelona', { shirtNumber: 14, ovr: 82, isLoaned: true });
+  // --- FC Barcelona 2026/27 Verified Squad Rebuild & Cleanup ---
+  removePlayer('bar_inigo'); // Iñigo Martínez departed
+  movePlayer('bar_casado', 'deportivo', {
+    shirtNumber: 26,
+    ovr: 79,
+    isLoaned: true,
+    loanFromClubId: 'barcelona',
+    parentClubId: 'barcelona'
+  });
+  movePlayer('barcelona_esp26_1_iakipea', 'euro_panathinaikos', { shirtNumber: 13, ovr: 76 });
+  movePlayer('barcelona_esp26_3_hctorfort', 'real_sociedad', { shirtNumber: 22, ovr: 74 });
+  movePlayer('barcelona_esp26_8_pablotorre', 'mallorca', { shirtNumber: 15, ovr: 75 });
+  movePlayer('barcelona_esp26_9_pauvctor', 'sc_braga', { shirtNumber: 7, ovr: 74 });
+  movePlayer('barcelona_esp26_5_sergidomng', 'euro_dinamo_zagreb', { shirtNumber: 4, ovr: 72 });
+
+  movePlayer('espanyol_esp26_1_joangarca', 'barcelona', { shirtNumber: 1, ovr: 84 });
+  addVerifiedIfAbsent('barcelona', {
+    name: 'João Cancelo',
+    position: 'RB',
+    age: 32,
+    birthDate: '1994-05-27',
+    nationality: 'ポルトガル',
+    ovr: 83,
+    potential: 83,
+    shirtNumber: 2,
+    preferredFoot: '右',
+    playstyle: '攻撃的SB',
+    altPositions: ['LB', 'RWB', 'LWB']
+  }, 'cancelo');
+  addVerifiedIfAbsent('barcelona', {
+    name: 'Brian Fariñas',
+    position: 'CM',
+    age: 20,
+    birthDate: '2006-02-09',
+    nationality: 'スペイン',
+    ovr: 72,
+    potential: 83,
+    shirtNumber: 4,
+    preferredFoot: '右',
+    playstyle: 'ボックストゥボックス',
+    altPositions: ['CDM', 'CAM']
+  }, 'farinas');
+  movePlayer('bar_cubarsi', 'barcelona', { shirtNumber: 5, ovr: 84 });
+  movePlayer('bar_fermin', 'barcelona', { shirtNumber: 7, ovr: 82 });
   movePlayer('ars_jesus', 'barcelona', { shirtNumber: 9, ovr: 82 });
+  movePlayer('bar_yamal', 'barcelona', { shirtNumber: 10, ovr: 89 });
+  addVerifiedIfAbsent('barcelona', {
+    name: 'Xavi Espart',
+    position: 'RB',
+    age: 19,
+    birthDate: '2007-05-21',
+    nationality: 'スペイン',
+    ovr: 72,
+    potential: 84,
+    shirtNumber: 12,
+    preferredFoot: '右',
+    playstyle: '攻撃的SB',
+    altPositions: ['LB', 'CDM']
+  }, 'espart');
+  movePlayer('barcelona_gk_backup_33_wojciech', 'barcelona', { shirtNumber: 13, ovr: 80 });
+  addVerifiedIfAbsent('barcelona', {
+    name: 'Andreas Christensen',
+    position: 'CB',
+    age: 30,
+    birthDate: '1996-04-10',
+    nationality: 'デンマーク',
+    ovr: 82,
+    potential: 82,
+    shirtNumber: 15,
+    preferredFoot: '右',
+    playstyle: 'ボール運べるCB',
+    altPositions: ['CDM']
+  }, 'christensen');
   movePlayer('mci_rodri', 'barcelona', { shirtNumber: 16, ovr: 91 });
+  movePlayer('barcelona_esp26_4_gerardmart', 'barcelona', { shirtNumber: 18, ovr: 75 });
+  addVerifiedIfAbsent('barcelona', {
+    name: 'Roony Bardghji',
+    position: 'RW',
+    age: 20,
+    birthDate: '2005-11-15',
+    nationality: 'スウェーデン',
+    ovr: 77,
+    potential: 86,
+    shirtNumber: 19,
+    preferredFoot: '左',
+    playstyle: '俊足ドリブラー',
+    altPositions: ['CAM', 'LW']
+  }, 'bardghji');
+  movePlayer('barcelona_esp26_6_marcbernal', 'barcelona', { shirtNumber: 22, ovr: 76 });
+  addVerifiedIfAbsent('barcelona', {
+    name: 'Eric García',
+    position: 'CB',
+    age: 25,
+    birthDate: '2001-01-09',
+    nationality: 'スペイン',
+    ovr: 80,
+    potential: 84,
+    shirtNumber: 24,
+    preferredFoot: '右',
+    playstyle: 'ボール運べるCB',
+    altPositions: ['RB', 'CDM']
+  }, 'eric_garcia');
 
   movePlayer('tottenham_2_cristianro', 'atletico_madrid', { shirtNumber: 17, ovr: 85 });
   movePlayer('scp_hjulmand', 'atletico_madrid', { shirtNumber: 5, ovr: 83 });
@@ -1220,7 +1401,6 @@ export function applyVerified2026_27RosterUpdates(
   movePlayer('lille_fra26_9_ayyoubboua', 'man_city', { shirtNumber: 21, ovr: 76 }); // Ayyoub Bouaddi -> Man City
 
   movePlayer('bha_baleba', 'man_united', { shirtNumber: 20, ovr: 82 }); // Carlos Baleba -> Man United
-  movePlayer('strasbourg_fra26_13_andreysant', 'man_united', { shirtNumber: 16, ovr: 79 }); // Andrey Santos -> Man United
 
   movePlayer('crystal_palace_seed_8_maxencelac', 'chelsea', { shirtNumber: 5, ovr: 80 }); // Maxence Lacroix -> Chelsea
   movePlayer('aja_henderson', 'chelsea', { shirtNumber: 14, ovr: 78 }); // Jordan Henderson -> Chelsea
@@ -1235,7 +1415,7 @@ export function applyVerified2026_27RosterUpdates(
   removePlayer('bay_muller'); // Thomas Müller -> Vancouver Whitecaps (MLS)
   movePlayer('bayern_ger26_3_raphalguer', 'free_agent', { ovr: 80 }); // Raphaël Guerreiro -> Free agent
   movePlayer('newcastle_9_anthonygor', 'barcelona', { shirtNumber: 17, ovr: 84 }); // Anthony Gordon -> Barcelona
-  movePlayer('dortmund_10_karimadeye', 'barcelona', { shirtNumber: 27, ovr: 82 }); // Karim Adeyemi -> Barcelona
+  movePlayer('dortmund_10_karimadeye', 'barcelona', { shirtNumber: 14, ovr: 82 }); // Karim Adeyemi -> Barcelona
   movePlayer('psg_fra26_9_gonaloramo', 'milan', { shirtNumber: 9, ovr: 83 }); // Gonçalo Ramos -> AC Milan
   movePlayer('juventus_11_duanvlahov', 'free_agent', { ovr: 85 }); // Dušan Vlahović -> Free agent
   movePlayer('wolfsburg_ger26_1_kamilgraba', 'juventus', { shirtNumber: 28, ovr: 80 }); // Kamil Grabara -> Juventus
