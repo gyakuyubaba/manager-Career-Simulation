@@ -1,6 +1,6 @@
 import { Club, FormationName, NationalTeamRecord, Player, Position, TeamTactics } from '../types/game';
 import { FIFA_NATION_SEEDS, NationSeedSpec, resolveNationCodeFromNationality } from './fifaRankingsData';
-import { getDefaultTacticsForClub } from './squadPopulator';
+import { getDefaultTacticsForClub } from './tacticsHelper';
 import { makeRealPlayer, normalizeCompatiblePlaystyle } from './realPlayersDatabase';
 
 export interface NationalPoolCompletenessResult {

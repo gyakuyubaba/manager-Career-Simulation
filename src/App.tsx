@@ -1,28 +1,37 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  GameWorldState, 
-  ManagerProfile, 
-  MatchFixture, 
-  Player, 
-  TeamTactics, 
-  NewsItem, 
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import {
+  GameWorldState,
+  ManagerProfile,
+  MatchFixture,
+  Player,
+  TeamTactics,
+  NewsItem,
   YouthProspect,
-  Club,
   TransferInterviewRequest
 } from './types/game';
-import { 
-  createNewGameWorld, 
-  getInitialClubOffers, 
-  appointUserToClub, 
-  loadGameState, 
-  saveGameState, 
+import {
+  getInitialClubOffers,
+  saveGameState,
   clearGameState,
-  resetGameWorldToInitial,
   loadGameFromStorage,
   saveGameToStorage,
-  clearAllGameStorage
+  clearAllGameStorage,
+  saveActiveLiveMatchSync,
+  loadActiveLiveMatchSync,
+  markLiveMatchClearedSync,
+  isLiveMatchClearedSync
 } from './engine/gameState';
-import { advanceOneDay, fastForwardUntil, FastForwardTargetType, applyMatchResultToWorld, simulatePendingAIFixturesForDate, advanceDeadlineHours } from './engine/dateEngine';
+import {
+  advanceOneDay,
+  FastForwardTargetType,
+  FastForwardLogItem,
+  createFastForwardSession,
+  stepFastForwardSession,
+  buildFastForwardSummaryResult,
+  applyMatchResultToWorld,
+  simulatePendingAIFixturesForDate,
+  advanceDeadlineHours
+} from './engine/dateEngine';
 import { exerciseLoanBuyOption } from './engine/transferEngine';
 import { updatePlayerShirtNumber } from './engine/dataValidator';
 import { initializePlayerSkills } from './engine/skillEngine';
@@ -36,45 +45,73 @@ import {
 } from './engine/preSeasonEngine';
 import { HeaderNav } from './components/HeaderNav';
 import { BottomTabBar, MainTab } from './components/BottomTabBar';
-import { ManagerCreationModal } from './components/ManagerCreationModal';
-import { ClubOfferModal } from './components/ClubOfferModal';
-import { ResetConfirmationModal } from './components/ResetConfirmationModal';
 import { HomeDashboardTab } from './components/tabs/HomeDashboardTab';
-import { TacticsSquadTab } from './components/tabs/TacticsSquadTab';
-import { TransferMarketTab } from './components/tabs/TransferMarketTab';
-import { ScoutTab } from './components/tabs/ScoutTab';
-import { CompetitionsTab } from './components/tabs/CompetitionsTab';
-import { NationalTeamTab } from './components/tabs/NationalTeamTab';
-import { ManagerCareerTab } from './components/tabs/ManagerCareerTab';
-import { MatchSimulationView } from './components/tabs/MatchSimulationView';
+import { FastForwardProgressModal } from './components/FastForwardProgressModal';
+import { TutorialOverlay, TUTORIAL_STORAGE_KEY } from './components/TutorialOverlay';
+import type { CompletedInterviewRecord } from './components/tabs/PressConferenceModal';
 import { updateNationalTeamTactics } from './engine/nationalTeamEngine';
-import { PressConferenceModal, CompletedInterviewRecord } from './components/tabs/PressConferenceModal';
-import { PlayerDetailModal } from './components/PlayerDetailModal';
-import { SackedDismissalModal } from './components/SackedDismissalModal';
-import { UnexpectedEventModal } from './components/UnexpectedEventModal';
-import { BallonDorCeremonyModal } from './components/common/BallonDorCeremonyModal';
-import { CalendarScheduleModal } from './components/common/CalendarScheduleModal';
-import { SmartphoneModal } from './components/SmartphoneModal';
-import { TeamHubModal } from './components/TeamHubModal';
-import { TransferInterviewModal } from './components/tabs/TransferInterviewModal';
 import { resolveUnexpectedEvent } from './engine/unexpectedEventsEngine';
 import { cleanupOldClubNotificationsForClubChange, recordMatchSmartphoneUpdate } from './engine/smartphoneEngine';
 import { upsertTransferRumorAndPost } from './engine/socialRumorEngine';
 import { useI18n } from './i18n/LanguageContext';
 import { localizeDynamicText } from './i18n/dynamicTranslator';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { Bell, AlertCircle, CheckCircle, Database } from 'lucide-react';
+import { Bell, Database, X } from 'lucide-react';
+
+const ManagerCreationModal = lazy(() => import('./components/ManagerCreationModal').then(m => ({ default: m.ManagerCreationModal })));
+const ClubOfferModal = lazy(() => import('./components/ClubOfferModal').then(m => ({ default: m.ClubOfferModal })));
+const ResetConfirmationModal = lazy(() => import('./components/ResetConfirmationModal').then(m => ({ default: m.ResetConfirmationModal })));
+const TacticsSquadTab = lazy(() => import('./components/tabs/TacticsSquadTab').then(m => ({ default: m.TacticsSquadTab })));
+const TransferMarketTab = lazy(() => import('./components/tabs/TransferMarketTab').then(m => ({ default: m.TransferMarketTab })));
+const ScoutTab = lazy(() => import('./components/tabs/ScoutTab').then(m => ({ default: m.ScoutTab })));
+const CompetitionsTab = lazy(() => import('./components/tabs/CompetitionsTab').then(m => ({ default: m.CompetitionsTab })));
+const NationalTeamTab = lazy(() => import('./components/tabs/NationalTeamTab').then(m => ({ default: m.NationalTeamTab })));
+const ManagerCareerTab = lazy(() => import('./components/tabs/ManagerCareerTab').then(m => ({ default: m.ManagerCareerTab })));
+const MatchSimulationView = lazy(() => import('./components/tabs/MatchSimulationView').then(m => ({ default: m.MatchSimulationView })));
+const PressConferenceModal = lazy(() => import('./components/tabs/PressConferenceModal').then(m => ({ default: m.PressConferenceModal })));
+const PlayerDetailModal = lazy(() => import('./components/PlayerDetailModal').then(m => ({ default: m.PlayerDetailModal })));
+const SackedDismissalModal = lazy(() => import('./components/SackedDismissalModal').then(m => ({ default: m.SackedDismissalModal })));
+const UnexpectedEventModal = lazy(() => import('./components/UnexpectedEventModal').then(m => ({ default: m.UnexpectedEventModal })));
+const BallonDorCeremonyModal = lazy(() => import('./components/common/BallonDorCeremonyModal').then(m => ({ default: m.BallonDorCeremonyModal })));
+const CalendarScheduleModal = lazy(() => import('./components/common/CalendarScheduleModal').then(m => ({ default: m.CalendarScheduleModal })));
+const SmartphoneModal = lazy(() => import('./components/SmartphoneModal').then(m => ({ default: m.SmartphoneModal })));
+const TeamHubModal = lazy(() => import('./components/TeamHubModal').then(m => ({ default: m.TeamHubModal })));
+const TransferInterviewModal = lazy(() => import('./components/tabs/TransferInterviewModal').then(m => ({ default: m.TransferInterviewModal })));
+
+const STOP_IMPORTANT_MATCH_KEY = 'fm_stop_important_match';
 
 export default function App() {
   const { language, setLanguage, tx } = useI18n();
   const [gameState, setGameState] = useState<GameWorldState | null>(null);
   const [isStorageReady, setIsStorageReady] = useState<boolean>(false);
+  const [isWorldBuilding, setIsWorldBuilding] = useState<boolean>(false);
   const [storageToast, setStorageToast] = useState<{ message: string; type: 'info' | 'success' | 'warn' } | null>(null);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [clubSubSection, setClubSubSection] = useState<'academy_training' | 'career_trophies' | 'finance_board' | 'settings'>('academy_training');
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [showCalendar, setShowCalendar] = useState<boolean>(false);
+  const [showTutorial, setShowTutorial] = useState<boolean>(false);
+  const [stopBeforeImportantMatch, setStopBeforeImportantMatch] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage?.getItem(STOP_IMPORTANT_MATCH_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [ffProgress, setFfProgress] = useState<{
+    isOpen: boolean;
+    currentDate: string;
+    targetDate?: string;
+    targetType: FastForwardTargetType;
+    daysProcessed: number;
+    estimatedTotalDays: number;
+    logs: FastForwardLogItem[];
+    isStopping: boolean;
+  } | null>(null);
   const finishingMatchIdRef = useRef<string | null>(null);
+  const stopFastForwardRef = useRef<boolean>(false);
+  const ffTimerRef = useRef<number | null>(null);
+  const hasCheckedTutorialRef = useRef<boolean>(false);
 
   // Modal overlays
   const [activeMatchFixture, setActiveMatchFixture] = useState<MatchFixture | null>(null);
@@ -86,6 +123,59 @@ export default function App() {
   const [showTeamHub, setShowTeamHub] = useState<boolean>(false);
   const [activeTransferInterview, setActiveTransferInterview] = useState<TransferInterviewRequest | null>(null);
 
+  const handleToggleStopBeforeImportantMatch = (next: boolean) => {
+    setStopBeforeImportantMatch(next);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(STOP_IMPORTANT_MATCH_KEY, next ? '1' : '0');
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  useEffect(() => {
+    if (!dayAlertMessage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDayAlertMessage(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [dayAlertMessage]);
+
+  useEffect(() => {
+    return () => {
+      if (ffTimerRef.current !== null) {
+        window.clearTimeout(ffTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isStorageReady || !gameState || hasCheckedTutorialRef.current) return;
+    if (!gameState.userClubId && gameState.nationalManager?.status !== 'active') return;
+    hasCheckedTutorialRef.current = true;
+    try {
+      const done = typeof window !== 'undefined' && window.localStorage?.getItem(TUTORIAL_STORAGE_KEY) === '1';
+      if (!done) {
+        setShowTutorial(true);
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  }, [isStorageReady, gameState]);
+
+  const markTutorialDone = () => {
+    setShowTutorial(false);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(TUTORIAL_STORAGE_KEY, '1');
+      }
+    } catch {
+      // Ignore storage write errors
+    }
+  };
+
   // Initialize or load existing career safely from authoritative IndexedDB
   useEffect(() => {
     let isMounted = true;
@@ -94,11 +184,37 @@ export default function App() {
         const res = await loadGameFromStorage();
         if (!isMounted) return;
         if (res.state) {
-          setGameState(res.state);
-          if (res.state.settings?.language) {
-            setLanguage(res.state.settings.language);
+          let loadedState = res.state;
+          const syncLive = loadActiveLiveMatchSync();
+          const stateLive = loadedState.activeLiveMatch || null;
+          let recoveredLive = stateLive;
+          if (syncLive && (!stateLive || (syncLive.savedAt || '') >= (stateLive.savedAt || ''))) {
+            recoveredLive = syncLive;
           }
-          const savedLang = res.state.settings?.language || language;
+
+          if (recoveredLive && recoveredLive.fixtureId) {
+            const alreadyProcessed = (loadedState.processedMatchIds || []).includes(recoveredLive.fixtureId);
+            const clearedSync = isLiveMatchClearedSync(recoveredLive.fixtureId, recoveredLive.savedAt);
+            const liveFixInWorld =
+              loadedState.fixtures.find(f => f.id === recoveredLive!.fixtureId) ||
+              (loadedState.nationalFixtures || []).find(f => f.id === recoveredLive!.fixtureId);
+            const isFinishedInWorld = liveFixInWorld?.status === 'finished';
+
+            if (!alreadyProcessed && !isFinishedInWorld && !clearedSync) {
+              loadedState = { ...loadedState, activeLiveMatch: recoveredLive };
+              setActiveMatchFixture(liveFixInWorld || recoveredLive.fixture);
+            } else {
+              saveActiveLiveMatchSync(null);
+              loadedState = { ...loadedState, activeLiveMatch: null };
+              saveGameToStorage(loadedState).catch(() => {});
+            }
+          }
+
+          setGameState(loadedState);
+          if (loadedState.settings?.language) {
+            setLanguage(loadedState.settings.language);
+          }
+          const savedLang = loadedState.settings?.language || language;
           const pick = (ja: string, en: string, es: string) => savedLang === 'en' ? en : savedLang === 'es' ? es : ja;
           if (res.source.includes('backup')) {
             setStorageToast({
@@ -144,26 +260,50 @@ export default function App() {
   }, [gameState, isStorageReady]);
 
   // Step 1: Manager Creation
-  const handleManagerCreated = (profile: ManagerProfile, startMode: 'preseason' | 'midseason' = 'preseason') => {
-    const newWorld = createNewGameWorld(profile, undefined, startMode);
-    setGameState(newWorld);
+  const handleManagerCreated = async (profile: ManagerProfile, startMode: 'preseason' | 'midseason' = 'preseason') => {
+    setIsWorldBuilding(true);
+    try {
+      const { createNewGameWorld } = await import('./engine/worldFactory');
+      const newWorld = createNewGameWorld(profile, undefined, startMode);
+      setGameState(newWorld);
+    } finally {
+      setIsWorldBuilding(false);
+    }
   };
 
   // Step 2: Club Selection from 5 offers
-  const handleClubSelected = (clubId: string) => {
+  const handleClubSelected = async (clubId: string) => {
     if (!gameState) return;
-    const updated = appointUserToClub(gameState, clubId);
-    setGameState(updated);
-    setActiveTab('home');
+    setIsWorldBuilding(true);
+    try {
+      const { appointUserToClub } = await import('./engine/worldFactory');
+      const updated = appointUserToClub(gameState, clubId);
+      setGameState(updated);
+      setActiveTab('home');
+    } finally {
+      setIsWorldBuilding(false);
+    }
   };
 
   // Date advance 1 day
   const handleAdvanceDay = () => {
     if (!gameState || isSimulating) return;
+    if (
+      gameState.activeLiveMatch &&
+      !(gameState.processedMatchIds || []).includes(gameState.activeLiveMatch.fixtureId) &&
+      !isLiveMatchClearedSync(gameState.activeLiveMatch.fixtureId, gameState.activeLiveMatch.savedAt)
+    ) {
+      const resumeFix =
+        gameState.fixtures.find(f => f.id === gameState.activeLiveMatch!.fixtureId) ||
+        (gameState.nationalFixtures || []).find(f => f.id === gameState.activeLiveMatch!.fixtureId) ||
+        gameState.activeLiveMatch.fixture;
+      setActiveMatchFixture(resumeFix);
+      return;
+    }
 
     setIsSimulating(true);
     try {
-      const result = advanceOneDay(gameState);
+      const result = advanceOneDay(gameState, undefined, { stopBeforeImportantMatch });
       saveGameState(result.updatedState);
       setGameState(result.updatedState);
 
@@ -205,52 +345,123 @@ export default function App() {
     }
   };
 
-  // Smart Fast Forward
+  // Non-blocking Async Fast Forward with live Progress Modal & immediate Stop/Save
   const handleFastForward = (type: FastForwardTargetType, options?: { targetDate?: string }) => {
     if (!gameState || isSimulating) return;
+    if (
+      gameState.activeLiveMatch &&
+      !(gameState.processedMatchIds || []).includes(gameState.activeLiveMatch.fixtureId) &&
+      !isLiveMatchClearedSync(gameState.activeLiveMatch.fixtureId, gameState.activeLiveMatch.savedAt)
+    ) {
+      const resumeFix =
+        gameState.fixtures.find(f => f.id === gameState.activeLiveMatch!.fixtureId) ||
+        (gameState.nationalFixtures || []).find(f => f.id === gameState.activeLiveMatch!.fixtureId) ||
+        gameState.activeLiveMatch.fixture;
+      setActiveMatchFixture(resumeFix);
+      return;
+    }
 
+    stopFastForwardRef.current = false;
     setIsSimulating(true);
-    try {
-      const result = fastForwardUntil(gameState, type, options);
-      saveGameState(result.updatedState);
-      setGameState(result.updatedState);
 
-      if (result.hasUserMatchToday && result.userMatchFixture) {
-        const fx = result.userMatchFixture;
-        let oppName = tx('対戦相手', 'Opponent', 'Rival');
-        if (fx.isNationalTeamMatch) {
-          const activeNtCode = result.updatedState.nationalManager?.activeNationCode;
-          const oppCode = fx.homeNationCode === activeNtCode ? fx.awayNationCode : fx.homeNationCode;
-          oppName =
-            (oppCode && result.updatedState.nationalTeams?.[oppCode]?.name) ||
-            (fx.homeNationCode === activeNtCode ? fx.awayClubName : fx.homeClubName) ||
-            oppName;
-        } else {
-          const oppClub = result.updatedState.clubs[fx.homeClubId === result.updatedState.userClubId ? fx.awayClubId : fx.homeClubId];
-          oppName = oppClub?.name || oppName;
+    let session = createFastForwardSession(gameState, type, {
+      targetDate: options?.targetDate,
+      stopBeforeImportantMatch
+    });
+
+    setFfProgress({
+      isOpen: true,
+      currentDate: session.currentState.currentDate,
+      targetDate: session.targetDate,
+      targetType: type,
+      daysProcessed: 0,
+      estimatedTotalDays: session.estimatedTotalDays,
+      logs: [],
+      isStopping: false
+    });
+
+    const finishSession = async (stoppedByUser: boolean) => {
+      try {
+        const result = buildFastForwardSummaryResult(session, stoppedByUser);
+        saveGameState(result.updatedState);
+        await saveGameToStorage(result.updatedState).catch(() => {});
+        setGameState(result.updatedState);
+
+        if (result.hasUserMatchToday && result.userMatchFixture) {
+          const fx = result.userMatchFixture;
+          let oppName = tx('対戦相手', 'Opponent', 'Rival');
+          if (fx.isNationalTeamMatch) {
+            const activeNtCode = result.updatedState.nationalManager?.activeNationCode;
+            const oppCode = fx.homeNationCode === activeNtCode ? fx.awayNationCode : fx.homeNationCode;
+            oppName =
+              (oppCode && result.updatedState.nationalTeams?.[oppCode]?.name) ||
+              (fx.homeNationCode === activeNtCode ? fx.awayClubName : fx.homeClubName) ||
+              oppName;
+          } else {
+            const oppClub = result.updatedState.clubs[fx.homeClubId === result.updatedState.userClubId ? fx.awayClubId : fx.homeClubId];
+            oppName = oppClub?.name || oppName;
+          }
+          setDayAlertMessage(
+            tx(
+              `⚽ 試合当日に到着しました（VS ${oppName}）。スタメンや戦術を確認の上、「試合を開始する」を押してください。`,
+              `⚽ Arrived on matchday (vs ${oppName}). Review your lineup and tactics, then press Start Match.`,
+              `⚽ Llegaste al día de partido (vs ${oppName}). Revisa tu alineación y táctica antes de iniciar.`
+            )
+          );
+        } else if (result.stoppedReason) {
+          setDayAlertMessage(result.stoppedReason);
         }
+      } catch (err) {
+        console.error('finishFastForward error:', err);
+      } finally {
+        setFfProgress(null);
+        setIsSimulating(false);
+      }
+    };
+
+    const tick = () => {
+      try {
+        if (stopFastForwardRef.current || session.done || session.daysCount >= session.maxDays) {
+          void finishSession(stopFastForwardRef.current && !session.done);
+          return;
+        }
+
+        session = stepFastForwardSession(session);
+        setFfProgress({
+          isOpen: true,
+          currentDate: session.currentState.currentDate,
+          targetDate: session.targetDate,
+          targetType: type,
+          daysProcessed: session.daysCount,
+          estimatedTotalDays: session.estimatedTotalDays,
+          logs: session.logs,
+          isStopping: stopFastForwardRef.current
+        });
+
+        if (stopFastForwardRef.current || session.done || session.daysCount >= session.maxDays) {
+          void finishSession(stopFastForwardRef.current && !session.done);
+          return;
+        }
+
+        ffTimerRef.current = window.setTimeout(tick, 16);
+      } catch (err) {
+        console.error('handleFastForward error:', err);
+        saveGameState(session.currentState);
+        void saveGameToStorage(session.currentState).catch(() => {});
+        setGameState(session.currentState);
+        setFfProgress(null);
+        setIsSimulating(false);
         setDayAlertMessage(
           tx(
-            `⚽ 試合当日に到着しました（VS ${oppName}）。スタメンや戦術を確認の上、「試合を開始する」を押してください。`,
-            `⚽ Arrived on matchday (vs ${oppName}). Review your lineup and tactics, then press Start Match.`,
-            `⚽ Llegaste al día de partido (vs ${oppName}). Revisa tu alineación y táctica antes de iniciar.`
+            '期間スキップ中に問題が発生しましたが、進行状況は安全に保持されています。',
+            'An error occurred during fast-forward. Your progression state was safely preserved.',
+            'Ocurrió un error al avanzar rápido. Tu progreso ha sido conservado.'
           )
         );
-      } else if (result.stoppedReason) {
-        setDayAlertMessage(result.stoppedReason);
       }
-    } catch (err) {
-      console.error('handleFastForward error:', err);
-      setDayAlertMessage(
-        tx(
-          '期間スキップ中に問題が発生しましたが、進行状況は安全に保持されています。',
-          'An error occurred during fast-forward. Your progression state was safely preserved.',
-          'Ocurrió un error al avanzar rápido. Tu progreso ha sido conservado.'
-        )
-      );
-    } finally {
-      setIsSimulating(false);
-    }
+    };
+
+    ffTimerRef.current = window.setTimeout(tick, 16);
   };
 
   // Update Tactics
@@ -346,17 +557,33 @@ export default function App() {
   const handleFinishMatch = (updatedFixture: MatchFixture, updatedPlayers: Record<string, Player>) => {
     if (!gameState || !updatedFixture?.id) return;
 
+    const existingFix =
+      gameState.fixtures.find(f => f.id === updatedFixture.id) ||
+      (gameState.nationalFixtures || []).find(f => f.id === updatedFixture.id);
     if (
       finishingMatchIdRef.current === updatedFixture.id ||
-      (gameState.processedMatchIds || []).includes(updatedFixture.id)
+      (gameState.processedMatchIds || []).includes(updatedFixture.id) ||
+      existingFix?.status === 'finished'
     ) {
+      saveActiveLiveMatchSync(null);
+      if (gameState.activeLiveMatch?.fixtureId === updatedFixture.id) {
+        const cleaned = { ...gameState, activeLiveMatch: null };
+        saveGameState(cleaned);
+        setGameState(cleaned);
+      }
       return;
     }
 
     finishingMatchIdRef.current = updatedFixture.id;
+    markLiveMatchClearedSync(updatedFixture.id);
+    saveActiveLiveMatchSync(null);
     try {
       // 1. Apply single authoritative MATCH_RESULT update (club or national team)
-      const stateWithMatchResult = applyMatchResultToWorld(gameState, updatedFixture, updatedPlayers);
+      const stateWithMatchResult = applyMatchResultToWorld(
+        { ...gameState, activeLiveMatch: null },
+        updatedFixture,
+        updatedPlayers
+      );
 
       // 2. Simulate all other scheduled AI fixtures up to match date cleanly
       let stateWithAllMatches = stateWithMatchResult;
@@ -375,6 +602,7 @@ export default function App() {
         console.warn('Non-fatal smartphone update error on match finish:', spErr);
       }
 
+      stateWithAllMatches = { ...stateWithAllMatches, activeLiveMatch: null };
       saveGameState(stateWithAllMatches);
       saveGameToStorage(stateWithAllMatches).catch(() => {});
       setGameState(stateWithAllMatches);
@@ -384,6 +612,7 @@ export default function App() {
       const fallbackProcessed = Array.from(new Set([...(gameState.processedMatchIds || []), updatedFixture.id]));
       const fallbackState: GameWorldState = {
         ...gameState,
+        activeLiveMatch: null,
         processedMatchIds: fallbackProcessed,
         players: updatedPlayers || gameState.players,
         fixtures: gameState.fixtures.map(f =>
@@ -595,16 +824,15 @@ export default function App() {
     }
   };
 
-  // Complete Career Reset with Automated Verification (Requirements 9-13)
-  const handleExecuteResetCareer = (): { success: boolean; error?: string } => {
-    // 1. Run automated verification & reset
-    const result = resetGameWorldToInitial();
+  // Complete Career Reset with Automated Verification (Settings -> Data Management only)
+  const handleExecuteResetCareer = async (): Promise<{ success: boolean; error?: string }> => {
+    const { resetGameWorldToInitial } = await import('./engine/worldFactory');
+    const result = await resetGameWorldToInitial();
     if (!result.success) {
       console.error('Reset verification failed:', result.error);
-      return { success: false, error: result.error || '初期化データ検証に失敗しました。' };
+      return { success: false, error: result.error || tx('初期化データ検証に失敗しました。', 'Initial data validation failed.', 'Error al validar los datos iniciales.') };
     }
 
-    // 2. Clear all active modals and alerts
     setActiveMatchFixture(null);
     setActivePressFixture(null);
     setInspectingPlayer(null);
@@ -613,8 +841,7 @@ export default function App() {
     setShowTeamHub(false);
     setActiveTab('home');
 
-    // 3. Clear memory state & storage (creates pre-reset safety backup in IndexedDB first)
-    clearAllGameStorage().catch(err => console.error('Error during storage clear:', err));
+    await clearAllGameStorage().catch(err => console.error('Error during storage clear:', err));
     clearGameState();
     setGameState(null);
 
@@ -626,8 +853,14 @@ export default function App() {
     setShowResetConfirmModal(true);
   };
 
+  const renderLazyFallback = () => (
+    <div className="min-h-[260px] flex items-center justify-center p-8">
+      <div className="w-8 h-8 rounded-full border-2 border-emerald-500/30 border-t-emerald-400 animate-spin" />
+    </div>
+  );
+
   // PHASE 0: STORAGE INITIALIZING (Prevents premature ManagerCreationModal or overwriting existing save)
-  if (!isStorageReady) {
+  if (!isStorageReady || isWorldBuilding) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6">
         <div className="flex flex-col items-center max-w-sm text-center space-y-4 animate-in fade-in">
@@ -635,9 +868,15 @@ export default function App() {
             <Database className="w-6 h-6 text-emerald-400 animate-pulse" />
           </div>
           <div className="space-y-1.5">
-            <h2 className="text-base font-bold text-white tracking-wide">キャリアデータ読み込み中</h2>
+            <h2 className="text-base font-bold text-white tracking-wide">
+              {isWorldBuilding
+                ? tx('キャリアデータ構築中', 'Preparing Career World', 'Preparando Carrera')
+                : tx('キャリアデータ読み込み中', 'Loading Career Data', 'Cargando Datos de Carrera')}
+            </h2>
             <p className="text-xs text-slate-400 leading-relaxed">
-              IndexedDB永続ストレージおよびセーブバックアップ世代を照会しています...
+              {isWorldBuilding
+                ? tx('2026/27シーズン全クラブ・選手データベースを構築しています...', 'Initializing 2026/27 clubs and official player registry...', 'Inicializando clubes y jugadores oficiales 2026/27...')
+                : tx('IndexedDB永続ストレージおよびセーブバックアップ世代を照会しています...', 'Checking IndexedDB persistent storage and backup snapshots...', 'Verificando almacenamiento IndexedDB y copias de respaldo...')}
             </p>
           </div>
           <div className="w-48 h-1 bg-slate-800 rounded-full overflow-hidden">
@@ -651,74 +890,92 @@ export default function App() {
   // PHASE 1: NO GAME STATE YET -> CREATE MANAGER (User explicitly initiates)
   if (!gameState) {
     return (
-      <ErrorBoundary fullScreen fallbackTitle="監督作成画面の表示中にエラーが発生しました">
-        <ManagerCreationModal onComplete={handleManagerCreated} />
+      <ErrorBoundary
+        fullScreen
+        fallbackTitle={tx('監督作成画面の表示中にエラーが発生しました', 'Manager Setup Error', 'Error en Creación de Mánager')}
+        resetLabel={tx('再読み込み', 'Reload View', 'Recargar')}
+      >
+        <Suspense fallback={renderLazyFallback()}>
+          <ManagerCreationModal onComplete={handleManagerCreated} />
+        </Suspense>
       </ErrorBoundary>
     );
   }
 
-  // PHASE 1.5: SACKED STATE -> SHOW FORMAL DISMISSAL MODAL THEN RE-OFFER 5 CLUBS (仕様：監督解任したら、また5クラブからオファーが来る)
+  // PHASE 1.5: SACKED STATE -> SHOW FORMAL DISMISSAL MODAL THEN RE-OFFER 5 CLUBS
   if (gameState.isSacked) {
     return (
-      <ErrorBoundary fullScreen fallbackTitle="解任通知画面の表示中にエラーが発生しました">
-        <SackedDismissalModal
-          state={gameState}
-          onProceedToNewOffers={() => {
-            const oldClubId = gameState.userClubId;
-            const updatedClubs = { ...gameState.clubs };
-            if (oldClubId && updatedClubs[oldClubId]) {
-              updatedClubs[oldClubId] = {
-                ...updatedClubs[oldClubId],
-                isUserClub: false
+      <ErrorBoundary
+        fullScreen
+        fallbackTitle={tx('解任通知画面の表示中にエラーが発生しました', 'Dismissal Notice Error', 'Error en Notificación de Despido')}
+        resetLabel={tx('再読み込み', 'Reload View', 'Recargar')}
+      >
+        <Suspense fallback={renderLazyFallback()}>
+          <SackedDismissalModal
+            state={gameState}
+            onProceedToNewOffers={() => {
+              const oldClubId = gameState.userClubId;
+              const updatedClubs = { ...gameState.clubs };
+              if (oldClubId && updatedClubs[oldClubId]) {
+                updatedClubs[oldClubId] = {
+                  ...updatedClubs[oldClubId],
+                  isUserClub: false
+                };
+              }
+              const sackedNews: NewsItem = {
+                id: `news_sacked_transition_${Date.now()}`,
+                date: gameState.currentDate,
+                headline: `【新天地へ】前クラブを離れた${gameState.manager.name}監督、世界5クラブから就任オファーを受領`,
+                body: `退任直後にもかかわらず、国内外の複数クラブが${gameState.manager.name}監督へ熱烈なアプローチを開始。5クラブから正式オファーが届き、新たな挑戦の舞台を選択することになります。`,
+                category: 'press',
+                importance: 'high'
               };
-            }
-            const sackedNews: NewsItem = {
-              id: `news_sacked_transition_${Date.now()}`,
-              date: gameState.currentDate,
-              headline: `【新天地へ】前クラブを離れた${gameState.manager.name}監督、世界5クラブから就任オファーを受領`,
-              body: `退任直後にもかかわらず、国内外の複数クラブが${gameState.manager.name}監督へ熱烈なアプローチを開始。5クラブから正式オファーが届き、新たな挑戦の舞台を選択することになります。`,
-              category: 'press',
-              importance: 'high'
-            };
-            const transitioned = cleanupOldClubNotificationsForClubChange(
-              {
-                ...gameState,
-                userClubId: null, // Transitions immediately to PHASE 2: ClubOfferModal with 5 offers!
-                isManagerFreeAgent: false,
-                isSacked: false,
-                boardConfidence: 85,
-                fanApproval: 80,
-                consecutiveLosses: 0,
-                consecutiveWinless: 0,
-                clubs: updatedClubs,
-                news: [sackedNews, ...gameState.news]
-              },
-              oldClubId,
-              null
-            );
-            setGameState(transitioned);
-          }}
-        />
+              const transitioned = cleanupOldClubNotificationsForClubChange(
+                {
+                  ...gameState,
+                  userClubId: null,
+                  isManagerFreeAgent: false,
+                  isSacked: false,
+                  boardConfidence: 85,
+                  fanApproval: 80,
+                  consecutiveLosses: 0,
+                  consecutiveWinless: 0,
+                  clubs: updatedClubs,
+                  news: [sackedNews, ...gameState.news]
+                },
+                oldClubId,
+                null
+              );
+              setGameState(transitioned);
+            }}
+          />
+        </Suspense>
       </ErrorBoundary>
     );
   }
 
-  // PHASE 2: MANAGER CREATED, BUT NO CLUB SELECTED -> SHOW 5 OFFERS (Allow sole National Team managers & free agents to stay in main UI)
+  // PHASE 2: MANAGER CREATED, BUT NO CLUB SELECTED -> SHOW 5 OFFERS
   if (!gameState.userClubId && !gameState.isManagerFreeAgent && gameState.nationalManager?.status !== 'active') {
     const offers = getInitialClubOffers(gameState.clubs, gameState.manager);
     return (
-      <ErrorBoundary fullScreen fallbackTitle="クラブ選択画面の表示中にエラーが発生しました">
-        <ClubOfferModal 
-          manager={gameState.manager} 
-          offers={offers} 
-          clubs={gameState.clubs}
-          players={gameState.players}
-          onSelectClub={handleClubSelected}
-          onBackToManagerCreation={() => {
-            clearGameState();
-            setGameState(null);
-          }}
-        />
+      <ErrorBoundary
+        fullScreen
+        fallbackTitle={tx('クラブ選択画面の表示中にエラーが発生しました', 'Club Selection Error', 'Error en Selección de Club')}
+        resetLabel={tx('再読み込み', 'Reload View', 'Recargar')}
+      >
+        <Suspense fallback={renderLazyFallback()}>
+          <ClubOfferModal
+            manager={gameState.manager}
+            offers={offers}
+            clubs={gameState.clubs}
+            players={gameState.players}
+            onSelectClub={handleClubSelected}
+            onBackToManagerCreation={() => {
+              clearGameState();
+              setGameState(null);
+            }}
+          />
+        </Suspense>
       </ErrorBoundary>
     );
   }
@@ -726,7 +983,7 @@ export default function App() {
   // PHASE 3: MAIN FOOTBALL MANAGER INTERFACE
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      
+
       {/* Top Bar Navigation */}
       <ErrorBoundary fallbackTitle={tx('ヘッダー表示エラー', 'Header Display Error', 'Error de Encabezado')} resetLabel={tx('再表示', 'Reload View', 'Recargar')}>
         <HeaderNav
@@ -734,6 +991,8 @@ export default function App() {
           onAdvanceDay={handleAdvanceDay}
           onFastForward={handleFastForward}
           onOpenCalendar={() => setShowCalendar(true)}
+          stopBeforeImportantMatch={stopBeforeImportantMatch}
+          onToggleStopBeforeImportantMatch={handleToggleStopBeforeImportantMatch}
           onAdvanceDeadlineHours={(hours) => {
             if (!gameState || isSimulating) return;
             setIsSimulating(true);
@@ -756,8 +1015,6 @@ export default function App() {
               setIsSimulating(false);
             }
           }}
-          onRequestReset={handleOpenResetModal}
-          onResetCareer={handleOpenResetModal}
           isSimulating={isSimulating}
         />
       </ErrorBoundary>
@@ -788,6 +1045,7 @@ export default function App() {
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-3.5 sm:px-6 pt-4 pb-20">
         <ErrorBoundary resetKey={activeTab} onResetView={() => setActiveTab('home')}>
+        <Suspense fallback={renderLazyFallback()}>
         {activeTab === 'home' && (
           <HomeDashboardTab
             state={gameState}
@@ -941,9 +1199,11 @@ export default function App() {
             onPromoteYouth={handlePromoteYouth}
             onRequestReset={handleOpenResetModal}
             onResetCareer={handleOpenResetModal}
+            onReplayTutorial={() => setShowTutorial(true)}
             initialSubSection={clubSubSection}
           />
         )}
+        </Suspense>
         </ErrorBoundary>
       </main>
 
@@ -951,8 +1211,14 @@ export default function App() {
       <ErrorBoundary fallbackTitle={tx('ナビゲーションバー表示エラー', 'Navigation Bar Error', 'Error de Barra de Navegación')} resetLabel={tx('ホームへ', 'Go Home', 'Ir al Inicio')}>
         <BottomTabBar
           activeTab={activeTab}
+          activeClubSubSection={clubSubSection}
           onChangeTab={(t) => setActiveTab(t)}
+          onOpenClubSection={(sub) => {
+            setClubSubSection(sub);
+            setActiveTab('club');
+          }}
           unreadNewsCount={0}
+          pendingNationalOffersCount={(gameState.nationalOffers || []).filter(o => o.status === 'pending').length}
           hasMatchToday={
             gameState.fixtures.some(
               f =>
@@ -996,27 +1262,39 @@ export default function App() {
           resetLabel={tx('試合画面を閉じて戻る', 'Close Match View', 'Cerrar Partido')}
           onResetView={() => setActiveMatchFixture(null)}
         >
-          <MatchSimulationView
-            fixture={activeMatchFixture}
-            state={gameState}
-            onUpdateTactics={(nextTactics) => {
-              if (activeMatchFixture.isNationalTeamMatch) {
-                setGameState(updateNationalTeamTactics(gameState, nextTactics));
-              } else {
-                handleUpdateTactics(nextTactics);
-              }
-            }}
-            onFinishMatch={handleFinishMatch}
-            onOpenPressConference={(f) => {
-              setActivePressFixture(f);
-              setActiveMatchFixture(null);
-            }}
-            onClose={() => setActiveMatchFixture(null)}
-          />
+          <Suspense fallback={renderLazyFallback()}>
+            <MatchSimulationView
+              fixture={activeMatchFixture}
+              state={gameState}
+              onUpdateTactics={(nextTactics) => {
+                if (activeMatchFixture.isNationalTeamMatch) {
+                  setGameState(updateNationalTeamTactics(gameState, nextTactics));
+                } else {
+                  handleUpdateTactics(nextTactics);
+                }
+              }}
+              onPersistLiveMatch={(snapshot, immediateDb) => {
+                setGameState(prev => {
+                  if (!prev) return prev;
+                  const next = { ...prev, activeLiveMatch: snapshot };
+                  if (immediateDb) {
+                    saveGameToStorage(next).catch(() => {});
+                  }
+                  return next;
+                });
+              }}
+              onFinishMatch={handleFinishMatch}
+              onOpenPressConference={(f) => {
+                setActivePressFixture(f);
+                setActiveMatchFixture(null);
+              }}
+              onClose={() => setActiveMatchFixture(null)}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 
-      {/* UNEXPECTED EVENTS MODAL (Requirement 10: 「予期せぬ出来事」) */}
+      {/* UNEXPECTED EVENTS MODAL */}
       {gameState.activeUnexpectedEvent && !gameState.activeUnexpectedEvent.resolvedChoiceId && (
         <ErrorBoundary
           fallbackTitle={tx('イベント画面の表示エラー', 'Event Screen Error', 'Error en la Pantalla de Evento')}
@@ -1025,14 +1303,16 @@ export default function App() {
             setGameState({ ...gameState, activeUnexpectedEvent: null })
           }
         >
-          <UnexpectedEventModal
-            event={gameState.activeUnexpectedEvent}
-            onSelectChoice={(eventId, choiceId) => {
-              const next = resolveUnexpectedEvent(gameState, eventId, choiceId);
-              saveGameState(next);
-              setGameState(next);
-            }}
-          />
+          <Suspense fallback={null}>
+            <UnexpectedEventModal
+              event={gameState.activeUnexpectedEvent}
+              onSelectChoice={(eventId, choiceId) => {
+                const next = resolveUnexpectedEvent(gameState, eventId, choiceId);
+                saveGameState(next);
+                setGameState(next);
+              }}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 
@@ -1046,15 +1326,17 @@ export default function App() {
             setActiveMatchFixture(null);
           }}
         >
-          <PressConferenceModal
-            fixture={activePressFixture}
-            state={gameState}
-            onComplete={handlePressComplete}
-            onClose={() => {
-              setActivePressFixture(null);
-              setActiveMatchFixture(null);
-            }}
-          />
+          <Suspense fallback={null}>
+            <PressConferenceModal
+              fixture={activePressFixture}
+              state={gameState}
+              onComplete={handlePressComplete}
+              onClose={() => {
+                setActivePressFixture(null);
+                setActiveMatchFixture(null);
+              }}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 
@@ -1067,6 +1349,7 @@ export default function App() {
           resetLabel={tx('閉じる', 'Close', 'Cerrar')}
           onResetView={() => setInspectingPlayer(null)}
         >
+        <Suspense fallback={null}>
         <PlayerDetailModal
           player={liveInspectingPlayer}
           club={stateClubForPlayer(gameState, liveInspectingPlayer.clubId)}
@@ -1223,6 +1506,7 @@ export default function App() {
           }}
           onClose={() => setInspectingPlayer(null)}
         />
+        </Suspense>
         </ErrorBoundary>
         );
       })()}
@@ -1234,15 +1518,17 @@ export default function App() {
           resetLabel={tx('閉じる', 'Close', 'Cerrar')}
           onResetView={() => setGameState({ ...gameState, activeBallonDorCeremony: null })}
         >
-          <BallonDorCeremonyModal
-            ceremony={gameState.activeBallonDorCeremony}
-            onClose={() => {
-              setGameState({
-                ...gameState,
-                activeBallonDorCeremony: null
-              });
-            }}
-          />
+          <Suspense fallback={null}>
+            <BallonDorCeremonyModal
+              ceremony={gameState.activeBallonDorCeremony}
+              onClose={() => {
+                setGameState({
+                  ...gameState,
+                  activeBallonDorCeremony: null
+                });
+              }}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 
@@ -1253,25 +1539,40 @@ export default function App() {
           resetLabel={tx('閉じる', 'Close', 'Cerrar')}
           onResetView={() => setShowCalendar(false)}
         >
-          <CalendarScheduleModal
-            state={gameState}
-            onFastForwardToDate={(targetDate) => {
-              setShowCalendar(false);
-              handleFastForward('target_date', { targetDate });
-            }}
-            onClose={() => setShowCalendar(false)}
-          />
+          <Suspense fallback={null}>
+            <CalendarScheduleModal
+              state={gameState}
+              onFastForwardToDate={(targetDate) => {
+                setShowCalendar(false);
+                handleFastForward('target_date', { targetDate });
+              }}
+              onClose={() => setShowCalendar(false)}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 
       {/* DAY PROGRESSION ALERT POPUP */}
       {dayAlertMessage && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm animate-in fade-in">
+        <div
+          className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm animate-in fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="day-alert-title"
+        >
           <div className="flex min-h-full items-center justify-center p-4">
-            <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
-              <div className="flex items-center gap-2.5 text-emerald-400">
-                <Bell className="w-5 h-5 text-emerald-400" />
-                <h4 className="text-base font-bold text-white">
+            <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
+              <button
+                type="button"
+                onClick={() => setDayAlertMessage(null)}
+                aria-label={tx('通知を閉じる', 'Close notification', 'Cerrar notificación')}
+                className="absolute top-3.5 right-3.5 min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <div className="flex items-center gap-2.5 text-emerald-400 pr-10">
+                <Bell className="w-5 h-5 text-emerald-400 shrink-0" />
+                <h4 id="day-alert-title" className="text-base font-bold text-white">
                   {tx('日程進行 注目イベント通知', 'Schedule & Event Update', 'Notificación de Calendario')}
                 </h4>
               </div>
@@ -1282,7 +1583,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDayAlertMessage(null)}
-                  className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer shadow-md shadow-emerald-500/20"
+                  className="min-h-[44px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer shadow-md shadow-emerald-500/20"
                 >
                   {tx('確認して再開', 'Acknowledge & Continue', 'Confirmar y Continuar')}
                 </button>
@@ -1299,62 +1600,99 @@ export default function App() {
           resetLabel={tx('スマホを閉じる', 'Close Phone', 'Cerrar Teléfono')}
           onResetView={() => setShowSmartphone(false)}
         >
-          <SmartphoneModal
-            state={gameState}
-            onUpdateState={(ns) => {
-              saveGameState(ns);
-              setGameState(ns);
-            }}
-            onOpenTeamHub={() => setShowTeamHub(true)}
-            onClose={() => setShowSmartphone(false)}
-          />
+          <Suspense fallback={null}>
+            <SmartphoneModal
+              state={gameState}
+              onUpdateState={(ns) => {
+                saveGameState(ns);
+                setGameState(ns);
+              }}
+              onOpenTeamHub={() => setShowTeamHub(true)}
+              onClose={() => setShowSmartphone(false)}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 
       {/* TEAM HUB MODAL */}
       {showTeamHub && gameState && Boolean(gameState.userClubId) && (
         <ErrorBoundary
-          fallbackTitle="チームハブの表示エラー"
-          resetLabel="閉じる"
+          fallbackTitle={tx('チームハブの表示エラー', 'Team Hub Display Error', 'Error en Centro de Equipo')}
+          resetLabel={tx('閉じる', 'Close', 'Cerrar')}
           onResetView={() => setShowTeamHub(false)}
         >
-          <TeamHubModal
-            state={gameState}
-            onUpdateState={(ns) => {
-              saveGameState(ns);
-              setGameState(ns);
-            }}
-            onInspectPlayer={(p) => setInspectingPlayer(p)}
-            onClose={() => setShowTeamHub(false)}
-          />
+          <Suspense fallback={null}>
+            <TeamHubModal
+              state={gameState}
+              onUpdateState={(ns) => {
+                saveGameState(ns);
+                setGameState(ns);
+              }}
+              onInspectPlayer={(p) => setInspectingPlayer(p)}
+              onClose={() => setShowTeamHub(false)}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 
       {/* TRANSFER INTERVIEW MODAL */}
       {activeTransferInterview && gameState && (
         <ErrorBoundary
-          fallbackTitle="移籍交渉面談の表示エラー"
-          resetLabel="閉じる"
+          fallbackTitle={tx('移籍交渉面談の表示エラー', 'Transfer Interview Error', 'Error en Entrevista de Fichaje')}
+          resetLabel={tx('閉じる', 'Close', 'Cerrar')}
           onResetView={() => setActiveTransferInterview(null)}
         >
-          <TransferInterviewModal
-            interview={activeTransferInterview}
-            state={gameState}
-            onUpdateState={(ns) => {
-              saveGameState(ns);
-              setGameState(ns);
-            }}
-            onClose={() => setActiveTransferInterview(null)}
-          />
+          <Suspense fallback={null}>
+            <TransferInterviewModal
+              interview={activeTransferInterview}
+              state={gameState}
+              onUpdateState={(ns) => {
+                saveGameState(ns);
+                setGameState(ns);
+              }}
+              onClose={() => setActiveTransferInterview(null)}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 
-      {/* GLOBAL RESET CONFIRMATION MODAL (Root Level to prevent clipping & z-index issues) */}
-      <ResetConfirmationModal
-        isOpen={showResetConfirmModal}
-        onClose={() => setShowResetConfirmModal(false)}
-        onConfirm={handleExecuteResetCareer}
+      {/* ASYNC FAST-FORWARD PROGRESS MODAL */}
+      {ffProgress && ffProgress.isOpen && (
+        <FastForwardProgressModal
+          isOpen={ffProgress.isOpen}
+          currentDate={ffProgress.currentDate}
+          targetDate={ffProgress.targetDate}
+          targetType={ffProgress.targetType}
+          daysProcessed={ffProgress.daysProcessed}
+          estimatedTotalDays={ffProgress.estimatedTotalDays}
+          logs={ffProgress.logs}
+          isStopping={ffProgress.isStopping}
+          onStop={() => {
+            stopFastForwardRef.current = true;
+            setFfProgress(prev => (prev ? { ...prev, isStopping: true } : prev));
+          }}
+        />
+      )}
+
+      {/* FIRST-WEEK INTERACTIVE TUTORIAL OVERLAY */}
+      <TutorialOverlay
+        isOpen={showTutorial}
+        onComplete={markTutorialDone}
+        onSkip={markTutorialDone}
+        onNavigateTab={(tab) => setActiveTab(tab)}
       />
+
+      {/* GLOBAL RESET CONFIRMATION MODAL (Root Level to prevent clipping & z-index issues) */}
+      {showResetConfirmModal && (
+        <Suspense fallback={null}>
+          <ResetConfirmationModal
+            isOpen={showResetConfirmModal}
+            state={gameState}
+            onClose={() => setShowResetConfirmModal(false)}
+            onConfirm={handleExecuteResetCareer}
+          />
+        </Suspense>
+      )}
 
     </div>
   );

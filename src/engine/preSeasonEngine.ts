@@ -144,9 +144,9 @@ export function generatePreSeasonInvitations(
 ): PreSeasonTournament[] {
   const growth = calculateClubGrowthScore(userClub, manager);
   const yStr = String(seasonYear);
-  const deadline = `${yStr}-07-16`;
-  const startDate = `${yStr}-07-08`;
-  const finalDate = `${yStr}-07-26`;
+  const deadline = `${yStr}-07-15`;
+  const startDate = `${yStr}-07-17`;
+  const finalDate = `${yStr}-07-29`;
   const endDate = finalDate;
 
   const scaleMult = Math.max(0.6, Math.min(2.2, 0.75 + (growth - 55) * 0.015 + Math.min(0.4, (manager?.careerTrophies || 0) * 0.08)));
@@ -188,7 +188,7 @@ export function generatePreSeasonInvitations(
             hostCountry: '日本（東京・横浜）',
             baseChamp: 4000000,
             reason: `欧州・国際強豪との実戦機会を提供する特別招待枠として組織委員会からオファー`,
-            condition: '参加8クラブ（7月16日締切・優勝賞金大型ボーナス）'
+            condition: '参加8クラブ（7月15日締切・優勝賞金大型ボーナス）'
           }
         ]
       : [
@@ -217,7 +217,7 @@ export function generatePreSeasonInvitations(
             hostCountry: 'ドイツ・アメリカ合衆国',
             baseChamp: 8500000,
             reason: `世界トップクラブが参戦するプレミアム夏期ツアーへの特別参戦権を獲得`,
-            condition: '参加8クラブ（7月16日締切・最高額賞金ツアー）'
+            condition: '参加8クラブ（7月15日締切・最高額賞金ツアー）'
           }
         ];
 
@@ -276,7 +276,7 @@ export function generatePreSeasonInvitations(
             hostCountry: '日本・韓国',
             baseChamp: 5600000,
             reason: `アジア市場拡大プロジェクトの招待クラブとして大型商業ツアーへの参加要請を受領`,
-            condition: '参加8クラブ（7月16日締切・国際プロモーション報酬付き）'
+            condition: '参加8クラブ（7月15日締切・国際プロモーション報酬付き）'
           }
         ]
       : [
@@ -305,7 +305,7 @@ export function generatePreSeasonInvitations(
             hostCountry: 'イングランド・ドイツ',
             baseChamp: 6800000,
             reason: `新シーズン開幕前の欧州強豪同士によるハイレベルな前哨戦への参加を要請`,
-            condition: '参加8クラブ（7月16日締切）'
+            condition: '参加8クラブ（7月15日締切）'
           }
         ];
 
@@ -500,7 +500,7 @@ export function initializePreSeasonTournament(
   const groupAClubs = uniqueIds.slice(0, 4);
   const groupBClubs = uniqueIds.slice(4, 8);
 
-  const dates = [`${yStr}-07-08`, `${yStr}-07-14`, `${yStr}-07-20`];
+  const dates = [`${yStr}-07-17`, `${yStr}-07-21`, `${yStr}-07-25`];
   const roundPairings: Array<[[number, number], [number, number]]> = [
     [[0, 1], [2, 3]], // MD1
     [[2, 0], [1, 3]], // MD2
@@ -548,7 +548,7 @@ export function initializePreSeasonTournament(
   createGroupFixtures('A', groupAClubs);
   createGroupFixtures('B', groupBClubs);
 
-  const finalDate = invitation.finalDate || `${yStr}-07-26`;
+  const finalDate = invitation.finalDate || `${yStr}-07-29`;
   const finalFixtureId = `fix_ps_${yStr}_final`;
   fixtures.push({
     id: finalFixtureId,
@@ -642,7 +642,7 @@ export function generatePreSeasonFixtures(
   return [
     {
       id: `fix_ps_${yStr}_1`,
-      date: `${yStr}-07-10`,
+      date: `${yStr}-07-17`,
       competition: 'pre-season',
       competitionName: 'プレシーズン・親善マッチ第1戦',
       homeClubId: userClubId,
@@ -652,7 +652,7 @@ export function generatePreSeasonFixtures(
     },
     {
       id: `fix_ps_${yStr}_2`,
-      date: `${yStr}-07-20`,
+      date: `${yStr}-07-22`,
       competition: 'pre-season',
       competitionName: 'プレシーズン・親善マッチ第2戦',
       homeClubId: opponents[1].id,
@@ -662,7 +662,7 @@ export function generatePreSeasonFixtures(
     },
     {
       id: `fix_ps_${yStr}_3`,
-      date: `${yStr}-07-30`,
+      date: `${yStr}-07-27`,
       competition: 'pre-season',
       competitionName: 'サマー・トロフィー決定戦',
       homeClubId: opponents[2].id,

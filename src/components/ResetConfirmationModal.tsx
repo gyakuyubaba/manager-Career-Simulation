@@ -1,30 +1,43 @@
 import React, { useState, useEffect } from 'react';
-import { RotateCcw, AlertTriangle, ShieldCheck, X } from 'lucide-react';
+import { RotateCcw, AlertTriangle, ShieldCheck, X, Download } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
+import { GameWorldState } from '../types/game';
+import { downloadCareerSaveFile } from '../engine/storageEngine';
 
 interface Props {
   isOpen: boolean;
+  state?: GameWorldState | null;
   onClose: () => void;
   onConfirm: () => Promise<{ success: boolean; error?: string }> | { success: boolean; error?: string };
 }
 
-export const ResetConfirmationModal: React.FC<Props> = ({ isOpen, onClose, onConfirm }) => {
+export const ResetConfirmationModal: React.FC<Props> = ({ isOpen, state, onClose, onConfirm }) => {
   const { language, t, tx, tr } = useI18n();
   const [confirmInput, setConfirmInput] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
 
-  const requiredKeyword = language === 'en' ? 'RESET' : language === 'es' ? 'REINICIAR' : 'リセット';
-  const normalizedInput = confirmInput.trim().toUpperCase();
+  const requiredKeyword = language === 'en' ? 'DELETE' : language === 'es' ? 'ELIMINAR' : '削除';
+  const trimmed = confirmInput.trim();
+  const normalizedInput = trimmed.toUpperCase();
   const isKeywordMatched =
-    confirmInput.trim() === requiredKeyword ||
-    normalizedInput === 'RESET' ||
-    (language === 'es' && normalizedInput === 'REINICIAR');
+    trimmed === requiredKeyword ||
+    (language === 'en' && normalizedInput === 'DELETE') ||
+    (language === 'es' && normalizedInput === 'ELIMINAR');
+
+  const userClub = state?.userClubId ? state.clubs?.[state.userClubId] : null;
+  const activeClubLabel = userClub
+    ? tr(userClub.name)
+    : state?.nationalManager?.status === 'active'
+      ? `${tr(state.nationalManager.nationName)} NT`
+      : tx('進行中のキャリア', 'Active Career', 'Carrera Activa');
 
   useEffect(() => {
     if (!isOpen) {
       setConfirmInput('');
       setErrorMessage(null);
+      setBackupNotice(null);
       setIsProcessing(false);
       return;
     }
@@ -38,6 +51,22 @@ export const ResetConfirmationModal: React.FC<Props> = ({ isOpen, onClose, onCon
   }, [isOpen, isProcessing, onClose]);
 
   if (!isOpen) return null;
+
+  const handleExportBackup = () => {
+    if (!state) return;
+    try {
+      const filename = downloadCareerSaveFile(state);
+      setBackupNotice(
+        tx(
+          `バックアップを書き出しました (${filename})`,
+          `Backup exported (${filename})`,
+          `Respaldo exportado (${filename})`
+        )
+      );
+    } catch {
+      setErrorMessage(tx('バックアップの書き出しに失敗しました。', 'Failed to export backup.', 'Error al exportar respaldo.'));
+    }
+  };
 
   const handleExecuteReset = () => {
     if (!isKeywordMatched || isProcessing) return;
@@ -67,7 +96,7 @@ export const ResetConfirmationModal: React.FC<Props> = ({ isOpen, onClose, onCon
       aria-modal="true"
       aria-labelledby="reset-modal-title"
     >
-      <div className="relative w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 my-auto text-left">
+      <div className="relative w-full max-w-lg bg-slate-900 border border-red-800/70 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 my-auto text-left">
 
         <button
           type="button"
@@ -80,11 +109,14 @@ export const ResetConfirmationModal: React.FC<Props> = ({ isOpen, onClose, onCon
         </button>
 
         <div className="flex items-start gap-4 pr-8">
-          <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center shrink-0 text-red-400">
+          <div className="w-12 h-12 rounded-2xl bg-red-500/15 border border-red-500/40 flex items-center justify-center shrink-0 text-red-400">
             <AlertTriangle className="w-6 h-6" />
           </div>
           <div>
-            <h3 id="reset-modal-title" className="text-lg sm:text-xl font-bold text-white tracking-tight">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-red-400">
+              {tx('危険な操作', 'Danger Zone', 'Zona de Peligro')}
+            </div>
+            <h3 id="reset-modal-title" className="text-lg sm:text-xl font-bold text-white tracking-tight mt-0.5">
               {tx('キャリアデータを完全に初期化しますか？', 'Reset All Career Save Data?', '¿Reiniciar toda la partida?')}
             </h3>
             <p className="text-xs text-red-300 font-semibold mt-1">
@@ -92,6 +124,31 @@ export const ResetConfirmationModal: React.FC<Props> = ({ isOpen, onClose, onCon
             </p>
           </div>
         </div>
+
+        {/* Active Career Warning Summary */}
+        {state && (
+          <div className="bg-red-950/35 border border-red-900/50 rounded-2xl p-3.5 text-xs space-y-2">
+            <div className="font-bold text-red-200">
+              {tx(
+                `現在進行中のキャリア（${activeClubLabel} / ${state.season} · ${state.currentDate}）がすべて失われます。`,
+                `All progress in your active career (${activeClubLabel} / ${state.season} · ${state.currentDate}) will be permanently lost.`,
+                `Todo el progreso de tu carrera actual (${activeClubLabel} / ${state.season} · ${state.currentDate}) se perderá.`
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              disabled={isProcessing}
+              className="min-h-[44px] w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <Download className="w-4 h-4 text-blue-400 shrink-0" />
+              <span>{tx('先にバックアップを書き出す', 'Export Backup First', 'Exportar Respaldo Primero')}</span>
+            </button>
+            {backupNotice && (
+              <div className="text-emerald-300 font-semibold">{backupNotice}</div>
+            )}
+          </div>
+        )}
 
         {/* Explicit list of deleted vs preserved data */}
         <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-3">

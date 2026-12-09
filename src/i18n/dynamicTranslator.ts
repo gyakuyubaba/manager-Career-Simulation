@@ -1,11 +1,58 @@
 import type { Language } from './translations';
+import { translateEngineProse, translateExactEngineProse } from './engineProseTranslator';
+import { romanizeKnownJapaneseEntities, romanizeClubsAndBilingualNames, looksLikeStandaloneJpName } from './jpEntityRomanizer';
 
 type LocalizedTuple = { en: string; es: string };
+
+const SLUG_COMPETITION_DICT: Record<string, { ja: string; en: string; es: string }> = {
+  'premier-league': { ja: 'プレミアリーグ', en: 'Premier League', es: 'Premier League' },
+  'championship': { ja: 'EFLチャンピオンシップ', en: 'EFL Championship', es: 'EFL Championship' },
+  'laliga': { ja: 'ラ・リーガ', en: 'La Liga', es: 'LaLiga' },
+  'segunda-division': { ja: 'セグンダ・ディビシオン', en: 'Segunda División', es: 'Segunda División' },
+  'bundesliga': { ja: 'ブンデスリーガ', en: 'Bundesliga', es: 'Bundesliga' },
+  '2-bundesliga': { ja: '2. ブンデスリーガ', en: '2. Bundesliga', es: '2. Bundesliga' },
+  'serie-a': { ja: 'セリエA', en: 'Serie A', es: 'Serie A' },
+  'serie-b': { ja: 'セリエB', en: 'Serie B', es: 'Serie B' },
+  'ligue-1': { ja: 'リーグ・アン', en: 'Ligue 1', es: 'Ligue 1' },
+  'ligue-2': { ja: 'リーグ・ドゥ', en: 'Ligue 2', es: 'Ligue 2' },
+  'j1-league': { ja: '明治安田J1リーグ', en: 'Meiji Yasuda J1 League', es: 'Meiji Yasuda J1 League' },
+  'j2-league': { ja: '明治安田J2リーグ', en: 'Meiji Yasuda J2 League', es: 'Meiji Yasuda J2 League' },
+  'j3-league': { ja: '明治安田J3リーグ', en: 'Meiji Yasuda J3 League', es: 'Meiji Yasuda J3 League' },
+  'super-lig': { ja: 'スュペル・リグ', en: 'Süper Lig', es: 'Süper Lig' },
+  'primeira-liga': { ja: 'リーガ・ポルトガル', en: 'Liga Portugal', es: 'Liga Portugal' },
+  'eredivisie': { ja: 'エールディヴィジ', en: 'Eredivisie', es: 'Eredivisie' },
+  'pro-league': { ja: 'ベルギー・プロ・リーグ', en: 'Belgian Pro League', es: 'Pro League Belga' },
+  'ucl': { ja: 'UEFAチャンピオンズリーグ', en: 'UEFA Champions League', es: 'UEFA Champions League' },
+  'uel': { ja: 'UEFAヨーロッパリーグ', en: 'UEFA Europa League', es: 'UEFA Europa League' },
+  'uecl': { ja: 'UEFAカンファレンスリーグ', en: 'UEFA Conference League', es: 'UEFA Conference League' },
+  'acl-elite': { ja: 'AFCチャンピオンズリーグエリート', en: 'AFC Champions League Elite', es: 'AFC Champions League Elite' },
+  'acl': { ja: 'AFCチャンピオンズリーグ', en: 'AFC Champions League', es: 'AFC Champions League' },
+  'club-world-cup': { ja: 'FIFAクラブワールドカップ', en: 'FIFA Club World Cup', es: 'Mundial de Clubes FIFA' },
+  'fa-cup': { ja: 'FAカップ', en: 'FA Cup', es: 'FA Cup' },
+  'carabao-cup': { ja: 'カラバオ・カップ', en: 'Carabao Cup', es: 'Carabao Cup' },
+  'copa-del-rey': { ja: 'コパ・デル・レイ', en: 'Copa del Rey', es: 'Copa del Rey' },
+  'dfb-pokal': { ja: 'DFBポカール', en: 'DFB-Pokal', es: 'DFB-Pokal' },
+  'coppa-italia': { ja: 'コッパ・イタリア', en: 'Coppa Italia', es: 'Coppa Italia' },
+  'coupe-de-france': { ja: 'クープ・ドゥ・フランス', en: 'Coupe de France', es: 'Coupe de France' },
+  'super-cup': { ja: 'スーパーカップ', en: 'Super Cup', es: 'Supercopa' },
+  'levain-cup': { ja: 'ルヴァンカップ', en: 'J.League YBC Levain Cup', es: 'Copa Levain' },
+  'emperors-cup': { ja: '天皇杯', en: "Emperor's Cup", es: 'Copa del Emperador' },
+  'turkey-cup': { ja: 'テュルキエ・クパス', en: 'Turkish Cup', es: 'Copa de Turquía' },
+  'taca-de-portugal': { ja: 'タッサ・デ・ポルトガル', en: 'Taça de Portugal', es: 'Taça de Portugal' },
+  'knvb-beker': { ja: 'KNVBベーカー', en: 'KNVB Cup', es: 'Copa KNVB' },
+  'belgian-cup': { ja: 'ベルギー・カップ', en: 'Belgian Cup', es: 'Copa de Bélgica' },
+  'pre-season': { ja: 'プレシーズン', en: 'Pre-Season', es: 'Pretemporada' },
+  'international_friendly': { ja: '国際親善試合', en: 'International Friendly', es: 'Amistoso Internacional' },
+  'world_cup': { ja: 'FIFAワールドカップ', en: 'FIFA World Cup', es: 'Copa Mundial de la FIFA' },
+  'continental_cup': { ja: '大陸選手権', en: 'Continental Championship', es: 'Campeonato Continental' }
+};
 
 // ============================================================================
 // 1. COMPETITIONS, LEAGUES, CUPS & AWARDS
 // ============================================================================
 const COMPETITION_DICT: Record<string, LocalizedTuple> = {
+  '明治安田J1百年構想リーグ': { en: 'Meiji Yasuda J1 Centennial Vision League', es: 'Liga J1 Visión Centenario' },
+  'J1百年構想リーグ': { en: 'J1 Centennial Vision League', es: 'Liga J1 Visión Centenario' },
   '明治安田J1リーグ': { en: 'Meiji Yasuda J1 League', es: 'Meiji Yasuda J1 League' },
   '明治安田J2リーグ': { en: 'Meiji Yasuda J2 League', es: 'Meiji Yasuda J2 League' },
   '明治安田J3リーグ': { en: 'Meiji Yasuda J3 League', es: 'Meiji Yasuda J3 League' },
@@ -39,7 +86,9 @@ const COMPETITION_DICT: Record<string, LocalizedTuple> = {
   '天皇杯': { en: "Emperor's Cup", es: 'Copa del Emperador' },
   '天皇杯 JFA 全日本サッカー選手権大会': { en: "Emperor's Cup", es: 'Copa del Emperador' },
   'ルヴァンカップ': { en: 'J.League YBC Levain Cup', es: 'Copa J.League Levain' },
+  'ルヴァン杯': { en: 'J.League YBC Levain Cup', es: 'Copa Levain' },
   'Jリーグカップ': { en: 'J.League Cup', es: 'Copa J.League' },
+  'カラバオ・カップ': { en: 'Carabao Cup', es: 'Carabao Cup' },
   'FAカップ': { en: 'FA Cup', es: 'FA Cup' },
   'EFLカップ': { en: 'EFL Cup', es: 'EFL Cup' },
   'コパ・デル・レイ': { en: 'Copa del Rey', es: 'Copa del Rey' },
@@ -61,7 +110,11 @@ const COMPETITION_DICT: Record<string, LocalizedTuple> = {
   '親善試合': { en: 'Friendly Match', es: 'Partido Amistoso' },
   'プレシーズン親善試合': { en: 'Pre-Season Friendly', es: 'Amistoso de Pretemporada' },
   'プレシーズン・サマーツアー': { en: 'Pre-Season Summer Tour', es: 'Gira de Verano de Pretemporada' },
+  'プレシーズン': { en: 'Pre-Season', es: 'Pretemporada' },
+  'サマーツアー': { en: 'Summer Tour', es: 'Gira de Verano' },
   'ワールドカップ予選': { en: 'World Cup Qualifiers', es: 'Clasificatorias al Mundial' },
+  'W杯予選': { en: 'World Cup Qualifiers', es: 'Clasificatorias al Mundial' },
+  '大陸予選': { en: 'Continental Qualifiers', es: 'Clasificatorias Continentales' },
   'バロンドール': { en: "Ballon d'Or", es: 'Balón de Oro' },
   '得点王': { en: 'Golden Boot', es: 'Bota de Oro' },
   'アシスト王': { en: 'Playmaker Award', es: 'Máximo Asistente' },
@@ -156,7 +209,73 @@ const NATIONALITY_DICT: Record<string, LocalizedTuple> = {
   'タイ': { en: 'Thailand', es: 'Tailandia' },
   'インドネシア': { en: 'Indonesia', es: 'Indonesia' },
   'ウズベキスタン': { en: 'Uzbekistan', es: 'Uzbekistán' },
-  'カタール': { en: 'Qatar', es: 'Catar' }
+  'カタール': { en: 'Qatar', es: 'Catar' },
+  'ガンビア': { en: 'Gambia', es: 'Gambia' },
+  'アルメニア': { en: 'Armenia', es: 'Armenia' },
+  'コソボ': { en: 'Kosovo', es: 'Kosovo' },
+  'カーボベルデ': { en: 'Cape Verde', es: 'Cabo Verde' },
+  'ブルンジ': { en: 'Burundi', es: 'Burundi' },
+  '北朝鮮': { en: 'North Korea', es: 'Corea del Norte' },
+  'ザンビア': { en: 'Zambia', es: 'Zambia' },
+  'イラク': { en: 'Iraq', es: 'Irak' },
+  'ベナン': { en: 'Benin', es: 'Benín' },
+  'ドミニカ共和国': { en: 'Dominican Republic', es: 'República Dominicana' },
+  'ブルガリア': { en: 'Bulgaria', es: 'Bulgaria' },
+  'ジンバブエ': { en: 'Zimbabwe', es: 'Zimbabue' },
+  'グレナダ': { en: 'Grenada', es: 'Granada' },
+  'コンゴ共和国': { en: 'Republic of the Congo', es: 'República del Congo' },
+  'キューバ': { en: 'Cuba', es: 'Cuba' },
+  'シエラレオネ': { en: 'Sierra Leone', es: 'Sierra Leona' },
+  'ガイアナ': { en: 'Guyana', es: 'Guyana' },
+  'バミューダ': { en: 'Bermuda', es: 'Bermudas' },
+  'スリナム': { en: 'Suriname', es: 'Surinam' },
+  'ナミビア': { en: 'Namibia', es: 'Namibia' },
+  'グアテマラ': { en: 'Guatemala', es: 'Guatemala' },
+  'アンティグア・バーブーダ': { en: 'Antigua & Barbuda', es: 'Antigua y Barbuda' },
+  'アンドラ': { en: 'Andorra', es: 'Andorra' },
+  'グアドループ': { en: 'Guadeloupe', es: 'Guadalupe' },
+  'トーゴ': { en: 'Togo', es: 'Togo' },
+  '赤道ギニア': { en: 'Equatorial Guinea', es: 'Guinea Ecuatorial' },
+  'エストニア': { en: 'Estonia', es: 'Estonia' },
+  'シリア': { en: 'Syria', es: 'Siria' },
+  'ルクセンブルク': { en: 'Luxembourg', es: 'Luxemburgo' },
+  'フィリピン': { en: 'Philippines', es: 'Filipinas' },
+  'リビア': { en: 'Libya', es: 'Libia' },
+  'アゼルバイジャン': { en: 'Azerbaijan', es: 'Azerbaiyán' },
+  'リトアニア': { en: 'Lithuania', es: 'Lituania' },
+  'キプロス': { en: 'Cyprus', es: 'Chipre' },
+  'マルタ': { en: 'Malta', es: 'Malta' },
+  'コモロ': { en: 'Comoros', es: 'Comoras' },
+  '中央アフリカ': { en: 'Central African Republic', es: 'República Centroafricana' },
+  'ケニア': { en: 'Kenya', es: 'Kenia' },
+  'ヨルダン': { en: 'Jordan', es: 'Jordania' },
+  'ハイチ': { en: 'Haiti', es: 'Haití' },
+  'フランス領ギアナ': { en: 'French Guiana', es: 'Guayana Francesa' },
+  'マルチニーク': { en: 'Martinique', es: 'Martinica' },
+  'マダガスカル': { en: 'Madagascar', es: 'Madagascar' },
+  'コンゴ': { en: 'Congo', es: 'Congo' },
+  'モーリタニア': { en: 'Mauritania', es: 'Mauritania' },
+  'カザフスタン': { en: 'Kazakhstan', es: 'Kazajistán' },
+  'チャド': { en: 'Chad', es: 'Chad' },
+  'タンザニア': { en: 'Tanzania', es: 'Tanzania' },
+  'モザンビーク': { en: 'Mozambique', es: 'Mozambique' },
+  'キュラソー': { en: 'Curaçao', es: 'Curazao' },
+  'モルドバ': { en: 'Moldova', es: 'Moldavia' },
+  'ルワンダ': { en: 'Rwanda', es: 'Ruanda' },
+  'パレスチナ': { en: 'Palestine', es: 'Palestina' },
+  'リベリア': { en: 'Liberia', es: 'Liberia' },
+  'マレーシア': { en: 'Malaysia', es: 'Malasia' },
+  'スーダン': { en: 'Sudan', es: 'Sudán' },
+  'DRコンゴ': { en: 'DR Congo', es: 'RD del Congo' },
+  'ラトビア': { en: 'Latvia', es: 'Letonia' },
+  'ジブラルタル': { en: 'Gibraltar', es: 'Gibraltar' },
+  'アメリカ合衆国': { en: 'United States', es: 'Estados Unidos' },
+  'シンガポール': { en: 'Singapore', es: 'Singapur' },
+  '静岡': { en: 'Shizuoka', es: 'Shizuoka' },
+  '宮崎': { en: 'Miyazaki', es: 'Miyazaki' },
+  '東京': { en: 'Tokyo', es: 'Tokio' },
+  '横浜': { en: 'Yokohama', es: 'Yokohama' },
+  '大阪': { en: 'Osaka', es: 'Osaka' }
 };
 
 // ============================================================================
@@ -192,7 +311,13 @@ const PLAYSTYLE_DICT: Record<string, LocalizedTuple> = {
   'スイーパー': { en: 'Sweeper', es: 'Líbero' },
   'ショットストッパー': { en: 'Shot Stopper', es: 'Parabalones' },
   'ビルドアップ型GK': { en: 'Sweeper Keeper', es: 'Portero Líbero' },
-  '守備的GK': { en: 'Traditional GK', es: 'Portero Defensivo' }
+  '守備的GK': { en: 'Traditional GK', es: 'Portero Defensivo' },
+  // PlayStyle enum exact keys
+  'シャドーストライカー': { en: 'Shadow Striker', es: 'Segundo Delantero' },
+  'バランス型': { en: 'All-Rounder', es: 'Equilibrado' },
+  '俊足ドリブラー': { en: 'Speedy Dribbler', es: 'Regateador Veloz' },
+  'アンカー': { en: 'Anchor Man', es: 'Pivote Defensivo' },
+  '攻撃的SB': { en: 'Attacking Fullback', es: 'Lateral Ofensivo' }
 };
 
 const TACTICS_DICT: Record<string, LocalizedTuple> = {
@@ -210,11 +335,21 @@ const TACTICS_DICT: Record<string, LocalizedTuple> = {
   'ロングボール': { en: 'Long Ball', es: 'Balón Largo' },
   'ポジショナルプレー': { en: 'Positional Play', es: 'Juego de Posición' },
   'バランス': { en: 'Balanced', es: 'Equilibrado' },
+  '偽9番・流動的ゼロトップ': { en: 'False 9 · Fluid Attack', es: 'Falso 9 · Ataque Fluido' },
+  'ポジショナルプレー・ハーフスペース攻略': { en: 'Positional Play · Half-Spaces', es: 'Juego Posicional · Pasillos Interiores' },
+  'ティキタカ・超近距離パス回し': { en: 'Tiki-Taka · Ultra-Short Passing', es: 'Tiki-Taka · Pases Cortos' },
+  'ロングボール・ターゲットマン': { en: 'Long Ball · Target Man', es: 'Balón Largo · Referencia' },
+  '縦に速い攻撃': { en: 'Vertical Direct Attack', es: 'Ataque Vertical Rápido' },
   // Defensive Styles
   'ハイプレス': { en: 'High Press', es: 'Presión Alta' },
   'ゲーゲンプレス': { en: 'Gegenpress', es: 'Gegenpressing' },
   'ミドルブロック': { en: 'Mid Block', es: 'Bloque Medio' },
   'ローブロック': { en: 'Low Block', es: 'Bloque Bajo' },
+  'ローブロック・堅守': { en: 'Compact Low Block', es: 'Bloque Bajo Compacto' },
+  '堅守・撤退守備': { en: 'Resolute Deep Defense', es: 'Defensa Férrea en Repliegue' },
+  'オールコート・マンツーマン': { en: 'Full-Pitch Man Marking', es: 'Marcaje al Hombre Total' },
+  'カテナチオ・中央完全封鎖': { en: 'Catenaccio · Central Lock', es: 'Catenaccio · Cerrojazo Central' },
+  'サイド誘導トラップ': { en: 'Touchline Pressing Trap', es: 'Trampa de Presión en Banda' },
   'リトリート': { en: 'Deep Retreat', es: 'Repliegue Intensivo' },
   'リトリート・堅守': { en: 'Compact Deep Block', es: 'Repliegue Compacto' },
   'マンツーマン': { en: 'Man-to-Man Marking', es: 'Marcaje al Hombre' },
@@ -227,22 +362,52 @@ const TACTICS_DICT: Record<string, LocalizedTuple> = {
   '激しい': { en: 'High', es: 'Alta' },
   '激しいプレス': { en: 'Aggressive Press', es: 'Presión Agresiva' },
   'CB・GKまで激しく追う': { en: 'All-Out High Press', es: 'Presión Total hasta el Portero' },
+  '相手CB・GK限定猛プレス': { en: 'Targeted CB/GK Trigger Press', es: 'Presión Selectiva a Centrales y Portero' },
+  'セカンドボール回収特化': { en: 'Second-Ball Recovery Focus', es: 'Especialista en Segundas Jugadas' },
   '標準的': { en: 'Standard', es: 'Estándar' },
   '標準': { en: 'Standard', es: 'Estándar' },
   '控えめ': { en: 'Conservative', es: 'Conservadora' },
+  '自陣引き気味': { en: 'Drop Deep', es: 'Repliegue en Campo Propio' },
+  'セーブ（省エネ）': { en: 'Conserve Energy', es: 'Ahorrar Energía' },
   '低い': { en: 'Low', es: 'Baja' },
   '高い': { en: 'High', es: 'Alta' },
   'ハイライン': { en: 'High Line', es: 'Línea Alta' },
+  '超ハイライン・オフサイドトラップ特化': { en: 'Ultra-High Line · Offside Trap', es: 'Línea Muy Alta · Fuera de Juego' },
+  '可変ディフェンスライン': { en: 'Fluid Defensive Line', es: 'Línea Defensiva Variable' },
   'ミドルライン': { en: 'Medium Line', es: 'Línea Media' },
   'ディープライン': { en: 'Deep Line', es: 'Línea Baja' },
+  'リトリート（低め）': { en: 'Deep Retreat Line', es: 'Línea Retrasada' },
   'じっくりビルドアップ': { en: 'Patient Build-Up', es: 'Construcción Pausada' },
   '高速展開': { en: 'Fast Tempo', es: 'Ritmo Alto' },
+  '高速テンポ': { en: 'High Tempo', es: 'Ritmo Elevado' },
+  '電光石火・超ハイテンポ': { en: 'Relentless Ultra-Fast Tempo', es: 'Ritmo Frenético' },
+  '緩急コントロール・ゲーム支配': { en: 'Controlled Tempo Management', es: 'Control del Ritmo de Juego' },
   '即カウンター': { en: 'Immediate Counter', es: 'Transición Directa' },
+  'ボール奪取時即カウンター': { en: 'Instant Counter on Recovery', es: 'Contraataque Inmediato tras Robo' },
+  'サイド高速展開カウンター': { en: 'Rapid Wing Counter', es: 'Contraataque Rápido por Bandas' },
   '一度落ち着いて組み立て': { en: 'Composed Retention', es: 'Calma y Posesión' },
-  // Foot & Roles
+  'ファウルストップ警戒・ボールキープ': { en: 'Cautious Ball Retention', es: 'Posesión Segura sin Riesgos' },
+  // 13 JP Formation Templates
+  '非対称4-3-3': { en: 'Asymmetric 4-3-3', es: '4-3-3 Asimétrico' },
+  '非対称4-2-3-1': { en: 'Asymmetric 4-2-3-1', es: '4-2-3-1 Asimétrico' },
+  'ダイヤモンド型4-4-2': { en: '4-4-2 Diamond', es: '4-4-2 Rombo' },
+  'フラット型4-5-1': { en: '4-5-1 Flat', es: '4-5-1 Plano' },
+  '2トップ＋トップ下型': { en: '2 Strikers + CAM', es: '2 Delanteros + Mediapunta' },
+  '中央密集型': { en: 'Narrow Central Overload', es: 'Sobrecarga Interior' },
+  '両ウイング高位置型': { en: 'High Wide Wingers', es: 'Extremos Muy Adelantados' },
+  '片側ウイング偏重型': { en: 'Single-Flank Overload', es: 'Sobrecarga por Un Costado' },
+  '3-2-2-3 (WM・ボックスMF)': { en: '3-2-2-3 (WM Box Midfield)', es: '3-2-2-3 (WM Cuadrado)' },
+  '4-3-3 偽9番 (ゼロトップ)': { en: '4-3-3 False 9', es: '4-3-3 Falso 9' },
+  '4-2-4 電撃カウンター型': { en: '4-2-4 Blitz Counter', es: '4-2-4 Contraataque Relámpago' },
+  '5-2-1-2 堅守速攻 (カテナチオ)': { en: '5-2-1-2 Catenaccio Counter', es: '5-2-1-2 Catenaccio' },
+  '3-3-3-1 全方位プレス (ビエルサ流)': { en: '3-3-3-1 All-Court Press', es: '3-3-3-1 Presión Total' },
+  // Foot, Roles, Personalities & Manager Profiles
   '右': { en: 'Right', es: 'Derecha' },
   '左': { en: 'Left', es: 'Izquierda' },
   '両足': { en: 'Both', es: 'Ambas' },
+  '重要選手': { en: 'Key Player', es: 'Jugador Clave' },
+  '若手・育成枠': { en: 'Youth Prospect', es: 'Canterano / Promesa' },
+  '控え・バックアップ': { en: 'Backup / Depth', es: 'Suplente' },
   '絶対的主力': { en: 'Key Player', es: 'Jugador Clave' },
   '主力': { en: 'Regular Starter', es: 'Titular Habitual' },
   'ローテーション': { en: 'Rotation', es: 'Rotación' },
@@ -253,6 +418,32 @@ const TACTICS_DICT: Record<string, LocalizedTuple> = {
   'ROTATION': { en: 'Rotation', es: 'Rotación' },
   'BENCH': { en: 'Bench', es: 'Banquillo' },
   'RESERVE': { en: 'Reserve', es: 'Reserva' },
+  'プロフェッショナル': { en: 'Professional', es: 'Profesional' },
+  '野心的': { en: 'Ambitious', es: 'Ambicioso' },
+  '冷静沈着': { en: 'Composed', es: 'Sereno' },
+  'リーダー気質': { en: 'Born Leader', es: 'Líder Nato' },
+  '出場機会重視': { en: 'Wants Playing Time', es: 'Busca Minutos' },
+  '給与重視': { en: 'Wage-Focused', es: 'Prioriza Salario' },
+  'タイトル至上主義': { en: 'Trophy-Driven', es: 'Obsesionado con Títulos' },
+  '努力家': { en: 'Hard-Working', es: 'Trabajador' },
+  'クラブ愛': { en: 'Loyal to Club', es: 'Fiel al Club' },
+  '戦術至上主義': { en: 'Tactical Purist', es: 'Purista Táctico' },
+  '戦術家': { en: 'Tactician', es: 'Estratega' },
+  '情熱型モチベーター': { en: 'Passionate Motivator', es: 'Motivador Apasionado' },
+  '名伯楽（若手育成）': { en: 'Youth Developer', es: 'Formador de Cantera' },
+  '厳格なディシプリン': { en: 'Strict Disciplinarian', es: 'Disciplina Férrea' },
+  '現実主義（結果重視）': { en: 'Pragmatic Winner', es: 'Pragmático' },
+  'ティキタカ（ポゼッション）': { en: 'Tiki-Taka Possession', es: 'Tiki-Taka (Posesión)' },
+  'ポゼッション主導': { en: 'Possession-Dominant', es: 'Dominio de Posesión' },
+  '堅守速攻（カウンター）': { en: 'Solid Counter-Attack', es: 'Bloque Sólido y Contra' },
+  'ハイブリッドプレッシング': { en: 'Hybrid Pressing', es: 'Presión Híbrida' },
+  '5バック低重心守備': { en: 'Low-Block Back Five', es: 'Defensa de 5 en Bloque Bajo' },
+  'トータルフットボール': { en: 'Total Football', es: 'Fútbol Total' },
+  '攻撃戦術': { en: 'Attacking Tactics', es: 'Táctica Ofensiva' },
+  '守備構築': { en: 'Defensive Organization', es: 'Organización Defensiva' },
+  '若手育成': { en: 'Youth Development', es: 'Desarrollo Juvenil' },
+  '選手マネジメント': { en: 'Man-Management', es: 'Gestión de Vestuario' },
+  '移籍交渉': { en: 'Transfer Negotiation', es: 'Negociación de Mercado' },
   // Fatigue/Condition labels
   '絶好調': { en: 'Peak Form', es: 'Forma Óptima' },
   '好調': { en: 'Good Form', es: 'Buena Forma' },
@@ -261,6 +452,8 @@ const TACTICS_DICT: Record<string, LocalizedTuple> = {
   '絶不調': { en: 'Terrible Form', es: 'Pésima Forma' },
   // Club Targets & Expectations
   'リーグ優勝': { en: 'Win the League Title', es: 'Ganar el Título de Liga' },
+  'チャンピオンズリーグ出場圏': { en: 'Champions League Places', es: 'Puestos de Champions League' },
+  '欧州大会圏内': { en: 'European Competition Places', es: 'Puestos Europeos' },
   '優勝争い・UCL制覇': { en: 'Title Challenge & UCL Glory', es: 'Pelear la Liga y la UCL' },
   '優勝・欧州制覇': { en: 'Domestic Title & European Glory', es: 'Título y Gloria Europea' },
   'UCL優勝': { en: 'Win the UEFA Champions League', es: 'Ganar la UEFA Champions League' },
@@ -269,20 +462,40 @@ const TACTICS_DICT: Record<string, LocalizedTuple> = {
   'ACL出場権獲得': { en: 'Qualify for ACL Elite', es: 'Clasificar a la ACL Elite' },
   '欧州カップ戦出場権': { en: 'European Qualification', es: 'Clasificación Europea' },
   '欧州大会出場権獲得': { en: 'European Competition Spot', es: 'Plaza en Competición Europea' },
+  'カップ戦タイトル': { en: 'Domestic Cup Title', es: 'Título de Copa Nacional' },
   '上位進出': { en: 'Top-Half Finish', es: 'Mitad Superior de la Tabla' },
   'トップハーフ定着': { en: 'Consolidate Top-Half Finish', es: 'Consolidarse en la Parte Alta' },
   'トップハーフ進出': { en: 'Top-Half Finish', es: 'Terminar en la Mitad Superior' },
   '中位定着': { en: 'Mid-Table Stability', es: 'Estabilidad en Media Tabla' },
+  '中位安定': { en: 'Mid-Table Stability', es: 'Estabilidad en Media Tabla' },
+  '中位以上': { en: 'Top-Half / Mid-Table+', es: 'Mitad Superior o Mejor' },
   'J1昇格': { en: 'Promotion to J1 League', es: 'Ascenso a J1 League' },
   'J2昇格': { en: 'Promotion to J2 League', es: 'Ascenso a J2 League' },
   '昇格争い': { en: 'Promotion Push', es: 'Lucha por el Ascenso' },
+  '昇格プレーオフ進出': { en: 'Reach Promotion Play-offs', es: 'Jugar Play-off de Ascenso' },
+  'プレーオフ進出': { en: 'Play-off Qualification', es: 'Clasificar a Play-offs' },
+  '自動昇格必須': { en: 'Automatic Promotion Mandatory', es: 'Ascenso Directo Obligatorio' },
   '1部昇格': { en: 'League Promotion', es: 'Ascenso de Categoría' },
   'J1残留': { en: 'Avoid Relegation (J1)', es: 'Mantener la Categoría (J1)' },
   '残留': { en: 'Avoid Relegation', es: 'Permanencia en la Categoría' },
-  'リーグ残留': { en: 'Avoid Relegation', es: 'Salvación en la Liga' }
+  'リーグ残留': { en: 'Avoid Relegation', es: 'Salvación en la Liga' },
+  '極めて高い（タイトル必須）': { en: 'Extreme (Trophies Mandatory)', es: 'Máxima (Títulos Obligatorios)' },
+  '高い（上位争い）': { en: 'High (Top-End Contender)', es: 'Alta (Pelea en la Cima)' },
+  '現実的（堅実な戦い）': { en: 'Realistic (Steady Progress)', es: 'Realista (Campaña Sólida)' },
+  '残留最優先': { en: 'Survival Above All', es: 'Permanencia Prioritaria' }
 };
 
 const INJURY_DICT: Record<string, LocalizedTuple> = {
+  '足首の軽い捻挫': { en: 'Minor Ankle Sprain', es: 'Esguince Leve de Tobillo' },
+  '打撲 (軽度)': { en: 'Minor Bruise', es: 'Contusión Leve' },
+  'ふくらはぎの張り': { en: 'Calf Tightness', es: 'Sobrecarga en el Gemelo' },
+  '内転筋の違和感': { en: 'Adductor Discomfort', es: 'Molestia en el Aductor' },
+  '足首捻挫 (軽度)': { en: 'Mild Ankle Sprain', es: 'Esguince de Tobillo Leve' },
+  'ハムストリング肉離れ (軽度)': { en: 'Mild Hamstring Strain', es: 'Distensión Leve de Isquiotibiales' },
+  '大腿四頭筋肉離れ (軽度)': { en: 'Mild Quadriceps Strain', es: 'Distensión Leve de Cuádriceps' },
+  '肩鎖関節脱臼 (軽度)': { en: 'Mild AC Joint Sprain', es: 'Luxación Acromioclavicular Leve' },
+  '膝内側側副靭帯損傷': { en: 'Knee MCL Injury', es: 'Lesión de Ligamento Colateral Medial' },
+  '中足骨骨折': { en: 'Metatarsal Fracture', es: 'Fractura de Metatarsiano' },
   'ハムストリング負傷': { en: 'Hamstring Injury', es: 'Lesión de Isquiotibiales' },
   '足首捻挫': { en: 'Ankle Sprain', es: 'Esguince de Tobillo' },
   '大腿四頭筋打撲': { en: 'Quadriceps Bruise', es: 'Contusión en el Cuádriceps' },
@@ -371,7 +584,36 @@ const SNS_PERSONA_DICT: Record<string, LocalizedTuple> = {
   '若手育成派': { en: 'Youth Advocate', es: 'Defensor de la Cantera' },
   'ライバルクラブファン': { en: 'Rival Fan', es: 'Aficionado Rival' },
   '中立ファン': { en: 'Neutral Fan', es: 'Aficionado Neutral' },
-  '皮肉・ジョーク枠': { en: 'Witty Banter', es: 'Humor Irónico' }
+  '皮肉・ジョーク枠': { en: 'Witty Banter', es: 'Humor Irónico' },
+  '古参批判派': { en: 'Veteran Critic', es: 'Crítico Veterano' },
+  '経営アナリスト': { en: 'Business Analyst', es: 'Analista Económico' },
+  '既存重視・慎重派': { en: 'Squad Continuity Fan', es: 'Defensor del Núcleo' },
+  '中立ウォッチャー': { en: 'Neutral Observer', es: 'Observador Neutral' },
+  '若手推し': { en: 'Youth Backer', es: 'Pro Cantera' },
+  '番記者・観測': { en: 'Beat Correspondent', es: 'Cronista Local' },
+  '戦術オタク': { en: 'Tactics Nerd', es: 'Freak Táctico' },
+  'ネタ・皮肉枠': { en: 'Banter Account', es: 'Cuenta de Humor' },
+  '積極補強派': { en: 'Signing Advocate', es: 'Pro Fichajes' },
+  '中立・市場通': { en: 'Neutral Insider', es: 'Analista Neutral' },
+  '現実的擁護派': { en: 'Pragmatic Supporter', es: 'Defensor Pragmático' },
+  'クラブウォッチャー': { en: 'Club Insider', es: 'Observador del Club' },
+  '戦術研究家': { en: 'Tactical Theorist', es: 'Estudioso Táctico' },
+  '移籍推進派': { en: 'Pro-Transfer Fan', es: 'Pro Fichajes' },
+  'ライバルサポ': { en: 'Rival Supporter', es: 'Aficionado Rival' },
+  'フロント監視派': { en: 'Board Watchdog', es: 'Vigilante Directiva' },
+  'パブ常連皮肉屋': { en: 'Pub Pundit', es: 'Irónico de Bar' },
+  '他クラブサポ': { en: 'Opposition Fan', es: 'Afición Rival' },
+  '市場分析家': { en: 'Market Analyst', es: 'Analista de Mercado' },
+  '生え抜き応援': { en: 'Homegrown Backer', es: 'Apoyo Cantera' },
+  '熱狂的ファン': { en: 'Diehard Fan', es: 'Hincha Ferviente' },
+  '現地サポ': { en: 'Matchgoing Fan', es: 'Afición Local' },
+  '情報検証派': { en: 'Fact-Checker', es: 'Verificador' },
+  'データ分析ファン': { en: 'Data-Driven Fan', es: 'Fan de Datos' },
+  'データ派': { en: 'Metrics Analyst', es: 'Analista de Datos' },
+  '結果重視サポ': { en: 'Results-First Fan', es: 'Exigente' },
+  '給与規律派': { en: 'Wage Discipline Fan', es: 'Control Salarial' },
+  '監督支持サポ': { en: 'Manager Backer', es: 'Fiel al Técnico' },
+  '戦術アナリスト': { en: 'Tactical Analyst', es: 'Analista Táctico' }
 };
 
 const BRACKET_TAG_DICT: Record<string, LocalizedTuple> = {
@@ -455,7 +697,32 @@ const BRACKET_TAG_DICT: Record<string, LocalizedTuple> = {
   '記者会見': { en: 'PRESS CONFERENCE', es: 'RUEDA DE PRENSA' },
   '現地報道': { en: 'LOCAL REPORT', es: 'PRENSA LOCAL' },
   '戦術の波紋': { en: 'TACTICAL FALLOUT', es: 'POLÉMICA TÁCTICA' },
-  '注目対決': { en: 'KEY CLASH', es: 'DUELO CLAVE' }
+  '注目対決': { en: 'KEY CLASH', es: 'DUELO CLAVE' },
+  '監督取材': { en: 'MANAGER INTERVIEW', es: 'ENTREVISTA AL TÉCNICO' },
+  '獲得オファー到来': { en: 'OFFER RECEIVED', es: 'OFERTA RECIBIDA' },
+  '移籍市場特集': { en: 'TRANSFER SPECIAL', es: 'ESPECIAL DE MERCADO' },
+  '2026/27シーズン開幕': { en: '2026/27 SEASON KICKOFF', es: 'INICIO TEMPORADA 2026/27' },
+  '特別支出': { en: 'SPECIAL EXPENDITURE', es: 'GASTO EXTRAORDINARIO' },
+  '今季至上命題': { en: 'THIS SEASON MANDATE', es: 'OBJETIVO PRIORITARIO' },
+  '2年目': { en: 'YEAR 2', es: 'AÑO 2' },
+  '2〜3年以内': { en: 'YEARS 2–3', es: 'AÑOS 2–3' },
+  '3〜5年後': { en: 'YEARS 3–5', es: 'AÑOS 3–5' },
+  '4〜5年後': { en: 'YEARS 4–5', es: 'AÑOS 4–5' },
+  'GK配置制限': { en: 'GK SLOT RULE', es: 'REGLA DE PORTERO' },
+  '負傷警告': { en: 'INJURY WARNING', es: 'AVISO DE LESIÓN' },
+  '指揮官の信念': { en: 'MANAGER STANCE', es: 'POSTURA DEL TÉCNICO' },
+  '奇策の予兆': { en: 'TACTICAL SURPRISE', es: 'SORPRESA TÁCTICA' },
+  '緊急支援': { en: 'EMERGENCY SUPPORT', es: 'APOYO DE EMERGENCIA' },
+  '財政支援': { en: 'FINANCIAL RELIEF', es: 'AYUDA FINANCIERA' },
+  'インフラ投資': { en: 'INFRASTRUCTURE INVESTMENT', es: 'INVERSIÓN INFRAESTRUCTURA' },
+  '指揮官の品格': { en: 'MANAGER POISE', es: 'TEMPLE DEL TÉCNICO' },
+  '闘志剥き出し': { en: 'FIERY RESPONSE', es: 'RESPUESTA CON CARÁCTER' },
+  '堅実経営': { en: 'PRUDENT MANAGEMENT', es: 'GESTIÓN SÓLIDA' },
+  '揺るがぬ哲学': { en: 'UNWAVERING PHILOSOPHY', es: 'FILOSOFÍA INTACTA' },
+  '正式監督オファー': { en: 'OFFICIAL MANAGER OFFER', es: 'OFERTA OFICIAL DE TÉCNICO' },
+  '未確認・U21': { en: 'UNSCOUTED · U21', es: 'SIN OTEAR · SUB-21' },
+  '未確認・注目株': { en: 'UNSCOUTED · PROSPECT', es: 'SIN OTEAR · PROMESA' },
+  '未確認': { en: 'UNSCOUTED', es: 'SIN OTEAR' }
 };
 
 const EXACT_TEXT_DICT: Record<string, LocalizedTuple> = {
@@ -526,28 +793,51 @@ const EXACT_TEXT_DICT: Record<string, LocalizedTuple> = {
   '慎重な姿勢を示す（適性とコストを見極め中）': { en: 'Take a cautious stance on cost and fit', es: 'Mostrar cautela sobre coste y encaje' },
   '相手クラブへの敬意を表し明言を避ける': { en: 'Show respect to current club and decline comment', es: 'Mostrar respeto al club dueño sin dar pistas' },
   '現有戦力への信頼を強調し噂を否定する': { en: 'Back current squad and dismiss rumors', es: 'Respaldar a la plantilla actual y negar rumores' },
-  // NT interview common answers
-  '戦術適合とコンディションを最優先した': { en: 'Prioritized tactical fit and peak fitness', es: 'Se priorizó el encaje táctico y estado físico' }
+  // NT interview & FIFA expectations
+  '戦術適合とコンディションを最優先した': { en: 'Prioritized tactical fit and peak fitness', es: 'Se priorizó el encaje táctico y estado físico' },
+  '非常に高い': { en: 'Very High', es: 'Muy Alta' },
+  '誤報の可能性が高い': { en: 'Likely False', es: 'Probable Rumor Falso' },
+  'クラブ間合意': { en: 'Clubs Agreed', es: 'Acuerdo entre Clubes' },
+  '個人条件合意': { en: 'Personal Terms Agreed', es: 'Acuerdo con el Jugador' },
+  'レンタル個人合意': { en: 'Loan Terms Agreed', es: 'Acuerdo de Cesión' },
+  'ワールドカップ優勝': { en: 'Win the World Cup', es: 'Ganar el Mundial' },
+  'ワールドカップベスト4進出': { en: 'World Cup Semi-Finals', es: 'Semifinales del Mundial' },
+  'ワールドカップベスト8進出': { en: 'World Cup Quarter-Finals', es: 'Cuartos del Mundial' },
+  'ワールドカップ決勝T進出': { en: 'World Cup Knockout Stage', es: 'Octavos del Mundial' },
+  'ワールドカップベスト16進出': { en: 'World Cup Round of 16', es: 'Octavos del Mundial' },
+  'ワールドカップ出場権獲得': { en: 'World Cup Qualification', es: 'Clasificar al Mundial' },
+  'EURO優勝': { en: 'Win UEFA Euro', es: 'Ganar la Eurocopa' },
+  'EUROベスト4進出': { en: 'UEFA Euro Semi-Finals', es: 'Semifinales de Eurocopa' },
+  'コパ・アメリカ優勝': { en: 'Win Copa América', es: 'Ganar la Copa América' },
+  'アジアカップ優勝': { en: 'Win AFC Asian Cup', es: 'Ganar la Copa Asiática' },
+  'AFCON優勝': { en: 'Win AFCON', es: 'Ganar la Copa Africana' },
+  '国際親善試合・育成強化': { en: 'Friendlies & Development', es: 'Amistosos y Desarrollo' },
+  '本職': { en: 'Natural Position', es: 'Posición Natural' },
+  'サブ適性': { en: 'Secondary Role', es: 'Posición Secundaria' },
+  '過去の経験ポジション': { en: 'Prior Experience', es: 'Experiencia Previa' },
+  '類似・起用可能': { en: 'Compatible Role', es: 'Rol Compatible' }
 };
 
 function hasJapanese(str: string): boolean {
-  return /[\u3040-\u30ff\u4e00-\u9faf]/.test(str);
+  return /[\u3040-\u30ff\u4e00-\u9faf\uf900-\ufaff]/.test(str);
 }
 
 export function localizeCompetitionName(name: string, lang: Language): string {
-  if (!name || lang === 'ja') return name;
+  if (!name) return name;
+  if (SLUG_COMPETITION_DICT[name]) return SLUG_COMPETITION_DICT[name][lang];
+  if (lang === 'ja') return name;
   if (COMPETITION_DICT[name]) return COMPETITION_DICT[name][lang];
   let out = name;
   for (const [ja, loc] of Object.entries(COMPETITION_DICT)) {
     if (out.includes(ja)) out = out.split(ja).join(loc[lang]);
   }
-  return out;
+  return hasJapanese(out) ? localizeDynamicText(out, lang) : out;
 }
 
 export function localizeNationality(nat: string, lang: Language): string {
   if (!nat || lang === 'ja') return nat;
   if (NATIONALITY_DICT[nat]) return NATIONALITY_DICT[nat][lang];
-  return nat;
+  return hasJapanese(nat) ? localizeDynamicText(nat, lang) : nat;
 }
 
 export function localizePlaystyle(style: string, lang: Language): string {
@@ -573,6 +863,21 @@ export function localizeNewsCategory(cat: string, lang: Language): string {
   const key = cat.toLowerCase();
   if (NEWS_CATEGORY_DICT[key]) return NEWS_CATEGORY_DICT[key][lang];
   return cat;
+}
+
+export function localizeClubName(name: string, lang: Language): string {
+  if (!name || lang === 'ja') return name;
+  return romanizeKnownJapaneseEntities(name);
+}
+
+export function localizePlayerName(name: string, lang: Language): string {
+  if (!name || lang === 'ja') return name;
+  if (name.includes('未確認')) {
+    return name
+      .replace(/未確認/g, lang === 'en' ? 'Unscouted' : 'Sin otear')
+      .replace(/・/g, ' · ');
+  }
+  return romanizeKnownJapaneseEntities(name);
 }
 
 // ============================================================================
@@ -868,6 +1173,7 @@ const WORD_FALLBACK_DICT: Array<[string, string, string]> = [
   ['開始', 'Start', 'Inicio'],
   ['終了', 'End', 'Fin'],
   ['続行', 'Continue', 'Continúa'],
+  ['未確認', 'Unscouted', 'Sin otear'],
   ['未定', 'TBD', 'Por definir'],
   ['なし', 'None', 'Ninguno'],
   ['不明', 'Unknown', 'Desconocido']
@@ -887,6 +1193,12 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
   if (SNS_PERSONA_DICT[text]) return SNS_PERSONA_DICT[text][lang];
 
   if (!hasJapanese(text)) return text;
+
+  // 0. Exact full-string engine prose match BEFORE stripping 【...】 tags
+  const exactProse = translateExactEngineProse(text, lang);
+  if (exactProse) {
+    return cleanSpacing(exactProse);
+  }
 
   // 1. Extract leading bracket tag 【...】 so sentence regexes can match cleanly from ^
   let prefixTag = '';
@@ -913,63 +1225,103 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
     return `[${localizeDynamicText(trimmed, lang)}] `;
   });
 
-  // 2. Full-sentence structured regexes BEFORE partial replacements
+  // 1b. Standalone player / club name shortcut (e.g. "オリオール・ロメウ (Oriol Romeu)", "マリウス・ホイブラーテン", "ヴィッセル神戸")
+  if (looksLikeStandaloneJpName(text)) {
+    return cleanSpacing(prefixTag + romanizeKnownJapaneseEntities(text));
+  }
+
+  // 2. Delegate rich engine prose BEFORE club-word/paren substitution so full-sentence templates match cleanly
+  text = translateEngineProse(text, lang);
+  if (!hasJapanese(text)) {
+    return cleanSpacing(prefixTag + text);
+  }
+
+  text = romanizeClubsAndBilingualNames(text);
+  if (!hasJapanese(text)) {
+    return cleanSpacing(prefixTag + text);
+  }
+
+  // 3. Full-sentence structured regexes BEFORE partial replacements
   // Transfers (Permanent / Rival / Free Agent / Loan / Dev Loan / Buy Option / Pending / Loan Return / Offer)
   text = text.replace(
     /^(.+?)が(?:宿敵)?([^へ\s][^へ]*?)へ(?:完全移籍|電撃加入)！移籍金(€[0-9.]+M).*/,
-    (_m, pName, club, fee) =>
-      lang === 'en'
-        ? `${pName.trim()} completes permanent transfer to ${club.trim()} for ${fee}!`
-        : `¡${pName.trim()} ficha de forma definitiva por ${club.trim()} por ${fee}!`
+    (_m, pName, club, fee) => {
+      const pn = romanizeKnownJapaneseEntities(pName.trim());
+      const cl = romanizeKnownJapaneseEntities(club.trim());
+      return lang === 'en'
+        ? `${pn} completes permanent transfer to ${cl} for ${fee}!`
+        : `¡${pn} ficha de forma definitiva por ${cl} por ${fee}!`;
+    }
   );
   text = text.replace(
     /^(.+?)が([^へ]+?)へ1年間のレンタル移籍で合意.*/,
-    (_m, pName, club) =>
-      lang === 'en'
-        ? `${pName.trim()} agrees to join ${club.trim()} on a 1-year loan deal.`
-        : `${pName.trim()} acuerda su cesión por una temporada al ${club.trim()}.`
+    (_m, pName, club) => {
+      const pn = romanizeKnownJapaneseEntities(pName.trim());
+      const cl = romanizeKnownJapaneseEntities(club.trim());
+      return lang === 'en'
+        ? `${pn} agrees to join ${cl} on a 1-year loan deal.`
+        : `${pn} acuerda su cesión por una temporada al ${cl}.`;
+    }
   );
   text = text.replace(
     /^(?:若手有望株)?(.+?)が([^へ]+?)へ期限付き移籍加入！.*/,
-    (_m, pName, club) =>
-      lang === 'en'
-        ? `${pName.trim()} joins ${club.trim()} on loan!`
-        : `¡${pName.trim()} se une cedido al ${club.trim()}!`
+    (_m, pName, club) => {
+      const pn = romanizeKnownJapaneseEntities(pName.trim());
+      const cl = romanizeKnownJapaneseEntities(club.trim());
+      return lang === 'en'
+        ? `${pn} joins ${cl} on loan!`
+        : `¡${pn} se une cedido al ${cl}!`;
+    }
   );
   text = text.replace(
     /^(.+?)が([^へ]+?)へ加入！買取OP\s*(€[0-9.]+M).*/,
-    (_m, pName, club, fee) =>
-      lang === 'en'
-        ? `${pName.trim()} joins ${club.trim()} on loan with a ${fee} buy option!`
-        : `¡${pName.trim()} llega al ${club.trim()} con opción de compra de ${fee}!`
+    (_m, pName, club, fee) => {
+      const pn = romanizeKnownJapaneseEntities(pName.trim());
+      const cl = romanizeKnownJapaneseEntities(club.trim());
+      return lang === 'en'
+        ? `${pn} joins ${cl} on loan with a ${fee} buy option!`
+        : `¡${pn} llega al ${cl} con opción de compra de ${fee}!`;
+    }
   );
   text = text.replace(
     /^(.+?)が世界的名手(.+?)と契約！移籍金ゼロ.*/,
-    (_m, club, pName) =>
-      lang === 'en'
-        ? `${club.trim()} sign free agent superstar ${pName.trim()} on a €0 deal!`
-        : `¡${club.trim()} ficha libre a la estrella ${pName.trim()} a coste cero!`
+    (_m, club, pName) => {
+      const cl = romanizeKnownJapaneseEntities(club.trim());
+      const pn = romanizeKnownJapaneseEntities(pName.trim());
+      return lang === 'en'
+        ? `${cl} sign free agent superstar ${pn} on a €0 deal!`
+        : `¡${cl} ficha libre a la estrella ${pn} a coste cero!`;
+    }
   );
   text = text.replace(
     /^(.+?)から(.+?)への獲得打診が到着！.*/,
-    (_m, buyer, player) =>
-      lang === 'en'
-        ? `Transfer bid received from ${buyer.trim()} for ${player.trim()}!`
-        : `¡Llegó una oferta de ${buyer.trim()} por ${player.trim()}!`
+    (_m, buyer, player) => {
+      const by = romanizeKnownJapaneseEntities(buyer.trim());
+      const pl = romanizeKnownJapaneseEntities(player.trim());
+      return lang === 'en'
+        ? `Transfer bid received from ${by} for ${pl}!`
+        : `¡Llegó una oferta de ${by} por ${pl}!`;
+    }
   );
   text = text.replace(
     /^(.+?)が期限付き移籍期間満了に伴い(.+?)へ復帰.*/,
-    (_m, player, club) =>
-      lang === 'en'
-        ? `${player.trim()} returns to ${club.trim()} following loan expiration.`
-        : `${player.trim()} regresa al ${club.trim()} tras finalizar su cesión.`
+    (_m, player, club) => {
+      const pl = romanizeKnownJapaneseEntities(player.trim());
+      const cl = romanizeKnownJapaneseEntities(club.trim());
+      return lang === 'en'
+        ? `${pl} returns to ${cl} following loan expiration.`
+        : `${pl} regresa al ${cl} tras finalizar su cesión.`;
+    }
   );
   text = text.replace(
     /^内定の(.+?)が(.+?)へ合流！.*/,
-    (_m, player, club) =>
-      lang === 'en'
-        ? `Pre-agreed signing ${player.trim()} officially links up with ${club.trim()}!`
-        : `¡El fichaje acordado ${player.trim()} se incorpora al ${club.trim()}!`
+    (_m, player, club) => {
+      const pl = romanizeKnownJapaneseEntities(player.trim());
+      const cl = romanizeKnownJapaneseEntities(club.trim());
+      return lang === 'en'
+        ? `Pre-agreed signing ${pl} officially links up with ${cl}!`
+        : `¡El fichaje acordado ${pl} se incorpora al ${cl}!`;
+    }
   );
   text = text.replace(
     /^移籍市場閉幕まで残り(\d+)時間！.*/,
@@ -1182,15 +1534,15 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
     /^出場機会の少ない選手[（(](.+?)ら?[）)]の売却・移籍リスト登録を相談する$/,
     (_m, pName) =>
       lang === 'en'
-        ? `Discuss selling or transfer-listing fringe players (e.g. ${pName.replace(/ら$/, '').trim()})`
-        : `Analizar venta o lista de transferibles para suplentes (ej. ${pName.replace(/ら$/, '').trim()})`
+        ? `Discuss selling or transfer-listing fringe players (e.g. ${romanizeKnownJapaneseEntities(pName.replace(/ら$/, '').trim())})`
+        : `Analizar venta o lista de transferibles para suplentes (ej. ${romanizeKnownJapaneseEntities(pName.replace(/ら$/, '').trim())})`
   );
   text = text.replace(
     /^若手[（(](.+?)[）)]のレンタル移籍による武者修行を提案する$/,
     (_m, pName) =>
       lang === 'en'
-        ? `Propose loan move for youth talent ${pName.trim()}`
-        : `Proponer cesión para el joven ${pName.trim()}`
+        ? `Propose loan move for youth talent ${romanizeKnownJapaneseEntities(pName.trim())}`
+        : `Proponer cesión para el joven ${romanizeKnownJapaneseEntities(pName.trim())}`
   );
 
   // Match result headline/body: e.g. "...が行われ、Arsenal vs Chelseaは 2 - 1 で決着しました。"
@@ -1202,28 +1554,40 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
         : `En ${localizeCompetitionName(comp.trim(), 'es')}, ${home.trim()} vs ${away.trim()} terminó ${hs}-${as}.`
   );
 
-  // Return from injury notification
+  // Return from injury notification & headline
+  text = text.replace(
+    /^(.+?)が怪我から復帰$/,
+    (_m, pName) => {
+      const pn = romanizeKnownJapaneseEntities(pName.trim());
+      return lang === 'en' ? `${pn} Returns from Injury` : `${pn} Recibe el Alta Médica`;
+    }
+  );
   text = text.replace(
     /^(.+?)が怪我から順調に回復し、全体練習に完全合流しました。.*$/,
-    (_m, pName) =>
-      lang === 'en'
-        ? `${pName.trim()} has recovered smoothly from injury and returned to full squad training. Available for upcoming official fixtures.`
-        : `${pName.trim()} se recuperó favorablemente de su lesión y volvió a entrenar con el grupo. Ya está disponible para próximos partidos.`
+    (_m, pName) => {
+      const pn = romanizeKnownJapaneseEntities(pName.trim());
+      return lang === 'en'
+        ? `${pn} has recovered smoothly from injury and returned to full squad training. Available for upcoming official fixtures.`
+        : `${pn} se recuperó favorablemente de su lesión y volvió a entrenar con el grupo. Ya está disponible para próximos partidos.`;
+    }
   );
 
   // Injury body
   text = text.replace(
     /チームに痛手。(.+?)が本日のトレーニング中に負傷。.*?全治約(\d+)日[（(]復帰予定:\s*([^）)]+)[）)].*/,
-    (_m, pName, days, retDate) =>
-      lang === 'en'
-        ? `Medical setback: ${pName.trim()} sustained an injury in today's training session. Initial medical assessment estimates ~${days} days out (expected return: ${retDate.trim()}).`
-        : `Baja médica: ${pName.trim()} se lesionó en el entrenamiento de hoy. El diagnóstico inicial estima ~${days} días de baja (regreso previsto: ${retDate.trim()}).`
+    (_m, pName, days, retDate) => {
+      const pn = romanizeKnownJapaneseEntities(pName.trim());
+      return lang === 'en'
+        ? `Medical setback: ${pn} sustained an injury in today's training session. Initial medical assessment estimates ~${days} days out (expected return: ${retDate.trim()}).`
+        : `Baja médica: ${pn} se lesionó en el entrenamiento de hoy. El diagnóstico inicial estima ~${days} días de baja (regreso previsto: ${retDate.trim()}).`;
+    }
   );
 
   // Match goal description
   text = text.replace(
     /^(.+?)（([^）]+)）が(.+?)！/,
-    (_m, pName, clubName, tail) => `${pName.trim()} (${clubName.trim()}) ${localizeDynamicText(tail, lang)}`
+    (_m, pName, clubName, tail) =>
+      `${romanizeKnownJapaneseEntities(pName.trim())} (${romanizeKnownJapaneseEntities(clubName.trim())}) ${localizeDynamicText(tail, lang)}`
   );
 
   // Time offsets in SNS comments: e.g. 12分後, 会見15分後, 2時間後
@@ -1251,7 +1615,7 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
   text = text.replace(/(\d+)年/g, (_m, n) => `${n}`);
 
   if (!hasJapanese(text)) {
-    return cleanSpacing(text);
+    return cleanSpacing(prefixTag + text);
   }
 
   // 3. Apply all dictionaries
@@ -1271,7 +1635,10 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
     if (text.includes(ja)) text = text.split(ja).join(loc[lang]);
   }
   for (const [ja, loc] of Object.entries(NATIONALITY_DICT)) {
-    if (text.includes(ja)) text = text.split(ja).join(loc[lang]);
+    if (text.includes(ja)) {
+      const escaped = ja.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      text = text.replace(new RegExp(`(?<![\\u30a0-\\u30ffー])${escaped}(?![\\u30a0-\\u30ffー])`, 'g'), loc[lang]);
+    }
   }
 
   for (const [ja, en, es] of PHRASE_REPLACEMENTS) {
@@ -1308,7 +1675,7 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
     .replace(/！/g, '!')
     .replace(/→/g, ' -> ');
 
-  // 5. Clean residual particles & common connectors/suffixes
+  // 5. Final cleanup & J-League club / Japanese player name romanization
   if (hasJapanese(text)) {
     text = text
       .replace(/について/g, lang === 'en' ? ' regarding ' : ' sobre ')
@@ -1336,8 +1703,9 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
       .replace(/しています/g, lang === 'en' ? ' ongoing' : ' en curso')
       .replace(/されました/g, lang === 'en' ? ' finalized' : ' finalizado')
       .replace(/氏/g, '')
-      .replace(/([A-Za-z0-9\])])(は|が|を|に|で|へ|と|も|の)([A-Za-z0-9\[("])/g, '$1 $3')
-      .replace(/[\u3040-\u309f]+/g, ' ');
+      .replace(/([A-Za-z0-9\])])(は|が|を|に|で|へ|と|も|の)([A-Za-z0-9\[("])/g, '$1 $3');
+
+    text = romanizeClubsAndBilingualNames(text);
   }
 
   return cleanSpacing(prefixTag + text);
@@ -1345,6 +1713,9 @@ export function localizeDynamicText(raw: string | undefined | null, lang: Langua
 
 function cleanSpacing(str: string): string {
   return str
+    .replace(/・/g, ' · ')
+    .replace(/（/g, ' (')
+    .replace(/）/g, ') ')
     .replace(/\s{2,}/g, ' ')
     .replace(/\s+([,.:;!?])/g, '$1')
     .replace(/\(\s+/g, '(')

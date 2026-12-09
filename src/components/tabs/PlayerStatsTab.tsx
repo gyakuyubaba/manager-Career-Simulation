@@ -6,6 +6,7 @@ import {
   ExternalLink, X, TrendingUp, AlertTriangle
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
+import { matchesPlayerSearch } from '../../utils/entitySearch';
 import { AbstractPlayerAvatar, PositionPictogram } from '../common/FootballVisuals';
 
 interface Props {
@@ -449,13 +450,10 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
           return false;
         }
 
-        // Search query
+        // Multilingual search query
         if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase().trim();
-          const matchesName = p.name.toLowerCase().includes(q);
-          const matchesClub = club.name.toLowerCase().includes(q) || club.shortName?.toLowerCase().includes(q);
-          const matchesParentClub = p.parentClubId && state.clubs[p.parentClubId]?.name.toLowerCase().includes(q);
-          return matchesName || matchesClub || matchesParentClub;
+          const parentClubName = p.parentClubId ? state.clubs[p.parentClubId]?.name : undefined;
+          return matchesPlayerSearch(searchQuery, p, club, [parentClubName]);
         }
 
         return true;

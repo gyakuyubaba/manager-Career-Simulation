@@ -12,37 +12,15 @@
 
 import {
   GameWorldState,
-  Club,
-  Player,
-  LeagueKey,
-  StandingsRow,
-  DEFAULT_DIFFICULTY_SETTINGS,
   DifficultySettings,
   GameSettings,
   DEFAULT_GAME_SETTINGS
 } from '../types/game';
-import { ALL_CLUBS, ENABLE_J_LEAGUE } from '../data/clubsData';
-import { J1_20_CLUBS, J2_20_CLUBS, J3_20_CLUBS } from '../data/jLeagueData';
-import { ALL_EUROPEAN_2ND_DIVISION_CLUBS } from '../data/europeanSecondDivisionClubs';
-import { ALL_NEW_4_LEAGUES_CLUBS } from '../data/europeanNewLeaguesData';
-import { FREE_AGENT_SUPERSTARS } from '../data/freeAgentsData';
-import { calculatePlayerPositionProficiency } from '../data/playerPositionsHelper';
-import { buildCompletePlayersRegistry, populateClubsWithDefaultSquads, getDefaultTacticsForClub } from '../data/squadPopulator';
-import { generateRandomYouthAcademy } from '../data/youthGenerator';
-import { REPAIR_SAVE_DATA_INTEGRITY, extractNameMatchTokens } from './dataValidator';
-import { rebuildStandingsFromMatchResults, determineMatchOutcome, validateAndRepairSeasonSchedule } from './dateEngine';
-import { initializePlayerSkills } from './skillEngine';
-import { normalizeAllPlayerMarketValues, syncPlayerGkAttributes } from './valuationEngine';
-import { rebalanceExistingSaveClubBudgets } from './clubBudgetEngine';
+import { REPAIR_SAVE_DATA_INTEGRITY } from './dataValidator';
+import { validateAndRepairSeasonSchedule } from './dateEngine';
 import { ensureSmartphoneState } from './smartphoneEngine';
-import { generatePreSeasonInvitations } from './preSeasonEngine';
-import { GROUP_B_TOURNAMENT_CLUBS, resolveEuropeanParticipantIds } from '../data/europeanCompetitionClubs2026';
-import { injectGroupBRostersIntoRegistry } from '../data/europeanGroupBRosters2026';
 import { ensureNationalWorldState } from './nationalTeamEngine';
-import { ensurePlayerStaminaProfile, normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
 import { getSavedLanguage } from '../i18n/translations';
-
-import { deduplicateClubShirtNumbers } from '../data/official2026_27RosterPatch';
 
 export const CURRENT_SCHEMA_VERSION = 13;
 export const CURRENT_ROSTER_DATA_VERSION = '2026_27_V10_VERIFIED_2026_12';
@@ -371,319 +349,6 @@ async function deleteEnvelopeFromIDB(id: string): Promise<void> {
   }
 }
 
-/**
- * Safe Migration: Upgrades any legacy or older schema state to CURRENT_SCHEMA_VERSION.
- * NEVER destroys career trophies, matches, tactics, or records!
- */
-export function migrateGameState(state: GameWorldState, oldVersion: number = 1): GameWorldState {
-  let migrated = { ...state };
-
-  // 1. Ensure youth academy has realistic prospects
-  if (!migrated.youthAcademy || migrated.youthAcademy.length < 5) {
-    const clubCountry = migrated.userClubId && migrated.clubs[migrated.userClubId] 
-      ? migrated.clubs[migrated.userClubId].country 
-      : '日本';
-    migrated.youthAcademy = generateRandomYouthAcademy(clubCountry, 6);
-  }
-
-  // 2. Auto-repair fixtures outcome and standings from authoritative match records (Section 6)
-  if (migrated.fixtures && Array.isArray(migrated.fixtures)) {
-    migrated.fixtures.forEach(f => {
-      if (f.status === 'finished' && f.homeScore !== undefined && f.awayScore !== undefined) {
-        if (!f.winnerClubId || !f.resultType) {
-          const outcome = determineMatchOutcome({
-            homeClubId: f.homeClubId,
-            awayClubId: f.awayClubId,
-            homeScore: f.homeScore,
-            awayScore: f.awayScore,
-            penaltyShootout: f.penaltyShootout
-          });
-          f.winnerClubId = outcome.winnerClubId;
-          f.resultType = outcome.resultType;
-        }
-        if (f.isResultApplied === undefined) {
-          f.isResultApplied = true;
-        }
-      }
-    });
-
-    if (migrated.clubs) {
-      migrated.standings = rebuildStandingsFromMatchResults(migrated.fixtures, migrated.clubs, migrated.standings, migrated.season);
-    }
-  }
-
-  // 2.5 Ensure all 12 league standings keys exist without erasing current points
-  if (!migrated.standings) {
-    migrated.standings = {} as any;
-  }
-  const allLeagueKeys: LeagueKey[] = [
-    'premier-league', 'championship',
-    'laliga', 'segunda-division',
-    'bundesliga', '2-bundesliga',
-    'serie-a', 'serie-b',
-    'ligue-1', 'ligue-2',
-    'j1-league', 'j2-league', 'j3-league',
-    'super-lig', 'primeira-liga',
-    'eredivisie', 'pro-league'
-  ];
-
-  // 2.6 Safely ensure newly added European leagues, J3 clubs, & Group B UEFA clubs exist in migrated.clubs
-  if (migrated.clubs) {
-    ALL_NEW_4_LEAGUES_CLUBS.forEach(c => {
-      if (!migrated.clubs[c.id]) {
-        migrated.clubs[c.id] = { ...c, playerIds: [] };
-      }
-    });
-    J3_20_CLUBS.forEach(c => {
-      if (!migrated.clubs[c.id]) {
-        migrated.clubs[c.id] = { ...c, playerIds: [] };
-      }
-    });
-    GROUP_B_TOURNAMENT_CLUBS.forEach(c => {
-      if (!migrated.clubs[c.id]) {
-        migrated.clubs[c.id] = { ...c, playerIds: [] };
-      } else {
-        migrated.clubs[c.id] = {
-          ...migrated.clubs[c.id],
-          isTournamentOnly: true,
-          europeanFixedComp: c.europeanFixedComp,
-          tournamentRatings: c.tournamentRatings
-        };
-      }
-    });
-  }
-  allLeagueKeys.forEach(k => {
-    if (!migrated.standings[k] || migrated.standings[k].length === 0) {
-      const lgClubs = Object.values(migrated.clubs || {}).filter(c => c && c.league === k);
-      migrated.standings[k] = lgClubs.map(c => ({
-        clubId: c.id,
-        clubName: c.name,
-        played: 0,
-        won: 0,
-        drawn: 0,
-        lost: 0,
-        goalsFor: 0,
-        goalsAgainst: 0,
-        goalDiff: 0,
-        points: 0,
-        form: []
-      }));
-    }
-  });
-
-  // 2.7 Schema V13: Inject complete 22-25 player rosters for all 51 European Group B clubs & strip any euro_synth_* placeholders
-  if (migrated.clubs && migrated.players) {
-    const groupBInjected = injectGroupBRostersIntoRegistry(migrated.clubs, migrated.players, { onlyIfMissing: true });
-    migrated.clubs = groupBInjected.clubs;
-    migrated.players = groupBInjected.players;
-  }
-
-  // 3. Ensure domestic & Group B clubs have default tactics if missing, and backfill placementMode on user tactics
-  if (migrated.clubs && migrated.players) {
-    Object.values(migrated.clubs).forEach(club => {
-      if (!club.tactics && (club.playerIds?.length || 0) >= 11) {
-        club.tactics = getDefaultTacticsForClub(club, migrated.players);
-      }
-    });
-  }
-  if (migrated.tactics) {
-    migrated.tactics = {
-      ...migrated.tactics,
-      placementMode: migrated.tactics.placementMode || 'formation',
-      autoSubstitutionEnabled: migrated.tactics.autoSubstitutionEnabled ?? migrated.autoSubstitutionEnabled ?? true
-    };
-  }
-  migrated.autoSubstitutionEnabled = migrated.autoSubstitutionEnabled ?? migrated.tactics?.autoSubstitutionEnabled ?? true;
-  migrated.settings = normalizeGameSettings(migrated.settings, migrated.difficultySettings, migrated.autoSubstitutionEnabled);
-  if (!Array.isArray(migrated.processedInternationalWindowIds)) {
-    migrated.processedInternationalWindowIds = [];
-  }
-  if (migrated.tournaments && migrated.clubs) {
-    const resolvedEuro = resolveEuropeanParticipantIds(migrated.clubs, migrated.europeanQualifications);
-    const compMap = {
-      ucl: resolvedEuro.uclClubIds,
-      uel: resolvedEuro.uelClubIds,
-      uecl: resolvedEuro.ueclClubIds
-    } as const;
-    (['ucl', 'uel', 'uecl'] as const).forEach(comp => {
-      const t = migrated.tournaments![comp];
-      if (t && (!t.participantClubIds || t.participantClubIds.length < 36)) {
-        migrated.tournaments![comp] = {
-          ...t,
-          participantClubIds: compMap[comp]
-        };
-      }
-    });
-  }
-
-  // 4. Ensure difficulty settings exist
-  if (!migrated.difficultySettings) {
-    migrated.difficultySettings = { ...DEFAULT_DIFFICULTY_SETTINGS };
-  }
-
-  // 5. Ensure V6 proficiencies, 80+15 skills, GK detail attributes, clean Free Agent English names, and サニブラウン pace=89
-  if (migrated.players) {
-    const freeAgentNameMap = new Map(FREE_AGENT_SUPERSTARS.map(fa => [fa.id, fa]));
-    Object.entries(migrated.players).forEach(([pId, player]) => {
-      if (!player) return;
-      let nextP = { ...player };
-      const faTemplate = freeAgentNameMap.get(pId);
-      if (faTemplate) {
-        nextP.name = faTemplate.name;
-        nextP.altPositions = faTemplate.altPositions;
-        nextP.positionProficiency = faTemplate.positionProficiency || nextP.positionProficiency;
-      }
-      if (pId === 'JP_J1_000277_A' || nextP.name.includes('サニブラウン')) {
-        nextP.pace = 89;
-      }
-      nextP.playstyle = normalizeCompatiblePlaystyle(nextP.position, nextP.playstyle);
-      if (nextP.isSpecialDesignated) {
-        nextP.isType2Registered = false;
-        nextP.isType2 = false;
-      }
-      nextP.positionProficiency = calculatePlayerPositionProficiency(nextP);
-      nextP = initializePlayerSkills(nextP);
-      nextP = syncPlayerGkAttributes(nextP);
-      if (!nextP.marketValueHistory || nextP.marketValueHistory.length === 0) {
-        nextP.marketValueHistory = [
-          {
-            date: migrated.currentDate || '2026-07-01',
-            value: nextP.marketValue,
-            ovr: nextP.ovr,
-            reason: '引き継ぎデータ基準値'
-          }
-        ];
-      }
-      migrated.players[pId] = nextP;
-    });
-  }
-
-  // 6. Ensure Smartphone Hub state exists cleanly without losing messages/offers
-  migrated.smartphone = ensureSmartphoneState(migrated).smartphone;
-
-  // 7. Normalize inflated market values individually across existing save players (Schema V11 rebalance)
-  if ((oldVersion < 11 || !migrated.marketValueNormalized2026) && migrated.players) {
-    const norm = normalizeAllPlayerMarketValues(
-      migrated.players,
-      migrated.currentDate || '2026-07-01',
-      '市場価値評価システム均衡化'
-    );
-    migrated.players = norm.players;
-    migrated.marketValueNormalized2026 = true;
-  }
-
-  // 8. Safely uplift club transfer budgets for existing saves while preserving surpluses & active deltas (Schema V9)
-  if ((oldVersion < 9 || !migrated.budgetRebalanced2026) && migrated.clubs) {
-    const reb = rebalanceExistingSaveClubBudgets(migrated.clubs);
-    migrated.clubs = reb.clubs;
-    migrated.budgetRebalanced2026 = true;
-  }
-
-  // 9. Preserve preSeasonHistory & interviewHistory and ensure active June/July Summer Tour invitations exist without wiping progress
-  if (!Array.isArray(migrated.preSeasonHistory)) {
-    migrated.preSeasonHistory = [];
-  }
-  if (migrated.interviewHistory && !Array.isArray(migrated.interviewHistory)) {
-    migrated.interviewHistory = [];
-  }
-  const curDate = migrated.currentDate || '2026-07-01';
-  const curYear = parseInt(curDate.slice(0, 4), 10) || 2026;
-  const curMmDd = curDate.slice(5);
-  if (
-    migrated.userClubId &&
-    migrated.clubs?.[migrated.userClubId] &&
-    curMmDd >= '06-25' &&
-    curMmDd <= '07-16' &&
-    !migrated.selectedPreSeason &&
-    (!migrated.preSeasonTournament || migrated.preSeasonTournament.seasonYear !== curYear)
-  ) {
-    const hasCurrentInv =
-      Array.isArray(migrated.preSeasonInvitations) &&
-      migrated.preSeasonInvitations.length > 0 &&
-      migrated.preSeasonInvitations.every(inv => inv.seasonYear === curYear);
-    if (!hasCurrentInv) {
-      migrated.preSeasonInvitations = generatePreSeasonInvitations(
-        migrated.clubs[migrated.userClubId],
-        migrated.clubs,
-        migrated.manager,
-        curYear
-      );
-    }
-  }
-
-  // 10. Schema V12: Preserve & normalize expanded SNS posts, transfer rumors, and transfer interviews without altering saves
-  if (!Array.isArray(migrated.transferRumors)) {
-    migrated.transferRumors = [];
-  }
-  if (!Array.isArray(migrated.transferInterviews)) {
-    migrated.transferInterviews = [];
-  }
-  if (!Array.isArray(migrated.emittedTransferNewsKeys)) {
-    migrated.emittedTransferNewsKeys = [];
-  }
-  if (migrated.smartphone && Array.isArray(migrated.smartphone.newsFeed)) {
-    migrated.smartphone = {
-      ...migrated.smartphone,
-      newsFeed: migrated.smartphone.newsFeed.map((post: any) => ({
-        ...post,
-        comments: Array.isArray(post.comments)
-          ? post.comments.map((cmt: any, idx: number) => ({
-              ...cmt,
-              avatar: cmt.avatar || { emoji: '💬', bgClass: 'bg-slate-700/40 text-slate-300' },
-              reposts: typeof cmt.reposts === 'number' ? cmt.reposts : Math.max(1, Math.round((cmt.likes || 10) * 0.14)),
-              postedAt: cmt.postedAt || `${(idx + 1) * 7}分後`
-            }))
-          : []
-      }))
-    };
-  }
-
-  // 11. Schema V13: Normalize suspension idempotency fields, position proficiency progress, extended match rating stats, and National Team Career world state
-  if (migrated.players) {
-    Object.entries(migrated.players).forEach(([pId, player]) => {
-      if (!player) return;
-      const prevSusp = player.suspension || { isSuspended: false, matchesRemaining: 0 };
-      const nextCompSusp = { ...(prevSusp.competitionSuspensions || {}) };
-      if (prevSusp.isSuspended && prevSusp.matchesRemaining > 0 && prevSusp.competitionCategory) {
-        if ((nextCompSusp[prevSusp.competitionCategory] || 0) === 0) {
-          nextCompSusp[prevSusp.competitionCategory] = prevSusp.matchesRemaining;
-        }
-      }
-      const prevStats = player.stats || {
-        appearances: 0,
-        starts: 0,
-        minutes: 0,
-        goals: 0,
-        assists: 0,
-        cleanSheets: 0,
-        yellowCards: 0,
-        redCards: 0,
-        avgRating: 0
-      };
-      migrated.players[pId] = ensurePlayerStaminaProfile({
-        ...player,
-        positionProficiencyProgress: player.positionProficiencyProgress ? { ...player.positionProficiencyProgress } : {},
-        suspension: {
-          ...prevSusp,
-          competitionSuspensions: nextCompSusp,
-          processedMatchIds: Array.isArray(prevSusp.processedMatchIds) ? [...prevSusp.processedMatchIds] : []
-        },
-        stats: {
-          ...prevStats,
-          subAppearances: prevStats.subAppearances ?? Math.max(0, (prevStats.appearances || 0) - (prevStats.starts || 0)),
-          motmAwards: prevStats.motmAwards ?? 0,
-          highestRating: prevStats.highestRating,
-          lowestRating: prevStats.lowestRating
-        }
-      });
-    });
-  }
-
-  migrated = ensureNationalWorldState(migrated);
-  migrated.settings = normalizeGameSettings(migrated.settings, migrated.difficultySettings, migrated.autoSubstitutionEnabled);
-  migrated.schemaVersion = CURRENT_SCHEMA_VERSION;
-  return migrated;
-}
 
 export function normalizeGameSettings(
   raw?: Partial<GameSettings> | null,
@@ -723,252 +388,6 @@ export function normalizeGameSettings(
   };
 }
 
-/**
- * Safely updates player and club rosters to the official 2026/27 season master database
- * WITHOUT destroying active user progress, manager trophies, career match results,
- * bank finances, or transfers completed by the user in-game.
- */
-export function merge2026_27MasterRosterIntoSave(savedState: GameWorldState): {
-  state: GameWorldState;
-  updatedCount: number;
-  addedCount: number;
-} {
-  const masterPlayers = buildCompletePlayersRegistry();
-  const nextPlayers: Record<string, Player> = { ...savedState.players };
-  let updatedCount = 0;
-  let addedCount = 0;
-
-  // Build a set of players who were transferred during game simulation
-  const inGameTransferredPlayerIds = new Set<string>();
-  if (Array.isArray(savedState.transferHistory)) {
-    savedState.transferHistory.forEach(rec => inGameTransferredPlayerIds.add(rec.playerId));
-  }
-
-  // Iterate over 2026/27 official master database players
-  Object.values(masterPlayers).forEach(masterPlayer => {
-    const existing = nextPlayers[masterPlayer.id];
-    if (existing) {
-      // Player already exists in save
-      const wasTransferredInGame = inGameTransferredPlayerIds.has(masterPlayer.id);
-
-      // Retain in-game club if transferred in-game, otherwise update to 2026/27 official club
-      const targetClubId = wasTransferredInGame ? existing.clubId : masterPlayer.clubId;
-
-      const mergedPlayer: Player = {
-        ...existing,
-        name: masterPlayer.name,
-        clubId: targetClubId,
-        currentClubId: targetClubId,
-        isLoaned: wasTransferredInGame ? existing.isLoaned : masterPlayer.isLoaned,
-        loanFromClubId: wasTransferredInGame ? existing.loanFromClubId : masterPlayer.loanFromClubId,
-        parentClubId: wasTransferredInGame ? existing.parentClubId : masterPlayer.parentClubId,
-        position: masterPlayer.position,
-        altPositions: masterPlayer.altPositions || existing.altPositions,
-        positionProficiency: calculatePlayerPositionProficiency({
-          id: masterPlayer.id,
-          name: masterPlayer.name,
-          position: masterPlayer.position,
-          altPositions: masterPlayer.altPositions || existing.altPositions || [],
-          positionProficiency: masterPlayer.positionProficiency || existing.positionProficiency
-        }),
-        nationality: masterPlayer.nationality,
-        shirtNumber: wasTransferredInGame ? existing.shirtNumber : masterPlayer.shirtNumber,
-        playstyle: normalizeCompatiblePlaystyle(masterPlayer.position, masterPlayer.playstyle || existing.playstyle),
-        preferredFoot: masterPlayer.preferredFoot || existing.preferredFoot,
-        pace: masterPlayer.id === 'JP_J1_000277_A' || masterPlayer.name.includes('サニブラウン') ? 89 : Math.max(existing.pace, masterPlayer.pace),
-        ovr: Math.max(existing.ovr, masterPlayer.ovr),
-        exactOvr: Math.max(existing.exactOvr || existing.ovr, masterPlayer.exactOvr || masterPlayer.ovr),
-        initialOvr: masterPlayer.initialOvr || masterPlayer.ovr,
-        potential: Math.max(existing.potential, masterPlayer.potential),
-        birthDate: masterPlayer.birthDate || existing.birthDate,
-        age: masterPlayer.age,
-        isSpecialDesignated: masterPlayer.isSpecialDesignated ?? existing.isSpecialDesignated,
-        specialDesignatedUniversity: masterPlayer.specialDesignatedUniversity ?? existing.specialDesignatedUniversity,
-        isType2Registered: (masterPlayer.isSpecialDesignated ?? existing.isSpecialDesignated)
-          ? false
-          : (masterPlayer.isType2Registered ?? existing.isType2Registered),
-        isType2: (masterPlayer.isSpecialDesignated ?? existing.isSpecialDesignated)
-          ? false
-          : (masterPlayer.isType2 ?? existing.isType2),
-        type2HighSchool: (masterPlayer.isSpecialDesignated ?? existing.isSpecialDesignated)
-          ? undefined
-          : (masterPlayer.type2HighSchool ?? existing.type2HighSchool),
-        isVerified: true,
-        verificationStatus: 'verified'
-      };
-      nextPlayers[masterPlayer.id] = syncPlayerGkAttributes(initializePlayerSkills(mergedPlayer));
-      updatedCount++;
-    } else {
-      // New official 2026/27 player not present in old save
-      nextPlayers[masterPlayer.id] = syncPlayerGkAttributes(initializePlayerSkills({
-        ...masterPlayer,
-        playstyle: normalizeCompatiblePlaystyle(masterPlayer.position, masterPlayer.playstyle)
-      }));
-      addedCount++;
-    }
-  });
-
-  // Safely prune obsolete unconfirmed placeholder slots, name clones, and departed official players from pre-V5 saves
-  // while preserving in-game transferred players, youth regen graduates, Type-2 HS players, and scouted prospects.
-  const masterTokenToId = new Map<string, string>();
-  Object.values(masterPlayers).forEach(mp => {
-    extractNameMatchTokens(mp.name).forEach(tok => {
-      if (tok && !masterTokenToId.has(tok)) {
-        masterTokenToId.set(tok, mp.id);
-      }
-    });
-  });
-
-  Object.entries(nextPlayers).forEach(([pId, p]) => {
-    if (masterPlayers[pId] || inGameTransferredPlayerIds.has(pId)) return;
-    if (
-      p.isYouthRegen ||
-      p.isType2Registered ||
-      p.isSpecialDesignated ||
-      pId.startsWith('youth_') ||
-      pId.startsWith('gen_') ||
-      pId.startsWith('signed_') ||
-      pId.startsWith('promoted_') ||
-      pId.startsWith('academy_')
-    ) {
-      return;
-    }
-
-    if (!p.isVerified || p.name.includes('[未確認')) {
-      delete nextPlayers[pId];
-      return;
-    }
-
-    const tokens = extractNameMatchTokens(p.name);
-    const canonicalId = tokens.map(tok => masterTokenToId.get(tok)).find(Boolean);
-    if (canonicalId && canonicalId !== pId && nextPlayers[canonicalId]) {
-      delete nextPlayers[pId];
-      return;
-    }
-
-    // Prune retired / departed official players removed in the verified 2026/27 master database
-    delete nextPlayers[pId];
-  });
-
-  // Deduplicate shirt numbers safely without modifying transferred player ownership
-  deduplicateClubShirtNumbers(nextPlayers);
-
-  // Re-synchronize each club's playerIds array to prevent duplicate or missing assignments
-  const nextClubs: Record<string, Club> = {};
-  Object.entries(savedState.clubs || {}).forEach(([cId, club]) => {
-    nextClubs[cId] = {
-      ...club,
-      playerIds: []
-    };
-  });
-
-  // Ensure all official master clubs exist in nextClubs
-  const allMasterClubs: Club[] = [
-    ...ALL_CLUBS,
-    ...(ENABLE_J_LEAGUE ? J2_20_CLUBS : []),
-    ...(ENABLE_J_LEAGUE ? J3_20_CLUBS : []),
-    ...ALL_EUROPEAN_2ND_DIVISION_CLUBS,
-    ...ALL_NEW_4_LEAGUES_CLUBS,
-    ...GROUP_B_TOURNAMENT_CLUBS
-  ];
-  allMasterClubs.forEach(c => {
-    if (!nextClubs[c.id]) {
-      nextClubs[c.id] = { ...c, playerIds: [] };
-    } else if (c.isTournamentOnly) {
-      nextClubs[c.id] = {
-        ...nextClubs[c.id],
-        isTournamentOnly: true,
-        europeanFixedComp: c.europeanFixedComp,
-        tournamentRatings: c.tournamentRatings,
-        playerIds: []
-      };
-    }
-  });
-
-  Object.values(nextPlayers).forEach(p => {
-    if (p.clubId && nextClubs[p.clubId]) {
-      if (!nextClubs[p.clubId].playerIds.includes(p.id)) {
-        nextClubs[p.clubId].playerIds.push(p.id);
-      }
-    }
-  });
-
-  // Ensure user club lineup references valid players currently at user club
-  let nextTactics = { ...savedState.tactics };
-  if (savedState.userClubId && nextClubs[savedState.userClubId]) {
-    const userClubPlayerIds = new Set(nextClubs[savedState.userClubId].playerIds);
-    const validStarters = (nextTactics.lineup?.starters || []).filter(s => userClubPlayerIds.has(s.playerId));
-    const validBench = (nextTactics.lineup?.bench || []).filter(bId => userClubPlayerIds.has(bId));
-    
-    // Fill missing starters if any were transferred away
-    const availablePlayers = nextClubs[savedState.userClubId].playerIds.filter(
-      pId => !validStarters.some(s => s.playerId === pId) && !validBench.includes(pId)
-    );
-
-    while (validStarters.length < 11 && availablePlayers.length > 0) {
-      const fillId = availablePlayers.shift()!;
-      const fillPlayer = nextPlayers[fillId];
-      validStarters.push({
-        playerId: fillId,
-        position: fillPlayer ? fillPlayer.position : 'CM',
-        pitchX: 50,
-        pitchY: 50
-      });
-    }
-
-    nextTactics = {
-      ...nextTactics,
-      lineup: {
-        starters: validStarters,
-        bench: validBench,
-        reserves: availablePlayers
-      }
-    };
-  }
-
-  // Ensure J3 and other new league standings are initialized if missing in old save
-  const nextStandings = { ...(savedState.standings || {}) };
-  if (!nextStandings['j3-league']) {
-    nextStandings['j3-league'] = J3_20_CLUBS.map(club => ({
-      clubId: club.id,
-      clubName: club.name,
-      played: 0,
-      won: 0,
-      drawn: 0,
-      lost: 0,
-      goalsFor: 0,
-      goalsAgainst: 0,
-      goalDiff: 0,
-      points: 0,
-      form: []
-    }));
-  }
-
-  const baseMergedState: GameWorldState = {
-    ...savedState,
-    season: savedState.season || '2026/27',
-    rosterDataVersion: CURRENT_ROSTER_DATA_VERSION,
-    autoSubstitutionEnabled: savedState.autoSubstitutionEnabled ?? savedState.tactics?.autoSubstitutionEnabled ?? true,
-    players: nextPlayers,
-    clubs: nextClubs,
-    standings: nextStandings,
-    tactics: {
-      ...nextTactics,
-      autoSubstitutionEnabled: nextTactics.autoSubstitutionEnabled ?? savedState.autoSubstitutionEnabled ?? true
-    }
-  };
-
-  const nextState: GameWorldState = {
-    ...baseMergedState,
-    smartphone: ensureSmartphoneState(baseMergedState).smartphone
-  };
-
-  return {
-    state: nextState,
-    updatedCount,
-    addedCount
-  };
-}
 
 /**
  * Concurrency Mutex & Queue for Saves
@@ -1111,7 +530,7 @@ function harvestLegacyLocalStorage(): GameWorldState | null {
   return null;
 }
 
-function normalizeLoadedStateFields(state: GameWorldState): GameWorldState {
+export function normalizeLoadedStateFields(state: GameWorldState): GameWorldState {
   let next: GameWorldState = { ...state };
   next.autoSubstitutionEnabled = next.autoSubstitutionEnabled ?? next.tactics?.autoSubstitutionEnabled ?? true;
   next.settings = normalizeGameSettings(next.settings, next.difficultySettings, next.autoSubstitutionEnabled);
@@ -1165,6 +584,7 @@ export async function loadGameFromStorage(): Promise<{
 
         if (needsSchemaMigration || needsRosterUpdate) {
           await writeEnvelopeToIDB({ ...primary, id: BACKUP_PRE_MIGRATION_SLOT_ID });
+          const { migrateGameState, merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
 
           if (needsSchemaMigration) {
             state = migrateGameState(state, primary.schemaVersion || 0);
@@ -1195,6 +615,7 @@ export async function loadGameFromStorage(): Promise<{
         console.info('Restored game state from Backup Generation 1.');
         let state = backup1.state;
         if (!state.rosterDataVersion || state.rosterDataVersion !== CURRENT_ROSTER_DATA_VERSION) {
+          const { merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
           state = merge2026_27MasterRosterIntoSave(state).state;
           await saveGameToStorage(state);
         }
@@ -1213,6 +634,7 @@ export async function loadGameFromStorage(): Promise<{
         console.info('Restored game state from Backup Generation 2.');
         let state = backup2.state;
         if (!state.rosterDataVersion || state.rosterDataVersion !== CURRENT_ROSTER_DATA_VERSION) {
+          const { merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
           state = merge2026_27MasterRosterIntoSave(state).state;
           await saveGameToStorage(state);
         }
@@ -1226,8 +648,10 @@ export async function loadGameFromStorage(): Promise<{
     // 4. Try Legacy LocalStorage keys
     const legacyState = harvestLegacyLocalStorage();
     if (legacyState) {
+      const { migrateGameState, merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
       let migratedState = migrateGameState(legacyState, 1);
       migratedState = merge2026_27MasterRosterIntoSave(migratedState).state;
+      migratedState = normalizeLoadedStateFields(migratedState);
       const repaired = REPAIR_SAVE_DATA_INTEGRITY(migratedState);
       migratedState = validateAndRepairSeasonSchedule(repaired.state).state;
       // Migrate permanently into IndexedDB so it's immune to quota
@@ -1316,7 +740,7 @@ export function downloadCareerSaveFile(state: GameWorldState): void {
 /**
  * Imports a career save from a JSON string with full validation
  */
-export function importSaveDataFromJSON(jsonString: string): { success: boolean; state?: GameWorldState; error?: string } {
+export async function importSaveDataFromJSONAsync(jsonString: string): Promise<{ success: boolean; state?: GameWorldState; error?: string }> {
   try {
     const parsed = JSON.parse(jsonString);
     const candidateState = parsed.state || parsed;
@@ -1326,6 +750,7 @@ export function importSaveDataFromJSON(jsonString: string): { success: boolean; 
       return { success: false, error: `インポート失敗: ${validation.errors.join(', ')}` };
     }
 
+    const { migrateGameState, merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
     let migratedState = migrateGameState(candidateState, parsed.schemaVersion || 1);
     const saveRosterVer = parsed.rosterDataVersion || migratedState.rosterDataVersion;
     if (!saveRosterVer || saveRosterVer !== CURRENT_ROSTER_DATA_VERSION) {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { GameWorldState, MatchFixture } from '../../types/game';
 import { formatDateJP } from '../../engine/dateEngine';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, Trophy, Clock, Play, MapPin, Award } from 'lucide-react';
@@ -94,8 +94,20 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
     f => f.homeClubId === userClubId || f.awayClubId === userClubId
   );
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 text-left">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 text-left"
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="relative w-full max-w-5xl bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-8 shadow-2xl text-white my-6 overflow-hidden">
         
         {/* Header */}
@@ -122,6 +134,7 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
           <button
             type="button"
             onClick={onClose}
+            aria-label={tx('カレンダーを閉じる', 'Close schedule calendar', 'Cerrar calendario')}
             className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-all cursor-pointer"
           >
             <X className="w-5 h-5" />

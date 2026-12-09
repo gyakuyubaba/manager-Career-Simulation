@@ -12,7 +12,7 @@ import {
   SmartphoneNotification,
   SmartphoneState
 } from '../types/game';
-import { getDefaultTacticsForClub } from '../data/squadPopulator';
+import { getDefaultTacticsForClub } from '../data/tacticsHelper';
 import { generateDiverseSnsComments } from './socialRumorEngine';
 
 const LEAGUE_LABELS: Record<string, string> = {

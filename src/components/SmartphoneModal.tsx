@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   FrontOfficeTemplateCategory,
   FrontOfficeTemplateOption,
@@ -292,8 +292,20 @@ export const SmartphoneModal: React.FC<Props> = ({
   const recentPlayedMatches = userMatches.filter(f => f.status === 'finished').slice(-6).reverse();
   const upcomingMatches = userMatches.filter(f => f.status === 'upcoming').slice(0, 6);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-5 overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-5 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+    >
       {/* Smartphone Outer Chassis */}
       <div className="w-full max-w-md h-[88vh] max-h-[820px] min-h-[540px] bg-slate-950 border-[3px] border-slate-700/90 rounded-[36px] shadow-2xl flex flex-col overflow-hidden relative">
         

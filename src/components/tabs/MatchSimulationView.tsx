@@ -9,8 +9,14 @@ import {
   AutoPlacementMode,
   Position,
   PlayerMatchStatSummary,
-  MatchAwardsSummary
+  MatchAwardsSummary,
+  LiveMatchSnapshot
 } from '../../types/game';
+import {
+  saveActiveLiveMatchSync,
+  loadActiveLiveMatchSync,
+  markLiveMatchClearedSync
+} from '../../engine/gameState';
 import {
   simulateFullMatch,
   generateAssistantCoachAdvice,
@@ -30,7 +36,7 @@ import {
   hashStringToNumber
 } from '../../engine/matchEngine';
 import { autoReplaceIneligiblePlayers, executePlayerReplacement } from '../../engine/dataValidator';
-import { getDefaultTacticsForClub } from '../../data/squadPopulator';
+import { getDefaultTacticsForClub } from '../../data/tacticsHelper';
 import {
   updateTacticsFormation,
   autoArrangeTacticsLineup,
@@ -76,6 +82,7 @@ interface Props {
   fixture: MatchFixture;
   state: GameWorldState;
   onUpdateTactics?: (tactics: TeamTactics) => void;
+  onPersistLiveMatch?: (snapshot: LiveMatchSnapshot | null, immediateDb?: boolean) => void;
   onFinishMatch: (updatedFixture: MatchFixture, updatedPlayers: Record<string, Player>) => void;
   onOpenPressConference: (fixture: MatchFixture) => void;
   onClose: () => void;
@@ -85,6 +92,7 @@ export const MatchSimulationView: React.FC<Props> = ({
   fixture, 
   state, 
   onUpdateTactics,
+  onPersistLiveMatch,
   onFinishMatch, 
   onOpenPressConference,
   onClose 
@@ -147,13 +155,62 @@ export const MatchSimulationView: React.FC<Props> = ({
   // Manual player replacement modal target (Requirement 1, 2, 3)
   const [manualReplaceTarget, setManualReplaceTarget] = useState<Player | null>(null);
 
+  // Helper: Deep clone TeamTactics so match-only mutations (B) NEVER touch permanent club tactics (A)
+  const cloneTacticsDeep = (src: TeamTactics): TeamTactics => ({
+    ...src,
+    customPositions: src.customPositions
+      ? Object.fromEntries(Object.entries(src.customPositions).map(([k, v]) => [k, { ...v }]))
+      : undefined,
+    lineup: {
+      starters: (src.lineup?.starters || []).map(s => ({ ...s })),
+      bench: [...(src.lineup?.bench || [])],
+      reserves: [...(src.lineup?.reserves || [])]
+    },
+    instructions: { ...(src.instructions || {}) },
+    roles: { ...(src.roles || {}) }
+  });
+
+  // Resolve persisted mid-match snapshot for exact reload recovery (prevents reload exploit)
+  const resolvedInitialSnap = useMemo<LiveMatchSnapshot | null>(() => {
+    if (fixture.status === 'finished' || (state.processedMatchIds || []).includes(fixture.id)) {
+      return null;
+    }
+    const stateSnap = state.activeLiveMatch?.fixtureId === fixture.id ? state.activeLiveMatch : null;
+    const syncRaw = loadActiveLiveMatchSync();
+    const syncSnap = syncRaw && syncRaw.fixtureId === fixture.id ? syncRaw : null;
+    if (stateSnap && syncSnap) {
+      if ((syncSnap.minute ?? 0) > (stateSnap.minute ?? 0)) return syncSnap;
+      if ((syncSnap.savedAt || '') > (stateSnap.savedAt || '')) return syncSnap;
+      return stateSnap;
+    }
+    return syncSnap || stateSnap;
+  }, [fixture.id]);
+
+  const isFixtureAlreadyFinished =
+    fixture.status === 'finished' || (state.processedMatchIds || []).includes(fixture.id);
+  const restoredFromLiveSnapRef = useRef<boolean>(Boolean(resolvedInitialSnap && !isFixtureAlreadyFinished));
+  const [wasRestoredMidMatch] = useState<boolean>(() => Boolean(resolvedInitialSnap && !isFixtureAlreadyFinished));
+
   // Match progression states
   const [matchPhase, setMatchPhase] = useState<
     'pre' | 'first_half' | 'halftime' | 'second_half' | 'fulltime_pause' | 'extra_first' | 'et_halftime' | 'extra_second' | 'et_fulltime' | 'penalty_shootout' | 'finished'
-  >('pre');
-  const [minute, setMinute] = useState<number>(0);
-  const minuteRef = useRef<number>(0);
-  const hasCompletedMatchRef = useRef<boolean>(false);
+  >(() => {
+    if (isFixtureAlreadyFinished) return 'finished';
+    if (resolvedInitialSnap) return resolvedInitialSnap.matchPhase;
+    return 'pre';
+  });
+  const matchPhaseRef = useRef(matchPhase);
+  useEffect(() => {
+    matchPhaseRef.current = matchPhase;
+  }, [matchPhase]);
+
+  const [minute, setMinute] = useState<number>(() => {
+    if (isFixtureAlreadyFinished) return fixture.extraTimePlayed ? 120 : 90;
+    if (resolvedInitialSnap) return resolvedInitialSnap.minute ?? 0;
+    return 0;
+  });
+  const minuteRef = useRef<number>(minute);
+  const hasCompletedMatchRef = useRef<boolean>(isFixtureAlreadyFinished);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [simSpeed, setSimSpeed] = useState<number>(() => {
     const def = state.settings?.match?.defaultMatchSpeed as unknown;
@@ -189,64 +246,94 @@ export const MatchSimulationView: React.FC<Props> = ({
   );
 
   // Track players who have already been subbed off to strictly forbid re-entry
-  const [subbedOutPlayerIds, setSubbedOutPlayerIds] = useState<string[]>([]);
+  const [subbedOutPlayerIds, setSubbedOutPlayerIds] = useState<string[]>(() =>
+    resolvedInitialSnap?.subbedOutPlayerIds ? [...resolvedInitialSnap.subbedOutPlayerIds] : []
+  );
 
   // Persisted Auto-Substitution toggle (synced with Match Settings & Career Tactics)
-  const [autoSubEnabled, setAutoSubEnabled] = useState<boolean>(
-    () =>
+  const [autoSubEnabled, setAutoSubEnabled] = useState<boolean>(() => {
+    if (resolvedInitialSnap?.autoSubEnabled !== undefined) {
+      return resolvedInitialSnap.autoSubEnabled;
+    }
+    return (
       state.settings?.match?.defaultAutoSub ??
       state.autoSubstitutionEnabled ??
       baseUserTactics?.autoSubstitutionEnabled ??
       true
-  );
+    );
+  });
   const autoSubEnabledRef = useRef<boolean>(autoSubEnabled);
   const getSkipAutoSubsClubId = (enabled: boolean = autoSubEnabledRef.current): string | undefined =>
     !enabled ? (effectiveUserClubId || undefined) : undefined;
 
-  // Helper: Deep clone TeamTactics so match-only mutations (B) NEVER touch permanent club tactics (A)
-  const cloneTacticsDeep = (src: TeamTactics): TeamTactics => ({
-    ...src,
-    customPositions: src.customPositions
-      ? Object.fromEntries(Object.entries(src.customPositions).map(([k, v]) => [k, { ...v }]))
-      : undefined,
-    lineup: {
-      starters: (src.lineup?.starters || []).map(s => ({ ...s })),
-      bench: [...(src.lineup?.bench || [])],
-      reserves: [...(src.lineup?.reserves || [])]
-    },
-    instructions: { ...(src.instructions || {}) },
-    roles: { ...(src.roles || {}) }
-  });
-
   // In-match user tactical instructions & live pitch state (B: Match-Only Live Tactics, isolated from A: state.tactics)
-  const [tactics, setTactics] = useState<TeamTactics>(() => cloneTacticsDeep(baseUserTactics));
   const [homeLiveTactics, setHomeLiveTactics] = useState<TeamTactics>(() =>
-    cloneTacticsDeep(ntEntities ? ntEntities.homeTactics : (isUserHome ? baseUserTactics : (homeClub ? getDefaultTacticsForClub(homeClub, simPlayers) : baseUserTactics)))
+    resolvedInitialSnap?.homeLiveTactics
+      ? cloneTacticsDeep(resolvedInitialSnap.homeLiveTactics)
+      : cloneTacticsDeep(ntEntities ? ntEntities.homeTactics : (isUserHome ? baseUserTactics : (homeClub ? getDefaultTacticsForClub(homeClub, simPlayers) : baseUserTactics)))
   );
   const [awayLiveTactics, setAwayLiveTactics] = useState<TeamTactics>(() =>
-    cloneTacticsDeep(ntEntities ? ntEntities.awayTactics : (!isUserHome ? baseUserTactics : (awayClub ? getDefaultTacticsForClub(awayClub, simPlayers) : baseUserTactics)))
+    resolvedInitialSnap?.awayLiveTactics
+      ? cloneTacticsDeep(resolvedInitialSnap.awayLiveTactics)
+      : cloneTacticsDeep(ntEntities ? ntEntities.awayTactics : (!isUserHome ? baseUserTactics : (awayClub ? getDefaultTacticsForClub(awayClub, simPlayers) : baseUserTactics)))
+  );
+  const [tactics, setTactics] = useState<TeamTactics>(() =>
+    resolvedInitialSnap
+      ? cloneTacticsDeep(isUserHome ? resolvedInitialSnap.homeLiveTactics : resolvedInitialSnap.awayLiveTactics)
+      : cloneTacticsDeep(baseUserTactics)
   );
   const homeLiveTacticsRef = useRef<TeamTactics>(homeLiveTactics);
   const awayLiveTacticsRef = useRef<TeamTactics>(awayLiveTactics);
   const initialHomeStarterIdsRef = useRef<string[]>(
-    homeLiveTactics.lineup.starters.map(s => s.playerId).filter(Boolean)
+    resolvedInitialSnap?.initialHomeStarterIds?.length
+      ? [...resolvedInitialSnap.initialHomeStarterIds]
+      : homeLiveTactics.lineup.starters.map(s => s.playerId).filter(Boolean)
   );
   const initialAwayStarterIdsRef = useRef<string[]>(
-    awayLiveTactics.lineup.starters.map(s => s.playerId).filter(Boolean)
+    resolvedInitialSnap?.initialAwayStarterIds?.length
+      ? [...resolvedInitialSnap.initialAwayStarterIds]
+      : awayLiveTactics.lineup.starters.map(s => s.playerId).filter(Boolean)
   );
-  const subbedOutPlayerIdsRef = useRef<string[]>([]);
+  const subbedOutPlayerIdsRef = useRef<string[]>(
+    resolvedInitialSnap?.subbedOutPlayerIds ? [...resolvedInitialSnap.subbedOutPlayerIds] : []
+  );
 
-  const [inMatchMentality, setInMatchMentality] = useState<'攻撃的' | 'バランス' | '守備的' | 'ゲーゲンプレス' | 'カウンター'>('バランス');
+  const [inMatchMentality, setInMatchMentality] = useState<'攻撃的' | 'バランス' | '守備的' | 'ゲーゲンプレス' | 'カウンター'>(
+    resolvedInitialSnap?.inMatchMentality || 'バランス'
+  );
 
   // Pre-simulated full events & stats pool
-  const [simulatedResult, setSimulatedResult] = useState<any>(null);
-  const simulatedResultRef = useRef<any>(null);
-  const [currentScore, setCurrentScore] = useState<[number, number]>([0, 0]);
-  const [revealedEvents, setRevealedEvents] = useState<MatchEvent[]>([]);
-  const [subCount, setSubCount] = useState<number>(0);
-  const scoreRef = useRef<[number, number]>([0, 0]);
-  const revealedEventsRef = useRef<MatchEvent[]>([]);
-  const completedFinalFixtureRef = useRef<MatchFixture | null>(null);
+  const [simulatedResult, setSimulatedResult] = useState<any>(() => {
+    if (resolvedInitialSnap?.simulatedResult) {
+      return {
+        ...resolvedInitialSnap.simulatedResult,
+        updatedPlayers: {
+          ...simPlayers,
+          ...(resolvedInitialSnap.simulatedResult.updatedPlayers || {})
+        }
+      };
+    }
+    return isFixtureAlreadyFinished ? { fixture, updatedPlayers: {} } : null;
+  });
+  const simulatedResultRef = useRef<any>(simulatedResult);
+  const [currentScore, setCurrentScore] = useState<[number, number]>(() =>
+    isFixtureAlreadyFinished
+      ? [fixture.homeScore ?? 0, fixture.awayScore ?? 0]
+      : resolvedInitialSnap?.score
+      ? [resolvedInitialSnap.score[0], resolvedInitialSnap.score[1]]
+      : [0, 0]
+  );
+  const [revealedEvents, setRevealedEvents] = useState<MatchEvent[]>(() =>
+    isFixtureAlreadyFinished
+      ? (fixture.events || [])
+      : resolvedInitialSnap?.revealedEvents
+      ? [...resolvedInitialSnap.revealedEvents]
+      : []
+  );
+  const [subCount, setSubCount] = useState<number>(() => resolvedInitialSnap?.subCount ?? 0);
+  const scoreRef = useRef<[number, number]>(currentScore);
+  const revealedEventsRef = useRef<MatchEvent[]>(revealedEvents);
+  const completedFinalFixtureRef = useRef<MatchFixture | null>(isFixtureAlreadyFinished ? fixture : null);
   const completedUpdatedPlayersRef = useRef<Record<string, Player> | null>(null);
 
   const isRegularGoal = (e: MatchEvent) =>
@@ -466,11 +553,11 @@ export const MatchSimulationView: React.FC<Props> = ({
   };
 
   // Pause modals (Requirements 1 & 2) — Halftime pauses inline cleanly without a blocking overlay
-  const [pausedByInstantSkip, setPausedByInstantSkip] = useState<boolean>(false);
-  const pausedByInstantSkipRef = useRef<boolean>(false);
-  const [showFulltimeModal, setShowFulltimeModal] = useState<boolean>(false);
-  const [showEtHalftimeModal, setShowEtHalftimeModal] = useState<boolean>(false);
-  const [showEtFulltimeModal, setShowEtFulltimeModal] = useState<boolean>(false);
+  const [pausedByInstantSkip, setPausedByInstantSkip] = useState<boolean>(() => Boolean(resolvedInitialSnap?.pausedByInstantSkip));
+  const pausedByInstantSkipRef = useRef<boolean>(Boolean(resolvedInitialSnap?.pausedByInstantSkip));
+  const [showFulltimeModal, setShowFulltimeModal] = useState<boolean>(() => resolvedInitialSnap?.matchPhase === 'fulltime_pause');
+  const [showEtHalftimeModal, setShowEtHalftimeModal] = useState<boolean>(() => resolvedInitialSnap?.matchPhase === 'et_halftime');
+  const [showEtFulltimeModal, setShowEtFulltimeModal] = useState<boolean>(() => resolvedInitialSnap?.matchPhase === 'et_fulltime');
   const [showChampionshipCelebration, setShowChampionshipCelebration] = useState<boolean>(false);
   const [showRunnerUpModal, setShowRunnerUpModal] = useState<boolean>(false);
 
@@ -484,16 +571,20 @@ export const MatchSimulationView: React.FC<Props> = ({
     homeScore: number;
     awayScore: number;
     isFinished: boolean;
-  }>({
-    homeKicks: [null, null, null, null, null],
-    awayKicks: [null, null, null, null, null],
-    homeKickers: [],
-    awayKickers: [],
-    stepIndex: 0,
-    homeScore: 0,
-    awayScore: 0,
-    isFinished: false
-  });
+  }>(() =>
+    resolvedInitialSnap?.pkState
+      ? resolvedInitialSnap.pkState
+      : {
+          homeKicks: [null, null, null, null, null],
+          awayKicks: [null, null, null, null, null],
+          homeKickers: [],
+          awayKickers: [],
+          stepIndex: 0,
+          homeScore: 0,
+          awayScore: 0,
+          isFinished: false
+        }
+  );
 
   // In-match substitution selector
   const [subPlayerOffId, setSubPlayerOffId] = useState<string | null>(null);
@@ -521,10 +612,98 @@ export const MatchSimulationView: React.FC<Props> = ({
     };
     event: MatchEvent;
   } | null>(null);
-  const handledIncidentsRef = useRef<Set<string>>(new Set());
+  const handledIncidentsRef = useRef<Set<string>>(
+    new Set(resolvedInitialSnap?.handledIncidentKeys || [])
+  );
   const [injurySubChoiceId, setInjurySubChoiceId] = useState<string | null>(null);
 
   const logsEndRef = useRef<HTMLDivElement>(null);
+
+  const buildLiveSnapshot = (overrides?: Partial<LiveMatchSnapshot>): LiveMatchSnapshot | null => {
+    const phase = overrides?.matchPhase ?? matchPhaseRef.current;
+    if (phase === 'pre' || (phase as string) === 'finished' || hasCompletedMatchRef.current) {
+      return null;
+    }
+    const sim = simulatedResultRef.current;
+    const trimmedPlayers: Record<string, Player> = {};
+    if (sim?.updatedPlayers) {
+      const relevantIds = new Set<string>([
+        ...(homeClub?.playerIds || []),
+        ...(awayClub?.playerIds || []),
+        ...initialHomeStarterIdsRef.current,
+        ...initialAwayStarterIdsRef.current,
+        ...(homeLiveTacticsRef.current?.lineup?.bench || []),
+        ...(awayLiveTacticsRef.current?.lineup?.bench || []),
+        ...((sim.fixture?.events || []).map((e: any) => e?.playerId).filter(Boolean) as string[]),
+        ...((sim.fixture?.events || []).map((e: any) => e?.assistPlayerId).filter(Boolean) as string[])
+      ]);
+      relevantIds.forEach(pid => {
+        if (sim.updatedPlayers[pid]) {
+          trimmedPlayers[pid] = sim.updatedPlayers[pid];
+        }
+      });
+    }
+    return {
+      fixtureId: fixture.id,
+      fixture,
+      matchDate: fixture.date || state.currentDate,
+      matchPhase: phase as LiveMatchSnapshot['matchPhase'],
+      minute: overrides?.minute ?? minuteRef.current,
+      score: overrides?.score ?? [scoreRef.current[0], scoreRef.current[1]],
+      revealedEvents: overrides?.revealedEvents ?? [...revealedEventsRef.current],
+      simulatedResult: sim
+        ? {
+            fixture: sim.fixture,
+            updatedPlayers: trimmedPlayers
+          }
+        : null,
+      homeLiveTactics: cloneTacticsDeep(homeLiveTacticsRef.current),
+      awayLiveTactics: cloneTacticsDeep(awayLiveTacticsRef.current),
+      initialHomeStarterIds: [...initialHomeStarterIdsRef.current],
+      initialAwayStarterIds: [...initialAwayStarterIdsRef.current],
+      subbedOutPlayerIds: [...subbedOutPlayerIdsRef.current],
+      subCount: overrides?.subCount ?? subCount,
+      handledIncidentKeys: Array.from(handledIncidentsRef.current),
+      pkState: overrides?.pkState ?? pkState,
+      pausedByInstantSkip: overrides?.pausedByInstantSkip ?? pausedByInstantSkipRef.current,
+      inMatchMentality,
+      autoSubEnabled: autoSubEnabledRef.current,
+      savedAt: new Date().toISOString()
+    };
+  };
+
+  const persistLiveSnapshot = (overrides?: Partial<LiveMatchSnapshot>, immediateDb = false) => {
+    const snap = buildLiveSnapshot(overrides);
+    if (!snap) return;
+    saveActiveLiveMatchSync(snap);
+    if (immediateDb && onPersistLiveMatch) {
+      onPersistLiveMatch(snap, true);
+    }
+  };
+
+  const persistLiveSnapshotRef = useRef(persistLiveSnapshot);
+  persistLiveSnapshotRef.current = persistLiveSnapshot;
+
+  useEffect(() => {
+    const flushLive = () => {
+      if (!hasCompletedMatchRef.current && matchPhaseRef.current !== 'pre' && matchPhaseRef.current !== 'finished') {
+        persistLiveSnapshotRef.current(undefined, true);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushLive();
+      }
+    };
+    window.addEventListener('pagehide', flushLive);
+    window.addEventListener('beforeunload', flushLive);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushLive);
+      window.removeEventListener('beforeunload', flushLive);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   // Complete match once per fixture and evaluate championship / runner up if final
   const handleCompleteMatch = (
@@ -534,8 +713,11 @@ export const MatchSimulationView: React.FC<Props> = ({
   ) => {
     if (hasCompletedMatchRef.current) return;
     hasCompletedMatchRef.current = true;
+    markLiveMatchClearedSync(fixture.id);
+    saveActiveLiveMatchSync(null);
     setIsPlaying(false);
     setMatchPhase('finished');
+    matchPhaseRef.current = 'finished';
 
     const finalScore: [number, number] = explicitScore || scoreRef.current;
     const finalEvents: MatchEvent[] = explicitEvents || revealedEventsRef.current;
@@ -656,8 +838,16 @@ export const MatchSimulationView: React.FC<Props> = ({
     }
   };
 
-  // Initialize simulation pool on mount / fixture switch
+  // Initialize simulation pool on mount / fixture switch (preserve hydrated live match on reload!)
   useEffect(() => {
+    if (isFixtureAlreadyFinished) {
+      hasCompletedMatchRef.current = true;
+      return;
+    }
+    if (restoredFromLiveSnapRef.current && simulatedResultRef.current) {
+      restoredFromLiveSnapRef.current = false;
+      return;
+    }
     hasCompletedMatchRef.current = false;
     minuteRef.current = 0;
     if (!homeClub || !awayClub) return;
@@ -759,6 +949,7 @@ export const MatchSimulationView: React.FC<Props> = ({
 
       // Check for events in this minute
       const activeSimEvents = simulatedResultRef.current?.fixture?.events;
+      let hadMajorEvent = false;
       if (activeSimEvents) {
         const newEvents = activeSimEvents.filter((e: MatchEvent) => e.minute === nextMin);
         if (newEvents.length > 0) {
@@ -772,6 +963,7 @@ export const MatchSimulationView: React.FC<Props> = ({
           applyEventsToLiveTactics(newEvents);
           newEvents.forEach((e: MatchEvent) => {
             if (isRegularGoal(e)) {
+              hadMajorEvent = true;
               if (e.clubId === homeClub.id) {
                 scoreRef.current = [scoreRef.current[0] + 1, scoreRef.current[1]];
               } else {
@@ -786,11 +978,14 @@ export const MatchSimulationView: React.FC<Props> = ({
                 setActiveHighlightEvent(null);
                 isHighlightPausedRef.current = false;
               }, pauseDuration);
+            } else if (e.type === 'yellow_card' || e.type === 'red_card' || e.type === 'second_yellow' || e.type === 'injury' || e.type === 'sub') {
+              hadMajorEvent = true;
             }
           });
 
           if (incident) {
             triggerIncidentPause(incident, nextMin);
+            persistLiveSnapshotRef.current({ minute: nextMin }, true);
             return;
           }
         }
@@ -802,6 +997,8 @@ export const MatchSimulationView: React.FC<Props> = ({
         setMinute(45);
         setIsPlaying(false);
         setMatchPhase('halftime');
+        matchPhaseRef.current = 'halftime';
+        persistLiveSnapshotRef.current({ matchPhase: 'halftime', minute: 45 }, true);
         return;
       }
 
@@ -824,7 +1021,9 @@ export const MatchSimulationView: React.FC<Props> = ({
 
         if (isTiedAt90) {
           setMatchPhase('fulltime_pause');
+          matchPhaseRef.current = 'fulltime_pause';
           setShowFulltimeModal(true);
+          persistLiveSnapshotRef.current({ matchPhase: 'fulltime_pause', minute: 90 }, true);
         } else {
           handleCompleteMatch(scoreRef.current, revealedEventsRef.current);
         }
@@ -837,7 +1036,9 @@ export const MatchSimulationView: React.FC<Props> = ({
         setMinute(105);
         setIsPlaying(false);
         setMatchPhase('et_halftime');
+        matchPhaseRef.current = 'et_halftime';
         setShowEtHalftimeModal(true);
+        persistLiveSnapshotRef.current({ matchPhase: 'et_halftime', minute: 105 }, true);
         return;
       }
 
@@ -860,11 +1061,17 @@ export const MatchSimulationView: React.FC<Props> = ({
 
         if (stillTiedAfterET) {
           setMatchPhase('et_fulltime');
+          matchPhaseRef.current = 'et_fulltime';
           setShowEtFulltimeModal(true);
+          persistLiveSnapshotRef.current({ matchPhase: 'et_fulltime', minute: 120 }, true);
         } else {
           handleCompleteMatch(scoreRef.current, revealedEventsRef.current);
         }
+        return;
       }
+
+      // Synchronous micro-persistence on every tick + DB save on goals/cards/every 10 mins
+      persistLiveSnapshotRef.current({ minute: nextMin }, hadMajorEvent || nextMin % 10 === 0);
     }, intervalTime);
 
     return () => clearInterval(interval);
@@ -982,7 +1189,9 @@ export const MatchSimulationView: React.FC<Props> = ({
 
     setEligibilityResult(null);
     setMatchPhase('first_half');
+    matchPhaseRef.current = 'first_half';
     setIsPlaying(true);
+    persistLiveSnapshotRef.current({ matchPhase: 'first_half', minute: 0 }, true);
   };
 
   const handleResumeSecondHalf = (resumeSkipIfActive: boolean = true) => {
@@ -992,6 +1201,8 @@ export const MatchSimulationView: React.FC<Props> = ({
     minuteRef.current = 45;
     setMinute(45);
     setMatchPhase('second_half');
+    matchPhaseRef.current = 'second_half';
+    persistLiveSnapshotRef.current({ matchPhase: 'second_half', minute: 45, pausedByInstantSkip: false }, true);
     if (shouldResumeSkip) {
       handleInstantSkip({ overrideMinute: 45, resumeFromHalftime: true });
     } else {
@@ -1002,18 +1213,23 @@ export const MatchSimulationView: React.FC<Props> = ({
   const handleStartExtraFirstHalf = () => {
     setShowFulltimeModal(false);
     setMatchPhase('extra_first');
+    matchPhaseRef.current = 'extra_first';
     setIsPlaying(true);
+    persistLiveSnapshotRef.current({ matchPhase: 'extra_first' }, true);
   };
 
   const handleStartExtraSecondHalf = () => {
     setShowEtHalftimeModal(false);
     setMatchPhase('extra_second');
+    matchPhaseRef.current = 'extra_second';
     setIsPlaying(true);
+    persistLiveSnapshotRef.current({ matchPhase: 'extra_second' }, true);
   };
 
   const handleStartPenaltyShootout = () => {
     setShowEtFulltimeModal(false);
     setMatchPhase('penalty_shootout');
+    matchPhaseRef.current = 'penalty_shootout';
     const homePlayersOnPitch = homeLiveTacticsRef.current.lineup.starters
       .map(s => simPlayers[s.playerId])
       .filter(p => p && p.position !== 'GK');
@@ -1022,7 +1238,7 @@ export const MatchSimulationView: React.FC<Props> = ({
       .filter(p => p && p.position !== 'GK');
     const homeShooters = homePlayersOnPitch.map(p => p.name).slice(0, 5);
     const awayShooters = awayPlayersOnPitch.map(p => p.name).slice(0, 5);
-    setPkState({
+    const nextPkState = {
       homeKicks: [null, null, null, null, null],
       awayKicks: [null, null, null, null, null],
       homeKickers: homeShooters,
@@ -1031,7 +1247,9 @@ export const MatchSimulationView: React.FC<Props> = ({
       homeScore: 0,
       awayScore: 0,
       isFinished: false
-    });
+    };
+    setPkState(nextPkState);
+    persistLiveSnapshotRef.current({ matchPhase: 'penalty_shootout', pkState: nextPkState }, true);
   };
 
   const handleInstantPkShootout = () => {
@@ -1200,6 +1418,7 @@ export const MatchSimulationView: React.FC<Props> = ({
       setMinute(stopMin);
       setIsPlaying(false);
       triggerIncidentPause(incident, stopMin);
+      persistLiveSnapshotRef.current({ minute: stopMin }, true);
       return;
     }
 
@@ -1256,6 +1475,8 @@ export const MatchSimulationView: React.FC<Props> = ({
       pausedByInstantSkipRef.current = true;
       setPausedByInstantSkip(true);
       setMatchPhase('halftime');
+      matchPhaseRef.current = 'halftime';
+      persistLiveSnapshotRef.current({ matchPhase: 'halftime', minute: 45, pausedByInstantSkip: true }, true);
     } else if (effectiveMin < 90) {
       const res = fastForwardRemainingMatch(
         effectiveMin,
@@ -1306,7 +1527,9 @@ export const MatchSimulationView: React.FC<Props> = ({
 
       if (isTiedAt90) {
         setMatchPhase('fulltime_pause');
+        matchPhaseRef.current = 'fulltime_pause';
         setShowFulltimeModal(true);
+        persistLiveSnapshotRef.current({ matchPhase: 'fulltime_pause', minute: 90 }, true);
       } else {
         handleCompleteMatch([hScore, aScore], events90);
       }
@@ -1315,7 +1538,9 @@ export const MatchSimulationView: React.FC<Props> = ({
       setMinute(105);
       setIsPlaying(false);
       setMatchPhase('et_halftime');
+      matchPhaseRef.current = 'et_halftime';
       setShowEtHalftimeModal(true);
+      persistLiveSnapshotRef.current({ matchPhase: 'et_halftime', minute: 105 }, true);
     } else {
       const res = fastForwardRemainingMatch(
         effectiveMin,
@@ -1366,7 +1591,9 @@ export const MatchSimulationView: React.FC<Props> = ({
 
       if (stillTied) {
         setMatchPhase('et_fulltime');
+        matchPhaseRef.current = 'et_fulltime';
         setShowEtFulltimeModal(true);
+        persistLiveSnapshotRef.current({ matchPhase: 'et_fulltime', minute: 120 }, true);
       } else {
         handleCompleteMatch([hScore, aScore], events120);
       }
@@ -1396,7 +1623,8 @@ export const MatchSimulationView: React.FC<Props> = ({
     const nextRevealed = [...revealedEventsRef.current, subEvent];
     revealedEventsRef.current = nextRevealed;
     setRevealedEvents(nextRevealed);
-    setSubCount(c => c + 1);
+    const nextSubCount = subCount + 1;
+    setSubCount(nextSubCount);
 
     const nextSubbedOut = [...subbedOutPlayerIdsRef.current, subPlayerOffId];
     subbedOutPlayerIdsRef.current = nextSubbedOut;
@@ -1408,6 +1636,7 @@ export const MatchSimulationView: React.FC<Props> = ({
 
     setSubPlayerOffId(null);
     setSubPlayerOnId(null);
+    persistLiveSnapshotRef.current({ subCount: nextSubCount }, true);
   };
 
   // Confirm Incident (Injury or Red Card) and resume (Requirement 1: 負傷・レッドカード共通の停止と再開)
@@ -1504,6 +1733,7 @@ export const MatchSimulationView: React.FC<Props> = ({
 
     setActiveIncidentNotice(null);
     setInjurySubChoiceId(null);
+    persistLiveSnapshotRef.current(undefined, true);
     if (resumeMatch) {
       setIsPlaying(true);
     }
@@ -1778,6 +2008,17 @@ export const MatchSimulationView: React.FC<Props> = ({
 
       {/* MAIN SIMULATION WORKSPACE */}
       <div className="flex-1 max-w-5xl mx-auto w-full px-3.5 sm:px-6 py-4 space-y-4">
+        {wasRestoredMidMatch && matchPhase !== 'pre' && matchPhase !== 'finished' && (
+          <div className="bg-sky-950/75 border border-sky-500/45 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-sky-200">
+            <span className="font-semibold">
+              {tx(
+                `進行中の試合データを復元しました（${minute}分 ${currentScore[0]}-${currentScore[1]}）。「再開」を押して試合を続行してください。`,
+                `Resumed saved live match (${minute}' · ${currentScore[0]}-${currentScore[1]}). Press Resume to continue.`,
+                `Partido en curso restaurado (${minute}' · ${currentScore[0]}-${currentScore[1]}). Pulsa Reanudar para seguir.`
+              )}
+            </span>
+          </div>
+        )}
         
         {/* Pre-Match Eligibility or Date Alert Banner (Requirements 9, 10, 12) */}
         {matchPhase === 'pre' && (
@@ -2299,15 +2540,15 @@ export const MatchSimulationView: React.FC<Props> = ({
                             updated,
                             tx(
                               `試合前フォーメーションを【${newForm}】に変更しました`,
-                              `Pre-match formation changed to ${newForm}`,
-                              `Formación previa cambiada a ${newForm}`
+                              `Pre-match formation changed to ${tr(newForm)}`,
+                              `Formación previa cambiada a ${tr(newForm)}`
                             )
                           );
                         }}
                         className="bg-slate-800 border border-emerald-500/50 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none cursor-pointer"
                       >
                         {(Object.keys(FORMATION_TEMPLATES) as FormationName[]).map(f => (
-                          <option key={f} value={f}>{f}</option>
+                          <option key={f} value={f}>{tr(f)}</option>
                         ))}
                       </select>
                     </div>
@@ -2427,8 +2668,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                             resetTac,
                             tx(
                               `フォーメーション【${tactics.formation}】の標準位置にリセットしました`,
-                              `Reset positions to default ${tactics.formation} layout`,
-                              `Posiciones restablecidas a ${tactics.formation}`
+                              `Reset positions to default ${tr(tactics.formation)} layout`,
+                              `Posiciones restablecidas a ${tr(tactics.formation)}`
                             )
                           );
                         }}
@@ -2446,8 +2687,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                     <span className="text-slate-400">
                       {tx(
                         '※ここでの配置変更はこの試合専用（通常編成には自動上書きされません）',
-                        '※ Match-only lineup: permanent club formation is NOT overwritten automatically.',
-                        '※ Alineación solo para este partido: no sobrescribe la táctica habitual.'
+                        '* Match-only lineup: permanent club formation is NOT overwritten automatically.',
+                        '* Alineación solo para este partido: no sobrescribe la táctica habitual.'
                       )}
                     </span>
                     <div className="flex flex-wrap items-center gap-2">
@@ -3664,8 +3905,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                         setInMatchTacticsToast(
                           tx(
                             `この試合のフォーメーションを ${newForm} に変更しました`,
-                            `Live formation changed to ${newForm}`,
-                            `Formación en vivo cambiada a ${newForm}`
+                            `Live formation changed to ${tr(newForm)}`,
+                            `Formación en vivo cambiada a ${tr(newForm)}`
                           )
                         );
                         setTimeout(() => setInMatchTacticsToast(null), 3000);
@@ -3673,7 +3914,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       className="bg-slate-800 border border-emerald-500/40 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white cursor-pointer"
                     >
                       {(Object.keys(FORMATION_TEMPLATES) as FormationName[]).map(f => (
-                        <option key={f} value={f}>{f}</option>
+                        <option key={f} value={f}>{tr(f)}</option>
                       ))}
                     </select>
                     <button
@@ -3686,8 +3927,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                         setInMatchTacticsToast(
                           tx(
                             `試合中配置を【${tactics.formation}】標準位置にリセットしました`,
-                            `Reset live positions to ${tactics.formation} defaults`,
-                            `Posiciones en vivo restablecidas a ${tactics.formation}`
+                            `Reset live positions to ${tr(tactics.formation)} defaults`,
+                            `Posiciones en vivo restablecidas a ${tr(tactics.formation)}`
                           )
                         );
                         setTimeout(() => setInMatchTacticsToast(null), 3000);
@@ -3705,7 +3946,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               {inMatchTacticsToast && (
                 <div className="bg-emerald-950/90 border border-emerald-500/80 rounded-xl px-3 py-2 text-emerald-200 text-xs font-bold flex items-center gap-2">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>{inMatchTacticsToast}</span>
+                  <span>{tr(inMatchTacticsToast)}</span>
                 </div>
               )}
             </div>
@@ -4625,7 +4866,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     {tx('フォーメーション変更:', 'Formation:', 'Formación:')}
                   </span>
                   <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-500/30">
-                    {tx('現在:', 'Current:', 'Actual:')} {tactics.formation}
+                    {tx('現在:', 'Current:', 'Actual:')} {tr(tactics.formation)}
                   </span>
                 </div>
                 <select
@@ -4640,8 +4881,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                     setInMatchTacticsToast(
                       tx(
                         `この試合のフォーメーションを ${newForm} に変更しました（クラブ基本戦術は維持）`,
-                        `Match formation changed to ${newForm} (club base tactics kept)`,
-                        `Formación del partido cambiada a ${newForm} (táctica base intacta)`
+                        `Match formation changed to ${tr(newForm)} (club base tactics kept)`,
+                        `Formación del partido cambiada a ${tr(newForm)} (táctica base intacta)`
                       )
                     );
                     setTimeout(() => setInMatchTacticsToast(null), 3000);
@@ -5293,8 +5534,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <span className="text-slate-400">
                   {tx(
                     `試合中のフォーメーション（${tactics.formation}）はクラブの通常編成には自動上書きされていません。`,
-                    `Match formation (${tactics.formation}) has NOT overwritten your permanent club tactics.`,
-                    `La formación del partido (${tactics.formation}) no ha sobrescrito tu táctica habitual.`
+                    `Match formation (${tr(tactics.formation)}) has NOT overwritten your permanent club tactics.`,
+                    `La formación del partido (${tr(tactics.formation)}) no ha sobrescrito tu táctica habitual.`
                   )}
                 </span>
                 <button

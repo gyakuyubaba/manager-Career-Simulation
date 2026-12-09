@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   GameWorldState,
   SmartphoneNewsComment,
@@ -72,24 +72,37 @@ export const TransferInterviewModal: React.FC<Props> = ({
     });
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="transfer-interview-title"
+    >
       <div className="w-full max-w-2xl bg-slate-950 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="px-5 py-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs text-sky-400 font-bold">
+            <div id="transfer-interview-title" className="flex items-center gap-2 text-xs sm:text-sm text-sky-400 font-bold">
               <Mic className="w-4 h-4 shrink-0" />
               <span>{tx('移籍・補強 メディア囲み取材', 'Transfer & Squad Media Scrum', 'Atención a Medios sobre Mercado')}</span>
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+            <div className="text-xs text-slate-400 mt-0.5 truncate">
               {tr(interview.mediaSource)} · {tr(interview.reporterRole)} · {language === 'ja' ? formatDateJP(interview.createdDate) : interview.createdDate}
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
             aria-label={tx('閉じる', 'Close', 'Cerrar')}
           >
             <X className="w-4 h-4" />
@@ -120,11 +133,11 @@ export const TransferInterviewModal: React.FC<Props> = ({
                     )}
                   </div>
                 </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
+                <p className="text-xs text-slate-300 leading-relaxed">
                   {tx(
                     `${userClub?.name} (${state.manager.name}監督) への取材背景: ${interview.contextSummary}`,
-                    `Context for ${userClub?.name} (Manager ${state.manager.name}): ${tr(interview.contextSummary)}`,
-                    `Contexto para ${userClub?.name} (Técnico ${state.manager.name}): ${tr(interview.contextSummary)}`
+                    `Context for ${tr(userClub?.name || '')} (Manager ${state.manager.name}): ${tr(interview.contextSummary)}`,
+                    `Contexto para ${tr(userClub?.name || '')} (Técnico ${state.manager.name}): ${tr(interview.contextSummary)}`
                   )}
                 </p>
               </div>

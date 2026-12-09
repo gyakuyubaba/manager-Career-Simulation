@@ -1534,6 +1534,50 @@ export interface MatchIncidentNotice {
   event?: MatchEvent;
 }
 
+export interface LiveMatchSnapshot {
+  fixtureId: string;
+  fixture: MatchFixture;
+  matchDate: string;
+  matchPhase:
+    | 'first_half'
+    | 'halftime'
+    | 'second_half'
+    | 'fulltime_pause'
+    | 'extra_first'
+    | 'et_halftime'
+    | 'extra_second'
+    | 'et_fulltime'
+    | 'penalty_shootout';
+  minute: number;
+  score: [number, number];
+  revealedEvents: MatchEvent[];
+  simulatedResult: {
+    fixture: MatchFixture;
+    updatedPlayers: Record<string, Player>;
+  } | null;
+  homeLiveTactics: TeamTactics;
+  awayLiveTactics: TeamTactics;
+  initialHomeStarterIds: string[];
+  initialAwayStarterIds: string[];
+  subbedOutPlayerIds: string[];
+  subCount: number;
+  handledIncidentKeys: string[];
+  pkState?: {
+    homeKicks: (boolean | null)[];
+    awayKicks: (boolean | null)[];
+    homeKickers: string[];
+    awayKickers: string[];
+    stepIndex: number;
+    homeScore: number;
+    awayScore: number;
+    isFinished: boolean;
+  };
+  pausedByInstantSkip?: boolean;
+  inMatchMentality?: '攻撃的' | 'バランス' | '守備的' | 'ゲーゲンプレス' | 'カウンター';
+  autoSubEnabled?: boolean;
+  savedAt: string;
+}
+
 export interface GameWorldState {
   schemaVersion?: number;
   currentDate: string; // ISO string e.g. "2026-07-01"
@@ -1707,6 +1751,7 @@ export interface GameWorldState {
       date: string;
     }>;
   };
+  activeLiveMatch?: LiveMatchSnapshot | null;
 }
 
 export interface ManagerJobOffer {
@@ -1741,8 +1786,12 @@ export interface UnexpectedEventChoice {
     moraleDelta?: number;
     managerTrustDelta?: number;
     boardConfidenceDelta?: number;
+    fanApprovalDelta?: number;
     budgetDelta?: number;
     fatigueDelta?: number;
+    nextSeasonTargetBoost?: boolean;
+    tradeoffLabel?: string;
+    benefitTags?: string[];
     newsHeadline?: string;
   };
 }

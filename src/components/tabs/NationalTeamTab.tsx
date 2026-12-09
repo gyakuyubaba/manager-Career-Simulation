@@ -42,6 +42,7 @@ import {
 import { executePlayerReplacement } from '../../engine/dataValidator';
 import { formatDateJP } from '../../engine/dateEngine';
 import { useI18n } from '../../i18n/LanguageContext';
+import { matchesNationSearch } from '../../utils/entitySearch';
 import {
   Globe,
   Trophy,
@@ -179,11 +180,11 @@ export const NationalTeamTab: React.FC<Props> = ({
       .filter(r => {
         if (rankingConfed !== 'ALL' && r.confederation !== rankingConfed) return false;
         if (rankingSearch.trim()) {
-          const q = rankingSearch.toLowerCase();
-          return (
-            r.nationName.toLowerCase().includes(q) ||
-            localizeNat(r.nationName).toLowerCase().includes(q) ||
-            r.nationCode.toLowerCase().includes(q)
+          return matchesNationSearch(
+            rankingSearch,
+            r.nationName,
+            r.nationCode,
+            localizeNat(r.nationName)
           );
         }
         return true;
@@ -1238,8 +1239,8 @@ export const NationalTeamTab: React.FC<Props> = ({
                             next,
                             tx(
                               `代表フォーメーションを ${e.target.value} に変更しました。`,
-                              `Changed NT formation to ${e.target.value}.`,
-                              `Formación de la selección cambiada a ${e.target.value}.`
+                              `Changed NT formation to ${tr(e.target.value)}.`,
+                              `Formación de la selección cambiada a ${tr(e.target.value)}.`
                             )
                           );
                         }}

@@ -1,8 +1,8 @@
 import { Club } from '../types/game';
 import { ALL_CLUBS, ENABLE_J_LEAGUE } from '../data/clubsData';
-import { J2_20_CLUBS, J3_20_CLUBS } from '../data/jLeagueData';
+import { J2_20_CLUBS, J3_20_CLUBS } from '../data/jLeagueClubsData';
 import { ALL_EUROPEAN_2ND_DIVISION_CLUBS } from '../data/europeanSecondDivisionClubs';
-import { ALL_NEW_4_LEAGUES_CLUBS } from '../data/europeanNewLeaguesData';
+import { ALL_NEW_4_LEAGUES_CLUBS } from '../data/europeanNewLeaguesClubs';
 
 const TOP_5_LEAGUES = new Set([
   'premier-league',

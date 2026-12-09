@@ -74,7 +74,7 @@ export const HeaderNav: React.FC<Props> = ({
                   color: getContrastInkColor(userClub.primaryColor)
                 }}
               >
-                {userClub.shortName}
+                {tr(userClub.shortName)}
               </div>
             ) : activeNt ? (
               <div className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-lg shrink-0">
@@ -85,7 +85,7 @@ export const HeaderNav: React.FC<Props> = ({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-xs sm:text-sm font-bold text-white tracking-tight truncate">
-                  {userClub?.name || (activeNt ? `${tr(activeNt.nationName)}${language === 'ja' ? '代表' : ' NT'}` : tx('フリー監督', 'Unemployed', 'Sin equipo'))}
+                  {userClub ? tr(userClub.name) : (activeNt ? `${tr(activeNt.nationName)}${language === 'ja' ? '代表' : ' NT'}` : tx('フリー監督', 'Unemployed', 'Sin equipo'))}
                 </span>
                 {activeNt && userClub && (
                   <span className="hidden md:inline-block px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-300 shrink-0 whitespace-nowrap">

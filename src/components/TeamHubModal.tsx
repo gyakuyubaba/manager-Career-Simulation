@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Club, GameWorldState, Player } from '../types/game';
 import { recalculateDynamicMarketValue } from '../engine/valuationEngine';
 import { upsertTransferRumorAndPost } from '../engine/socialRumorEngine';
@@ -8,6 +8,7 @@ import { useI18n } from '../i18n/LanguageContext';
 import { localizeRecoveryState } from '../i18n/translations';
 import { AbstractPlayerAvatar } from './common/FootballVisuals';
 import { getPlayerStaminaPercent, getStaminaTier } from './common/FatigueGauge';
+import { matchesPlayerSearch } from '../utils/entitySearch';
 
 interface Props {
   state: GameWorldState;
@@ -56,10 +57,7 @@ export const TeamHubModal: React.FC<Props> = ({
       .filter(Boolean)
       .sort((a, b) => b.ovr - a.ovr);
     if (!searchQuery.trim()) return list;
-    const q = searchQuery.toLowerCase();
-    return list.filter(
-      p => p.name.toLowerCase().includes(q) || p.position.toLowerCase().includes(q)
-    );
+    return list.filter(p => matchesPlayerSearch(searchQuery, p, userClub));
   }, [userClub, state.players, searchQuery]);
 
   const negotiatingPlayer = negotiatingPlayerId ? state.players[negotiatingPlayerId] : null;
@@ -283,12 +281,25 @@ export const TeamHubModal: React.FC<Props> = ({
     );
   };
 
+  useEffect(() => {
+    if (!userClub) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [userClub, onClose]);
+
   if (!userClub) return null;
 
   const availWage = Math.max(0, userClub.wageBudget - userClub.currentWageSpend);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-6 overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-6 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="w-full max-w-4xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
         
         {/* Header */}
@@ -393,7 +404,7 @@ export const TeamHubModal: React.FC<Props> = ({
                             ? tx('あなた（監督）', 'You (Manager)', 'Tú (Mánager)')
                             : tx(`${negotiatingPlayer.name} / 代理人`, `${negotiatingPlayer.name} / Agent`, `${negotiatingPlayer.name} / Agente`)}
                         </span>
-                        <p>{msg.text}</p>
+                        <p>{tr(msg.text)}</p>
                       </div>
                     </div>
                   );
@@ -462,7 +473,7 @@ export const TeamHubModal: React.FC<Props> = ({
                   <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
                     {(negotiatingPlayer.negotiationHistory || []).slice(0, 6).map(entry => (
                       <div key={entry.id} className="flex items-center justify-between gap-2 text-[11px] py-1 border-b border-slate-800/70 last:border-b-0">
-                        <span className="text-slate-300 truncate">{entry.note}</span>
+                        <span className="text-slate-300 truncate">{tr(entry.note)}</span>
                         <span className="font-mono text-slate-500 shrink-0 tabular-nums">{entry.date}</span>
                       </div>
                     ))}

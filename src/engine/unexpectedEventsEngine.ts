@@ -1,6 +1,9 @@
 import { GameWorldState, UnexpectedEvent, UnexpectedEventChoice, UnexpectedEventCategory, Player, NewsItem } from '../types/game';
 
+import { calculateCalibratedClubTransferBudget } from './clubBudgetEngine';
+
 interface EventTemplate {
+  id: string;
   category: UnexpectedEventCategory;
   categoryLabel: string;
   titleTemplate: (context: EventContext) => string;
@@ -12,6 +15,11 @@ interface EventTemplate {
 interface EventContext {
   state: GameWorldState;
   userClub: any;
+  baselineBudget: number;
+  currentBudget: number;
+  budgetRatio: number;
+  wagePressure: number;
+  scaledAidAmount: number;
   starPlayer?: Player;
   disgruntledPlayer?: Player;
   youngPlayer?: Player;
@@ -19,9 +27,61 @@ interface EventContext {
   captain?: Player;
 }
 
+function daysBetweenISO(a: string, b: string): number {
+  const ta = new Date(a).getTime();
+  const tb = new Date(b).getTime();
+  if (!Number.isFinite(ta) || !Number.isFinite(tb)) return 999;
+  return Math.floor((tb - ta) / (1000 * 60 * 60 * 24));
+}
+
+function getSeasonYearTag(dateStr: string): string {
+  const y = parseInt((dateStr || '2026-07-01').slice(0, 4), 10) || 2026;
+  const m = parseInt((dateStr || '2026-07-01').slice(5, 7), 10) || 7;
+  const startYear = m >= 7 ? y : y - 1;
+  return `${startYear}/${String(startYear + 1).slice(2)}`;
+}
+
+function computeScaledAidAmount(baselineBudget: number): number {
+  const raw = Math.round(baselineBudget * 0.18);
+  let rounded: number;
+  if (raw >= 10_000_000) {
+    rounded = Math.round(raw / 1_000_000) * 1_000_000;
+  } else if (raw >= 1_000_000) {
+    rounded = Math.round(raw / 500_000) * 500_000;
+  } else {
+    rounded = Math.round(raw / 100_000) * 100_000;
+  }
+  return Math.max(500_000, Math.min(25_000_000, rounded));
+}
+
+function hasRecentFinancialSupportEvent(state: GameWorldState): boolean {
+  const history = state.unexpectedEventsHistory || [];
+  const currentSeason = state.season || getSeasonYearTag(state.currentDate);
+  return history.some(ev => {
+    const isFinancial =
+      ev.templateId === 'financial_support' ||
+      (ev.title && (ev.title.includes('資金支援') || ev.title.includes('緊急支援')));
+    if (!isFinancial) return false;
+    const evSeason = getSeasonYearTag(ev.date);
+    if (evSeason === currentSeason) return true;
+    return daysBetweenISO(ev.date, state.currentDate) < 120;
+  });
+}
+
+function hasRecentTemplateThisSeason(state: GameWorldState, templateId: string): boolean {
+  const history = state.unexpectedEventsHistory || [];
+  const currentSeason = state.season || getSeasonYearTag(state.currentDate);
+  return history.some(ev => {
+    if (ev.templateId !== templateId) return false;
+    const evSeason = getSeasonYearTag(ev.date);
+    return evSeason === currentSeason || daysBetweenISO(ev.date, state.currentDate) < 120;
+  });
+}
+
 const TEMPLATES: EventTemplate[] = [
-  // 1. Club Internal: Playing time dispute (Requirement 12: only low minutes/starts players complain)
+  // 1. Club Internal: Playing time dispute (only low minutes/starts players complain)
   {
+    id: 'playing_time_dispute',
     category: 'club_internal',
     categoryLabel: 'クラブ内部・選手関係',
     isEligible: (ctx) => Boolean(ctx.disgruntledPlayer),
@@ -66,6 +126,7 @@ const TEMPLATES: EventTemplate[] = [
 
   // 2. Club Internal: Youth wonderkid breakthrough
   {
+    id: 'youth_breakthrough',
     category: 'club_internal',
     categoryLabel: 'クラブ内部・若手育成',
     titleTemplate: (ctx) => `【覚醒の兆候】若手有望株の${ctx.youngPlayer?.name || '若手選手'}が急成長！`,
@@ -99,6 +160,7 @@ const TEMPLATES: EventTemplate[] = [
 
   // 3. Match Related: Scouting report leak / tactical preparation
   {
+    id: 'tactical_counter_leak',
     category: 'match_related',
     categoryLabel: '試合・戦術分析',
     titleTemplate: () => `【戦術分析】次節の対戦相手がこちらのシステムを徹底対策しているとの情報`,
@@ -130,6 +192,7 @@ const TEMPLATES: EventTemplate[] = [
 
   // 4. Transfer Related: Mega club inquiry
   {
+    id: 'mega_club_inquiry',
     category: 'transfer_related',
     categoryLabel: '移籍市場・選手動向',
     titleTemplate: (ctx) => `【電撃関心】欧州メガクラブが${ctx.starPlayer?.name || '主力選手'}の獲得を極秘打診`,
@@ -152,29 +215,35 @@ const TEMPLATES: EventTemplate[] = [
         description: '移籍資金確保の現実路線。大型補強への原資となる可能性があります。',
         effects: {
           boardConfidenceDelta: +3,
-          budgetDelta: +10000000,
+          budgetDelta: +Math.max(2_000_000, Math.round((ctx.baselineBudget || 20_000_000) * 0.2)),
           newsHeadline: `【移籍市場加熱】${ctx.starPlayer?.name || '選手'}にメガクラブの手が伸びる！移籍金の行方に注目`
         }
       }
     ]
   },
 
-  // 5. Board & Management: Major Sponsor Investment or Financial Audit (Requirement 11: 50M〜150M & <50M 5M rescue)
+  // 5. Board & Management: Major Sponsor Investment (strictly for big clubs with baseline >= 60M)
   {
+    id: 'major_consortium_investment',
     category: 'board_management',
     categoryLabel: 'クラブ経営・理事会',
-    isEligible: (ctx) => (ctx.userClub?.transferBudget || 0) >= 50000000,
-    titleTemplate: (ctx) => `【大型財政投資】グローバルコンソーシアムからの特別追加資本注入`,
-    descriptionTemplate: (ctx) =>
+    isEligible: (ctx) =>
+      ctx.baselineBudget >= 60_000_000 &&
+      ctx.currentBudget >= 50_000_000 &&
+      !hasRecentTemplateThisSeason(ctx.state, 'major_consortium_investment'),
+    titleTemplate: () => `【大型財政投資】グローバルコンソーシアムからの特別追加資本注入`,
+    descriptionTemplate: () =>
       `クラブのブランド価値向上と国際競争力強化のため、国際戦略パートナーから€80.0M（約130億円）の追加補強資金の特別割当が理事会で正式可決されました。`,
     choicesGenerator: () => [
       {
         id: 'invest_transfer_major',
         label: 'A: 移籍・大型補強予算に全額（€80.0M）を組み入れる',
-        description: '世界トップクラスのスーパースター獲得へ直結させます。',
+        description: '世界トップクラスのスーパースター獲得へ直結させますが、理事会からの結果要求も強まります。',
         effects: {
           budgetDelta: +80000000,
-          boardConfidenceDelta: +5,
+          boardConfidenceDelta: +3,
+          nextSeasonTargetBoost: true,
+          tradeoffLabel: '来季のタイトル期待値・目標水準が上昇',
           newsHeadline: `【大型増資】クラブへ€80Mのメガ特別支援金交付！世界トップ級の補強へ`
         }
       },
@@ -186,56 +255,108 @@ const TEMPLATES: EventTemplate[] = [
           budgetDelta: +50000000,
           fatigueDelta: -15,
           moraleDelta: +10,
-          boardConfidenceDelta: +8,
+          boardConfidenceDelta: +6,
           newsHeadline: `【堅実経営】€80Mを補強と施設拡充へ戦略配分！持続的な黄金期創出へ`
         }
       }
     ]
   },
 
-  // 5b. Emergency Financial Relief when funds < 50M (Requirement 11: 50M未満の救済イベント +5M)
+  // 5b. Club-scale-aware Financial Support Offer (only on real budget strain or wage pressure, >= 120d / 1x per season cooldown)
   {
+    id: 'financial_support',
     category: 'board_management',
     categoryLabel: 'クラブ経営・理事会',
-    isEligible: (ctx) => (ctx.userClub?.transferBudget || 0) < 50000000,
-    titleTemplate: () => `【緊急支援】地元有力後援会からの緊急資金注入（€5.0M）`,
-    descriptionTemplate: () =>
-      `現在の移籍・運営資金が5,000万ユーロ（€50M）を下回っている現状を受け、地元経済界の有志後援会が緊急ミーティングを実施。クラブの流動性確保のため、急遽€5.0M（約8億円）の緊急救済資金を無利息で供与することが決定しました。`,
-    choicesGenerator: () => [
-      {
-        id: 'accept_emergency_relief',
-        label: 'A: 救済金€5.0Mをありがたく受託し、財政の健全化に充てる',
-        description: '利用可能資金が即時+5M増加します。',
-        effects: {
-          budgetDelta: +5000000,
-          boardConfidenceDelta: +3,
-          moraleDelta: +2,
-          newsHeadline: `【財政支援】地元後援会から緊急救済金€5.0Mが提供されクラブ資金が回復`
-        }
+    isEligible: (ctx) => {
+      if (hasRecentFinancialSupportEvent(ctx.state)) return false;
+      const severeBudgetStrain = ctx.budgetRatio < 0.22;
+      const wageLiquidityCrunch = ctx.wagePressure >= 0.96 && ctx.budgetRatio < 0.35;
+      return severeBudgetStrain || wageLiquidityCrunch;
+    },
+    titleTemplate: (ctx) => {
+      const aidM = (ctx.scaledAidAmount / 1_000_000).toFixed(1);
+      if (ctx.baselineBudget >= 60_000_000) {
+        return `ローカルパートナー連合から追加資金支援の申し出 (€${aidM}M)`;
       }
-    ]
+      return `地元後援会から資金支援の申し出 (€${aidM}M)`;
+    },
+    descriptionTemplate: (ctx) => {
+      if (ctx.wagePressure >= 0.96 && ctx.budgetRatio >= 0.22) {
+        return `人件費負担が賃金上限に近づき補強余力が圧迫されている現状を受け、${ctx.baselineBudget >= 60_000_000 ? 'ローカルパートナー連合' : '地元後援会'}からクラブ規模に応じた追加資金支援の申し出が届きました。`;
+      }
+      return `補強資金が予算基準の2割を下回ったため、${ctx.baselineBudget >= 60_000_000 ? 'クラブ支援パートナー' : '地元後援会'}がクラブ規模に見合った支援を申し出ました。`;
+    },
+    choicesGenerator: (ctx) => {
+      const aid = ctx.scaledAidAmount;
+      const aidM = (aid / 1_000_000).toFixed(1);
+      return [
+        {
+          id: 'accept_supporter_aid',
+          label: 'A：受け取って補強に回す',
+          description: `補強予算を即時 +€${aidM}M 拡充できますが、出資者の期待に伴い来季の観客動員・成績目標が引き上げられます。`,
+          effects: {
+            budgetDelta: +aid,
+            nextSeasonTargetBoost: true,
+            tradeoffLabel: '来季の観客動員目標が上がる',
+            benefitTags: [`予算 +€${aidM}M`],
+            newsHeadline: `【資金支援受諾】${ctx.userClub?.name}、後援会からの€${aidM}M支援を受け補強資金を確保`
+          }
+        },
+        {
+          id: 'decline_focus_youth',
+          label: 'B：断って育成方針を示す',
+          description: '外部資金に頼らず既存の若手育成と堅実経営を貫く姿勢を打ち出し、サポーターと若手選手の信頼を高めます。',
+          effects: {
+            fanApprovalDelta: +4,
+            managerTrustDelta: +3,
+            benefitTags: ['サポーター支持 +4%', '若手の信頼 +3'],
+            newsHeadline: `【育成宣言】${ctx.userClub?.name}指揮官、資金支援を辞退し若手主体の堅実路線を表明`
+          }
+        }
+      ];
+    }
   },
 
-  // 5c. Heavy Infrastructure Maintenance / Tax Audit (Requirement 11: 50M〜150M減額、残高を超えない)
+  // 5c. Stadium Maintenance (strictly for high-tier clubs with >= 60M budget & baseline >= 60M, 2 trade-off choices)
   {
+    id: 'stadium_renovation',
     category: 'board_management',
     categoryLabel: 'クラブ経営・理事会',
-    isEligible: (ctx) => (ctx.userClub?.transferBudget || 0) >= 80000000,
+    isEligible: (ctx) =>
+      ctx.baselineBudget >= 60_000_000 &&
+      ctx.currentBudget >= 60_000_000 &&
+      !hasRecentTemplateThisSeason(ctx.state, 'stadium_renovation'),
     titleTemplate: () => `【特別支出】スタジアム欧州規格適合のための緊急改修費支出`,
     descriptionTemplate: () =>
-      `UEFAスタジアム安全基準改定に伴い、来季国際大会開催のためスタンド免震構造・照明の大規模改修工事が必要となりました。理事会は€60.0Mの緊急支出を承認しました。`,
+      `UEFAスタジアム安全基準改定に伴い、来季国際大会開催のためスタンド免震構造・照明の大規模改修工事が必要となりました。理事会は迅速な対応方針の判断を求めています。`,
     choicesGenerator: (ctx) => {
-      const currentBudget = ctx.userClub?.transferBudget || 0;
-      const deductible = Math.min(60000000, Math.max(0, currentBudget - 10000000));
+      const currentBudget = ctx.currentBudget;
+      const fullCost = Math.min(45_000_000, Math.max(10_000_000, Math.round(currentBudget * 0.45 / 1_000_000) * 1_000_000));
+      const phasedCost = Math.round((fullCost * 0.5) / 1_000_000) * 1_000_000;
+      const fullM = (fullCost / 1_000_000).toFixed(1);
+      const phasedM = (phasedCost / 1_000_000).toFixed(1);
       return [
         {
           id: 'pay_stadium_renovation',
-          label: `A: クラブ補強予算から緊急改修費（€${(deductible / 1000000).toFixed(1)}M）を拠出する`,
-          description: 'スタジアム基準をクリアし、将来の入場料収入とUEFA評価を高めます。',
+          label: `A: クラブ予算から一括改修費（€${fullM}M）を拠出する`,
+          description: 'スタジアム基準を即時クリアし、将来の入場料収入と理事会・ファンの信頼を高めます。',
           effects: {
-            budgetDelta: -deductible,
-            boardConfidenceDelta: +2,
-            newsHeadline: `【インフラ投資】スタジアム改修費€${(deductible / 1000000).toFixed(1)}Mの支出を承認、欧州最高峰基準へ`
+            budgetDelta: -fullCost,
+            boardConfidenceDelta: +4,
+            fanApprovalDelta: +3,
+            newsHeadline: `【インフラ投資】スタジアム改修費€${fullM}Mの一括支出を承認、欧州最高峰基準へ`
+          }
+        },
+        {
+          id: 'phase_stadium_renovation',
+          label: `B: 自治体協調スキームで段階施工に抑える（€${phasedM}M）`,
+          description: '補強予算の流出を半減できますが、工期延長により理事会の評価がわずかに下がります。',
+          effects: {
+            budgetDelta: -phasedCost,
+            boardConfidenceDelta: -2,
+            benefitTags: ['補強予算を温存'],
+            tradeoffLabel: '工期延長で理事会評価が微減',
+            newsHeadline: `【段階施工】スタジアム改修を分割実施し補強予算€${phasedM}M超を温存`
           }
         }
       ];
@@ -244,6 +365,7 @@ const TEMPLATES: EventTemplate[] = [
 
   // 6. Manager Related: Press conference provocation
   {
+    id: 'press_provocation',
     category: 'manager_related',
     categoryLabel: 'メディア対応・監督自身',
     titleTemplate: () => `【記者会見】著名な辛口ジャーナリストからの挑発的な質問`,
@@ -339,9 +461,20 @@ export function generateUnexpectedEventDaily(state: GameWorldState, forceProbabi
     ? disgruntledCandidates.sort((a, b) => (b.ovr || 70) - (a.ovr || 70))[0]
     : undefined;
 
+  const baselineBudget = Math.max(1_000_000, calculateCalibratedClubTransferBudget(userClub));
+  const currentBudget = Math.max(0, userClub.transferBudget || 0);
+  const budgetRatio = currentBudget / baselineBudget;
+  const wagePressure = userClub.wageBudget > 0 ? (userClub.currentWageSpend || 0) / userClub.wageBudget : 0;
+  const scaledAidAmount = computeScaledAidAmount(baselineBudget);
+
   const context: EventContext = {
     state,
     userClub,
+    baselineBudget,
+    currentBudget,
+    budgetRatio,
+    wagePressure,
+    scaledAidAmount,
     starPlayer,
     disgruntledPlayer,
     youngPlayer,
@@ -349,7 +482,7 @@ export function generateUnexpectedEventDaily(state: GameWorldState, forceProbabi
     captain
   };
 
-  // Pick a random eligible template (Requirement 12)
+  // Pick a random eligible template
   const eligibleTemplates = TEMPLATES.filter(t => !t.isEligible || t.isEligible(context));
   if (eligibleTemplates.length === 0) return null;
 
@@ -362,6 +495,7 @@ export function generateUnexpectedEventDaily(state: GameWorldState, forceProbabi
 
   const event: UnexpectedEvent = {
     id: eventId,
+    templateId: template.id,
     date: state.currentDate,
     category: template.category,
     categoryLabel: template.categoryLabel,
@@ -391,6 +525,7 @@ export function resolveUnexpectedEvent(
 
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
   let updatedBoardConfidence = state.boardConfidence;
+  let updatedFanApproval = state.fanApproval ?? 75;
   let updatedClubs = { ...state.clubs };
   let updatedPlayers = { ...state.players };
   let updatedNews = [...state.news];
@@ -400,6 +535,10 @@ export function resolveUnexpectedEvent(
     updatedBoardConfidence = Math.max(10, Math.min(100, updatedBoardConfidence + choice.effects.boardConfidenceDelta));
   }
 
+  if (choice.effects.fanApprovalDelta) {
+    updatedFanApproval = Math.max(10, Math.min(100, updatedFanApproval + choice.effects.fanApprovalDelta));
+  }
+
   if (choice.effects.budgetDelta && userClub) {
     updatedClubs[userClub.id] = {
       ...userClub,
@@ -407,20 +546,22 @@ export function resolveUnexpectedEvent(
     };
   }
 
-  // Adjust player morale and trust
+  // Adjust player morale and trust (especially youth players if youth-focused choice)
   if (choice.effects.managerTrustDelta || choice.effects.moraleDelta) {
     (userClub?.playerIds || []).forEach(pId => {
       const p = updatedPlayers[pId];
       if (p) {
+        const nextP = { ...p };
         if (choice.effects.managerTrustDelta) {
-          p.managerTrust = Math.max(10, Math.min(100, (p.managerTrust || 70) + choice.effects.managerTrustDelta));
+          const bonus = choiceId === 'decline_focus_youth' && nextP.age <= 22 ? 2 : 0;
+          nextP.managerTrust = Math.max(10, Math.min(100, (nextP.managerTrust || 70) + choice.effects.managerTrustDelta + bonus));
         }
         if (choice.effects.moraleDelta) {
-          // Improve condition slightly if positive
-          if (choice.effects.moraleDelta > 0 && p.condition === 'purple') p.condition = 'cyan';
-          else if (choice.effects.moraleDelta > 0 && p.condition === 'cyan') p.condition = 'yellow';
-          else if (choice.effects.moraleDelta > 5 && p.condition === 'yellow') p.condition = 'red';
+          if (choice.effects.moraleDelta > 0 && nextP.condition === 'purple') nextP.condition = 'cyan';
+          else if (choice.effects.moraleDelta > 0 && nextP.condition === 'cyan') nextP.condition = 'yellow';
+          else if (choice.effects.moraleDelta > 5 && nextP.condition === 'yellow') nextP.condition = 'red';
         }
+        updatedPlayers[pId] = nextP;
       }
     });
   }
@@ -429,7 +570,10 @@ export function resolveUnexpectedEvent(
     (userClub?.playerIds || []).forEach(pId => {
       const p = updatedPlayers[pId];
       if (p) {
-        p.fatigue = Math.max(0, Math.min(100, p.fatigue + (choice.effects.fatigueDelta || 0)));
+        updatedPlayers[pId] = {
+          ...p,
+          fatigue: Math.max(0, Math.min(100, p.fatigue + (choice.effects.fatigueDelta || 0)))
+        };
       }
     });
   }
@@ -458,6 +602,7 @@ export function resolveUnexpectedEvent(
   return {
     ...state,
     boardConfidence: updatedBoardConfidence,
+    fanApproval: updatedFanApproval,
     clubs: updatedClubs,
     players: updatedPlayers,
     news: updatedNews,

@@ -350,7 +350,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                         </td>
                         <td className="py-3 px-4 flex items-center gap-2">
                           <span className="font-bold text-white truncate max-w-[180px]">
-                            {clubObj?.name || row.clubName}
+                            {tr(clubObj?.name || row.clubName || '')}
                           </span>
                           {zoneBadge && (
                             <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
@@ -616,7 +616,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                           </td>
                           <td className="py-3 px-4 flex items-center gap-2">
                             <span className="font-bold text-white truncate max-w-[130px] sm:max-w-[200px]">
-                              {clubObj?.name || row.clubName}
+                              {tr(clubObj?.name || row.clubName || '')}
                             </span>
                             <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
                               idx < 8 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' :
@@ -734,7 +734,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                                 <span className={`truncate max-w-[140px] font-bold ${
                                   match.winnerClubId === match.homeClubId ? 'text-white' : 'text-slate-400'
                                 }`}>
-                                  {match.homeClubName}
+                                  {tr(match.homeClubName || '')}
                                 </span>
                                 <span className="font-mono font-bold text-white text-sm">
                                   {isFinished ? match.homeScore : '-'}
@@ -746,7 +746,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                                 <span className={`truncate max-w-[140px] font-bold ${
                                   match.winnerClubId === match.awayClubId ? 'text-white' : 'text-slate-400'
                                 }`}>
-                                  {match.awayClubName}
+                                  {tr(match.awayClubName || '')}
                                 </span>
                                 <span className="font-mono font-bold text-white text-sm">
                                   {isFinished ? match.awayScore : '-'}
@@ -816,7 +816,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                           <span className="text-slate-400 font-mono">{fmtDate(f.date)}</span>
                           <span className="text-white font-semibold">{localizeComp(f.competitionName)}</span>
                           <span className="text-slate-300 font-mono">
-                            {state.clubs[f.homeClubId]?.name || 'TBD'} vs {state.clubs[f.awayClubId]?.name || 'TBD'}
+                            {tr(state.clubs[f.homeClubId]?.name || 'TBD')} vs {tr(state.clubs[f.awayClubId]?.name || 'TBD')}
                           </span>
                           {f.status === 'finished' ? (
                             <span className="text-emerald-400 font-mono font-bold">{f.homeScore} - {f.awayScore}</span>
@@ -868,7 +868,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                 <div className="rounded-2xl bg-emerald-950/30 border border-emerald-500/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <div>
                     <div className="font-bold text-emerald-300 text-sm">
-                      🏆 {tx('優勝', 'Winner', 'Campeón')}: {state.clubs[state.preSeasonTournament.championClubId || '']?.name} ／ {tx('準優勝', 'Runner-up', 'Subcampeón')}: {state.clubs[state.preSeasonTournament.runnerUpClubId || '']?.name}
+                      🏆 {tx('優勝', 'Winner', 'Campeón')}: {tr(state.clubs[state.preSeasonTournament.championClubId || '']?.name || '')} ／ {tx('準優勝', 'Runner-up', 'Subcampeón')}: {tr(state.clubs[state.preSeasonTournament.runnerUpClubId || '']?.name || '')}
                     </div>
                     <div className="text-slate-300 mt-1">
                       {tx('自クラブ結果', 'Your Result', 'Tu Resultado')}: <strong className="text-amber-300">{tr(state.preSeasonTournament.userFinalPlacement || '')}</strong> · {tx('確定報酬', 'Prize Earned', 'Premio')} €{(state.preSeasonTournament.prizeAwarded / 1000000).toFixed(2)}M
@@ -1015,11 +1015,11 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                           <span className="text-sky-300 font-semibold">{localizeComp(nf.competitionName)}</span>
                         </div>
                         <div className="flex items-center justify-center gap-3 text-xs font-bold">
-                          <span className="text-white text-right min-w-[110px] truncate">{nf.homeClubName}</span>
+                          <span className="text-white text-right min-w-[110px] truncate">{tr(nf.homeClubName)}</span>
                           <div className="bg-slate-950 px-3 py-1 rounded-lg border border-slate-800 font-mono text-sm tabular-nums">
                             {nf.status === 'finished' ? `${nf.homeScore} - ${nf.awayScore}` : 'VS'}
                           </div>
-                          <span className="text-white text-left min-w-[110px] truncate">{nf.awayClubName}</span>
+                          <span className="text-white text-left min-w-[110px] truncate">{tr(nf.awayClubName)}</span>
                         </div>
                         <div className="flex items-center justify-end">
                           {nf.status === 'finished' ? (
@@ -1077,7 +1077,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                     {/* Teams and score */}
                     <div className="flex items-center justify-center gap-4 text-xs font-bold">
                       <span className={`text-right w-36 truncate ${state.userClubId && f.homeClubId === state.userClubId ? 'text-emerald-400 font-black' : 'text-white'}`}>
-                        {home?.name}
+                        {tr(home?.name || '')}
                       </span>
                       <div className="bg-slate-950 px-3 py-1 rounded-lg border border-slate-800 font-mono text-sm tabular-nums">
                         {f.status === 'finished' ? (
@@ -1087,7 +1087,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                         )}
                       </div>
                       <span className={`text-left w-36 truncate ${state.userClubId && f.awayClubId === state.userClubId ? 'text-emerald-400 font-black' : 'text-white'}`}>
-                        {away?.name}
+                        {tr(away?.name || '')}
                       </span>
                     </div>
 

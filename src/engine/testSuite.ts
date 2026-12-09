@@ -1,5 +1,11 @@
 import { GameWorldState, Player, Club, MatchFixture, LeagueKey, MatchEvent, MatchIncidentNotice, TransferNegotiation, StandingsRow, DEFAULT_GAME_SETTINGS, TeamTactics } from '../types/game';
-import { createNewGameWorld, appointUserToClub, getInitialClubOffers } from './gameState';
+import { getInitialClubOffers } from './gameState';
+import {
+  createNewGameWorld,
+  appointUserToClub,
+  merge2026_27MasterRosterIntoSave,
+  migrateGameState
+} from './worldFactory';
 import { 
   finalMatchEligibilityCheck, 
   fastForwardRemainingMatch,
@@ -41,10 +47,8 @@ import { ALL_CLUBS } from '../data/clubsData';
 import { getDefaultTacticsForClub, buildCompletePlayersRegistry } from '../data/squadPopulator';
 import { saveLanguage, getSavedLanguage, TRANSLATIONS } from '../i18n/translations';
 import { 
-  merge2026_27MasterRosterIntoSave, 
   CURRENT_ROSTER_DATA_VERSION, 
   CURRENT_SCHEMA_VERSION,
-  migrateGameState,
   normalizeGameSettings,
   validateStateIntegrity
 } from './storageEngine';

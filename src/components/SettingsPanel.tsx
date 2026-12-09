@@ -29,16 +29,17 @@ import {
   CURRENT_ROSTER_DATA_VERSION,
   CURRENT_SCHEMA_VERSION,
   downloadCareerSaveFile,
-  importSaveDataFromJSON,
+  importSaveDataFromJSONAsync,
   normalizeGameSettings,
   saveGameToStorage
 } from '../engine/storageEngine';
-import { runLightweightDiagnostics, TestResult } from '../engine/testSuite';
+import type { TestResult } from '../engine/testSuite';
 
 interface SettingsPanelProps {
   state: GameWorldState;
   onUpdateState: (newState: GameWorldState) => void;
   onTriggerCareerReset: () => void;
+  onReplayTutorial?: () => void;
 }
 
 type SettingsCategoryTab = 'game' | 'match' | 'career' | 'notifications' | 'language' | 'data';
@@ -46,7 +47,8 @@ type SettingsCategoryTab = 'game' | 'match' | 'career' | 'notifications' | 'lang
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   state,
   onUpdateState,
-  onTriggerCareerReset
+  onTriggerCareerReset,
+  onReplayTutorial
 }) => {
   const { language, setLanguage, t, tx } = useI18n();
   const [activeCat, setActiveCat] = useState<SettingsCategoryTab>('game');
@@ -207,7 +209,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     const reader = new FileReader();
     reader.onload = async (ev) => {
       const content = ev.target?.result as string;
-      const res = importSaveDataFromJSON(content);
+      const res = await importSaveDataFromJSONAsync(content);
       if (res.success && res.state) {
         onUpdateState(res.state);
         await saveGameToStorage(res.state);
@@ -232,18 +234,18 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleRunTests = () => {
+  const handleRunTests = async () => {
+    if (!import.meta.env.DEV) return;
     setIsRunningTests(true);
-    setTimeout(() => {
-      try {
-        const results = runLightweightDiagnostics(state);
-        setTestResults(results);
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setIsRunningTests(false);
-      }
-    }, 30);
+    try {
+      const { runLightweightDiagnostics } = await import('../engine/testSuite');
+      const results = runLightweightDiagnostics(state);
+      setTestResults(results);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsRunningTests(false);
+    }
   };
 
   const categoryTabs: Array<{ id: SettingsCategoryTab; label: string; icon: React.ReactNode }> = [
@@ -453,6 +455,25 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             tx('試合終了・日程進行・設定変更時に自動でIndexedDBへ保存します', 'Automatically save to IndexedDB after matches & calendar days', 'Guardar automáticamente en IndexedDB tras partidos y avances'),
             currentSettings.game.autoSaveEnabled,
             val => updateGame('autoSaveEnabled', val)
+          )}
+          {onReplayTutorial && (
+            <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/90">
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-bold text-white">
+                  {tx('初回チュートリアル・監督ガイド', 'First-Week Tutorial Guide', 'Tutorial de Primera Semana')}
+                </div>
+                <div className="text-xs text-slate-400 mt-0.5 leading-snug">
+                  {tx('最初の1週間の流れと基本操作ガイドをもう一度表示します', 'Replay the 8-step walkthrough covering squad, tactics, tour, and matchday', 'Vuelve a ver la guía de 8 pasos con lo básico para empezar')}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onReplayTutorial}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                {tx('チュートリアルを見る', 'Replay Tutorial', 'Ver Tutorial')}
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -781,95 +802,111 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             </div>
           </div>
 
-          {/* System Diagnostics Test Runner */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                <div>
-                  <h4 className="text-sm font-bold text-white uppercase tracking-wider">
-                    {tx('システム検証・自動診断テスト', 'Automated System Integrity Suite', 'Pruebas de Integridad del Sistema')}
-                  </h4>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    {tx(
-                      '疲労・自動交代・対戦相手分析・設定・FIFAランク・出場停止・セーブ移行を包括検証',
-                      'Verifies fatigue, auto-subs, tactical scouting, settings, FIFA rankings & save migration',
-                      'Verifica fatiga, cambios automáticos, análisis táctico, ajustes, ranking FIFA y guardado'
-                    )}
-                  </p>
+          {/* System Diagnostics Test Runner (DEV only so testSuite is tree-shaken in prod builds) */}
+          {import.meta.env.DEV && (
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-800">
+                <div className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <div>
+                    <h4 className="text-sm font-bold text-white uppercase tracking-wider">
+                      {tx('システム検証・自動診断テスト', 'Automated System Integrity Suite', 'Pruebas de Integridad del Sistema')}
+                    </h4>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {tx(
+                        '疲労・自動交代・対戦相手分析・設定・FIFAランク・出場停止・セーブ移行を包括検証',
+                        'Verifies fatigue, auto-subs, tactical scouting, settings, FIFA rankings & save migration',
+                        'Verifica fatiga, cambios automáticos, análisis táctico, ajustes, ranking FIFA y guardado'
+                      )}
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleRunTests}
+                  disabled={isRunningTests}
+                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-black cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  {isRunningTests
+                    ? tx('検証中...', 'Running...', 'Ejecutando...')
+                    : tx('診断テストを実行', 'Run Diagnostics', 'Ejecutar Diagnóstico')}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleRunTests}
-                disabled={isRunningTests}
-                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-black cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                {isRunningTests
-                  ? tx('検証中...', 'Running...', 'Ejecutando...')
-                  : tx('診断テストを実行', 'Run Diagnostics', 'Ejecutar Diagnóstico')}
-              </button>
-            </div>
 
-            {testResults && (
-              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                <div className="flex items-center justify-between bg-emerald-950/40 border border-emerald-500/40 p-3 rounded-2xl text-xs font-bold text-emerald-300">
-                  <span>
-                    {testResults.filter(r => r.passed).length} / {testResults.length} PASS
-                  </span>
-                  <span className="text-[10px] font-mono text-emerald-400">
-                    {testResults.every(r => r.passed) ? 'ALL PASSED' : 'ISSUES FOUND'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {testResults.map(r => (
-                    <div
-                      key={r.id}
-                      className={`p-2.5 rounded-xl border text-xs ${
-                        r.passed
-                          ? 'bg-slate-950/80 border-slate-800 text-slate-300'
-                          : 'bg-red-950/60 border-red-800 text-red-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1 mb-1">
-                        <span className="font-mono font-bold text-emerald-400 text-[11px]">{r.id}</span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                            r.passed
-                              ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                              : 'bg-red-950 text-red-400 border border-red-800'
-                          }`}
-                        >
-                          {r.passed ? 'PASS' : 'FAIL'}
-                        </span>
+              {testResults && (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  <div className="flex items-center justify-between bg-emerald-950/40 border border-emerald-500/40 p-3 rounded-2xl text-xs font-bold text-emerald-300">
+                    <span>
+                      {testResults.filter(r => r.passed).length} / {testResults.length} PASS
+                    </span>
+                    <span className="text-[10px] font-mono text-emerald-400">
+                      {testResults.every(r => r.passed) ? 'ALL PASSED' : 'ISSUES FOUND'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {testResults.map(r => (
+                      <div
+                        key={r.id}
+                        className={`p-2.5 rounded-xl border text-xs ${
+                          r.passed
+                            ? 'bg-slate-950/80 border-slate-800 text-slate-300'
+                            : 'bg-red-950/60 border-red-800 text-red-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span className="font-mono font-bold text-emerald-400 text-[11px]">{r.id}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              r.passed
+                                ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                                : 'bg-red-950 text-red-400 border border-red-800'
+                            }`}
+                          >
+                            {r.passed ? 'PASS' : 'FAIL'}
+                          </span>
+                        </div>
+                        <div className="font-semibold text-white text-[11px] line-clamp-1">{r.name}</div>
+                        <div className="text-[10px] text-slate-400 mt-1">{r.details}</div>
                       </div>
-                      <div className="font-semibold text-white text-[11px] line-clamp-1">{r.name}</div>
-                      <div className="text-[10px] text-slate-400 mt-1">{r.details}</div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
-          {/* Isolated Career Reset Danger Zone */}
-          <div className="bg-gradient-to-br from-red-950/40 via-slate-900 to-slate-900 border border-red-900/60 rounded-3xl p-5 sm:p-6 shadow-xl space-y-3">
+          {/* Isolated Career Reset Danger Zone ("危険な操作") */}
+          <div className="bg-gradient-to-br from-red-950/45 via-slate-900 to-slate-900 border border-red-800/70 rounded-3xl p-5 sm:p-6 shadow-xl space-y-3.5">
             <div className="flex items-center gap-2.5 text-red-400">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <h4 className="text-sm sm:text-base font-bold text-white uppercase tracking-wider">
-                {t.resetConfirmTitle}
+              <h4 className="text-sm sm:text-base font-extrabold text-white tracking-wide">
+                {tx('危険な操作', 'Danger Zone', 'Zona de Peligro')}
               </h4>
             </div>
-            <p className="text-xs text-amber-300 font-semibold">{t.settingsCareerResetWarning}</p>
+            <p className="text-xs text-red-200 font-semibold leading-relaxed">
+              {tx(
+                `現在進行中のキャリア（${state.userClubId ? state.clubs[state.userClubId]?.name : tx('代表・フリー', 'NT / Free Agent', 'Selección / Libre')} · ${state.season} · ${state.currentDate}）の記録をすべて削除し、最初からやり直します。`,
+                `Permanently deletes your active career (${state.userClubId ? state.clubs[state.userClubId]?.name : 'NT / Free Agent'} · ${state.season} · ${state.currentDate}) and starts over.`,
+                `Elimina permanentemente tu carrera actual (${state.userClubId ? state.clubs[state.userClubId]?.name : 'Selección / Libre'} · ${state.season} · ${state.currentDate}).`
+              )}
+            </p>
             <p className="text-xs text-slate-300 leading-relaxed">{t.resetConfirmBody}</p>
-            <div className="pt-1 flex justify-end">
+            <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={handleExportSave}
+                className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-4 h-4 text-blue-400" />
+                <span>{tx('先にバックアップを書き出す', 'Export Backup First', 'Exportar Respaldo Primero')}</span>
+              </button>
               <button
                 type="button"
                 onClick={onTriggerCareerReset}
-                className="px-5 py-2.5 rounded-2xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shadow-lg shadow-red-600/30 transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-red-600 hover:bg-red-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-red-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>{t.resetGameData}</span>
+                <span>{tx('キャリアを初期化する', 'Reset Career Save', 'Reiniciar Carrera')}</span>
               </button>
             </div>
           </div>

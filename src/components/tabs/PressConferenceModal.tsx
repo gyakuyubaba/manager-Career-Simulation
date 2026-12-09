@@ -63,7 +63,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
     const keyEvents = (fixture.events || [])
       .filter(e => e.type === 'goal' || e.type === 'penalty' || e.type === 'injury' || e.type === 'red_card')
       .slice(0, 8)
-      .map(e => `${e.minute}分 ${e.type} ${e.playerName || ''}`)
+      .map(e => `${language === 'ja' ? `${e.minute}分` : `${e.minute}'`} ${e.type} ${e.playerName || ''}`)
       .join(' / ');
 
     const storedProvider = (() => {
@@ -84,8 +84,8 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
       signal: qController.signal,
       body: JSON.stringify({
         provider: storedProvider,
-        clubName: userClub?.name || '自クラブ',
-        opponentName: oppClub?.name || '相手クラブ',
+        clubName: userClub?.name || tx('自クラブ', 'Own Club', 'Club Propio'),
+        opponentName: oppClub?.name || tx('相手クラブ', 'Opponent', 'Rival'),
         scoreStr: `${userClub?.name} ${userScore} - ${oppScore} ${oppClub?.name}`,
         matchContext: `${fixture.competitionName} ${userScore}-${oppScore}`,
         eventsSummary: keyEvents
@@ -124,6 +124,16 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
       qController.abort();
     };
   }, [fixture.id]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSubmitting, onClose]);
 
   const activeQuestion = questions[currentQuestionIndex] || questions[0];
 
@@ -172,7 +182,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
             category: x.category
           })),
           matchContext,
-          clubName: userClub?.name || '当クラブ',
+          clubName: userClub?.name || tx('当クラブ', 'Our Club', 'Nuestro Club'),
           managerName: state.manager.name
         })
       });
@@ -192,7 +202,13 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
       };
       setAnalysisResult(resultObj);
 
-      const qaDigest = finalTranscript.map((x, idx) => `【Q${idx + 1}: ${x.category}】「${x.answer}」`).join(' ');
+      const qaDigest = finalTranscript
+        .map((x, idx) =>
+          language === 'ja'
+            ? `【Q${idx + 1}: ${x.category}】「${x.answer}」`
+            : `[Q${idx + 1}: ${tr(x.category)}] "${tr(x.answer)}"`
+        )
+        .join(' ');
       const generatedNews: NewsItem = {
         id: `news_press_${Date.now()}`,
         date: state.currentDate,
@@ -329,7 +345,12 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={tx('公式試合後記者会見', 'Post-Match Press Conference', 'Rueda de Prensa Pospartido')}
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md"
+    >
       <div className="flex min-h-full items-start justify-center p-3 sm:p-6">
         <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl my-4 sm:my-8 text-left pb-10">
 
@@ -349,12 +370,12 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>OFFICIAL POST-MATCH PRESS CONFERENCE</span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-slate-950/85 border border-slate-700 text-[11px] font-mono text-slate-200">
-                  vs {oppClub?.shortName || oppClub?.name} ({scoreStr})
+                <span className="px-2 py-0.5 rounded-full bg-slate-950/85 border border-slate-700 text-xs font-mono text-slate-200">
+                  vs {tr(oppClub?.shortName || oppClub?.name || '')} ({scoreStr})
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-bold text-white font-display">
-                {userClub?.name} {tx('公式試合後記者会見', 'Post-Match Press Conference', 'Rueda de Prensa Pospartido')}
+                {tr(userClub?.name || '')} {tx('公式試合後記者会見', 'Post-Match Press Conference', 'Rueda de Prensa Pospartido')}
               </h2>
               <div className="text-xs text-slate-300 mt-0.5">
                 {tx(
@@ -491,7 +512,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-700 cursor-pointer"
+                    className="px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-700 cursor-pointer"
                   >
                     {tx('会見をスキップして退室', 'Skip Press Conference', 'Saltar Rueda de Prensa')}
                   </button>
@@ -502,7 +523,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                         type="button"
                         onClick={() => finalizePressConference(qaTranscript)}
                         disabled={isSubmitting}
-                        className="px-4 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/50 text-sky-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+                        className="px-4 py-2.5 min-h-[44px] rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/50 text-sky-200 text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         {isSubmitting
                           ? tx('記事生成中...', 'Publishing...', 'Publicando...')
@@ -514,7 +535,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                       type="button"
                       onClick={() => handleAnswerQuestion(managerInput)}
                       disabled={!managerInput.trim() || isSubmitting}
-                      className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-all shadow-md shadow-emerald-500/20 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className="px-5 py-2.5 min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-all shadow-md shadow-emerald-500/20 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Send className="w-3.5 h-3.5" />
                       <span>
@@ -596,7 +617,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                   <button
                     type="button"
                     onClick={onClose}
-                    className="w-full sm:w-auto px-8 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 cursor-pointer"
+                    className="w-full sm:w-auto px-8 py-3 min-h-[44px] rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 cursor-pointer"
                   >
                     {tx('会見を終了してホームに戻る', 'Finish & Return Home', 'Finalizar y Volver al Inicio')}
                   </button>

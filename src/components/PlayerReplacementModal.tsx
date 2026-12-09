@@ -10,6 +10,7 @@ import {
   X
 } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
+import { matchesPlayerSearch } from '../utils/entitySearch';
 
 interface Props {
   isOpen: boolean;
@@ -53,6 +54,15 @@ export const PlayerReplacementModal: React.FC<Props> = ({
       setErrorMessage(null);
     }
   }, [isOpen, oldPlayer]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const activePlayers = playersRegistry || state.players;
   const activeClubId = effectiveClubId || state.userClubId || '';
@@ -120,8 +130,7 @@ export const PlayerReplacementModal: React.FC<Props> = ({
   const filteredCandidates = candidatePlayers.filter(p => {
     if (!matchesCategory(p.position)) return false;
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return p.name.toLowerCase().includes(q) || p.position.toLowerCase().includes(q);
+      return matchesPlayerSearch(searchQuery, p, state.clubs[p.clubId]);
     }
     return true;
   });
@@ -198,7 +207,11 @@ export const PlayerReplacementModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="bg-slate-900 border border-slate-700/80 rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl animate-in zoom-in-95 duration-200">
         
         {/* Header */}
@@ -223,6 +236,7 @@ export const PlayerReplacementModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label={tx('閉じる', 'Close', 'Cerrar')}
             className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-4 h-4" />

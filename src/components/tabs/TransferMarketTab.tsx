@@ -32,6 +32,7 @@ import {
   StatBar,
   buildPlayerRadarAxes
 } from '../common/FootballVisuals';
+import { matchesPlayerSearch } from '../../utils/entitySearch';
 
 interface Props {
   state: GameWorldState;
@@ -226,11 +227,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
       if (p.id.startsWith('euro_synth_') || p.id.startsWith('nt_sim_')) return false;
       if (p.clubId && p.clubId.startsWith('nt_')) return false;
 
-      // 2. Search term (name or club name)
-      if (searchTerm) {
-        const term = searchTerm.toLowerCase();
-        const clubName = state.clubs[p.clubId]?.name?.toLowerCase() || '';
-        if (!p.name.toLowerCase().includes(term) && !clubName.includes(term)) {
+      // 2. Multilingual search term (name, club, nationality, Japanese/English/Spanish/romaji)
+      if (searchTerm.trim()) {
+        const club = state.clubs[p.clubId];
+        if (!matchesPlayerSearch(searchTerm, p, club)) {
           return false;
         }
       }
@@ -844,7 +844,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
   const targetPlayerInNeg = activeNegotiation ? state.players[activeNegotiation.playerId] : null;
   const sellerClubInNeg = activeNegotiation 
-    ? (state.clubs[activeNegotiation.sellerClubId] || { id: 'free_agent', name: 'フリーエージェント (無所属)' } as Club) 
+    ? (state.clubs[activeNegotiation.sellerClubId] || { id: 'free_agent', name: tx('フリーエージェント (無所属)', 'Free Agent (Unattached)', 'Agente Libre') } as Club) 
     : null;
 
   return (
@@ -1783,7 +1783,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                             }}
                             className="font-bold text-sm text-white hover:text-emerald-300 transition-colors text-left cursor-pointer truncate"
                           >
-                            {p.name}
+                            {tr(p.name)}
                           </button>
                           <span className="text-[11px] font-mono text-slate-400 tabular-nums">
                             {p.position} · {tx(`${p.age}歳`, `${p.age}y`, `${p.age}a`)}
@@ -1804,7 +1804,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                             <OvrPotBar ovr={p.ovr} potential={potentialVal} compact />
                           </div>
                           <span className="text-[11px] text-slate-400 truncate">
-                            {p.clubId === 'free_agent' || !p.clubId ? tx('フリー', 'Free Agent', 'Libre') : (club?.shortName || club?.name)}
+                            {p.clubId === 'free_agent' || !p.clubId ? tx('フリー', 'Free Agent', 'Libre') : tr(club?.shortName || club?.name || '')}
                           </span>
                         </div>
                       </div>
@@ -1943,8 +1943,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     type="button"
                     onClick={() => onSelectPlayer(inspectedPlayer)}
                     className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-emerald-400"
-                    title={tx(`${inspectedPlayer.name}の詳細を開く`, `Inspect ${inspectedPlayer.name}`, `Ver ${inspectedPlayer.name}`)}
-                    aria-label={tx(`${inspectedPlayer.name}の詳細を開く`, `Inspect ${inspectedPlayer.name}`, `Ver ${inspectedPlayer.name}`)}
+                    title={tx(`${inspectedPlayer.name}の詳細を開く`, `Inspect ${tr(inspectedPlayer.name)}`, `Ver ${tr(inspectedPlayer.name)}`)}
+                    aria-label={tx(`${inspectedPlayer.name}の詳細を開く`, `Inspect ${tr(inspectedPlayer.name)}`, `Ver ${tr(inspectedPlayer.name)}`)}
                   >
                     <AbstractPlayerAvatar
                       position={inspectedPlayer.position}
@@ -1961,9 +1961,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       <span>·</span>
                       <span className="truncate">{localizeNat(inspectedPlayer.nationality)}</span>
                     </div>
-                    <h3 className="text-base font-extrabold text-white truncate mt-0.5">{inspectedPlayer.name}</h3>
+                    <h3 className="text-base font-extrabold text-white truncate mt-0.5">{tr(inspectedPlayer.name)}</h3>
                     <div className="text-[11px] text-slate-300 truncate">
-                      {inspectedPlayer.clubId === 'free_agent' || !inspectedPlayer.clubId ? tx('フリーエージェント', 'Free Agent', 'Agente Libre') : (club?.name || tx('無所属', 'Free Agent', 'Libre'))}
+                      {inspectedPlayer.clubId === 'free_agent' || !inspectedPlayer.clubId ? tx('フリーエージェント', 'Free Agent', 'Agente Libre') : tr(club?.name || tx('無所属', 'Free Agent', 'Libre'))}
                       {' · '}
                       <span className="text-slate-400">{localizeStyle(inspectedPlayer.playstyle)}</span>
                     </div>
@@ -2121,10 +2121,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       </div>
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-sm text-white hover:text-emerald-300">{p.name}</span>
+                          <span className="font-bold text-sm text-white hover:text-emerald-300">{tr(p.name)}</span>
                           <span className="text-xs font-mono font-bold text-blue-300">{p.position}</span>
                           <span className="text-xs text-slate-400 tabular-nums">
-                            {tx(`${p.age}歳`, `${p.age} yrs`, `${p.age} años`)} · {club?.name || tx('フリー', 'Free Agent', 'Agente Libre')}
+                            {tx(`${p.age}歳`, `${p.age} yrs`, `${p.age} años`)} · {club?.name ? tr(club.name) : tx('フリー', 'Free Agent', 'Agente Libre')}
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-400 tabular-nums">
@@ -2273,12 +2273,12 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
                       <div onClick={() => onSelectPlayer(player)} className="cursor-pointer min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-bold text-white hover:text-emerald-300">{player.name}</span>
+                          <span className="text-sm font-bold text-white hover:text-emerald-300">{tr(player.name)}</span>
                           <span className="text-xs font-mono text-blue-300 font-bold">{player.position} · OVR {player.ovr}</span>
                           <span className={`text-xs font-bold ${statusTextColor}`}>{statusLabel}</span>
                         </div>
                         <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
-                          {tx('現所属:', 'Current Club:', 'Club actual:')} {currentClub?.name || tx('フリー', 'Free Agent', 'Agente Libre')}
+                          {tx('現所属:', 'Current Club:', 'Club actual:')} {currentClub?.name ? tr(currentClub.name) : tx('フリー', 'Free Agent', 'Agente Libre')}
                           {' · '}
                           {tx('関心度:', 'Interest:', 'Interés:')} {tr(neg.interestTier || interest.level)}
                           {' · '}

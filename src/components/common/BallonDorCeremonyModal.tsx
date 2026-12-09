@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BallonDorCandidate } from '../../types/game';
 import { Award, Trophy, Star, Sparkles, X } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
@@ -23,10 +23,23 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
 
   const list = (ceremony.rankings && ceremony.rankings.length > 0 ? ceremony.rankings : ceremony.nominees) || [];
   const winner = ceremony.winner || list[0];
+  useEffect(() => {
+    if (!winner) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [winner, onClose]);
+
   if (!winner) return null;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 text-left">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 text-left"
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="relative w-full max-w-4xl bg-gradient-to-b from-slate-900 via-slate-950 to-black border border-amber-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-amber-500/10 text-white my-8 overflow-hidden">
         
         {/* Gold Glow Accents */}
@@ -59,6 +72,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
           <button
             type="button"
             onClick={onClose}
+            aria-label={tx('授賞式を閉じる', 'Close ceremony', 'Cerrar ceremonia')}
             className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-all cursor-pointer"
           >
             <X className="w-5 h-5" />

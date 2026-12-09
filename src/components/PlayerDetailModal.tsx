@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Player, Club, LeagueKey, StandingsRow, TournamentCompetitionsState } from '../types/game';
 import { FatigueGauge, ConditionDot, getPlayerStaminaPercent, getStaminaTier } from './common/FatigueGauge';
 import { PlayablePositionsMap } from './common/PlayablePositionsMap';
@@ -68,6 +68,15 @@ export const PlayerDetailModal: React.FC<Props> = ({
   const [conflict, setConflict] = useState<Player | null>(null);
   const [retirementMsg, setRetirementMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!player) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [player, onClose]);
+
   if (!player) return null;
 
   const handleSaveNumber = (forceSwap: boolean = false) => {
@@ -84,7 +93,11 @@ export const PlayerDetailModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md"
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="flex min-h-full items-start justify-center p-3 sm:p-6">
         <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-2xl my-4 sm:my-8 transition-all text-left pb-10">
         
@@ -213,6 +226,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label={tx('選手詳細を閉じる', 'Close player details', 'Cerrar detalles del jugador')}
             className="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -915,7 +929,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   <div className="space-y-1.5 pt-2 border-t border-slate-800/80 max-h-36 overflow-y-auto">
                     {player.negotiationHistory.slice(0, 6).map(entry => (
                       <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
-                        <span className="text-slate-200">{entry.note}</span>
+                        <span className="text-slate-200">{tr(entry.note)}</span>
                         <span className="text-[10px] font-mono text-slate-500 tabular-nums">{entry.date}</span>
                       </div>
                     ))}

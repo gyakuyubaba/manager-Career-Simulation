@@ -9,14 +9,19 @@ interface Props {
 }
 
 export const SackedDismissalModal: React.FC<Props> = ({ state, onProceedToNewOffers }) => {
-  const { tx } = useI18n();
+  const { tx, tr } = useI18n();
   const currentClub = state.userClubId ? state.clubs[state.userClubId] : null;
   const winPct = state.manager.matchesManaged > 0
     ? Math.round((state.manager.wins / state.manager.matchesManaged) * 100)
     : 0;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sacked-modal-title"
+    >
       <div className="w-full max-w-lg bg-slate-900 border border-red-500/40 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 text-center">
         
         {/* Warning Badge */}
@@ -29,14 +34,14 @@ export const SackedDismissalModal: React.FC<Props> = ({ state, onProceedToNewOff
           <div className="text-xs font-mono font-bold uppercase tracking-wider text-red-400">
             OFFICIAL BOARD ANNOUNCEMENT
           </div>
-          <h2 className="text-2xl font-black text-white font-display">
+          <h2 id="sacked-modal-title" className="text-2xl font-black text-white font-display">
             {tx('監督解任通告', 'Manager Dismissal Notice', 'Comunicado de Cese')}
           </h2>
           <p className="text-sm font-semibold text-slate-300">
             {tx(
               `${currentClub?.name || '所属クラブ'} 取締役会より正式決定`,
-              `Official Decision by ${currentClub?.name || 'the Club'} Board`,
-              `Decisión oficial de la directiva de ${currentClub?.name || 'tu club'}`
+              `Official Decision by ${tr(currentClub?.name || '') || 'the Club'} Board`,
+              `Decisión oficial de la directiva de ${tr(currentClub?.name || '') || 'tu club'}`
             )}
           </p>
         </div>

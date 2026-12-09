@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from 'react';
 import { Club, ManagerProfile, LeagueKey, Player } from '../types/game';
-import { buildCompletePlayersRegistry } from '../data/squadPopulator';
 import { generateClubVisionRoadmap } from '../engine/clubVisionEngine';
 import { getAllCalibratedSelectableClubs, getClubWithCalibratedBudget } from '../engine/clubBudgetEngine';
 import { 
@@ -19,6 +18,7 @@ import {
   UserCheck
 } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
+import { matchesClubSearch } from '../utils/entitySearch';
 
 interface Props {
   manager: ManagerProfile;
@@ -71,10 +71,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
 
   // Safe players registry
   const allPlayersMap = useMemo(() => {
-    if (players && Object.keys(players).length > 500) {
-      return players;
-    }
-    return buildCompletePlayersRegistry();
+    return players || {};
   }, [players]);
 
   // Default to first offer or Vissel Kobe if manager is Japanese
@@ -109,11 +106,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
   // Filtered clubs for "All Clubs" browse mode
   const filteredClubs = allSelectableClubs.filter(c => {
     const matchLeague = selectedLeague === 'all' || c.league === selectedLeague;
-    const q = searchQuery.trim().toLowerCase();
-    const matchSearch = q === '' || 
-      (c.name || '').toLowerCase().includes(q) || 
-      (c.shortName || '').toLowerCase().includes(q) ||
-      (c.stadiumName || '').toLowerCase().includes(q);
+    const matchSearch = !searchQuery.trim() || matchesClubSearch(searchQuery, c);
     return matchLeague && matchSearch;
   });
 

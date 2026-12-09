@@ -19,7 +19,7 @@ import {
 import { useI18n } from '../../i18n/LanguageContext';
 import { saveGameToStorage } from '../../engine/storageEngine';
 import { generateRandomYouthAcademy } from '../../data/youthGenerator';
-import { getDefaultTacticsForClub } from '../../data/squadPopulator';
+import { getDefaultTacticsForClub } from '../../data/tacticsHelper';
 import { SettingsPanel } from '../SettingsPanel';
 import {
   AbstractPlayerAvatar,
@@ -68,6 +68,7 @@ interface Props {
   onPromoteYouth: (youth: YouthProspect) => void;
   onRequestReset?: () => void;
   onResetCareer: () => void;
+  onReplayTutorial?: () => void;
   initialSubSection?: 'academy_training' | 'career_trophies' | 'finance_board' | 'settings';
 }
 
@@ -77,6 +78,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
   onPromoteYouth,
   onRequestReset,
   onResetCareer,
+  onReplayTutorial,
   initialSubSection
 }) => {
   const { t, tx, tr, localizeNat, localizeStyle, localizeComp } = useI18n();
@@ -537,7 +539,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-xs sm:text-sm text-white truncate">{prospect.name}</span>
+                            <span className="font-bold text-xs sm:text-sm text-white truncate">{tr(prospect.name)}</span>
                             <span className="text-[10px] font-mono text-slate-400 tabular-nums">
                               {prospect.position} · {tx(`${prospect.age}歳`, `${prospect.age}y`, `${prospect.age}a`)}
                             </span>
@@ -602,7 +604,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                             </span>
                           </div>
                           <h4 className="text-base font-extrabold text-white truncate mt-0.5">
-                            {selectedProspect.name}
+                            {tr(selectedProspect.name)}
                           </h4>
                           <div className="text-[11px] text-slate-400 truncate">
                             {localizeNat(selectedProspect.nationality)} · {localizeStyle(selectedProspect.playstyle)}
@@ -948,7 +950,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                     <div key={offer.id} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
                       <div className="flex items-center justify-between">
                         <div>
-                          <h4 className="text-sm font-bold text-white">{offer.clubName}</h4>
+                          <h4 className="text-sm font-bold text-white">{tr(offer.clubName || '')}</h4>
                           <span className="text-[11px] text-slate-400 font-mono">{localizeComp(offer.league)}</span>
                         </div>
                         <span className="text-xs font-bold text-emerald-400 font-mono">
@@ -1034,19 +1036,10 @@ export const ManagerCareerTab: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleManualSave}
-                className="min-h-[38px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{saveSuccess ? tx('セーブ完了！', 'Saved!', '¡Guardado!') : tx('キャリアを手動保存', 'Save Career Now', 'Guardar Carrera')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={triggerResetModal}
-                className="min-h-[38px] px-4 py-2.5 rounded-xl bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800/80 text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{tx('初期化', 'Reset Career', 'Reiniciar')}</span>
               </button>
             </div>
           </div>
@@ -1059,6 +1052,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
           state={state}
           onUpdateState={onUpdateState}
           onTriggerCareerReset={triggerResetModal}
+          onReplayTutorial={onReplayTutorial}
         />
       )}
 

@@ -30,8 +30,9 @@ import {
   createNationalVirtualClub,
   selectAutoNationalSquadIds
 } from '../data/nationalTeamsData';
-import { getDefaultTacticsForClub } from '../data/squadPopulator';
+import { getDefaultTacticsForClub } from '../data/tacticsHelper';
 import { generateDiverseSnsComments } from './socialRumorEngine';
+import { matchesClubSearch, matchesPlayerSearch } from '../utils/entitySearch';
 
 function diffIsoDays(a: string, b: string): number {
   const ta = new Date(`${a}T00:00:00Z`).getTime();
@@ -984,82 +985,6 @@ const EUROPEAN_LEAGUE_KEYS = new Set([
 
 const J_LEAGUE_KEYS = new Set(['j1-league', 'j2-league', 'j3-league']);
 
-const CLUB_SEARCH_ALIASES: Record<string, string[]> = {
-  'vissel-kobe': ['ヴィッセル神戸', '神戸', 'kobe', 'vissel'],
-  'sanfrecce-hiroshima': ['サンフレッチェ広島', '広島', 'hiroshima', 'sanfrecce'],
-  'fc-machida-zelvia': ['fc町田ゼルビア', '町田', 'machida', 'zelvia'],
-  'urawa-reds': ['浦和レッズ', '浦和', 'urawa', 'reds'],
-  'kashima-antlers': ['鹿島アントラーズ', '鹿島', 'kashima', 'antlers'],
-  'kawasaki-frontale': ['川崎フロンターレ', '川崎', 'kawasaki', 'frontale'],
-  'yokohama-f-marinos': ['横浜f・マリノス', '横浜fm', 'marinos', 'yokohama'],
-  'fc-tokyo': ['fc東京', '東京', 'tokyo'],
-  'tokyo-verdy': ['東京ヴェルディ', 'ヴェルディ', 'verdy'],
-  'cerezo-osaka': ['セレッソ大阪', 'セレッソ', 'cerezo', 'osaka'],
-  'gamba-osaka': ['ガンバ大阪', 'ガンバ', 'gamba', 'osaka'],
-  'nagoya-grampus': ['名古屋グランパス', '名古屋', 'nagoya', 'grampus'],
-  'kashiwa-reysol': ['柏レイソル', '柏', 'kashiwa', 'reysol'],
-  'avispa-fukuoka': ['アビスパ福岡', '福岡', 'fukuoka', 'avispa'],
-  'real-madrid': ['レアル・マドリード', 'レアルマドリード', 'real madrid', 'real'],
-  'barcelona': ['バルセロナ', 'fc barcelona', 'barca'],
-  'atletico-madrid': ['アトレティコ', 'atletico', 'atlético'],
-  'real-sociedad': ['レアル・ソシエダ', 'ソシエダ', 'sociedad'],
-  'arsenal': ['アーセナル', 'arsenal'],
-  'liverpool': ['リヴァプール', 'リバプール', 'liverpool'],
-  'manchester-city': ['マンチェスター・シティ', 'マンチェスターシティ', 'man city', 'manchester city'],
-  'manchester-united': ['マンチェスター・ユナイテッド', 'man united', 'manchester united'],
-  'brighton': ['ブライトン', 'brighton'],
-  'bayern': ['バイエルン', 'bayern'],
-  'dortmund': ['ドルトムント', 'dortmund'],
-  'psg': ['パリ・サンジェルマン', 'パリsg', 'paris saint-germain', 'psg'],
-  'inter': ['インテル', 'inter'],
-  'ac-milan': ['acミラン', 'ミラン', 'milan'],
-  'juventus': ['ユヴェントス', 'ユベントス', 'juventus'],
-  'feyenoord': ['フェイエノールト', 'feyenoord'],
-  'ajax': ['アヤックス', 'ajax'],
-  'psv': ['psv', 'アイントホーフェン'],
-  'sporting-cp': ['スポルティング', 'sporting'],
-  'benfica': ['ベンフィカ', 'benfica'],
-  'porto': ['ポルト', 'porto']
-};
-
-function normalizeSearchToken(val: string): string {
-  return (val || '')
-    .normalize('NFD')
-    .replace(/[\u3000-\u303f]/g, ' ')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-}
-
-function getBilingualPlayerSearchBlob(p: Player): string {
-  const extra = p as Player & { nameEn?: string; nameEs?: string; fullName?: string };
-  return normalizeSearchToken(
-    [
-      p.name,
-      extra.nameEn || '',
-      extra.nameEs || '',
-      extra.fullName || '',
-      p.id.replace(/[_-]+/g, ' '),
-      p.position
-    ].join(' ')
-  );
-}
-
-function getBilingualClubSearchBlob(club: Club | undefined): string {
-  if (!club) return 'free agent フリー 無所属 libre';
-  const aliasList = CLUB_SEARCH_ALIASES[club.id] || [];
-  return normalizeSearchToken(
-    [
-      club.name,
-      club.shortName || '',
-      club.id.replace(/[_-]+/g, ' '),
-      club.league,
-      club.country || '',
-      ...aliasList
-    ].join(' ')
-  );
-}
-
 export function getClubRegionCategory(club: Club | undefined): Exclude<LeagueRegionFilter, 'ALL' | 'non_j_league'> {
   if (!club || club.id === 'free_agent') return 'other';
   if (J_LEAGUE_KEYS.has(club.league)) return 'asia';
@@ -1082,8 +1007,8 @@ export function filterNationalCallUpCandidates(
   poolPlayers: Player[],
   filters: NationalCallUpSearchFilters
 ): Player[] {
-  const pQuery = normalizeSearchToken(filters.playerQuery || '');
-  const cQuery = normalizeSearchToken(filters.clubQuery || '');
+  const pQuery = (filters.playerQuery || '').trim();
+  const cQuery = (filters.clubQuery || '').trim();
   const selectedPositions: GranularNationalPositionFilter[] =
     filters.positions && filters.positions.length > 0
       ? filters.positions.filter(pos => pos !== 'ALL')
@@ -1110,13 +1035,11 @@ export function filterNationalCallUpCandidates(
   const filtered = poolPlayers.filter(p => {
     if (!p) return false;
 
-    if (pQuery) {
-      const pTokens = pQuery.split(/\s+/).filter(Boolean);
-      const pBlob = getBilingualPlayerSearchBlob(p);
-      if (!pTokens.every(tok => pBlob.includes(tok))) return false;
+    const club = state.clubs?.[p.clubId];
+    if (pQuery && !matchesPlayerSearch(pQuery, p, club)) {
+      return false;
     }
 
-    const club = state.clubs?.[p.clubId];
     if (filters.clubId && filters.clubId !== 'ALL') {
       if (filters.clubId === 'free_agent') {
         if (club && p.clubId !== 'free_agent') return false;
@@ -1125,10 +1048,8 @@ export function filterNationalCallUpCandidates(
       }
     }
 
-    if (cQuery) {
-      const cTokens = cQuery.split(/\s+/).filter(Boolean);
-      const cBlob = getBilingualClubSearchBlob(club);
-      if (!cTokens.every(tok => cBlob.includes(tok))) return false;
+    if (cQuery && !matchesClubSearch(cQuery, club)) {
+      return false;
     }
 
     if (filters.league && filters.league !== 'ALL') {

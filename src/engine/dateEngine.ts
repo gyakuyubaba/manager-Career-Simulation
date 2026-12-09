@@ -2,7 +2,7 @@ import { GameWorldState, MatchFixture, MatchEvent, StandingsRow, LeagueKey, News
 import { ENABLE_J_LEAGUE } from '../data/clubsData';
 import { simulateFullMatch, calculatePlayerInjuryRisk, INJURY_VARIETIES, getRandomWeightedInjury } from './matchEngine';
 import { simulateAITransfers, processShortlistCompetingOffers } from './transferEngine';
-import { getDefaultTacticsForClub } from '../data/squadPopulator';
+import { getDefaultTacticsForClub } from '../data/tacticsHelper';
 import { generateSeasonFixtures, deconflictClubFixtureDates } from './fixtureGenerator';
 import {
   processPreSeasonMatchRewards,
@@ -44,6 +44,7 @@ import { processDailyNationalCompetitions } from './nationalTournamentsEngine';
 import { refreshOpponentAnalysisForUpcomingFixtures } from './opponentAnalysisEngine';
 import { generateSingleRandomYouthProspect } from '../data/youthGenerator';
 import { calculatePlayerPositionProficiency } from '../data/playerPositionsHelper';
+import { romanizeKnownJapaneseEntities } from '../i18n/jpEntityRomanizer';
 
 // Get competition category for isolated disciplinary suspensions
 export function getCompetitionCategory(competition: string): CompetitionCategory {
@@ -204,6 +205,12 @@ export function getDaysUntilDeadline(dateStr: string): number {
   return 0;
 }
 
+export interface FastForwardLogItem {
+  date: string;
+  type: 'match' | 'training' | 'injury' | 'recovery' | 'window' | 'info';
+  message: string;
+}
+
 export interface DayProgressionResult {
   updatedState: GameWorldState;
   stoppedReason?: string;
@@ -211,6 +218,7 @@ export interface DayProgressionResult {
   userMatchFixture?: MatchFixture;
   userSimulatedFixture?: MatchFixture;
   periodSummary?: PeriodSummary;
+  dayEvents?: FastForwardLogItem[];
 }
 
 export const STANDINGS_LEAGUES: LeagueKey[] = [
@@ -1013,10 +1021,67 @@ export function applyMatchResultToWorld(
   return baseResultState;
 }
 
+export function isImportantUserMatch(fixture: MatchFixture, state: GameWorldState): boolean {
+  if (!fixture) return false;
+  if (fixture.isFinal) return true;
+  const round = (fixture.round || '').toLowerCase();
+  const comp = (fixture.competition || '').toLowerCase();
+  if (
+    round.includes('決勝') ||
+    round.includes('final') ||
+    round.includes('準決勝') ||
+    round.includes('semi') ||
+    round.includes('プレーオフ') ||
+    round.includes('playoff') ||
+    round.includes('play-off')
+  ) {
+    return true;
+  }
+  if (['ucl', 'uel', 'uecl'].includes(comp) && !round.includes('リーグフェーズ') && !round.includes('league phase')) {
+    return true;
+  }
+  if (fixture.isNationalTeamMatch) {
+    const isFriendly = comp.includes('friendly') || comp === 'international_friendly';
+    if (!isFriendly) return true;
+  }
+  if (state.userClubId && fixture.homeClubId && fixture.awayClubId) {
+    const oppId = fixture.homeClubId === state.userClubId ? fixture.awayClubId : fixture.homeClubId;
+    const userClub = state.clubs?.[state.userClubId];
+    const oppClub = state.clubs?.[oppId];
+    if (userClub && oppClub && userClub.league === oppClub.league) {
+      const leagueRows = state.standings?.[userClub.league as LeagueKey] || [];
+      const userIdx = leagueRows.findIndex(r => r.clubId === userClub.id);
+      const oppIdx = leagueRows.findIndex(r => r.clubId === oppClub.id);
+      const maxPlayed = leagueRows.reduce((m, r) => Math.max(m, r.played || 0), 0);
+      const totalRounds = Math.max(10, (leagueRows.length - 1) * 2);
+      if (maxPlayed >= totalRounds - 5) {
+        if ((userIdx >= 0 && userIdx <= 2 && oppIdx >= 0 && oppIdx <= 3) || (userIdx >= leagueRows.length - 4 && oppIdx >= leagueRows.length - 5)) {
+          return true;
+        }
+      }
+      const uName = (userClub.name || '').toLowerCase();
+      const oName = (oppClub.name || '').toLowerCase();
+      const derbyPairs: Array<[string, string]> = [
+        ['arsenal', 'tottenham'], ['manchester united', 'manchester city'], ['liverpool', 'everton'],
+        ['chelsea', 'arsenal'], ['real madrid', 'barcelona'], ['real madrid', 'atlético'],
+        ['barcelona', 'espanyol'], ['inter', 'milan'], ['juventus', 'inter'], ['roma', 'lazio'],
+        ['bayern', 'dortmund'], ['marseille', 'paris'], ['fenerbahçe', 'galatasaray'], ['ajax', 'feyenoord'],
+        ['benfica', 'porto'], ['浦和', '大宮'], ['gamba', 'cerezo'], ['横浜', '川崎'], ['fc東京', '東京ヴェルディ'],
+        ['鹿島', '浦和'], ['kashima', 'urawa']
+      ];
+      if (derbyPairs.some(([a, b]) => (uName.includes(a) && oName.includes(b)) || (uName.includes(b) && oName.includes(a)))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // Advance exactly 1 day (Requirement 3: autoSimulateUserMatch for month skip & 7-day skip)
 export function advanceOneDay(
   currentState: GameWorldState, 
-  autoSimulateUserMatch: boolean = false
+  autoSimulateUserMatch: boolean = false,
+  options?: { stopBeforeImportantMatch?: boolean }
 ): DayProgressionResult {
   const nextDate = addDays(currentState.currentDate, 1);
   let state: GameWorldState = {
@@ -1027,6 +1092,7 @@ export function advanceOneDay(
   };
 
   let stoppedReason: string | undefined;
+  const dayEvents: FastForwardLogItem[] = [];
 
   // 1. Fatigue Recovery & Daily Health check for players (Requirement 1 & 2)
   const updatedPlayers = { ...state.players };
@@ -1112,8 +1178,15 @@ export function advanceOneDay(
           p.squadStatus = 'RESERVE';
         }
 
-        if (p.clubId === state.userClubId && !autoSimulateUserMatch) {
-          stoppedReason = `【戦列復帰】主力選手の${p.name}が怪我から全体練習に完全合流しました！`;
+        if (p.clubId === state.userClubId) {
+          dayEvents.push({
+            date: nextDate,
+            type: 'recovery',
+            message: `${p.name}が怪我から復帰しました`
+          });
+          if (!autoSimulateUserMatch) {
+            stoppedReason = `【戦列復帰】主力選手の${p.name}が怪我から全体練習に完全合流しました！`;
+          }
         }
         recoveryNewsList.push({
           id: `news_rec_${Date.now()}_${p.id}`,
@@ -1157,6 +1230,11 @@ export function advanceOneDay(
           p.squadStatus = 'OUT_OF_SQUAD';
 
           if (p.clubId === state.userClubId) {
+            dayEvents.push({
+              date: nextDate,
+              type: 'injury',
+              message: `${p.name}が練習中に負傷（全治約${chosenInj.days}日）`
+            });
             if (!autoSimulateUserMatch) {
               stoppedReason = `【緊急速報】${p.name}が練習中に負傷しました。(全治約${chosenInj.days}日・復帰予定: ${returnDate})`;
             }
@@ -1460,7 +1538,7 @@ export function advanceOneDay(
     state.userClubId &&
     state.clubs[state.userClubId] &&
     nextMmDd >= '06-25' &&
-    nextMmDd <= '07-16' &&
+    nextMmDd <= '07-15' &&
     !state.selectedPreSeason &&
     (!state.preSeasonTournament || state.preSeasonTournament.seasonYear !== nextDateYear)
   ) {
@@ -1580,16 +1658,20 @@ export function advanceOneDay(
   let userSimulatedFixture: MatchFixture | undefined;
 
   if (userNationalFixture) {
-    if (!autoSimulateUserMatch) {
+    const shouldStopImportant = Boolean(options?.stopBeforeImportantMatch && isImportantUserMatch(userNationalFixture, state));
+    if (!autoSimulateUserMatch || shouldStopImportant) {
       state = refreshOpponentAnalysisForUpcomingFixtures(state);
       const oppName = userNationalFixture.homeNationCode === activeNtCode
         ? userNationalFixture.awayClubName
         : userNationalFixture.homeClubName;
       return {
         updatedState: state,
-        stoppedReason: `【代表戦 MATCH DAY】本日 ${oppName} との国際試合が予定されています！`,
+        stoppedReason: shouldStopImportant
+          ? `【重要な試合前停止】${oppName} との国際試合（${userNationalFixture.competitionName || '代表戦'}）の前に進行を停止しました。`
+          : `【代表戦 MATCH DAY】本日 ${oppName} との国際試合が予定されています！`,
         hasUserMatchToday: true,
-        userMatchFixture: userNationalFixture
+        userMatchFixture: userNationalFixture,
+        dayEvents
       };
     } else {
       const ntEntities = buildMatchEntitiesForNationalFixture(state, userNationalFixture);
@@ -1608,6 +1690,11 @@ export function advanceOneDay(
       );
       state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers);
       userSimulatedFixture = simRes.fixture;
+      dayEvents.push({
+        date: nextDate,
+        type: 'match',
+        message: `${simRes.fixture.homeClubName || '代表'} ${simRes.fixture.homeScore ?? 0}-${simRes.fixture.awayScore ?? 0} ${simRes.fixture.awayClubName || '対戦相手'}`
+      });
     }
   }
 
@@ -1690,10 +1777,17 @@ export function advanceOneDay(
       return a.date.localeCompare(b.date);
     });
 
-    if (!autoSimulateUserMatch) {
+    const primaryUserCandidate = dueUserFixtures[0];
+    const shouldStopImportantClub = Boolean(
+      autoSimulateUserMatch &&
+      options?.stopBeforeImportantMatch &&
+      dueUserFixtures.some(df => isImportantUserMatch(df, state))
+    );
+
+    if (!autoSimulateUserMatch || shouldStopImportantClub) {
       // If two user fixtures collided on the exact same date, defer the lower-priority match +1..+7 days
       if (dueUserFixtures.length > 1) {
-        const primary = dueUserFixtures[0];
+        const primary = primaryUserCandidate;
         const deferredUpdates = new Map<string, string>();
         dueUserFixtures.slice(1).forEach(sec => {
           deferredUpdates.set(sec.id, findNextFreeDateForMatch(sec.homeClubId, sec.awayClubId, nextDate));
@@ -1720,11 +1814,15 @@ export function advanceOneDay(
         }
       }
 
+      const oppLabel = state.clubs[oppClubId]?.shortName || state.clubs[oppClubId]?.name || '対戦相手';
       return {
         updatedState: state,
-        stoppedReason: `【MATCH DAY】本日 ${state.clubs[oppClubId]?.shortName || state.clubs[oppClubId]?.name || '対戦相手'} 戦が予定されています！${type2Notice}`,
+        stoppedReason: shouldStopImportantClub
+          ? `【重要な試合前停止】${oppLabel}戦（${primaryUserFixture.competitionName || primaryUserFixture.round || '注目試合'}）の前に進行を停止しました。`
+          : `【MATCH DAY】本日 ${oppLabel} 戦が予定されています！${type2Notice}`,
         hasUserMatchToday: true,
-        userMatchFixture: { ...primaryUserFixture, isUserMatch: true }
+        userMatchFixture: { ...primaryUserFixture, isUserMatch: true },
+        dayEvents
       };
     } else {
       // Simulate all due user fixtures cleanly during fast-forward
@@ -1742,6 +1840,11 @@ export function advanceOneDay(
           });
           state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
           userSimulatedFixture = simRes.fixture;
+          dayEvents.push({
+            date: nextDate,
+            type: 'match',
+            message: `${homeClub.shortName || homeClub.name} ${simRes.fixture.homeScore ?? 0}-${simRes.fixture.awayScore ?? 0} ${awayClub.shortName || awayClub.name}`
+          });
         }
       }
     }
@@ -1985,7 +2088,8 @@ export function advanceOneDay(
   return {
     updatedState: state,
     stoppedReason,
-    userSimulatedFixture
+    userSimulatedFixture,
+    dayEvents
   };
 }
 
@@ -3107,91 +3211,274 @@ export type FastForwardTargetType =
   | 'end_of_month'
   | 'target_date';
 
-// Unified fast-forward progression engine across matches, transfer windows, calendar target dates, and EOM
-export function fastForwardUntil(
-  initialState: GameWorldState,
-  targetType: FastForwardTargetType,
-  options?: { targetDate?: string }
-): DayProgressionResult {
-  if (targetType === 'target_date' && (!options?.targetDate || initialState.currentDate >= options.targetDate)) {
-    return {
-      updatedState: initialState,
-      stoppedReason: `【指定日到達】${formatDateJP(initialState.currentDate)} に到達しました。`
-    };
+export interface SkipPreviewInfo {
+  next_match: string;
+  days_7: string;
+  end_of_month: string;
+  transfer_window_open: string;
+  transfer_window_close: string;
+}
+
+function formatShortMmDd(isoDate: string): string {
+  const [, m, d] = isoDate.split('-');
+  return `${parseInt(m, 10)}/${parseInt(d, 10)}`;
+}
+
+export function computeSkipPreviewInfo(
+  state: GameWorldState,
+  language: 'ja' | 'en' | 'es' = 'ja'
+): SkipPreviewInfo {
+  const cur = state.currentDate || '2026-07-01';
+  const curYear = parseInt(cur.slice(0, 4), 10) || 2026;
+  const curMonth = parseInt(cur.slice(5, 7), 10) || 7;
+  const mmdd = cur.slice(5);
+
+  // Next match preview
+  const upcomingClub = state.userClubId
+    ? [...(state.fixtures || [])]
+        .filter(f => f.status === 'upcoming' && f.date >= cur && (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId))
+        .sort((a, b) => a.date.localeCompare(b.date))[0]
+    : undefined;
+  const activeNtCode = state.nationalManager?.status === 'active' ? state.nationalManager.activeNationCode : undefined;
+  const upcomingNt = activeNtCode
+    ? [...(state.nationalFixtures || [])]
+        .filter(f => f.status === 'upcoming' && f.date >= cur && (f.homeNationCode === activeNtCode || f.awayNationCode === activeNtCode))
+        .sort((a, b) => a.date.localeCompare(b.date))[0]
+    : undefined;
+
+  let nextMatchObj = upcomingClub;
+  if (upcomingNt && (!nextMatchObj || upcomingNt.date < nextMatchObj.date)) {
+    nextMatchObj = upcomingNt;
   }
 
-  let currentState = initialState;
+  let nextMatchPreview = language === 'ja' ? '予定なし' : language === 'es' ? 'Sin partido' : 'None';
+  if (nextMatchObj) {
+    let oppShort = '';
+    if (nextMatchObj.isNationalTeamMatch) {
+      const oppName = nextMatchObj.homeNationCode === activeNtCode ? nextMatchObj.awayClubName : nextMatchObj.homeClubName;
+      oppShort = oppName || 'NT';
+    } else {
+      const oppId = nextMatchObj.homeClubId === state.userClubId ? nextMatchObj.awayClubId : nextMatchObj.homeClubId;
+      oppShort = state.clubs?.[oppId]?.shortName || state.clubs?.[oppId]?.name || '';
+    }
+    if (language !== 'ja' && oppShort) {
+      oppShort = romanizeKnownJapaneseEntities(oppShort);
+    }
+    nextMatchPreview = oppShort ? `${formatShortMmDd(nextMatchObj.date)} vs ${oppShort}` : formatShortMmDd(nextMatchObj.date);
+  }
+
+  // 7 days preview
+  const plus7 = addDays(cur, 7);
+  const days7Preview = `${formatShortMmDd(plus7)} (+7d)`;
+
+  // End of month preview (1st of next month where end_of_month breaks)
+  const lastDayOfCurMonth = new Date(curYear, curMonth, 0).getDate();
+  const eomPreview = `${curMonth}/${lastDayOfCurMonth}`;
+
+  // Transfer window open (01-01 or 07-01)
+  let nextOpen = `${curYear + 1}-01-01`;
+  if (mmdd < '01-01') nextOpen = `${curYear}-01-01`;
+  else if (mmdd < '07-01') nextOpen = `${curYear}-07-01`;
+  const openPreview = formatShortMmDd(nextOpen);
+
+  // Transfer window close (01-31 or 08-31)
+  let nextClose = `${curYear + 1}-01-31`;
+  if (mmdd < '01-31') nextClose = `${curYear}-01-31`;
+  else if (mmdd < '08-31') nextClose = `${curYear}-08-31`;
+  const closePreview = formatShortMmDd(nextClose);
+
+  return {
+    next_match: nextMatchPreview,
+    days_7: days7Preview,
+    end_of_month: eomPreview,
+    transfer_window_open: openPreview,
+    transfer_window_close: closePreview
+  };
+}
+
+export interface FastForwardSession {
+  initialState: GameWorldState;
+  currentState: GameWorldState;
+  targetType: FastForwardTargetType;
+  targetDate?: string;
+  stopBeforeImportantMatch: boolean;
+  startDate: string;
+  startMonth: string;
+  maxDays: number;
+  estimatedTotalDays: number;
+  daysCount: number;
+  userMatchesPlayed: MatchFixture[];
+  injuriesCount: number;
+  logs: FastForwardLogItem[];
+  done: boolean;
+  earlyResult?: DayProgressionResult;
+}
+
+export function createFastForwardSession(
+  initialState: GameWorldState,
+  targetType: FastForwardTargetType,
+  options?: { targetDate?: string; stopBeforeImportantMatch?: boolean }
+): FastForwardSession {
+  const cur = initialState.currentDate || '2026-07-01';
   const isLongHorizon =
     targetType === 'transfer_window_open' ||
     targetType === 'transfer_window_close' ||
     targetType === 'transfer_deadline' ||
     targetType === 'target_date';
   const maxDays = isLongHorizon ? 366 : 90;
-  let daysCount = 0;
-  const userMatchesPlayed: MatchFixture[] = [];
-  let injuriesCount = 0;
 
-  // Auto simulate user matches during multi-day skips unless target is 'next_match'
-  const autoSimulate = targetType !== 'next_match';
-  const startMonth = initialState.currentDate.split('-')[1];
+  let estimatedTotalDays = 7;
+  let resolvedTargetDate = options?.targetDate;
+  const curYear = parseInt(cur.slice(0, 4), 10) || 2026;
+  const curMonth = parseInt(cur.slice(5, 7), 10) || 7;
+  const curMmDd = cur.slice(5);
 
-  while (daysCount < maxDays) {
-    daysCount++;
-    const prevWasOpen = currentState.isTransferWindowOpen;
-    const res = advanceOneDay(currentState, autoSimulate);
-    currentState = res.updatedState;
-
-    if (res.userSimulatedFixture) {
-      userMatchesPlayed.push(res.userSimulatedFixture);
-      const injs = (res.userSimulatedFixture.events || []).filter(
-        e => e.type === 'injury' && e.clubId === initialState.userClubId
-      ).length;
-      injuriesCount += injs;
-    }
-
-    if (!autoSimulate && res.hasUserMatchToday) {
-      return res;
-    }
-
-    if (!autoSimulate && res.stoppedReason) {
-      return res;
-    }
-
-    if (targetType === 'transfer_window_open') {
-      const mmdd = currentState.currentDate.slice(5);
-      if ((!prevWasOpen && currentState.isTransferWindowOpen) || mmdd === '07-01' || mmdd === '01-01') {
-        break;
-      }
-    }
-
-    if (targetType === 'transfer_deadline' || targetType === 'transfer_window_close') {
-      const mmdd = currentState.currentDate.slice(5);
-      if (
-        (prevWasOpen && !currentState.isTransferWindowOpen) ||
-        mmdd === '08-31' ||
-        mmdd === '01-31'
-      ) {
-        break;
-      }
-    }
-
-    if (targetType === 'days_7' && daysCount >= 7) {
-      break;
-    }
-
-    if (targetType === 'end_of_month') {
-      const currentMonth = currentState.currentDate.split('-')[1];
-      if (currentMonth !== startMonth) {
-        break;
-      }
-    }
-
-    if (targetType === 'target_date' && options?.targetDate && currentState.currentDate >= options.targetDate) {
-      break;
-    }
+  if (targetType === 'days_7') {
+    estimatedTotalDays = 7;
+    resolvedTargetDate = addDays(cur, 7);
+  } else if (targetType === 'end_of_month') {
+    const d = parseInt(cur.slice(8, 10), 10) || 1;
+    const lastD = new Date(curYear, curMonth, 0).getDate();
+    estimatedTotalDays = Math.max(1, lastD - d + 1);
+    const nextM = curMonth === 12 ? 1 : curMonth + 1;
+    const nextY = curMonth === 12 ? curYear + 1 : curYear;
+    resolvedTargetDate = `${nextY}-${String(nextM).padStart(2, '0')}-01`;
+  } else if (targetType === 'target_date' && options?.targetDate) {
+    estimatedTotalDays = Math.max(1, daysBetweenDates(cur, options.targetDate));
+    resolvedTargetDate = options.targetDate;
+  } else if (targetType === 'next_match') {
+    const upcomingClub = (initialState.fixtures || [])
+      .filter(f => f.status === 'upcoming' && f.date >= cur && initialState.userClubId && (f.homeClubId === initialState.userClubId || f.awayClubId === initialState.userClubId))
+      .sort((a, b) => a.date.localeCompare(b.date))[0];
+    const ntCode = initialState.nationalManager?.status === 'active' ? initialState.nationalManager.activeNationCode : undefined;
+    const upcomingNt = ntCode
+      ? (initialState.nationalFixtures || [])
+          .filter(f => f.status === 'upcoming' && f.date >= cur && (f.homeNationCode === ntCode || f.awayNationCode === ntCode))
+          .sort((a, b) => a.date.localeCompare(b.date))[0]
+      : undefined;
+    let nextFix = upcomingClub;
+    if (upcomingNt && (!nextFix || upcomingNt.date < nextFix.date)) nextFix = upcomingNt;
+    estimatedTotalDays = nextFix ? Math.max(1, daysBetweenDates(cur, nextFix.date)) : 14;
+    resolvedTargetDate = nextFix?.date;
+  } else if (targetType === 'transfer_window_open') {
+    resolvedTargetDate = curMmDd < '01-01' ? `${curYear}-01-01` : curMmDd < '07-01' ? `${curYear}-07-01` : `${curYear + 1}-01-01`;
+    estimatedTotalDays = Math.max(1, daysBetweenDates(cur, resolvedTargetDate));
+  } else if (targetType === 'transfer_window_close' || targetType === 'transfer_deadline') {
+    resolvedTargetDate = curMmDd < '01-31' ? `${curYear}-01-31` : curMmDd < '08-31' ? `${curYear}-08-31` : `${curYear + 1}-01-31`;
+    estimatedTotalDays = Math.max(1, daysBetweenDates(cur, resolvedTargetDate));
+  } else {
+    estimatedTotalDays = 30;
   }
 
-  // Build PeriodSummary for user feedback
+  const immediateDone =
+    targetType === 'target_date' && (!options?.targetDate || cur >= options.targetDate);
+
+  return {
+    initialState,
+    currentState: initialState,
+    targetType,
+    targetDate: resolvedTargetDate,
+    stopBeforeImportantMatch: Boolean(options?.stopBeforeImportantMatch),
+    startDate: cur,
+    startMonth: cur.split('-')[1],
+    maxDays,
+    estimatedTotalDays,
+    daysCount: 0,
+    userMatchesPlayed: [],
+    injuriesCount: 0,
+    logs: [],
+    done: immediateDone,
+    earlyResult: immediateDone
+      ? {
+          updatedState: initialState,
+          stoppedReason: `【指定日到達】${formatDateJP(cur)} に到達しました。`
+        }
+      : undefined
+  };
+}
+
+export function stepFastForwardSession(session: FastForwardSession): FastForwardSession {
+  if (session.done || session.daysCount >= session.maxDays) {
+    return { ...session, done: true };
+  }
+
+  const nextDaysCount = session.daysCount + 1;
+  const prevWasOpen = session.currentState.isTransferWindowOpen;
+  const autoSimulate = session.targetType !== 'next_match';
+  const res = advanceOneDay(session.currentState, autoSimulate, {
+    stopBeforeImportantMatch: session.stopBeforeImportantMatch
+  });
+  const nextState = res.updatedState;
+  const nextMatches = [...session.userMatchesPlayed];
+  let nextInjuries = session.injuriesCount;
+  const nextLogs = [...session.logs, ...(res.dayEvents || [])].slice(-40);
+
+  if (res.userSimulatedFixture) {
+    nextMatches.push(res.userSimulatedFixture);
+    const injs = (res.userSimulatedFixture.events || []).filter(
+      e => e.type === 'injury' && e.clubId === session.initialState.userClubId
+    ).length;
+    nextInjuries += injs;
+  }
+
+  if (res.hasUserMatchToday || (!autoSimulate && res.stoppedReason)) {
+    return {
+      ...session,
+      currentState: nextState,
+      daysCount: nextDaysCount,
+      userMatchesPlayed: nextMatches,
+      injuriesCount: nextInjuries,
+      logs: nextLogs,
+      done: true,
+      earlyResult: res
+    };
+  }
+
+  let reachedTarget = nextDaysCount >= session.maxDays;
+  const mmdd = nextState.currentDate.slice(5);
+
+  if (session.targetType === 'transfer_window_open') {
+    if ((!prevWasOpen && nextState.isTransferWindowOpen) || mmdd === '07-01' || mmdd === '01-01') {
+      reachedTarget = true;
+    }
+  } else if (session.targetType === 'transfer_deadline' || session.targetType === 'transfer_window_close') {
+    if ((prevWasOpen && !nextState.isTransferWindowOpen) || mmdd === '08-31' || mmdd === '01-31') {
+      reachedTarget = true;
+    }
+  } else if (session.targetType === 'days_7' && nextDaysCount >= 7) {
+    reachedTarget = true;
+  } else if (session.targetType === 'end_of_month') {
+    const currentMonth = nextState.currentDate.split('-')[1];
+    if (currentMonth !== session.startMonth) {
+      reachedTarget = true;
+    }
+  } else if (session.targetType === 'target_date' && session.targetDate && nextState.currentDate >= session.targetDate) {
+    reachedTarget = true;
+  }
+
+  return {
+    ...session,
+    currentState: nextState,
+    daysCount: nextDaysCount,
+    userMatchesPlayed: nextMatches,
+    injuriesCount: nextInjuries,
+    logs: nextLogs,
+    done: reachedTarget
+  };
+}
+
+export function buildFastForwardSummaryResult(
+  session: FastForwardSession,
+  wasStoppedManually: boolean = false
+): DayProgressionResult {
+  if (session.earlyResult && !wasStoppedManually) {
+    return session.earlyResult;
+  }
+
+  const initialState = session.initialState;
+  const currentState = session.currentState;
+  const userMatchesPlayed = session.userMatchesPlayed;
+
   let wins = 0;
   let draws = 0;
   let losses = 0;
@@ -3236,28 +3523,42 @@ export function fastForwardUntil(
     goalsFor,
     goalsAgainst,
     cleanSheets,
-    injuriesOccurred: injuriesCount,
+    injuriesOccurred: session.injuriesCount,
     matchDetails
   };
 
-  const stoppedReason =
-    targetType === 'end_of_month'
+  const stoppedReason = wasStoppedManually
+    ? `【スキップ停止】${formatDateJP(currentState.currentDate)} で安全に停止・保存しました（${session.daysCount}日進行 / ${userMatchesPlayed.length}試合消化）。`
+    : session.targetType === 'end_of_month'
       ? `【月末進行完了】${formatDateJP(initialState.currentDate)}から${formatDateJP(currentState.currentDate)}まで進めました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
-      : targetType === 'days_7'
-      ? `【1週間進行完了】7日間の日程を進めました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
-      : targetType === 'transfer_window_open'
-      ? `【移籍市場開幕】${formatDateJP(currentState.currentDate)} 移籍ウィンドウが開幕しました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
-      : targetType === 'transfer_window_close' || targetType === 'transfer_deadline'
-      ? `【移籍市場最終日】${formatDateJP(currentState.currentDate)} 移籍市場デッドラインに到達しました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
-      : targetType === 'target_date'
-      ? `【指定日到達】${formatDateJP(currentState.currentDate)} まで進めました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
-      : `時間スキップが完了しました。`;
+      : session.targetType === 'days_7'
+        ? `【1週間進行完了】7日間の日程を進めました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
+        : session.targetType === 'transfer_window_open'
+          ? `【移籍市場開幕】${formatDateJP(currentState.currentDate)} 移籍ウィンドウが開幕しました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
+          : session.targetType === 'transfer_window_close' || session.targetType === 'transfer_deadline'
+            ? `【移籍市場最終日】${formatDateJP(currentState.currentDate)} 移籍市場デッドラインに到達しました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
+            : session.targetType === 'target_date'
+              ? `【指定日到達】${formatDateJP(currentState.currentDate)} まで進めました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
+              : `時間スキップが完了しました。`;
 
   return {
     updatedState: currentState,
     stoppedReason,
     periodSummary
   };
+}
+
+// Unified fast-forward progression engine across matches, transfer windows, calendar target dates, and EOM
+export function fastForwardUntil(
+  initialState: GameWorldState,
+  targetType: FastForwardTargetType,
+  options?: { targetDate?: string; stopBeforeImportantMatch?: boolean }
+): DayProgressionResult {
+  let session = createFastForwardSession(initialState, targetType, options);
+  while (!session.done && session.daysCount < session.maxDays) {
+    session = stepFastForwardSession(session);
+  }
+  return buildFastForwardSummaryResult(session, false);
 }
 
 export function updateStandingsAfterMatch(standings: StandingsRow[], fixture: MatchFixture) {
@@ -3629,6 +3930,41 @@ export function validateAndRepairSeasonSchedule(inputState: GameWorldState): {
     populateEuropeanKnockoutFixtures(state);
     advanceEuropeanKnockoutBrackets(state);
     advanceDomesticCupBrackets(state);
+  }
+
+  // 5.5 Non-destructive repair: Ensure unplayed pre-season fixtures never occur on/before registration deadline (<= 07-15)
+  const preSeasonShiftMap: Record<number, string> = { 1: '07-17', 2: '07-21', 3: '07-25' };
+  let preSeasonShifted = 0;
+  state.fixtures = state.fixtures.map(f => {
+    if (
+      f.competition === 'pre-season' &&
+      f.status === 'upcoming' &&
+      !f.isResultApplied &&
+      f.date &&
+      f.date.slice(5) <= '07-15'
+    ) {
+      const yr = f.date.slice(0, 4);
+      const md = f.preSeasonMeta?.matchday;
+      const targetMmDd = f.isFinal ? '07-29' : (md && preSeasonShiftMap[md]) || '07-17';
+      const repairedDate = `${yr}-${targetMmDd}`;
+      if (repairedDate > state.currentDate && f.date !== repairedDate) {
+        preSeasonShifted++;
+        return { ...f, date: repairedDate };
+      }
+    }
+    return f;
+  });
+  if (preSeasonShifted > 0) {
+    repairsCount += preSeasonShifted;
+    logs.push(`[プレシーズン日程整合] 締切日以前(〜7/15)に設定されていた未消化親善試合(${preSeasonShifted}件)を7/17以降へ安全調整しました。`);
+    if (state.preSeasonTournament && state.preSeasonTournament.startDate.slice(5) <= '07-15') {
+      const psYear = String(state.preSeasonTournament.seasonYear || currentSeasonYear);
+      state.preSeasonTournament = {
+        ...state.preSeasonTournament,
+        startDate: `${psYear}-07-17`,
+        endDate: `${psYear}-07-29`
+      };
+    }
   }
 
   // 6. De-conflict upcoming same-day double-bookings & sync isUserMatch flags

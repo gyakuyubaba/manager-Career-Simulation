@@ -76,12 +76,21 @@ try {
   if (!rootElement) {
     throw new Error('Root mount element #root was not found.');
   }
+  const initialLang = getSavedLanguage();
   createRoot(rootElement).render(
     <StrictMode>
       <ErrorBoundary
         fullScreen
-        fallbackTitle="アプリの描画中に予期しないエラーが発生しました"
-        resetLabel="画面を再読み込みする"
+        fallbackTitle={
+          initialLang === 'en'
+            ? 'An unexpected error occurred while rendering the app'
+            : initialLang === 'es'
+              ? 'Ocurrió un error inesperado al mostrar la aplicación'
+              : 'アプリの描画中に予期しないエラーが発生しました'
+        }
+        resetLabel={
+          initialLang === 'en' ? 'Reload Screen' : initialLang === 'es' ? 'Recargar pantalla' : '画面を再読み込みする'
+        }
         onResetView={() => window.location.reload()}
       >
         <LanguageProvider>

@@ -9,7 +9,7 @@ import {
 } from '../types/game';
 import type { Language } from '../i18n/translations';
 import { localizeTacticValue } from '../i18n/dynamicTranslator';
-import { getDefaultTacticsForClub } from '../data/squadPopulator';
+import { getDefaultTacticsForClub } from '../data/tacticsHelper';
 import { isPlayerSuspendedForCompetition } from './matchEngine';
 import { FORMATION_TEMPLATES } from './tacticsEngine';
 import { isType2PlayerUnavailableOnDate } from './scoutEngine';

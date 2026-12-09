@@ -1,12 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { Home, Users, ArrowLeftRight, CalendarDays, MoreHorizontal, Compass, Globe, Settings, ChevronRight } from 'lucide-react';
+import {
+  Home,
+  Users,
+  ArrowLeftRight,
+  CalendarDays,
+  MoreHorizontal,
+  Compass,
+  Globe,
+  Building2,
+  Trophy,
+  Settings,
+  ChevronRight
+} from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 
 export type MainTab = 'home' | 'tactics' | 'transfers' | 'scout' | 'fixtures' | 'national' | 'club';
+export type ClubSubSection = 'academy_training' | 'career_trophies' | 'finance_board' | 'settings';
 
 interface Props {
   activeTab: MainTab;
+  activeClubSubSection?: ClubSubSection;
   onChangeTab: (tab: MainTab) => void;
+  onOpenClubSection?: (subSection: ClubSubSection) => void;
   unreadNewsCount?: number;
   hasMatchToday?: boolean;
   hasNationalBadge?: boolean;
@@ -15,7 +30,9 @@ interface Props {
 
 export const BottomTabBar: React.FC<Props> = ({
   activeTab,
+  activeClubSubSection,
   onChangeTab,
+  onOpenClubSection,
   hasMatchToday = false,
   hasNationalBadge = false,
   pendingNationalOffersCount = 0
@@ -44,6 +61,15 @@ export const BottomTabBar: React.FC<Props> = ({
     onChangeTab(tab);
   };
 
+  const handleClubSectionSelect = (sub: ClubSubSection) => {
+    setIsMoreOpen(false);
+    if (onOpenClubSection) {
+      onOpenClubSection(sub);
+    } else {
+      onChangeTab('club');
+    }
+  };
+
   const primaryTabs: Array<{
     id: MainTab;
     label: string;
@@ -51,9 +77,9 @@ export const BottomTabBar: React.FC<Props> = ({
     dot?: boolean;
   }> = [
     { id: 'home', label: tx('ホーム', 'Home', 'Inicio'), icon: Home },
-    { id: 'tactics', label: tx('チーム', 'Squad', 'Equipo'), icon: Users },
-    { id: 'transfers', label: tx('移籍', 'Transfers', 'Fichajes'), icon: ArrowLeftRight },
-    { id: 'fixtures', label: tx('日程', 'Fixtures', 'Calendario'), icon: CalendarDays, dot: hasMatchToday }
+    { id: 'tactics', label: tx('チーム編成', 'Squad', 'Plantilla'), icon: Users },
+    { id: 'transfers', label: tx('移籍市場', 'Transfers', 'Fichajes'), icon: ArrowLeftRight },
+    { id: 'fixtures', label: tx('日程', 'Schedule', 'Agenda'), icon: CalendarDays, dot: hasMatchToday }
   ];
 
   const hasMoreAlert = hasNationalBadge || pendingNationalOffersCount > 0;
@@ -74,11 +100,12 @@ export const BottomTabBar: React.FC<Props> = ({
             aria-label={tx('その他のメニュー', 'More navigation', 'Más opciones')}
             className="fixed bottom-16 left-0 right-0 z-40 px-3 pb-3 pt-2 animate-in fade-in duration-150"
           >
-            <div className="max-w-lg mx-auto bg-slate-900 border border-slate-700/80 rounded-3xl p-3 shadow-2xl space-y-2">
+            <div className="max-w-lg mx-auto bg-slate-900 border border-slate-700/80 rounded-3xl p-3 shadow-2xl space-y-2 max-h-[75vh] overflow-y-auto">
+              {/* 1. スカウト */}
               <button
                 type="button"
                 onClick={() => handleMoreSelect('scout')}
-                className={`w-full min-h-[52px] px-4 py-3 rounded-2xl border flex items-center justify-between transition-colors cursor-pointer ${
+                className={`w-full min-h-[48px] px-4 py-3 rounded-2xl border flex items-center justify-between transition-colors cursor-pointer ${
                   activeTab === 'scout'
                     ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-300'
                     : 'bg-slate-950/80 hover:bg-slate-800 border-slate-800 text-slate-100'
@@ -91,10 +118,11 @@ export const BottomTabBar: React.FC<Props> = ({
                 <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </button>
 
+              {/* 2. 代表監督 */}
               <button
                 type="button"
                 onClick={() => handleMoreSelect('national')}
-                className={`w-full min-h-[52px] px-4 py-3 rounded-2xl border flex items-center justify-between transition-colors cursor-pointer ${
+                className={`w-full min-h-[48px] px-4 py-3 rounded-2xl border flex items-center justify-between transition-colors cursor-pointer ${
                   activeTab === 'national'
                     ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-300'
                     : 'bg-slate-950/80 hover:bg-slate-800 border-slate-800 text-slate-100'
@@ -116,18 +144,53 @@ export const BottomTabBar: React.FC<Props> = ({
                 </div>
               </button>
 
+              {/* 3. クラブ */}
               <button
                 type="button"
-                onClick={() => handleMoreSelect('club')}
-                className={`w-full min-h-[52px] px-4 py-3 rounded-2xl border flex items-center justify-between transition-colors cursor-pointer ${
-                  activeTab === 'club'
+                onClick={() => handleClubSectionSelect('academy_training')}
+                className={`w-full min-h-[48px] px-4 py-3 rounded-2xl border flex items-center justify-between transition-colors cursor-pointer ${
+                  activeTab === 'club' && (activeClubSubSection === 'academy_training' || activeClubSubSection === 'finance_board')
                     ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-300'
                     : 'bg-slate-950/80 hover:bg-slate-800 border-slate-800 text-slate-100'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <Settings className="w-5 h-5 text-amber-400 shrink-0" />
-                  <span className="text-sm font-bold">{tx('クラブ・記録・設定', 'Club · Records · Settings', 'Club · Registros · Ajustes')}</span>
+                  <Building2 className="w-5 h-5 text-amber-400 shrink-0" />
+                  <span className="text-sm font-bold">{tx('クラブ', 'Club', 'Club')}</span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+
+              {/* 4. 記録 */}
+              <button
+                type="button"
+                onClick={() => handleClubSectionSelect('career_trophies')}
+                className={`w-full min-h-[48px] px-4 py-3 rounded-2xl border flex items-center justify-between transition-colors cursor-pointer ${
+                  activeTab === 'club' && activeClubSubSection === 'career_trophies'
+                    ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-300'
+                    : 'bg-slate-950/80 hover:bg-slate-800 border-slate-800 text-slate-100'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Trophy className="w-5 h-5 text-yellow-400 shrink-0" />
+                  <span className="text-sm font-bold">{tx('記録', 'Records', 'Registros')}</span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+
+              {/* 5. 設定 */}
+              <button
+                type="button"
+                onClick={() => handleClubSectionSelect('settings')}
+                className={`w-full min-h-[48px] px-4 py-3 rounded-2xl border flex items-center justify-between transition-colors cursor-pointer ${
+                  activeTab === 'club' && activeClubSubSection === 'settings'
+                    ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-300'
+                    : 'bg-slate-950/80 hover:bg-slate-800 border-slate-800 text-slate-100'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Settings className="w-5 h-5 text-blue-400 shrink-0" />
+                  <span className="text-sm font-bold">{tx('設定', 'Settings', 'Ajustes')}</span>
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </button>

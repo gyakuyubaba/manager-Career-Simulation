@@ -1949,7 +1949,7 @@ export const ALL_116_CLUBS: Club[] = [
 // ==========================================
 export const ENABLE_J_LEAGUE = true;
 
-import { J1_20_CLUBS, J2_20_CLUBS, J3_20_CLUBS } from './jLeagueData';
+import { J1_20_CLUBS, J2_20_CLUBS, J3_20_CLUBS } from './jLeagueClubsData';
 
 export const ALL_COMBINED_CLUBS: Club[] = [
   ...ALL_116_CLUBS,

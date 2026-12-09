@@ -1,4 +1,3 @@
-import stadiumImg from '../../assets/images/stadium_pitch_hero_1790585035252.jpg';
 import React, { useState } from 'react';
 import { GameWorldState, MatchFixture, TransferInterviewRequest } from '../../types/game';
 import { formatDateJP, addDays } from '../../engine/dateEngine';
@@ -52,7 +51,8 @@ export const HomeDashboardTab: React.FC<Props> = ({
   onOpenTransferInterview,
   onDismissPreSeasonBanner
 }) => {
-  const { t: i18n, tx, tr, localizeComp, localizeNewsCat, localizeNat } = useI18n();
+  const { t: i18n, tx, tr, language, localizeComp, localizeNewsCat, localizeNat } = useI18n();
+  const fmtDate = (d: string) => (language === 'ja' ? formatDateJP(d) : d);
   const [expandedNewsIds, setExpandedNewsIds] = useState<Record<string, boolean>>({});
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
   const activeNt = state.nationalManager?.status === 'active' ? state.nationalManager : null;
@@ -92,7 +92,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
   // Dynamic multi-year Pre-Season Summer Tour check (works in 2026, 2027, 2028...)
   const currentYearNum = parseInt((state.currentDate || '2026-07-01').slice(0, 4), 10) || 2026;
   const currentMmDd = (state.currentDate || '2026-07-01').slice(5);
-  const isInPreSeasonWindow = currentMmDd >= '06-25' && currentMmDd <= '07-16';
+  const isInPreSeasonWindow = currentMmDd >= '06-25' && currentMmDd <= '07-15';
   const activeTour =
     state.preSeasonTournament && state.preSeasonTournament.seasonYear === currentYearNum
       ? state.preSeasonTournament
@@ -136,81 +136,107 @@ export const HomeDashboardTab: React.FC<Props> = ({
   return (
     <div className="space-y-5 pb-20">
       
-      {/* Hero Stadium Banner */}
-      <div className="relative rounded-3xl overflow-hidden border border-slate-800 shadow-2xl bg-slate-900">
-                  <img
-            src={stadiumImg}
-            alt="Stadium Pitch"
-            referrerPolicy="no-referrer"
-            className="w-full h-44 sm:h-56 object-cover"
-          />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
-        
-        <div className="absolute bottom-4 left-4 right-4 sm:bottom-6 sm:left-6 sm:right-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-xs text-emerald-400 font-semibold uppercase tracking-wider mb-1">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>
-                {state.season} {tx('シーズン', 'Season', 'Temporada')}{' '}
-                {userClub && activeNt
-                  ? `· ${tx(`クラブ＆${activeNt.nationName}代表 兼任監督キャリア`, `Dual Role: Club & ${activeNt.nationName}`, `Doble Cargo: Club y ${activeNt.nationName}`)}`
-                  : activeNt
-                    ? `· ${tx(`${activeNt.nationName}代表 専任監督キャリア`, `${activeNt.nationName} National Team Manager`, `Seleccionador de ${activeNt.nationName}`)}`
-                    : tx('（2026/27公式選手名鑑・最新データ基準） 監督キャリア進行中', '(2026/27 Official Squad Database) Career Active', '(Base Oficial 2026/27) Carrera Activa')}
-              </span>
-            </div>
-            <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight font-display">
-              {userClub ? userClub.name : activeNt ? `${activeNt.flag} ${activeNt.nationName}` : tx('フリーエージェント監督', 'Free Agent Manager', 'Entrenador Libre')}
-            </h1>
+      {/* Clean Club Hero Card (High Readability, Dark Emerald Theme) */}
+      <div className="rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-emerald-950/60 via-slate-900 to-slate-900 p-4 sm:p-6 shadow-xl space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0 flex-1">
             {userClub ? (
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-slate-300 mt-1.5 font-medium tabular-nums">
-                <span>{tx('目標', 'Target', 'Objetivo')}: {tr(userClub.target)}</span>
-                <span aria-hidden="true">·</span>
-                <span>{i18n.boardConfidence}: <strong className="text-emerald-400 font-mono">{state.boardConfidence}%</strong></span>
-                <span aria-hidden="true">·</span>
-                <span>{i18n.fanApproval}: <strong className="text-blue-400 font-mono">{state.fanApproval}%</strong></span>
-                {activeNt && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab('national')}
-                      className="text-sky-300 hover:text-sky-200 underline underline-offset-2 cursor-pointer"
-                    >
-                      {activeNt.flag} {activeNt.nationName} {tx('代表監督（兼任）', 'NT Manager (Dual)', 'Seleccionador (Doble)')} →
-                    </button>
-                  </>
-                )}
+              <div
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center font-black text-base sm:text-lg shrink-0 shadow-lg border border-white/15"
+                style={{
+                  backgroundColor: userClub.primaryColor,
+                  color: getContrastInkColor(userClub.primaryColor)
+                }}
+              >
+                {tr(userClub.shortName)}
               </div>
             ) : activeNt ? (
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-slate-300 mt-1.5 font-medium tabular-nums">
-                <span>{tx('目標', 'Target', 'Objetivo')}: {tr(activeNt.targetObjective)}</span>
-                <span aria-hidden="true">·</span>
-                <span>{tx('協会信任', 'FA Trust', 'Confianza Fed.')}: <strong className="text-sky-400 font-mono">{activeNt.boardConfidence}%</strong></span>
-                <span aria-hidden="true">·</span>
-                <span>{tx('FIFAランク', 'FIFA Rank', 'Ranking FIFA')}: <strong className="text-white font-mono">#{activeNtRank || '--'}</strong></span>
-                <span aria-hidden="true">·</span>
-                <span>{tx('通算', 'Record', 'Balance')}: <strong className="text-emerald-300 font-mono">{activeNt.wins}W-{activeNt.draws}D-{activeNt.losses}L</strong></span>
+              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-3xl shrink-0">
+                {activeNt.flag}
               </div>
-            ) : null}
+            ) : (
+              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0">
+                <Sparkles className="w-6 h-6 text-emerald-400" />
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-emerald-300 font-semibold">
+                <span className="font-mono tabular-nums">{fmtDate(state.currentDate)}</span>
+                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span>{state.season} {tx('シーズン', 'Season', 'Temporada')}</span>
+                {activeNt && userClub && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[11px] font-bold text-sky-300">
+                    {activeNt.flag} {tr(activeNt.nationName)}{tx('代表兼任', ' Dual NT', ' Sel. Nac.')}
+                  </span>
+                )}
+              </div>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight font-display leading-snug break-words">
+                {userClub ? tr(userClub.name) : activeNt ? `${activeNt.flag} ${tr(activeNt.nationName)}` : tx('フリーエージェント監督', 'Free Agent Manager', 'Entrenador Libre')}
+              </h1>
+            </div>
           </div>
 
           {onOpenSmartphone && (
             <button
               type="button"
               onClick={onOpenSmartphone}
-              className="relative inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-emerald-500/50 text-white font-bold text-xs sm:text-sm shadow-xl backdrop-blur-md transition-all active:scale-[0.98] cursor-pointer shrink-0 self-start sm:self-end"
+              aria-label={tx('スマホSNS・メッセージを開く', 'Open Manager Phone & SNS', 'Abrir Teléfono y Redes')}
+              className="relative inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-emerald-500/45 text-white font-bold text-xs sm:text-sm shadow-lg transition-all active:scale-[0.98] cursor-pointer shrink-0"
             >
-              <Smartphone className="w-4 h-4 text-emerald-400" />
+              <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>{tx('スマホ', 'Phone', 'Móvil')}</span>
               {unreadSmartphone > 0 && (
-                <span className="px-1.5 py-0.5 min-w-[20px] rounded-md bg-rose-500 text-white text-[10px] font-black font-mono tabular-nums text-center shadow">
+                <span className="px-1.5 py-0.5 min-w-[20px] rounded-md bg-rose-500 text-white text-[11px] font-black font-mono tabular-nums text-center">
                   {unreadSmartphone > 99 ? '99+' : unreadSmartphone}
                 </span>
               )}
             </button>
           )}
         </div>
+
+        {/* Clean Board / Objectives Summary Strip */}
+        {userClub ? (
+          <div className="pt-3 border-t border-emerald-500/20 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs sm:text-sm">
+            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between sm:block">
+              <span className="text-slate-400 text-xs block">{tx('目標', 'Target', 'Objetivo')}</span>
+              <span className="font-bold text-white sm:mt-0.5 block">{tr(userClub.target)}</span>
+            </div>
+            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between sm:block">
+              <span className="text-slate-400 text-xs block">{i18n.boardConfidence}</span>
+              <span className="font-black text-emerald-400 font-mono tabular-nums text-sm sm:text-base sm:mt-0.5 block">
+                {state.boardConfidence}%
+              </span>
+            </div>
+            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between sm:block">
+              <span className="text-slate-400 text-xs block">{i18n.fanApproval}</span>
+              <span className="font-black text-sky-400 font-mono tabular-nums text-sm sm:text-base sm:mt-0.5 block">
+                {state.fanApproval}%
+              </span>
+            </div>
+          </div>
+        ) : activeNt ? (
+          <div className="pt-3 border-t border-sky-500/20 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl px-3 py-2">
+              <span className="text-slate-400 block">{tx('目標', 'Target', 'Objetivo')}</span>
+              <span className="font-bold text-white mt-0.5 block">{tr(activeNt.targetObjective)}</span>
+            </div>
+            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl px-3 py-2">
+              <span className="text-slate-400 block">{tx('協会信任', 'FA Trust', 'Confianza Fed.')}</span>
+              <span className="font-black text-sky-400 font-mono tabular-nums mt-0.5 block">{activeNt.boardConfidence}%</span>
+            </div>
+            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl px-3 py-2">
+              <span className="text-slate-400 block">{tx('FIFAランク', 'FIFA Rank', 'Ranking FIFA')}</span>
+              <span className="font-black text-white font-mono tabular-nums mt-0.5 block">#{activeNtRank || '--'}</span>
+            </div>
+            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl px-3 py-2">
+              <span className="text-slate-400 block">{tx('通算成績', 'Record', 'Balance')}</span>
+              <span className="font-bold text-emerald-300 font-mono tabular-nums mt-0.5 block">
+                {activeNt.wins}W-{activeNt.draws}D-{activeNt.losses}L
+              </span>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* Quick Access Strip: Club Management & Finance + Settings */}
@@ -280,9 +306,9 @@ export const HomeDashboardTab: React.FC<Props> = ({
                 <Trophy className="w-4 h-4" />
                 <span>
                   {tx(
-                    `${currentYearNum}年プレシーズン・サマーツアー招待状（申込締切: ${currentYearNum}年7月16日）`,
-                    `${currentYearNum} Pre-Season Summer Tour Invitations (Deadline: Jul 16, ${currentYearNum})`,
-                    `Invitaciones Gira de Verano ${currentYearNum} (Límite: 16 jul ${currentYearNum})`
+                    `${currentYearNum}年プレシーズン・サマーツアー招待状（申込締切: ${currentYearNum}年7月15日）`,
+                    `${currentYearNum} Pre-Season Summer Tour Invitations (Deadline: Jul 15, ${currentYearNum})`,
+                    `Invitaciones Gira de Verano ${currentYearNum} (Límite: 15 jul ${currentYearNum})`
                   )}
                 </span>
               </div>
@@ -301,7 +327,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
               const peerNames = (t.participants || [])
                 .filter(id => id !== state.userClubId)
                 .slice(0, 4)
-                .map(id => state.clubs[id]?.shortName || state.clubs[id]?.name || id)
+                .map(id => tr(state.clubs[id]?.shortName || state.clubs[id]?.name || id))
                 .join(' / ');
               return (
                 <div
@@ -436,7 +462,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                 </span>
                 {state.clubs[finalTourFixture.awayClubId]?.name}
               </span>
-              <span className="text-[11px] font-mono text-slate-400">{formatDateJP(finalTourFixture.date)}</span>
+              <span className="text-[11px] font-mono text-slate-400">{fmtDate(finalTourFixture.date)}</span>
             </div>
           )}
 
@@ -503,7 +529,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
             <span className="font-semibold text-emerald-400 uppercase tracking-wider font-mono">
               {tx('NEXT FIXTURE', 'NEXT FIXTURE', 'PRÓXIMO PARTIDO')} · {localizeComp(nextFixture.competitionName)}
             </span>
-            <span className="font-mono text-slate-300 tabular-nums">{formatDateJP(nextFixture.date)}</span>
+            <span className="font-mono text-slate-300 tabular-nums">{fmtDate(nextFixture.date)}</span>
           </div>
 
           <div className="grid grid-cols-3 items-center py-2 sm:py-4">
@@ -516,26 +542,39 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   color: getContrastInkColor(isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor)
                 }}
               >
-                {isHomeMatch ? userClub?.shortName : opponentClub.shortName}
+                {tr((isHomeMatch ? userClub?.shortName : opponentClub.shortName) || '')}
               </div>
               <div className="text-xs sm:text-sm font-bold text-white">
-                {isHomeMatch ? userClub?.name : opponentClub.name}
+                {tr((isHomeMatch ? userClub?.name : opponentClub.name) || '')}
               </div>
-              <span className="text-[11px] text-slate-400 mt-0.5">
+              <span className="text-xs text-slate-400 mt-0.5">
                 {isHomeMatch ? 'HOME' : 'AWAY'}
               </span>
             </div>
 
             {/* Match VS / Time */}
             <div className="flex flex-col items-center text-center">
-              <span className="text-xl sm:text-2xl font-black text-slate-400 tracking-wider font-display">
-                VS
-              </span>
+              {state.activeLiveMatch &&
+              state.activeLiveMatch.fixtureId === nextFixture.id &&
+              !(state.processedMatchIds || []).includes(nextFixture.id) ? (
+                <div className="flex flex-col items-center">
+                  <span className="px-2.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold mb-1">
+                    {tx(`試合中断 ${state.activeLiveMatch.minute}分`, `IN PROGRESS ${state.activeLiveMatch.minute}'`, `EN CURSO ${state.activeLiveMatch.minute}'`)}
+                  </span>
+                  <span className="text-xl sm:text-2xl font-black text-white font-mono tabular-nums">
+                    {state.activeLiveMatch.score[0]} - {state.activeLiveMatch.score[1]}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-xl sm:text-2xl font-black text-slate-400 tracking-wider font-display">
+                  VS
+                </span>
+              )}
               <span className="text-xs text-slate-400 mt-1">
-                {tx('会場', 'Stadium', 'Estadio')}: {isHomeMatch ? userClub?.stadiumName : opponentClub.stadiumName}
+                {tx('会場', 'Stadium', 'Estadio')}: {tr((isHomeMatch ? userClub?.stadiumName : opponentClub.stadiumName) || '')}
               </span>
               {nextFixture.date === state.currentDate && (
-                <span className="mt-2 px-2.5 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/30 text-[10px] font-bold">
+                <span className="mt-2 px-2.5 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-bold">
                   {tx('本日キックオフ', 'MATCHDAY TODAY', 'HOY SE JUEGA')}
                 </span>
               )}
@@ -550,12 +589,12 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   color: getContrastInkColor(!isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor)
                 }}
               >
-                {!isHomeMatch ? userClub?.shortName : opponentClub.shortName}
+                {tr((!isHomeMatch ? userClub?.shortName : opponentClub.shortName) || '')}
               </div>
               <div className="text-xs sm:text-sm font-bold text-white">
-                {!isHomeMatch ? userClub?.name : opponentClub.name}
+                {tr((!isHomeMatch ? userClub?.name : opponentClub.name) || '')}
               </div>
-              <span className="text-[11px] text-slate-400 mt-0.5">
+              <span className="text-xs text-slate-400 mt-0.5">
                 {!isHomeMatch ? 'HOME' : 'AWAY'}
               </span>
             </div>
@@ -564,14 +603,22 @@ export const HomeDashboardTab: React.FC<Props> = ({
           {/* Action Row */}
           <div className="mt-4 pt-3 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="text-xs text-slate-400">
-              {tx('※スタメン選定や戦術変更は「戦術・編成」タブから調整できます。', 'Adjust your default starting XI and tactics in the Squad & Tactics tab.', 'Ajusta tu once titular y tácticas base en la pestaña Tácticas.')}
+              {tx('※スタメン選定や戦術変更は「チーム編成」タブから調整できます。', 'Adjust your starting XI and tactics in the Squad tab.', 'Ajusta tu once titular y tácticas en la pestaña Plantilla.')}
             </div>
             <button
               type="button"
               onClick={() => onOpenMatch(nextFixture)}
-              className="w-full sm:w-auto px-6 py-2.5 min-h-[40px] rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-bold text-xs sm:text-sm transition-all shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto px-6 py-2.5 min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-bold text-xs sm:text-sm transition-all shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>{nextFixture.date === state.currentDate ? tx('試合を開始する (Kickoff)', 'Go to Matchday (Kickoff)', 'Ir al Partido (Inicio)') : tx('試合プレビュー・出場確認', 'Match Preview & Lineup', 'Previa del Partido')}</span>
+              <span>
+                {state.activeLiveMatch &&
+                state.activeLiveMatch.fixtureId === nextFixture.id &&
+                !(state.processedMatchIds || []).includes(nextFixture.id)
+                  ? tx(`試合を再開する (${state.activeLiveMatch.minute}分)`, `Resume Match (${state.activeLiveMatch.minute}')`, `Reanudar Partido (${state.activeLiveMatch.minute}')`)
+                  : nextFixture.date === state.currentDate
+                    ? tx('試合を開始する (Kickoff)', 'Go to Matchday (Kickoff)', 'Ir al Partido (Inicio)')
+                    : tx('試合プレビュー・出場確認', 'Match Preview & Lineup', 'Previa del Partido')}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -594,7 +641,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                 <Globe className="w-3.5 h-3.5" />
                 <span>INTERNATIONAL MATCH · {localizeComp(nextNtFixture.competitionName)}</span>
               </span>
-              <span className="font-mono text-slate-300 tabular-nums">{formatDateJP(nextNtFixture.date)}</span>
+              <span className="font-mono text-slate-300 tabular-nums">{fmtDate(nextNtFixture.date)}</span>
             </div>
 
             <div className="grid grid-cols-3 items-center py-2">
@@ -603,7 +650,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   {homeNt?.flag || '🏳️'}
                 </div>
                 <div className={`text-xs sm:text-sm font-bold ${isNtHome ? 'text-sky-300' : 'text-white'}`}>
-                  {nextNtFixture.homeClubName || homeNt?.name || 'HOME'}
+                  {tr(nextNtFixture.homeClubName || homeNt?.name || 'HOME')}
                 </div>
                 <span className="text-[11px] text-slate-400 mt-0.5">HOME</span>
               </div>
@@ -622,7 +669,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   {awayNt?.flag || '🏳️'}
                 </div>
                 <div className={`text-xs sm:text-sm font-bold ${!isNtHome ? 'text-sky-300' : 'text-white'}`}>
-                  {nextNtFixture.awayClubName || awayNt?.name || 'AWAY'}
+                  {tr(nextNtFixture.awayClubName || awayNt?.name || 'AWAY')}
                 </div>
                 <span className="text-[11px] text-slate-400 mt-0.5">AWAY</span>
               </div>
@@ -679,7 +726,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
             <div className="text-lg sm:text-xl font-bold text-white font-mono tabular-nums">
               {userClub.playerIds.length} {tx('名', 'Players', 'Jugadores')}
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">{i18n.formation}: {state.tactics.formation} →</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">{i18n.formation}: {tr(state.tactics.formation)} →</div>
           </div>
 
           {/* Board Confidence */}
@@ -944,12 +991,12 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   </div>
 
                   <div className="my-2">
-                    <h4 className="text-sm font-bold text-white truncate">{p.name}</h4>
-                    <p className="text-[11px] text-slate-400 mt-0.5">{p.age} {tx('歳', 'yrs', 'años')} · POT {p.potential || (p.ovr + 5)}</p>
+                    <h4 className="text-sm font-bold text-white truncate">{tr(p.name)}</h4>
+                    <p className="text-xs text-slate-400 mt-0.5">{p.age} {tx('歳', 'yrs', 'años')} · POT {p.potential || (p.ovr + 5)}</p>
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-slate-900 text-xs">
-                    <span className="text-slate-400 text-[10px]">{tx('現在能力', 'Current OVR', 'Media Actual')}</span>
+                    <span className="text-slate-400 text-xs">{tx('現在能力', 'Current OVR', 'Media Actual')}</span>
                     <span className="font-mono font-black text-white text-sm">OVR {p.ovr}</span>
                   </div>
                 </div>
@@ -1024,13 +1071,13 @@ export const HomeDashboardTab: React.FC<Props> = ({
                     {' · '}
                     <span className="text-slate-200">{tx('信頼度', 'Credibility', 'Fiabilidad')}: {tr(rumor.credibility)}</span>
                   </span>
-                  <span className="tabular-nums">{formatDateJP(rumor.lastUpdatedDate)}</span>
+                  <span className="tabular-nums">{fmtDate(rumor.lastUpdatedDate)}</span>
                 </div>
                 <div className="text-xs sm:text-sm font-bold text-white">{tr(rumor.headline)}</div>
                 <p className="text-xs text-slate-400 leading-relaxed">{tr(rumor.summary)}</p>
                 {rumor.managerResponseQuote && (
                   <div className="text-[11px] text-sky-300 pt-0.5">
-                    🎤 {tx('監督発言反映済み', 'Manager Quote', 'Declaración')}: 「{tr(rumor.managerResponseQuote)}」
+                    🎤 {tx('監督発言反映済み', 'Manager Quote', 'Declaración')}: {language === 'ja' ? `「${tr(rumor.managerResponseQuote)}」` : `"${tr(rumor.managerResponseQuote)}"`}
                   </div>
                 )}
               </div>
@@ -1060,7 +1107,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
               <div key={item.id} className="py-3.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 text-[11px] text-slate-400 mb-1 font-mono tabular-nums">
-                    <span className="text-slate-300">{formatDateJP(item.date)}</span>
+                    <span className="text-slate-300">{fmtDate(item.date)}</span>
                     <span>·</span>
                     <span className="uppercase text-emerald-400 font-semibold">{localizeNewsCat(item.category)}</span>
                     {pos && (
