@@ -22,10 +22,54 @@ export interface InterviewQuestionItem {
   choices: InterviewChoice[];
 }
 
+export interface ExternalPressAiAdapter {
+  generateQuestions?: (params: {
+    fixture: MatchFixture;
+    state: GameWorldState;
+  }) => Promise<InterviewQuestionItem[] | null>;
+  generateReport?: (params: {
+    fixture: MatchFixture;
+    state: GameWorldState;
+    transcript: Array<{ question: string; answer: string; category: string; trustDelta: number; boardDelta: number }>;
+  }) => Promise<LocalPressConferenceReport | null>;
+}
+
+let registeredExternalPressAiAdapter: ExternalPressAiAdapter | null = null;
+
+export function registerExternalPressAiAdapter(adapter: ExternalPressAiAdapter | null): void {
+  registeredExternalPressAiAdapter = adapter;
+}
+
+export function getExternalPressAiAdapter(): ExternalPressAiAdapter | null {
+  return isExternalPressAiEnabled() ? registeredExternalPressAiAdapter : null;
+}
+
+export function isExternalPressAiEnabled(): boolean {
+  try {
+    const envFlag = (import.meta as any)?.env?.VITE_ENABLE_EXTERNAL_PRESS_AI;
+    if (envFlag === 'true') return Boolean(registeredExternalPressAiAdapter);
+  } catch {
+    // Ignore in Node/non-Vite runtimes
+  }
+  return false;
+}
+
+export interface LocalPressConferenceReport {
+  headline: string;
+  article: string;
+  fanReaction: string;
+  playerTrustDelta: number;
+  boardConfidenceDelta: number;
+  fanApprovalDelta: number;
+  mediaGrade: 'S' | 'A+' | 'A' | 'B+' | 'B' | 'C+';
+}
+
 interface MatchInterviewSignals {
   userScore: number;
   oppScore: number;
   diff: number;
+  isUserHome: boolean;
+  isCleanSheet: boolean;
   isWin: boolean;
   isDraw: boolean;
   isLoss: boolean;
@@ -33,6 +77,7 @@ interface MatchInterviewSignals {
   isBigLoss: boolean;
   isNarrowWin: boolean;
   isComebackWin: boolean;
+  isFinalMatch: boolean;
   lateUserGoal?: MatchEvent;
   lateOppGoal?: MatchEvent;
   isDerby: boolean;
@@ -40,6 +85,7 @@ interface MatchInterviewSignals {
   isShockUpset: boolean;
   userInjuryEvent?: MatchEvent;
   userRedCardEvent?: MatchEvent;
+  braceOrHatTrickPlayer?: { name: string; goals: number };
   isPenaltyShootout: boolean;
   isKnockoutElimination: boolean;
   winStreak: number;
@@ -135,6 +181,22 @@ export function extractMatchInterviewSignals(fixture: MatchFixture, state: GameW
 
   const userGoalEvents = events.filter(e => isRegularGoalEvent(e) && e.clubId === userClubId);
   const scorerById = userGoalEvents.map(g => (g.playerId ? state.players[g.playerId] : undefined)).filter(Boolean);
+  const goalCountByPlayer = new Map<string, { name: string; goals: number }>();
+  userGoalEvents.forEach(ev => {
+    const key = ev.playerId || ev.playerName || '';
+    if (!key) return;
+    const pName = (ev.playerId && state.players[ev.playerId]?.name) || ev.playerName || '主力選手';
+    const prev = goalCountByPlayer.get(key);
+    goalCountByPlayer.set(key, { name: pName, goals: (prev?.goals || 0) + 1 });
+  });
+  const braceOrHatTrickPlayer = Array.from(goalCountByPlayer.values())
+    .filter(x => x.goals >= 2)
+    .sort((a, b) => b.goals - a.goals)[0];
+
+  const isFinalMatch = Boolean(
+    fixture.round && (fixture.round.includes('決勝') || fixture.round.toLowerCase() === 'final') && !fixture.round.includes('準')
+  );
+
   const heroYoungster =
     scorerById.find(p => p && p.age <= 21) ||
     userClubPlayers
@@ -155,6 +217,8 @@ export function extractMatchInterviewSignals(fixture: MatchFixture, state: GameW
     userScore,
     oppScore,
     diff,
+    isUserHome,
+    isCleanSheet: oppScore === 0,
     isWin,
     isDraw,
     isLoss,
@@ -162,6 +226,7 @@ export function extractMatchInterviewSignals(fixture: MatchFixture, state: GameW
     isBigLoss: diff <= -3,
     isNarrowWin: isWin && diff >= 0 && diff <= 1,
     isComebackWin,
+    isFinalMatch,
     lateUserGoal,
     lateOppGoal,
     isDerby,
@@ -169,6 +234,7 @@ export function extractMatchInterviewSignals(fixture: MatchFixture, state: GameW
     isShockUpset,
     userInjuryEvent,
     userRedCardEvent,
+    braceOrHatTrickPlayer,
     isPenaltyShootout,
     isKnockoutElimination,
     winStreak,
@@ -881,6 +947,167 @@ export function generatePostMatchInterviewQuestions(params: {
     });
   }
 
+  // Additional rich situational templates (Red card, Brace/Hat-trick, Clean sheet, Cup Final, Away battle)
+  if (s.userRedCardEvent) {
+    pool.push({
+      id: 'q_red_card',
+      category: '退場処分・規律',
+      reporterRole: 'ピッチサイド記者',
+      question: `${s.userRedCardEvent.minute}分に${s.userRedCardEvent.playerName || '選手'}が退場となり数的不利を強いられました。判定や規律面の受け止めは？`,
+      choices: [
+        {
+          id: 'c_rc_unity',
+          label: '10人で最後まで戦った残りの選手を称賛',
+          text: '1人を欠いた状況でもチーム全員が走り切り、闘志を失わなかった姿は誇りに思う。',
+          tone: 'protective',
+          trustDelta: 3,
+          boardDelta: 1
+        },
+        {
+          id: 'c_rc_discipline',
+          label: '規律の徹底と冷静さを要求',
+          text: '感情をコントロールすることもプロの強さだ。次節に向けてチーム内で規律を再確認する。',
+          tone: 'critical',
+          trustDelta: -1,
+          boardDelta: 2
+        },
+        {
+          id: 'c_rc_tactical_shift',
+          label: '数的不利後のブロック修正を説明',
+          text: '退場直後に中盤と最終ラインのスライドを徹底し、致命的なスペースを与えない形に切り替えた。',
+          tone: 'tactical',
+          trustDelta: 2,
+          boardDelta: 2
+        }
+      ]
+    });
+  }
+
+  if (s.braceOrHatTrickPlayer) {
+    const goalLabel = s.braceOrHatTrickPlayer.goals >= 3 ? 'ハットトリック級の活躍' : '2ゴール';
+    pool.push({
+      id: 'q_brace_hero',
+      category: '複数得点ヒーロー',
+      reporterRole: 'マッチMVP担当記者',
+      question: `今日${goalLabel}を決めた${s.braceOrHatTrickPlayer.name}選手の決定力は圧巻でした。現在の好調の要因をどう見ていますか？`,
+      choices: [
+        {
+          id: 'c_bh_praise',
+          label: '個の質と日々の練習姿勢を絶賛',
+          text: `${s.braceOrHatTrickPlayer.name}は練習から誰よりもシュートと動き出しを磨いている。今日の結果は必然だ。`,
+          tone: 'positive',
+          trustDelta: 3,
+          boardDelta: 2
+        },
+        {
+          id: 'c_bh_teamwork',
+          label: 'チャンスを作ったチーム全体の連動を評価',
+          text: '彼のフィニッシュは見事だったが、そこへ質の高いパスを供給し続けた周囲の連係も忘れてはいけない。',
+          tone: 'tactical',
+          trustDelta: 2,
+          boardDelta: 2
+        },
+        {
+          id: 'c_bh_more',
+          label: 'エースとしてさらなる量産を期待',
+          text: 'まだ満足してほしくない。彼にはシーズンを通してこの基準を維持しチームを牽引する力がある。',
+          tone: 'ambitious',
+          trustDelta: 1,
+          boardDelta: 2
+        }
+      ]
+    });
+  }
+
+  if (s.isCleanSheet && !s.isLoss) {
+    pool.push({
+      id: 'q_clean_sheet',
+      category: '無失点・守備組織',
+      reporterRole: '戦術分析記者',
+      question: `${s.oppClubName}の攻撃をゼロに抑え切るクリーンシートを達成しました。守備陣のパフォーマンスをどう評価しますか？`,
+      choices: [
+        {
+          id: 'c_cs_unit',
+          label: 'GKと最終ラインの統率力を称える',
+          text: 'GKを含めたバックラインの声掛けと距離感が完璧だった。前線からのファーストディフェンスも効いていた。',
+          tone: 'positive',
+          trustDelta: 3,
+          boardDelta: 2
+        },
+        {
+          id: 'c_cs_foundation',
+          label: '「無失点が優勝・上位への土台」と強調',
+          text: '長いシーズンを戦い抜くには、まず後ろが崩れないことが絶対条件になる。今日は理想的な守り方だった。',
+          tone: 'tactical',
+          trustDelta: 2,
+          boardDelta: 3
+        },
+        {
+          id: 'c_cs_balance',
+          label: '守備の安定を攻撃の迫力へ繋げると語る',
+          text: '守備に確固たる土台ができたからこそ、次はトランジションの精度をさらに引き上げていきたい。',
+          tone: 'ambitious',
+          trustDelta: 2,
+          boardDelta: 2
+        }
+      ]
+    });
+  }
+
+  if (s.isFinalMatch) {
+    pool.push({
+      id: 'q_cup_final',
+      category: '決勝大舞台',
+      reporterRole: '特派員チーフ記者',
+      question: `${s.competitionName}決勝という特別な大舞台を終えた今の率直な想いを聞かせてください。`,
+      choices: [
+        {
+          id: 'c_cf_historic',
+          label: 'クラブとサポーターへの深い誇りを語る',
+          text: '決勝の舞台に立った選手、スタッフ、そして声を嗄らした全てのサポーターに心から敬意を表したい。',
+          tone: 'positive',
+          trustDelta: 3,
+          boardDelta: 3
+        },
+        {
+          id: 'c_cf_future',
+          label: 'この経験をさらなる栄冠への糧に',
+          text: '大舞台での経験は必ずチームを一段上へ引き上げる。このクラブが常にタイトルを争う集団であり続けたい。',
+          tone: 'ambitious',
+          trustDelta: 2,
+          boardDelta: 3
+        }
+      ]
+    });
+  }
+
+  if (!s.isUserHome && s.isWin) {
+    pool.push({
+      id: 'q_away_win',
+      category: 'アウェイ勝利',
+      reporterRole: '遠征帯同記者',
+      question: `敵地という厳しい環境の中で${s.oppClubName}から勝利を掴み取りました。アウェイでの戦い方で意識したことは？`,
+      choices: [
+        {
+          id: 'c_aw_composure',
+          label: '完全アウェイでも動じないメンタルを称賛',
+          text: '相手の応援に飲まれることなく、最初の15分でゲームを落ち着かせられた選手たちのメンタリティが見事だった。',
+          tone: 'positive',
+          trustDelta: 3,
+          boardDelta: 2
+        },
+        {
+          id: 'c_aw_plan',
+          label: 'アウェイ仕様のゲームプランを解説',
+          text: '無理にリスクを負う時間帯と刺しに行く時間帯を明確に分けていた。プラン通り敵地で結果を持ち帰れた。',
+          tone: 'tactical',
+          trustDelta: 2,
+          boardDelta: 2
+        }
+      ]
+    });
+  }
+
   // Fallback general tactical & next-match questions so we always have >= 3 distinct questions
   pool.push({
     id: 'q_tactics_fatigue',
@@ -964,18 +1191,184 @@ export function generatePostMatchInterviewQuestions(params: {
     ]
   });
 
-  // Deduplicate by id and pick `count`
+  // Anti-repeat prioritization seeded by fixture.id and recent interview categories
+  const recentIds = new Set(
+    (state.interviewHistory || []).slice(0, 2).flatMap(h => (h.qa || []).map(x => x.category || ''))
+  );
+  let seed = 0;
+  for (let i = 0; i < fixture.id.length; i++) {
+    seed = (seed * 31 + fixture.id.charCodeAt(i)) >>> 0;
+  }
+
   const seen = new Set<string>();
-  const unique: InterviewQuestionItem[] = [];
+  const deduped: InterviewQuestionItem[] = [];
   for (const q of pool) {
     if (!seen.has(q.id)) {
       seen.add(q.id);
-      unique.push(q);
+      deduped.push(q);
     }
-    if (unique.length >= count) break;
   }
 
-  return unique;
+  if (deduped.length <= count) {
+    return deduped;
+  }
+
+  // Always keep Q1 (main match outcome question), then rotate remaining pool to avoid stale repetition
+  const first = deduped[0];
+  const rest = deduped.slice(1).sort((a, b) => {
+    const aRep = recentIds.has(a.category) ? 1 : 0;
+    const bRep = recentIds.has(b.category) ? 1 : 0;
+    if (aRep !== bRep) return aRep - bRep;
+    const aHash = (a.id.charCodeAt(2) + seed) % 17;
+    const bHash = (b.id.charCodeAt(2) + seed) % 17;
+    return aHash - bHash;
+  });
+
+  return [first, ...rest.slice(0, Math.max(0, count - 1))];
+}
+
+/**
+ * Single authoritative evaluation of press conference trust/board/fan impact.
+ * Replaces divergent API vs fallback calculations with unified logic.
+ */
+export function evaluatePressConferenceImpact(params: {
+  transcript: Array<{ question: string; answer: string; category: string; trustDelta: number; boardDelta: number }>;
+  fixture: MatchFixture;
+  state: GameWorldState;
+}): {
+  playerTrustDelta: number;
+  boardConfidenceDelta: number;
+  fanApprovalDelta: number;
+  customQuoteTone: 'positive' | 'critical' | 'tactical' | 'neutral';
+} {
+  const { transcript, fixture, state } = params;
+  const s = extractMatchInterviewSignals(fixture, state);
+
+  let trustSum = 0;
+  let boardSum = 0;
+  let fanSum = 0;
+  let customQuoteTone: 'positive' | 'critical' | 'tactical' | 'neutral' = 'neutral';
+
+  transcript.forEach(item => {
+    trustSum += item.trustDelta || 0;
+    boardSum += item.boardDelta || 0;
+
+    const lower = (item.answer || '').toLowerCase();
+    const isPositiveCustom = /ありがとう|感謝|誇り|最高|信じ|一丸|全力を尽く|ハードワーク|サポーター|proud|thank|credit|believe|supporters|fans|trabaj|orgullo|gracias|afici/i.test(lower);
+    const isCriticalCustom = /反省|失望|不満|責任|ダメ|不甲斐|許せない|謝罪|情けない|disappoint|unacceptable|fault|sorry|criti|culpa|inaceptable/i.test(lower);
+    const isTacticalCustom = /戦術|プレス|修正|分析|守備|ビルドアップ|システム|交代|tactic|press|system|shape|adjust|táctic|presión|sistema/i.test(lower);
+
+    if (isPositiveCustom) {
+      fanSum += 1;
+      if (customQuoteTone === 'neutral') customQuoteTone = 'positive';
+    } else if (isCriticalCustom) {
+      fanSum += s.isLoss ? 0 : -1;
+      customQuoteTone = 'critical';
+    } else if (isTacticalCustom) {
+      boardSum += 0;
+      if (customQuoteTone === 'neutral') customQuoteTone = 'tactical';
+    }
+  });
+
+  if (s.isWin) fanSum += s.isDerby || s.isGiantKilling ? 2 : 1;
+  else if (s.isLoss && s.isBigLoss) fanSum -= 1;
+
+  return {
+    playerTrustDelta: Math.max(-5, Math.min(8, Math.round(trustSum))),
+    boardConfidenceDelta: Math.max(-5, Math.min(8, Math.round(boardSum))),
+    fanApprovalDelta: Math.max(-4, Math.min(6, Math.round(fanSum))),
+    customQuoteTone
+  };
+}
+
+/**
+ * Generates a rich, completely offline post-match press conference newspaper report,
+ * fan/SNS reaction, and unified manager/board trust deltas. Zero /api/* fetches required.
+ */
+export function generateLocalPressConferenceReport(params: {
+  fixture: MatchFixture;
+  state: GameWorldState;
+  transcript: Array<{ question: string; answer: string; category: string; trustDelta: number; boardDelta: number }>;
+}): LocalPressConferenceReport {
+  const { fixture, state, transcript } = params;
+  const s = extractMatchInterviewSignals(fixture, state);
+  const impact = evaluatePressConferenceImpact({ transcript, fixture, state });
+  const scoreStr = `${s.userScore}-${s.oppScore}`;
+  const managerName = state.manager?.name || '監督';
+  const latestAnswer = transcript[transcript.length - 1]?.answer || '';
+  const leadQuote = transcript[0]?.answer || latestAnswer;
+
+  let headline = `【公式会見】${managerName}監督、${s.oppClubName}戦（${scoreStr}）後に見解を語る`;
+  if (s.isComebackWin) {
+    headline = `【劇的逆転会見】${managerName}監督「信じ続けた結果」— ${s.oppClubName}戦 ${scoreStr} の激闘を振り返る`;
+  } else if (s.isGiantKilling) {
+    headline = `【番狂わせの余韻】${s.userClubName}、格上${s.oppClubName}を ${scoreStr} で撃破！${managerName}監督が勝利の要因を明かす`;
+  } else if (s.isBigWin) {
+    headline = `【快勝会見】${s.userClubName}が ${scoreStr} で圧勝、${managerName}監督はさらなる進化を宣言`;
+  } else if (s.isDerby) {
+    headline = `【ダービー決着】宿敵${s.oppClubName}との激戦（${scoreStr}）を終え${managerName}監督が胸中を語る`;
+  } else if (s.isLoss) {
+    headline = `【会見総括】${s.oppClubName}戦 ${scoreStr} の敗戦を受け、${managerName}監督が課題と次節への覚悟を示す`;
+  } else if (s.isDraw) {
+    headline = `【ドロー会見】${s.oppClubName}と ${scoreStr} の熱戦、${managerName}監督が収穫と修正点に言及`;
+  }
+
+  const keyHighlights: string[] = [];
+  if (s.braceOrHatTrickPlayer) {
+    keyHighlights.push(`${s.braceOrHatTrickPlayer.name}が${s.braceOrHatTrickPlayer.goals}得点の躍動`);
+  } else if (s.heroScorerName) {
+    keyHighlights.push(`${s.heroScorerName}の活躍`);
+  }
+  if (s.isCleanSheet && !s.isLoss) keyHighlights.push('守備陣の無失点完封');
+  if (s.userRedCardEvent) keyHighlights.push('退場者を出した過酷な展開');
+  if (s.userInjuryEvent) keyHighlights.push(`${s.userInjuryEvent.playerName || '主力'}の負傷アクシデント`);
+
+  const highlightClause = keyHighlights.length > 0
+    ? `${keyHighlights.join('・')}が見られた一戦について、`
+    : `${s.competitionName}の重要な一戦を終えて、`;
+
+  const toneNote =
+    impact.customQuoteTone === 'critical'
+      ? '指揮官は妥協のない厳しい基準を示し、次節へ向けた規律の再徹底を求めた。'
+      : impact.customQuoteTone === 'tactical'
+        ? '会見場では具体的な戦術修正とゲームプランへの深い洞察が記者陣の注目を集めた。'
+        : '選手とサポーターへの信頼を前面に出したコメントが、クラブ内外に前向きな結束をもたらしている。';
+
+  const article = [
+    `${s.userClubName}は${s.oppClubName}と対戦し ${scoreStr} で試合を終えた。${highlightClause}${managerName}監督は公式会見で「${leadQuote}」と力強く語った。`,
+    latestAnswer !== leadQuote
+      ? `さらに次節への展望については「${latestAnswer}」とコメントし、${toneNote}`
+      : toneNote
+  ].join('\n\n');
+
+  let fanReaction = 'サポーターの間では試合内容と指揮官のメッセージを巡り前向きな議論が広がっている。';
+  if (s.isWin && impact.playerTrustDelta >= 3) {
+    fanReaction = `「今日の戦いぶりと監督の言葉に胸が熱くなった！」「${s.userClubName}の団結は本物」とSNS上で称賛の声が溢れている。`;
+  } else if (s.isWin) {
+    fanReaction = `勝ち点獲得にファンは安堵しつつ、「この勢いを次節へ繋げてほしい」と期待を寄せている。`;
+  } else if (s.isLoss && impact.playerTrustDelta >= 2) {
+    fanReaction = `敗戦の悔しさは残るものの、選手を庇い責任を受け止めた姿勢にサポーターからは一定の支持が集まっている。`;
+  } else if (s.isLoss) {
+    fanReaction = `結果への厳しい声がある一方、次節での戦術修正と巻き返しを強く求めるコメントが相次いでいる。`;
+  }
+
+  const combinedScore = impact.playerTrustDelta + impact.boardConfidenceDelta + (s.isWin ? 2 : s.isLoss ? -2 : 0);
+  const mediaGrade: LocalPressConferenceReport['mediaGrade'] =
+    combinedScore >= 9 ? 'S' :
+    combinedScore >= 7 ? 'A+' :
+    combinedScore >= 5 ? 'A' :
+    combinedScore >= 3 ? 'B+' :
+    combinedScore >= 1 ? 'B' : 'C+';
+
+  return {
+    headline,
+    article,
+    fanReaction,
+    playerTrustDelta: impact.playerTrustDelta,
+    boardConfidenceDelta: impact.boardConfidenceDelta,
+    fanApprovalDelta: impact.fanApprovalDelta,
+    mediaGrade
+  };
 }
 
 export { buildTransferInterviewRequest, resolveTransferInterview };

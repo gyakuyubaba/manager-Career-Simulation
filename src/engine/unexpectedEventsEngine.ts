@@ -1,6 +1,22 @@
-import { GameWorldState, UnexpectedEvent, UnexpectedEventChoice, UnexpectedEventCategory, Player, NewsItem } from '../types/game';
+import { GameWorldState, UnexpectedEvent, UnexpectedEventChoice, UnexpectedEventCategory, Player, NewsItem, Club } from '../types/game';
 
 import { calculateCalibratedClubTransferBudget } from './clubBudgetEngine';
+
+export interface FinancialHealthSnapshot {
+  baselineBudget: number;
+  currentBudget: number;
+  budgetRatio: number;
+  weeklyWageSpend: number;
+  wageBudget: number;
+  wagePressure: number;
+  seasonalNetTransferSpend: number;
+  estimatedSeasonalRevenue: number;
+  operatingSurplusRatio: number;
+  scaledAidAmount: number;
+  sponsorOfferAmount: number;
+  isDistressed: boolean;
+  reason: 'healthy' | 'negative_or_zero_liquidity' | 'low_transfer_reserve' | 'wage_cap_pressure' | 'high_net_spend_strain';
+}
 
 interface EventTemplate {
   id: string;
@@ -14,12 +30,14 @@ interface EventTemplate {
 
 interface EventContext {
   state: GameWorldState;
-  userClub: any;
+  userClub: Club;
   baselineBudget: number;
   currentBudget: number;
   budgetRatio: number;
   wagePressure: number;
   scaledAidAmount: number;
+  sponsorOfferAmount: number;
+  financialHealth: FinancialHealthSnapshot;
   starPlayer?: Player;
   disgruntledPlayer?: Player;
   youngPlayer?: Player;
@@ -41,8 +59,7 @@ function getSeasonYearTag(dateStr: string): string {
   return `${startYear}/${String(startYear + 1).slice(2)}`;
 }
 
-function computeScaledAidAmount(baselineBudget: number): number {
-  const raw = Math.round(baselineBudget * 0.18);
+function roundAidAmount(raw: number): number {
   let rounded: number;
   if (raw >= 10_000_000) {
     rounded = Math.round(raw / 1_000_000) * 1_000_000;
@@ -51,7 +68,94 @@ function computeScaledAidAmount(baselineBudget: number): number {
   } else {
     rounded = Math.round(raw / 100_000) * 100_000;
   }
-  return Math.max(500_000, Math.min(25_000_000, rounded));
+  return Math.max(500_000, Math.min(35_000_000, rounded));
+}
+
+function computeScaledAidAmount(baselineBudget: number): number {
+  return Math.min(25_000_000, roundAidAmount(Math.round(baselineBudget * 0.19)));
+}
+
+function computeSponsorOfferAmount(scaledAidAmount: number): number {
+  return Math.min(35_000_000, roundAidAmount(Math.round(scaledAidAmount * 1.5)));
+}
+
+/**
+ * Evaluates a club's holistic financial health across transfer budget reserve,
+ * wage-to-cap pressure, seasonal net transfer spend, and projected seasonal revenue.
+ * Healthy clubs (including normal J-League or Elite clubs) are never flagged distressed.
+ */
+export function evaluateClubFinancialHealth(state: GameWorldState, club: Club): FinancialHealthSnapshot {
+  const baselineBudget = Math.max(1_000_000, calculateCalibratedClubTransferBudget(club));
+  const currentBudget = club.transferBudget ?? 0;
+  const budgetRatio = currentBudget / baselineBudget;
+
+  const squadWageSum = (club.playerIds || []).reduce(
+    (sum, pid) => sum + (state.players[pid]?.wage || 0),
+    0
+  );
+  const weeklyWageSpend = club.currentWageSpend > 0 ? club.currentWageSpend : squadWageSum;
+  const wageBudget = Math.max(1, club.wageBudget || weeklyWageSpend || 1);
+  const wagePressure = weeklyWageSpend / wageBudget;
+
+  const currentSeasonTag = state.season || getSeasonYearTag(state.currentDate);
+  let transferOutflow = 0;
+  let transferInflow = 0;
+  (state.transferHistory || []).forEach(tr => {
+    if (!tr || !tr.date) return;
+    if (getSeasonYearTag(tr.date) !== currentSeasonTag) return;
+    const fee = Math.max(0, tr.fee || 0);
+    if (tr.buyerClubId === club.id) transferOutflow += fee;
+    if (tr.sellerClubId === club.id) transferInflow += fee;
+  });
+  const seasonalNetTransferSpend = transferOutflow - transferInflow;
+
+  const cap = Math.max(5000, club.stadiumCapacity || 18000);
+  const rep = Math.max(55, Math.min(99, club.reputation || 72));
+  const ticketYield =
+    club.tier === 'Elite' ? 68 :
+    club.tier === 'Upper' ? 46 :
+    club.tier === 'Mid' ? 32 : 22;
+  const matchdayRevenue = Math.round(cap * 19 * ticketYield * (0.7 + (rep - 55) / 100));
+  const commercialAndBroadcastRevenue = Math.round(baselineBudget * 1.15 + wageBudget * 46);
+  const estimatedSeasonalRevenue = Math.max(2_000_000, matchdayRevenue + commercialAndBroadcastRevenue);
+  const annualizedWages = weeklyWageSpend * 52;
+  const operatingSurplusRatio = (estimatedSeasonalRevenue - annualizedWages) / estimatedSeasonalRevenue;
+
+  const scaledAidAmount = computeScaledAidAmount(baselineBudget);
+  const sponsorOfferAmount = computeSponsorOfferAmount(scaledAidAmount);
+
+  let isDistressed = false;
+  let reason: FinancialHealthSnapshot['reason'] = 'healthy';
+
+  if (currentBudget <= 0) {
+    isDistressed = true;
+    reason = 'negative_or_zero_liquidity';
+  } else if (budgetRatio < 0.22) {
+    isDistressed = true;
+    reason = 'low_transfer_reserve';
+  } else if (wagePressure >= 0.96 && budgetRatio < 0.38) {
+    isDistressed = true;
+    reason = 'wage_cap_pressure';
+  } else if (operatingSurplusRatio < 0.08 && budgetRatio < 0.35 && seasonalNetTransferSpend > baselineBudget * 0.45) {
+    isDistressed = true;
+    reason = 'high_net_spend_strain';
+  }
+
+  return {
+    baselineBudget,
+    currentBudget,
+    budgetRatio,
+    weeklyWageSpend,
+    wageBudget,
+    wagePressure,
+    seasonalNetTransferSpend,
+    estimatedSeasonalRevenue,
+    operatingSurplusRatio,
+    scaledAidAmount,
+    sponsorOfferAmount,
+    isDistressed,
+    reason
+  };
 }
 
 function hasRecentFinancialSupportEvent(state: GameWorldState): boolean {
@@ -262,16 +366,14 @@ const TEMPLATES: EventTemplate[] = [
     ]
   },
 
-  // 5b. Club-scale-aware Financial Support Offer (only on real budget strain or wage pressure, >= 120d / 1x per season cooldown)
+  // 5b. Club-scale-aware Financial Support Offer (only on real holistic financial strain, >= 120d / 1x per season cooldown)
   {
     id: 'financial_support',
     category: 'board_management',
     categoryLabel: 'クラブ経営・理事会',
     isEligible: (ctx) => {
       if (hasRecentFinancialSupportEvent(ctx.state)) return false;
-      const severeBudgetStrain = ctx.budgetRatio < 0.22;
-      const wageLiquidityCrunch = ctx.wagePressure >= 0.96 && ctx.budgetRatio < 0.35;
-      return severeBudgetStrain || wageLiquidityCrunch;
+      return ctx.financialHealth.isDistressed;
     },
     titleTemplate: (ctx) => {
       const aidM = (ctx.scaledAidAmount / 1_000_000).toFixed(1);
@@ -281,14 +383,23 @@ const TEMPLATES: EventTemplate[] = [
       return `地元後援会から資金支援の申し出 (€${aidM}M)`;
     },
     descriptionTemplate: (ctx) => {
-      if (ctx.wagePressure >= 0.96 && ctx.budgetRatio >= 0.22) {
-        return `人件費負担が賃金上限に近づき補強余力が圧迫されている現状を受け、${ctx.baselineBudget >= 60_000_000 ? 'ローカルパートナー連合' : '地元後援会'}からクラブ規模に応じた追加資金支援の申し出が届きました。`;
+      const sponsorGroup = ctx.baselineBudget >= 60_000_000 ? 'ローカルパートナー連合' : '地元後援会';
+      if (ctx.financialHealth.reason === 'wage_cap_pressure') {
+        return `人件費負担が賃金上限（${Math.round(ctx.financialHealth.wagePressure * 100)}%）に迫り補強余力が圧迫されている現状を受け、${sponsorGroup}からクラブ規模に応じた追加資金支援の申し出が届きました。`;
       }
-      return `補強資金が予算基準の2割を下回ったため、${ctx.baselineBudget >= 60_000_000 ? 'クラブ支援パートナー' : '地元後援会'}がクラブ規模に見合った支援を申し出ました。`;
+      if (ctx.financialHealth.reason === 'high_net_spend_strain') {
+        return `今季の移籍収支と年俸負担がクラブ収益見込みを圧迫し余力が乏しくなっているため、${sponsorGroup}がクラブ規模に見合った支援を申し出ました。`;
+      }
+      if (ctx.financialHealth.reason === 'negative_or_zero_liquidity') {
+        return `補強資金が枯渇状態に陥ったため、${sponsorGroup}が再建に向けた緊急支援を申し出ました。`;
+      }
+      return `補強資金がクラブ適正基準の2割を下回ったため、${sponsorGroup}がクラブ規模に見合った支援を申し出ました。`;
     },
     choicesGenerator: (ctx) => {
       const aid = ctx.scaledAidAmount;
       const aidM = (aid / 1_000_000).toFixed(1);
+      const sponsorAmt = ctx.sponsorOfferAmount;
+      const sponsorM = (sponsorAmt / 1_000_000).toFixed(1);
       return [
         {
           id: 'accept_supporter_aid',
@@ -309,8 +420,20 @@ const TEMPLATES: EventTemplate[] = [
           effects: {
             fanApprovalDelta: +4,
             managerTrustDelta: +3,
-            benefitTags: ['サポーター支持 +4%', '若手の信頼 +3'],
+            boardConfidenceDelta: +2,
+            benefitTags: ['サポーター支持 +4%', '若手の信頼 +3', '理事会信頼 +2%'],
             newsHeadline: `【育成宣言】${ctx.userClub?.name}指揮官、資金支援を辞退し若手主体の堅実路線を表明`
+          }
+        },
+        {
+          id: 'negotiate_additional_sponsor',
+          label: 'C：スポンサーとの追加交渉を行う',
+          description: `後援会枠に留まらず主要スポンサーへ +€${sponsorM}M 規模の追加協賛を直談判します。成立すれば目標据え置きのまま大口資金を得られますが、決裂時は信頼を失います。`,
+          effects: {
+            isRisky: true,
+            benefitTags: [`成功時: 予算 +€${sponsorM}M`, '成功時: 理事会信頼 +3%'],
+            riskTag: '決裂時: 理事会 -5%・サポーター -4%',
+            newsHeadline: `【スポンサー直談判】${ctx.userClub?.name}、追加協賛金獲得に向けた大型交渉を実施`
           }
         }
       ];
@@ -411,7 +534,7 @@ export function generateUnexpectedEventDaily(state: GameWorldState, forceProbabi
   }
 
   // 14-day minimum cooldown check (Requirement 6)
-  if (state.lastUnexpectedEventDate) {
+  if (state.lastUnexpectedEventDate && forceProbability === undefined) {
     const lastDate = new Date(state.lastUnexpectedEventDate).getTime();
     const curDate = new Date(state.currentDate).getTime();
     const diffDays = Math.floor((curDate - lastDate) / (1000 * 60 * 60 * 24));
@@ -461,20 +584,18 @@ export function generateUnexpectedEventDaily(state: GameWorldState, forceProbabi
     ? disgruntledCandidates.sort((a, b) => (b.ovr || 70) - (a.ovr || 70))[0]
     : undefined;
 
-  const baselineBudget = Math.max(1_000_000, calculateCalibratedClubTransferBudget(userClub));
-  const currentBudget = Math.max(0, userClub.transferBudget || 0);
-  const budgetRatio = currentBudget / baselineBudget;
-  const wagePressure = userClub.wageBudget > 0 ? (userClub.currentWageSpend || 0) / userClub.wageBudget : 0;
-  const scaledAidAmount = computeScaledAidAmount(baselineBudget);
+  const financialHealth = evaluateClubFinancialHealth(state, userClub);
 
   const context: EventContext = {
     state,
     userClub,
-    baselineBudget,
-    currentBudget,
-    budgetRatio,
-    wagePressure,
-    scaledAidAmount,
+    baselineBudget: financialHealth.baselineBudget,
+    currentBudget: financialHealth.currentBudget,
+    budgetRatio: financialHealth.budgetRatio,
+    wagePressure: financialHealth.wagePressure,
+    scaledAidAmount: financialHealth.scaledAidAmount,
+    sponsorOfferAmount: financialHealth.sponsorOfferAmount,
+    financialHealth,
     starPlayer,
     disgruntledPlayer,
     youngPlayer,
@@ -486,7 +607,11 @@ export function generateUnexpectedEventDaily(state: GameWorldState, forceProbabi
   const eligibleTemplates = TEMPLATES.filter(t => !t.isEligible || t.isEligible(context));
   if (eligibleTemplates.length === 0) return null;
 
-  const template = eligibleTemplates[Math.floor(Math.random() * eligibleTemplates.length)];
+  // When financial support is legitimately distressed & eligible, prioritize surfacing it
+  const financialTpl = eligibleTemplates.find(t => t.id === 'financial_support');
+  const template = financialTpl && Math.random() < 0.55
+    ? financialTpl
+    : eligibleTemplates[Math.floor(Math.random() * eligibleTemplates.length)];
 
   const eventId = `uevent_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
   const title = template.titleTemplate(context);
@@ -510,12 +635,53 @@ export function generateUnexpectedEventDaily(state: GameWorldState, forceProbabi
 }
 
 /**
- * Resolves an active unexpected event by applying choice effects to the GameWorldState
+ * Generates specifically the Financial Support event if eligible (useful for targeted flows/tests).
+ */
+export function generateFinancialSupportEventIfEligible(state: GameWorldState): UnexpectedEvent | null {
+  if (!state.userClubId) return null;
+  const userClub = state.clubs[state.userClubId];
+  if (!userClub) return null;
+  if (hasRecentFinancialSupportEvent(state)) return null;
+
+  const financialHealth = evaluateClubFinancialHealth(state, userClub);
+  if (!financialHealth.isDistressed) return null;
+
+  const tpl = TEMPLATES.find(t => t.id === 'financial_support');
+  if (!tpl) return null;
+
+  const context: EventContext = {
+    state,
+    userClub,
+    baselineBudget: financialHealth.baselineBudget,
+    currentBudget: financialHealth.currentBudget,
+    budgetRatio: financialHealth.budgetRatio,
+    wagePressure: financialHealth.wagePressure,
+    scaledAidAmount: financialHealth.scaledAidAmount,
+    sponsorOfferAmount: financialHealth.sponsorOfferAmount,
+    financialHealth
+  };
+
+  return {
+    id: `uevent_fin_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    templateId: tpl.id,
+    date: state.currentDate,
+    category: tpl.category,
+    categoryLabel: tpl.categoryLabel,
+    title: tpl.titleTemplate(context),
+    description: tpl.descriptionTemplate(context),
+    choices: tpl.choicesGenerator(context)
+  };
+}
+
+/**
+ * Resolves an active unexpected event by applying choice effects to the GameWorldState.
+ * Accepts an optional outcomeRollOverride [0..1) for deterministic testing of risky negotiation choices.
  */
 export function resolveUnexpectedEvent(
   state: GameWorldState,
   eventId: string,
-  choiceId: string
+  choiceId: string,
+  outcomeRollOverride?: number
 ): GameWorldState {
   const activeEvent = state.activeUnexpectedEvent;
   if (!activeEvent || activeEvent.id !== eventId) return state;
@@ -526,53 +692,98 @@ export function resolveUnexpectedEvent(
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
   let updatedBoardConfidence = state.boardConfidence;
   let updatedFanApproval = state.fanApproval ?? 75;
-  let updatedClubs = { ...state.clubs };
-  let updatedPlayers = { ...state.players };
-  let updatedNews = [...state.news];
+  const updatedClubs = { ...state.clubs };
+  const updatedPlayers = { ...state.players };
+  const updatedNews = [...state.news];
 
-  // Apply Effects
-  if (choice.effects.boardConfidenceDelta) {
-    updatedBoardConfidence = Math.max(10, Math.min(100, updatedBoardConfidence + choice.effects.boardConfidenceDelta));
+  let appliedBudgetDelta = choice.effects.budgetDelta || 0;
+  let appliedBoardDelta = choice.effects.boardConfidenceDelta || 0;
+  let appliedFanDelta = choice.effects.fanApprovalDelta || 0;
+  let appliedTrustDelta = choice.effects.managerTrustDelta || 0;
+  let appliedMoraleDelta = choice.effects.moraleDelta || 0;
+  const appliedFatigueDelta = choice.effects.fatigueDelta || 0;
+  let appliedTargetBoost = Boolean(choice.effects.nextSeasonTargetBoost);
+  let headline = choice.effects.newsHeadline || activeEvent.title;
+  let outcomeSummary = choice.description;
+
+  // Risky Sponsor Negotiation (Choice C on financial_support)
+  if (choice.id === 'negotiate_additional_sponsor' && userClub) {
+    const financialHealth = evaluateClubFinancialHealth(state, userClub);
+    const rep = userClub.reputation || 72;
+    const successProb = Math.max(
+      0.35,
+      Math.min(
+        0.85,
+        0.52 + (rep - 72) * 0.004 + ((state.boardConfidence || 70) - 65) * 0.003 + ((state.fanApproval ?? 75) - 65) * 0.002
+      )
+    );
+    const roll = outcomeRollOverride !== undefined ? outcomeRollOverride : Math.random();
+    const succeeded = roll < successProb;
+    const offerAmt = financialHealth.sponsorOfferAmount;
+    const offerM = (offerAmt / 1_000_000).toFixed(1);
+
+    if (succeeded) {
+      appliedBudgetDelta = offerAmt;
+      appliedBoardDelta = 3;
+      appliedFanDelta = 2;
+      appliedTargetBoost = false;
+      headline = `【スポンサー交渉成功】${userClub.name}、+€${offerM}Mの追加協賛契約を締結！`;
+      outcomeSummary = `追加スポンサー交渉が見事に成立し、クラブ規模に応じた +€${offerM}M の補強資金と理事会・サポーターの厚い評価（理事会+3% / 支持+2%）を獲得しました。`;
+    } else {
+      appliedBudgetDelta = 0;
+      appliedBoardDelta = -5;
+      appliedFanDelta = -4;
+      appliedTargetBoost = false;
+      headline = `【スポンサー交渉決裂】${userClub.name}の追加協賛打診は見送りに`;
+      outcomeSummary = `強気の条件提示が合意に至らず追加スポンサー交渉は決裂。資金上積みはなく、理事会信頼（-5%）とサポーター支持（-4%）が低下しました。`;
+    }
   }
 
-  if (choice.effects.fanApprovalDelta) {
-    updatedFanApproval = Math.max(10, Math.min(100, updatedFanApproval + choice.effects.fanApprovalDelta));
+  // Apply computed effects
+  if (appliedBoardDelta) {
+    updatedBoardConfidence = Math.max(10, Math.min(100, updatedBoardConfidence + appliedBoardDelta));
   }
 
-  if (choice.effects.budgetDelta && userClub) {
+  if (appliedFanDelta) {
+    updatedFanApproval = Math.max(10, Math.min(100, updatedFanApproval + appliedFanDelta));
+  }
+
+  if (userClub && (appliedBudgetDelta !== 0 || appliedTargetBoost)) {
+    const prevClub = updatedClubs[userClub.id] || userClub;
     updatedClubs[userClub.id] = {
-      ...userClub,
-      transferBudget: Math.max(0, userClub.transferBudget + choice.effects.budgetDelta)
+      ...prevClub,
+      transferBudget: Math.max(0, prevClub.transferBudget + appliedBudgetDelta),
+      pendingNextSeasonTargetBoost: appliedTargetBoost ? true : prevClub.pendingNextSeasonTargetBoost
     };
   }
 
   // Adjust player morale and trust (especially youth players if youth-focused choice)
-  if (choice.effects.managerTrustDelta || choice.effects.moraleDelta) {
+  if (appliedTrustDelta || appliedMoraleDelta) {
     (userClub?.playerIds || []).forEach(pId => {
       const p = updatedPlayers[pId];
       if (p) {
         const nextP = { ...p };
-        if (choice.effects.managerTrustDelta) {
+        if (appliedTrustDelta) {
           const bonus = choiceId === 'decline_focus_youth' && nextP.age <= 22 ? 2 : 0;
-          nextP.managerTrust = Math.max(10, Math.min(100, (nextP.managerTrust || 70) + choice.effects.managerTrustDelta + bonus));
+          nextP.managerTrust = Math.max(10, Math.min(100, (nextP.managerTrust || 70) + appliedTrustDelta + bonus));
         }
-        if (choice.effects.moraleDelta) {
-          if (choice.effects.moraleDelta > 0 && nextP.condition === 'purple') nextP.condition = 'cyan';
-          else if (choice.effects.moraleDelta > 0 && nextP.condition === 'cyan') nextP.condition = 'yellow';
-          else if (choice.effects.moraleDelta > 5 && nextP.condition === 'yellow') nextP.condition = 'red';
+        if (appliedMoraleDelta) {
+          if (appliedMoraleDelta > 0 && nextP.condition === 'purple') nextP.condition = 'cyan';
+          else if (appliedMoraleDelta > 0 && nextP.condition === 'cyan') nextP.condition = 'yellow';
+          else if (appliedMoraleDelta > 5 && nextP.condition === 'yellow') nextP.condition = 'red';
         }
         updatedPlayers[pId] = nextP;
       }
     });
   }
 
-  if (choice.effects.fatigueDelta) {
+  if (appliedFatigueDelta) {
     (userClub?.playerIds || []).forEach(pId => {
       const p = updatedPlayers[pId];
       if (p) {
         updatedPlayers[pId] = {
           ...p,
-          fatigue: Math.max(0, Math.min(100, p.fatigue + (choice.effects.fatigueDelta || 0)))
+          fatigue: Math.max(0, Math.min(100, p.fatigue + appliedFatigueDelta))
         };
       }
     });
@@ -582,8 +793,8 @@ export function resolveUnexpectedEvent(
   const newsItem: NewsItem = {
     id: `news_uevent_${Date.now()}`,
     date: state.currentDate,
-    headline: choice.effects.newsHeadline || activeEvent.title,
-    body: `${activeEvent.description}\n\n指揮官の決断: 「${choice.label}」を選択。\n${choice.description}`,
+    headline,
+    body: `${activeEvent.description}\n\n指揮官の決断: 「${choice.label}」を選択。\n${outcomeSummary}`,
     category: 'board',
     relatedClubId: userClub?.id,
     importance: 'medium'
@@ -593,7 +804,8 @@ export function resolveUnexpectedEvent(
   const resolvedEvent: UnexpectedEvent = {
     ...activeEvent,
     resolvedChoiceId: choiceId,
-    resolvedDate: state.currentDate
+    resolvedDate: state.currentDate,
+    resolvedOutcomeSummary: outcomeSummary
   };
 
   const updatedHistory = [...(state.unexpectedEventsHistory || []), resolvedEvent];
@@ -614,3 +826,4 @@ export function resolveUnexpectedEvent(
 }
 
 export const evaluateDailyUnexpectedEvent = generateUnexpectedEventDaily;
+

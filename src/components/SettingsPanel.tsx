@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   DEFAULT_GAME_SETTINGS,
   DifficultySettings,
@@ -7,12 +7,15 @@ import {
 } from '../types/game';
 import {
   AlertTriangle,
+  Archive,
   Bell,
+  Calendar,
   Check,
   CheckCircle2,
   Database,
   Download,
   Gamepad2,
+  History,
   Languages,
   Play,
   RefreshCw,
@@ -20,17 +23,25 @@ import {
   Save,
   ShieldCheck,
   Sliders,
-  Upload
+  Trash2,
+  Upload,
+  X
 } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 import { Language } from '../i18n/translations';
 import {
   APP_CODE_VERSION,
+  BackupCategory,
+  BackupManifestEntry,
   CURRENT_ROSTER_DATA_VERSION,
   CURRENT_SCHEMA_VERSION,
+  createManualBackup,
+  deleteStructuredBackup,
   downloadCareerSaveFile,
   importSaveDataFromJSONAsync,
+  listStructuredBackups,
   normalizeGameSettings,
+  restoreStructuredBackup,
   saveGameToStorage
 } from '../engine/storageEngine';
 import type { TestResult } from '../engine/testSuite';
@@ -58,7 +69,31 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const [confirmSettingsReset, setConfirmSettingsReset] = useState(false);
   const [testResults, setTestResults] = useState<TestResult[] | null>(null);
   const [isRunningTests, setIsRunningTests] = useState(false);
+  const [backups, setBackups] = useState<BackupManifestEntry[]>([]);
+  const [isLoadingBackups, setIsLoadingBackups] = useState(false);
+  const [isCreatingManualBackup, setIsCreatingManualBackup] = useState(false);
+  const [manualBackupNote, setManualBackupNote] = useState('');
+  const [restoreConfirmTarget, setRestoreConfirmTarget] = useState<BackupManifestEntry | null>(null);
+  const [isRestoringBackup, setIsRestoringBackup] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const refreshBackupsList = async () => {
+    setIsLoadingBackups(true);
+    try {
+      const list = await listStructuredBackups();
+      setBackups(list);
+    } catch {
+      // ignore
+    } finally {
+      setIsLoadingBackups(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeCat === 'data') {
+      void refreshBackupsList();
+    }
+  }, [activeCat, state.currentDate, state.season]);
 
   const currentSettings: GameSettings = normalizeGameSettings(
     state.settings,
@@ -232,6 +267,100 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     };
     reader.readAsText(file);
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleCreateManualBackup = async () => {
+    setIsCreatingManualBackup(true);
+    try {
+      const res = await createManualBackup(state, manualBackupNote.trim() || undefined);
+      if (res.success) {
+        setManualBackupNote('');
+        await refreshBackupsList();
+        showToast(
+          tx(
+            '保護付き手動バックアップを作成しました（日次自動保存で上書きされません）。',
+            'Protected manual backup created (will not be overwritten by auto-save).',
+            'Respaldo manual protegido creado (no será sobrescrito por el autoguardado).'
+          )
+        );
+      } else {
+        showToast(res.error || tx('バックアップ作成に失敗しました', 'Failed to create backup', 'Error al crear respaldo'), true);
+      }
+    } catch (err: any) {
+      showToast(err?.message || tx('バックアップ作成エラー', 'Backup error', 'Error de respaldo'), true);
+    } finally {
+      setIsCreatingManualBackup(false);
+    }
+  };
+
+  const handleConfirmRestoreBackup = async () => {
+    if (!restoreConfirmTarget) return;
+    setIsRestoringBackup(true);
+    try {
+      const res = await restoreStructuredBackup(restoreConfirmTarget.id);
+      if (res.success && res.state) {
+        onUpdateState(res.state);
+        if (res.state.settings?.language) {
+          setLanguage(res.state.settings.language);
+        }
+        setRestoreConfirmTarget(null);
+        await refreshBackupsList();
+        showToast(
+          tx(
+            `バックアップ「${restoreConfirmTarget.label}」を復元しました。`,
+            `Restored backup "${restoreConfirmTarget.label}".`,
+            `Respaldo "${restoreConfirmTarget.label}" restaurado.`
+          )
+        );
+      } else {
+        showToast(res.error || tx('バックアップ復元に失敗しました', 'Restore failed', 'Error al restaurar'), true);
+      }
+    } catch (err: any) {
+      showToast(err?.message || tx('復元処理エラー', 'Restore error', 'Error de restauración'), true);
+    } finally {
+      setIsRestoringBackup(false);
+    }
+  };
+
+  const handleDeleteBackupItem = async (entry: BackupManifestEntry) => {
+    await deleteStructuredBackup(entry.id);
+    await refreshBackupsList();
+    showToast(tx('バックアップを削除しました。', 'Backup deleted.', 'Respaldo eliminado.'));
+  };
+
+  const getBackupTypeMeta = (type: BackupCategory): { label: string; badgeClass: string } => {
+    switch (type) {
+      case 'manual':
+        return {
+          label: tx('手動保護', 'Manual', 'Manual'),
+          badgeClass: 'bg-emerald-950/80 text-emerald-300 border-emerald-700/70'
+        };
+      case 'season_start':
+        return {
+          label: tx('シーズン開始', 'Season Start', 'Inicio Temp.'),
+          badgeClass: 'bg-blue-950/80 text-blue-300 border-blue-700/70'
+        };
+      case 'season_end':
+        return {
+          label: tx('シーズン終了', 'Season End', 'Fin Temp.'),
+          badgeClass: 'bg-indigo-950/80 text-indigo-300 border-indigo-700/70'
+        };
+      case 'transfer_window_open':
+        return {
+          label: tx('移籍市場開幕', 'Window Open', 'Mercado'),
+          badgeClass: 'bg-amber-950/80 text-amber-300 border-amber-700/70'
+        };
+      case 'important_event':
+        return {
+          label: tx('重要試合前', 'Milestone', 'Hito'),
+          badgeClass: 'bg-rose-950/80 text-rose-300 border-rose-700/70'
+        };
+      default:
+        return {
+          label: tx('日次自動', 'Daily Auto', 'Auto Diario'),
+          badgeClass: 'bg-slate-800 text-slate-300 border-slate-700'
+        };
+    }
   };
 
   const handleRunTests = async () => {
@@ -802,6 +931,118 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             </div>
           </div>
 
+          {/* Structured Backup Manager */}
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <History className="w-5 h-5 text-blue-400 shrink-0" />
+                <div>
+                  <h4 className="text-sm sm:text-base font-bold text-white uppercase tracking-wider">
+                    {tx('構造化バックアップ管理（日次・手動・マイルストーン）', 'Structured Backups (Daily, Manual & Milestones)', 'Respaldos Estructurados')}
+                  </h4>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {tx(
+                      '自動セーブはゲーム内1日につき1世代（最大10日分）のみ記録。手動・節目のバックアップは自動保存で上書きされません。',
+                      'Auto-saves keep strictly 1 slot per in-game day (up to 10 days). Manual and milestone saves remain protected.',
+                      'El autoguardado conserva 1 ranura por día del juego (hasta 10 días). Manuales e hitos están protegidos.'
+                    )}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshBackupsList()}
+                disabled={isLoadingBackups}
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingBackups ? 'animate-spin' : ''}`} />
+                <span>{tx('一覧を更新', 'Refresh', 'Actualizar')}</span>
+              </button>
+            </div>
+
+            {/* Create Manual Backup Bar */}
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                value={manualBackupNote}
+                onChange={e => setManualBackupNote(e.target.value)}
+                maxLength={48}
+                placeholder={tx('任意のラベル（例：CL決勝前、夏の大型補強前）', 'Optional label (e.g., Before UCL Final)', 'Etiqueta opcional (ej. Antes de la Final)')}
+                className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              />
+              <button
+                type="button"
+                onClick={handleCreateManualBackup}
+                disabled={isCreatingManualBackup}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs sm:text-sm font-black flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shadow-lg shadow-blue-600/20"
+              >
+                <Archive className="w-4 h-4" />
+                <span>
+                  {isCreatingManualBackup
+                    ? tx('作成中...', 'Creating...', 'Creando...')
+                    : tx('保護付き手動バックアップを作成', 'Create Protected Backup', 'Crear Respaldo Protegido')}
+                </span>
+              </button>
+            </div>
+
+            {/* Backup List */}
+            {backups.length === 0 ? (
+              <div className="p-5 rounded-2xl bg-slate-950/60 border border-slate-800 text-center text-xs text-slate-400">
+                {tx('保存済みの構造化バックアップはまだありません。ゲーム進行または上のボタンから作成できます。', 'No structured backups recorded yet.', 'Aún no hay respaldos estructurados.')}
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {backups.map(entry => {
+                  const typeMeta = getBackupTypeMeta(entry.backupType);
+                  const createdLabel = entry.createdAt ? new Date(entry.createdAt).toLocaleString() : '-';
+                  return (
+                    <div
+                      key={entry.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 hover:border-slate-700 transition-colors"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${typeMeta.badgeClass}`}>
+                            {typeMeta.label}
+                          </span>
+                          <span className="text-xs sm:text-sm font-bold text-white truncate">
+                            {entry.label}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 font-mono">
+                          <span className="text-emerald-400 font-bold">{entry.clubName}</span>
+                          <span className="flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-slate-500" />
+                            {entry.gameDate} ({entry.season})
+                          </span>
+                          <span>€{(entry.transferBudget / 1000000).toFixed(1)}M</span>
+                          <span className="text-slate-500">{tx('保存', 'Saved', 'Guardado')}: {createdLabel}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setRestoreConfirmTarget(entry)}
+                          className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          {tx('復元', 'Restore', 'Restaurar')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteBackupItem(entry)}
+                          aria-label={tx('削除', 'Delete', 'Eliminar')}
+                          className="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-slate-900 hover:bg-rose-950/60 border border-slate-800 hover:border-rose-700/60 text-slate-400 hover:text-rose-300 flex items-center justify-center cursor-pointer transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* System Diagnostics Test Runner (DEV only so testSuite is tree-shaken in prod builds) */}
           {import.meta.env.DEV && (
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
@@ -907,6 +1148,88 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>{tx('キャリアを初期化する', 'Reset Career Save', 'Reiniciar Carrera')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pre-Restore Comparison Confirmation Modal */}
+      {restoreConfirmTarget && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider block">
+                  {tx('バックアップ復元の確認', 'Confirm Backup Restore', 'Confirmar Restauración')}
+                </span>
+                <h4 className="text-base sm:text-lg font-black text-white mt-0.5">
+                  {tx('この時点のデータへ復元しますか？', 'Restore career to this snapshot?', '¿Restaurar la carrera a este punto?')}
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRestoreConfirmTarget(null)}
+                className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-1.5">
+                <div className="text-[11px] font-bold text-slate-400 uppercase">{tx('現在の状況', 'Current Career', 'Estado Actual')}</div>
+                <div className="font-bold text-white text-sm">
+                  {state.userClubId ? (state.clubs[state.userClubId]?.name || state.userClubId) : tx('フリー', 'Free Agent', 'Libre')}
+                </div>
+                <div className="font-mono text-slate-300">{state.currentDate} ({state.season})</div>
+                <div className="font-mono text-slate-400">
+                  {tx('予算', 'Budget', 'Presupuesto')}: €{(((state.userClubId && state.clubs[state.userClubId]?.transferBudget) || 0) / 1000000).toFixed(1)}M
+                </div>
+                <div className="font-mono text-slate-400">
+                  {tx('タイトル', 'Trophies', 'Títulos')}: {state.manager?.careerTrophies || 0}
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-emerald-950/35 border border-emerald-600/50 space-y-1.5">
+                <div className="text-[11px] font-bold text-emerald-400 uppercase">{tx('バックアップ時点', 'Backup Snapshot', 'Punto de Respaldo')}</div>
+                <div className="font-bold text-white text-sm">{restoreConfirmTarget.clubName}</div>
+                <div className="font-mono text-emerald-300 font-bold">{restoreConfirmTarget.gameDate} ({restoreConfirmTarget.season})</div>
+                <div className="font-mono text-slate-300">
+                  {tx('予算', 'Budget', 'Presupuesto')}: €{(restoreConfirmTarget.transferBudget / 1000000).toFixed(1)}M
+                </div>
+                <div className="font-mono text-slate-300">
+                  {tx('タイトル', 'Trophies', 'Títulos')}: {restoreConfirmTarget.careerTrophies}
+                </div>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              {tx(
+                '※復元を実行すると現在の進行状態は復元前スロット（backup_pre_reset）へ退避され、選択したバックアップ時点でゲームが再開されます。',
+                'Your current progress will be archived to the pre-restore safety slot before restoring this snapshot.',
+                'Tu progreso actual se archivará de forma segura antes de restaurar este punto.'
+              )}
+            </p>
+
+            <div className="flex flex-col sm:flex-row justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setRestoreConfirmTarget(null)}
+                disabled={isRestoringBackup}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                {tx('キャンセル', 'Cancel', 'Cancelar')}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRestoreBackup}
+                disabled={isRestoringBackup}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-black cursor-pointer"
+              >
+                {isRestoringBackup
+                  ? tx('復元中...', 'Restoring...', 'Restaurando...')
+                  : tx('この時点から復元する', 'Confirm & Restore', 'Confirmar Restauración')}
               </button>
             </div>
           </div>

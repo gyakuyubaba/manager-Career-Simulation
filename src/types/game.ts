@@ -809,6 +809,7 @@ export interface Club {
   youthFacility?: number;
   trophies?: number;
   managerName?: string;
+  pendingNextSeasonTargetBoost?: boolean;
 }
 
 export type FormationName = 
@@ -1806,6 +1807,8 @@ export interface UnexpectedEventChoice {
     fatigueDelta?: number;
     nextSeasonTargetBoost?: boolean;
     tradeoffLabel?: string;
+    riskTag?: string;
+    isRisky?: boolean;
     benefitTags?: string[];
     newsHeadline?: string;
   };
@@ -1824,6 +1827,7 @@ export interface UnexpectedEvent {
   choices: UnexpectedEventChoice[];
   resolvedChoiceId?: string;
   resolvedDate?: string;
+  resolvedOutcomeSummary?: string;
 }
 
 export interface ScoutProspect {

@@ -149,6 +149,11 @@ export const UnexpectedEventModal: React.FC<Props> = ({ event, onSelectChoice })
                           {tr(choice.effects.tradeoffLabel)}
                         </span>
                       )}
+                      {choice.effects.riskTag && (
+                        <span className="px-2.5 py-0.5 rounded-full font-bold border bg-amber-500/15 text-amber-300 border-amber-500/35">
+                          {tr(choice.effects.riskTag)}
+                        </span>
+                      )}
                     </div>
                   </button>
                 );

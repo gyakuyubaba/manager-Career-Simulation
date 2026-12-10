@@ -22,6 +22,10 @@ import {
   isLiveMatchClearedSync
 } from './engine/gameState';
 import {
+  readLiveMatchSnapshotFromIDB,
+  writeLiveMatchSnapshotToIDB
+} from './engine/storageEngine';
+import {
   advanceOneDay,
   FastForwardTargetType,
   FastForwardLogItem,
@@ -30,8 +34,14 @@ import {
   buildFastForwardSummaryResult,
   applyMatchResultToWorld,
   simulatePendingAIFixturesForDate,
-  advanceDeadlineHours
+  advanceDeadlineHours,
+  calculateAge
 } from './engine/dateEngine';
+import {
+  assignAvailableShirtNumber,
+  computeBirthDateForAge,
+  computeYouthPromotionEconomics
+} from './data/youthGenerator';
 import { exerciseLoanBuyOption } from './engine/transferEngine';
 import { updatePlayerShirtNumber } from './engine/dataValidator';
 import { initializePlayerSkills } from './engine/skillEngine';
@@ -186,10 +196,23 @@ export default function App() {
         if (res.state) {
           let loadedState = res.state;
           const syncLive = loadActiveLiveMatchSync();
+          const idbLive = await readLiveMatchSnapshotFromIDB().catch(() => null);
           const stateLive = loadedState.activeLiveMatch || null;
-          let recoveredLive = stateLive;
-          if (syncLive && (!stateLive || (syncLive.savedAt || '') >= (stateLive.savedAt || ''))) {
-            recoveredLive = syncLive;
+
+          const candidates = [stateLive, idbLive, syncLive].filter(
+            (s): s is NonNullable<typeof s> => Boolean(s && s.fixtureId && s.matchPhase && (s.matchPhase as string) !== 'pre' && (s.matchPhase as string) !== 'finished')
+          );
+          let recoveredLive = candidates[0] || null;
+          for (const cand of candidates.slice(1)) {
+            if (!recoveredLive) {
+              recoveredLive = cand;
+              continue;
+            }
+            const candMin = cand.minute ?? 0;
+            const recMin = recoveredLive.minute ?? 0;
+            if (candMin > recMin || (candMin === recMin && (cand.savedAt || '') > (recoveredLive.savedAt || ''))) {
+              recoveredLive = cand;
+            }
           }
 
           if (recoveredLive && recoveredLive.fixtureId) {
@@ -205,6 +228,7 @@ export default function App() {
               setActiveMatchFixture(liveFixInWorld || recoveredLive.fixture);
             } else {
               saveActiveLiveMatchSync(null);
+              void writeLiveMatchSnapshotToIDB(null);
               loadedState = { ...loadedState, activeLiveMatch: null };
               saveGameToStorage(loadedState).catch(() => {});
             }
@@ -566,6 +590,7 @@ export default function App() {
       existingFix?.status === 'finished'
     ) {
       saveActiveLiveMatchSync(null);
+      void writeLiveMatchSnapshotToIDB(null);
       if (gameState.activeLiveMatch?.fixtureId === updatedFixture.id) {
         const cleaned = { ...gameState, activeLiveMatch: null };
         saveGameState(cleaned);
@@ -577,6 +602,7 @@ export default function App() {
     finishingMatchIdRef.current = updatedFixture.id;
     markLiveMatchClearedSync(updatedFixture.id);
     saveActiveLiveMatchSync(null);
+    void writeLiveMatchSnapshotToIDB(null);
     try {
       // 1. Apply single authoritative MATCH_RESULT update (club or national team)
       const stateWithMatchResult = applyMatchResultToWorld(
@@ -652,9 +678,11 @@ export default function App() {
       ? [interviewRecord, ...(gameState.interviewHistory || [])].slice(0, 30)
       : gameState.interviewHistory;
 
+    const fanDelta = interviewRecord?.fanDelta || 0;
     const nextState: GameWorldState = {
       ...gameState,
       boardConfidence: Math.min(100, Math.max(10, gameState.boardConfidence + boardDelta)),
+      fanApproval: Math.min(100, Math.max(10, (gameState.fanApproval ?? 75) + fanDelta)),
       players: updatedPlayers,
       news: [news, ...gameState.news],
       interviewHistory: nextInterviewHistory
@@ -671,18 +699,25 @@ export default function App() {
     const userClub = gameState.clubs[gameState.userClubId];
     if (!userClub) return;
 
-    const usedNums = new Set<number>(
-      Object.values(gameState.players)
-        .filter(p => p.clubId === gameState.userClubId && p.shirtNumber >= 1 && p.shirtNumber <= 99)
-        .map(p => p.shirtNumber)
-    );
+    const usedNums = new Set<number>();
+    Object.values(gameState.players).forEach(p => {
+      if (p.clubId === gameState.userClubId && typeof p.shirtNumber === 'number' && p.shirtNumber >= 1) {
+        usedNums.add(p.shirtNumber);
+      }
+    });
+    (userClub.playerIds || []).forEach(pid => {
+      const p = gameState.players[pid];
+      if (p && typeof p.shirtNumber === 'number' && p.shirtNumber >= 1) {
+        usedNums.add(p.shirtNumber);
+      }
+    });
     const isGK = prospect.position === 'GK';
-    const preferredPool = isGK
-      ? [12, 13, 22, 23, 31, 32, 33, 40, 41, 49, 50, ...Array.from({ length: 69 }, (_, i) => i + 31)]
-      : [...Array.from({ length: 70 }, (_, i) => i + 30), ...Array.from({ length: 18 }, (_, i) => i + 12), ...Array.from({ length: 10 }, (_, i) => i + 2)];
-    const assignedShirtNumber = preferredPool.find(n => !usedNums.has(n)) ?? 38;
+    const assignedShirtNumber = assignAvailableShirtNumber(usedNums, isGK, userClub.playerIds.length);
 
-    const newPlayerId = `promoted_${prospect.id}_${Date.now()}`;
+    const newPlayerId = `promoted_${prospect.id}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const resolvedBirthDate = prospect.birthDate || computeBirthDateForAge(prospect.age, gameState.currentDate);
+    const resolvedAge = calculateAge(resolvedBirthDate, gameState.currentDate);
+    const economics = computeYouthPromotionEconomics(prospect.ovr, prospect.potential, userClub);
     const baseStamina = prospect.stamina ?? (isGK ? 66 : 74);
     const paceVal = prospect.pace ?? (isGK ? 45 : 74);
     const shootingVal = prospect.shooting ?? (isGK ? 24 : 64);
@@ -696,8 +731,8 @@ export default function App() {
     const draftPlayer: Player = {
       id: newPlayerId,
       name: prospect.name,
-      age: prospect.age,
-      birthDate: prospect.birthDate || `${2026 - prospect.age}-08-10`,
+      age: resolvedAge,
+      birthDate: resolvedBirthDate,
       birthCountry: prospect.birthCountry,
       nationality: prospect.nationality,
       eligibleNationalities: prospect.eligibleNationalities && prospect.eligibleNationalities.length > 0
@@ -725,8 +760,8 @@ export default function App() {
       inMatchStamina: 100,
       accumulatedFatigue: 0,
       recoveryState: '万全',
-      marketValue: 2500000,
-      wage: 8000,
+      marketValue: economics.marketValue,
+      wage: economics.wage,
       contractYears: 3,
       clubId: gameState.userClubId,
       currentClubId: gameState.userClubId,
@@ -758,6 +793,7 @@ export default function App() {
       ...gameState.clubs,
       [userClub.id]: {
         ...userClub,
+        currentWageSpend: (userClub.currentWageSpend || 0) + (newPlayer.wage || 0),
         playerIds: userClub.playerIds.includes(newPlayerId)
           ? userClub.playerIds
           : [...userClub.playerIds, newPlayerId]
@@ -770,7 +806,7 @@ export default function App() {
       id: `news_prom_${Date.now()}`,
       date: gameState.currentDate,
       headline: `【アカデミー昇格】${userClub.name}、期待の新星${prospect.name}のトップ昇格を発表！`,
-      body: `下部組織から逸材がトップチーム入り。${prospect.position}の${prospect.name}（${prospect.age}歳・背番号${assignedShirtNumber}）がプロ契約を締結しました。指揮官は「将来を担う偉大なタレント」と太鼓判を押しています。`,
+      body: `下部組織から逸材がトップチーム入り。${prospect.position}の${prospect.name}（${resolvedAge}歳・背番号${assignedShirtNumber}）がプロ契約を締結しました。指揮官は「将来を担う偉大なタレント」と太鼓判を押しています。`,
       category: 'youth',
       relatedClubId: userClub.id,
       relatedPlayerId: newPlayerId,
@@ -1274,6 +1310,7 @@ export default function App() {
                 }
               }}
               onPersistLiveMatch={(snapshot, immediateDb) => {
+                void writeLiveMatchSnapshotToIDB(snapshot).catch(() => {});
                 setGameState(prev => {
                   if (!prev) return prev;
                   const next = { ...prev, activeLiveMatch: snapshot };

@@ -1,4 +1,106 @@
-import { YouthProspect, Position, PlayStyle, PlayerPersonality } from '../types/game';
+import { YouthProspect, Position, PlayStyle, PlayerPersonality, Club } from '../types/game';
+
+export function computeExactAgeFromDates(birthDate: string, referenceDate: string): number {
+  const bParts = birthDate.split('-').map(Number);
+  const rParts = referenceDate.split('-').map(Number);
+  if (bParts.length < 3 || rParts.length < 3 || bParts.some(isNaN) || rParts.some(isNaN)) {
+    return 17;
+  }
+  let age = rParts[0] - bParts[0];
+  const mDiff = rParts[1] - bParts[1];
+  if (mDiff < 0 || (mDiff === 0 && rParts[2] < bParts[2])) {
+    age--;
+  }
+  return Math.max(14, age);
+}
+
+export function computeBirthDateForAge(
+  age: number,
+  referenceDate: string = '2026-07-01',
+  preferredMonth?: number,
+  preferredDay?: number
+): string {
+  const parts = (referenceDate || '2026-07-01').split('-').map(Number);
+  const refYear = Number.isFinite(parts[0]) && parts[0] > 1900 ? parts[0] : 2026;
+  const refMonth = Number.isFinite(parts[1]) && parts[1] >= 1 && parts[1] <= 12 ? parts[1] : 7;
+  const refDay = Number.isFinite(parts[2]) && parts[2] >= 1 && parts[2] <= 31 ? parts[2] : 1;
+
+  const birthMonth = preferredMonth && preferredMonth >= 1 && preferredMonth <= 12
+    ? preferredMonth
+    : 1 + Math.floor(Math.random() * 12);
+  const birthDay = preferredDay && preferredDay >= 1 && preferredDay <= 28
+    ? preferredDay
+    : 1 + Math.floor(Math.random() * 28);
+
+  const hasHadBirthdayThisYear =
+    birthMonth < refMonth || (birthMonth === refMonth && birthDay <= refDay);
+  const birthYear = hasHadBirthdayThisYear ? refYear - age : refYear - age - 1;
+  return `${birthYear}-${String(birthMonth).padStart(2, '0')}-${String(birthDay).padStart(2, '0')}`;
+}
+
+export function assignAvailableShirtNumber(
+  usedNumbers: Set<number>,
+  isGK: boolean,
+  fallbackSeed: number = 0
+): number {
+  const preferredPool = isGK
+    ? [12, 13, 22, 23, 31, 32, 33, 40, 41, 49, 50, ...Array.from({ length: 69 }, (_, i) => i + 31)]
+    : [
+        ...Array.from({ length: 70 }, (_, i) => i + 30),
+        ...Array.from({ length: 18 }, (_, i) => i + 12),
+        ...Array.from({ length: 11 }, (_, i) => i + 1)
+      ];
+
+  for (const candidate of preferredPool) {
+    if (candidate >= 1 && candidate <= 99 && !usedNumbers.has(candidate)) {
+      return candidate;
+    }
+  }
+  for (let n = 1; n <= 99; n++) {
+    if (!usedNumbers.has(n)) return n;
+  }
+  let extra = 100 + Math.max(0, fallbackSeed);
+  while (usedNumbers.has(extra)) {
+    extra++;
+  }
+  return extra;
+}
+
+export function computeYouthPromotionEconomics(
+  ovr: number,
+  potential: number,
+  club?: Pick<Club, 'tier' | 'league' | 'reputation'>
+): { wage: number; marketValue: number } {
+  const league = club?.league || '';
+  const tier = club?.tier || 'Mid';
+  const rep = club?.reputation ?? 60;
+  const isJapan = league.startsWith('j') || league.includes('j1') || league.includes('j2') || league.includes('j3');
+  const isSecondDiv = ['championship', 'segunda-division', '2-bundesliga', 'serie-b', 'ligue-2', 'j2-league', 'j3-league'].includes(league);
+
+  let tierFactor = 1.0;
+  if (tier === 'Elite') tierFactor = 2.1;
+  else if (tier === 'Upper') tierFactor = 1.45;
+  else if (tier === 'Mid') tierFactor = 1.0;
+  else tierFactor = 0.72;
+
+  if (isJapan) tierFactor *= 0.42;
+  else if (isSecondDiv) tierFactor *= 0.68;
+
+  const repBonus = 0.85 + Math.max(0, Math.min(100, rep)) / 250;
+  const ovrFactor = Math.max(0.6, Math.pow(Math.max(1, ovr - 50) / 18, 1.55));
+  const potBonus = 1 + Math.max(0, potential - 72) * 0.025;
+
+  const rawWage = 1800 * ovrFactor * tierFactor * repBonus * (1 + Math.max(0, potential - 78) * 0.02);
+  const roundedWage = Math.max(600, Math.min(35000, Math.round(rawWage / 100) * 100));
+
+  const rawValue = 450000 * Math.pow(Math.max(1, ovr - 52) / 15, 1.85) * potBonus * Math.max(0.5, tierFactor * 0.85);
+  const roundedValue = Math.max(150000, Math.round(rawValue / 25000) * 25000);
+
+  return {
+    wage: roundedWage,
+    marketValue: roundedValue
+  };
+}
 
 // =========================================================================
 // 日本人選手：姓・名の膨大な実在プール（120+ × 80+ = 10,000通り以上の完全ランダム生成）
@@ -303,7 +405,8 @@ function buildPositionCalibratedStats(position: Position, ovr: number) {
  */
 export function generateSingleRandomYouthProspect(
   idSuffix: string | number,
-  clubCountry: string = '日本'
+  clubCountry: string = '日本',
+  referenceDate: string = '2026-07-01'
 ): YouthProspect {
   const hostCountry = normalizeAcademyCountry(clubCountry);
   const isJapanClub = hostCountry === '日本';
@@ -384,9 +487,7 @@ export function generateSingleRandomYouthProspect(
 
   const position = pickWeightedPosition(isJapanClub);
   const age = 15 + Math.floor(Math.random() * 4); // 15 - 18歳
-  const birthMonth = 1 + Math.floor(Math.random() * 12);
-  const birthDay = 1 + Math.floor(Math.random() * 28);
-  const birthDate = `${2026 - age}-${String(birthMonth).padStart(2, '0')}-${String(birthDay).padStart(2, '0')}`;
+  const birthDate = computeBirthDateForAge(age, referenceDate);
 
   // OVR & Potential: ~6% chance of generational super wonderkid
   const isWonderkid = Math.random() < 0.06;
@@ -445,10 +546,14 @@ export function generateSingleRandomYouthProspect(
 /**
  * Generate a complete initial batch of randomized youth prospects for a new career
  */
-export function generateRandomYouthAcademy(clubCountry: string = '日本', count: number = 6): YouthProspect[] {
+export function generateRandomYouthAcademy(
+  clubCountry: string = '日本',
+  count: number = 6,
+  referenceDate: string = '2026-07-01'
+): YouthProspect[] {
   const list: YouthProspect[] = [];
   for (let i = 0; i < count; i++) {
-    list.push(generateSingleRandomYouthProspect(i + 1, clubCountry));
+    list.push(generateSingleRandomYouthProspect(i + 1, clubCountry, referenceDate));
   }
   return list;
 }

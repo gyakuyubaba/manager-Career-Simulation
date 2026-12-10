@@ -229,7 +229,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
 
   const handleScoutNewYouth = () => {
     const clubCountry = userClub?.country || (state.manager.nationality === '日本' ? '日本' : 'イングランド');
-    const newAcademy = generateRandomYouthAcademy(clubCountry, 6);
+    const newAcademy = generateRandomYouthAcademy(clubCountry, 6, state.currentDate);
     onUpdateState({
       ...state,
       youthAcademy: newAcademy

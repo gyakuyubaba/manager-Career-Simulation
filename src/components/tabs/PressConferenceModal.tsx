@@ -3,8 +3,11 @@ import { MatchFixture, GameWorldState, NewsItem } from '../../types/game';
 import { formatDateJP } from '../../engine/dateEngine';
 import {
   generatePostMatchInterviewQuestions,
+  generateLocalPressConferenceReport,
+  getExternalPressAiAdapter,
   InterviewQuestionItem,
-  InterviewChoice
+  InterviewChoice,
+  LocalPressConferenceReport
 } from '../../engine/interviewEngine';
 import { MessageSquare, Send, CheckCircle, ThumbsUp, Activity, Sparkles, ChevronRight } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
@@ -19,6 +22,7 @@ export interface CompletedInterviewRecord {
   headline: string;
   trustDelta: number;
   boardDelta: number;
+  fanDelta?: number;
 }
 
 interface Props {
@@ -55,75 +59,37 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
     Array<{ question: string; answer: string; category: string; trustDelta: number; boardDelta: number }>
   >([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [analysisResult, setAnalysisResult] = useState<any>(null);
+  const [analysisResult, setAnalysisResult] = useState<LocalPressConferenceReport | null>(null);
 
-  // Optional async AI question enrichment (only applied if user hasn't answered any question yet)
+  // Optional external AI question enrichment: completely disabled unless explicitly opted in & registered
   useEffect(() => {
+    setQuestions(baseQuestions);
+    const adapter = getExternalPressAiAdapter();
+    if (!adapter?.generateQuestions) return;
+
     let active = true;
-    const keyEvents = (fixture.events || [])
-      .filter(e => e.type === 'goal' || e.type === 'penalty' || e.type === 'injury' || e.type === 'red_card')
-      .slice(0, 8)
-      .map(e => `${language === 'ja' ? `${e.minute}分` : `${e.minute}'`} ${e.type} ${e.playerName || ''}`)
-      .join(' / ');
-
-    const storedProvider = (() => {
-      try {
-        const v = window.localStorage.getItem('soccer_mgr_ai_provider_v1');
-        return v === 'gemini' || v === 'openai' ? v : undefined;
-      } catch {
-        return undefined;
-      }
-    })();
-
-    const qController = new AbortController();
-    const qTimer = setTimeout(() => qController.abort(), 12000);
-
-    fetch('/api/press-conference-questions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: qController.signal,
-      body: JSON.stringify({
-        provider: storedProvider,
-        clubName: userClub?.name || tx('自クラブ', 'Own Club', 'Club Propio'),
-        opponentName: oppClub?.name || tx('相手クラブ', 'Opponent', 'Rival'),
-        scoreStr: `${userClub?.name} ${userScore} - ${oppScore} ${oppClub?.name}`,
-        matchContext: `${fixture.competitionName} ${userScore}-${oppScore}`,
-        eventsSummary: keyEvents
-      })
-    })
-      .then(res => {
-        const ct = res.headers.get('content-type') || '';
-        return res.ok && ct.toLowerCase().includes('application/json') ? res.json() : null;
-      })
-      .then(data => {
-        if (!active || !data?.ok || !Array.isArray(data.questions) || data.questions.length === 0) return;
+    adapter
+      .generateQuestions({ fixture, state })
+      .then(aiQuestions => {
+        if (!active || !Array.isArray(aiQuestions) || aiQuestions.length === 0) return;
+        const validAi = aiQuestions.filter(
+          q => q?.question && Array.isArray(q.choices) && q.choices.length >= 3
+        );
+        if (validAi.length === 0) return;
         setQaTranscript(prev => {
           if (prev.length > 0) return prev;
-          const validAi = data.questions.filter(
-            (q: any) => q?.question && Array.isArray(q.choices) && q.choices.length >= 3
-          );
-          if (validAi.length > 0) {
-            setQuestions(prevQs => {
-              const merged = [validAi[0], ...prevQs.slice(1)];
-              return merged.slice(0, 3);
-            });
-          }
+          setQuestions(prevQs => [validAi[0], ...prevQs.slice(1)].slice(0, 3));
           return prev;
         });
       })
       .catch(() => {
-        // Keep deterministic questions silently on network/API unavailability
-      })
-      .finally(() => {
-        clearTimeout(qTimer);
+        // Silently keep deterministic offline questions
       });
 
     return () => {
       active = false;
-      clearTimeout(qTimer);
-      qController.abort();
     };
-  }, [fixture.id]);
+  }, [fixture.id, baseQuestions]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -143,64 +109,35 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
     if (finalTranscript.length === 0 || isSubmitting) return;
     setIsSubmitting(true);
 
-    const matchOutcomeStr =
-      userScore > oppScore
-        ? tx('勝利', 'Win', 'Victoria')
-        : userScore === oppScore
-          ? tx('引き分け', 'Draw', 'Empate')
-          : tx('敗戦', 'Defeat', 'Derrota');
-    const matchContext = `${userClub?.name} (${userScore} - ${oppScore}, ${matchOutcomeStr}) vs ${oppClub?.name}`;
-
-    const choiceTrustSum = finalTranscript.reduce((sum, item) => sum + item.trustDelta, 0);
-    const choiceBoardSum = finalTranscript.reduce((sum, item) => sum + item.boardDelta, 0);
-    const latestAnswer = finalTranscript[finalTranscript.length - 1]?.answer || '';
     const interviewId = `interview_${fixture.id}_${Date.now()}`;
 
-    const storedProvider = (() => {
-      try {
-        const v = window.localStorage.getItem('soccer_mgr_ai_provider_v1');
-        return v === 'gemini' || v === 'openai' ? v : undefined;
-      } catch {
-        return undefined;
-      }
-    })();
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 18000);
     try {
-      const response = await fetch('/api/press-conference', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          provider: storedProvider,
-          question: finalTranscript[0]?.question,
-          managerResponse: latestAnswer,
-          qaList: finalTranscript.map(x => ({
-            question: x.question,
-            answer: x.answer,
-            category: x.category
-          })),
-          matchContext,
-          clubName: userClub?.name || tx('当クラブ', 'Our Club', 'Nuestro Club'),
-          managerName: state.manager.name
-        })
+      const localReport = generateLocalPressConferenceReport({
+        fixture,
+        state,
+        transcript: finalTranscript
       });
 
-      const ct = response.headers.get('content-type') || '';
-      if (!response.ok || !ct.toLowerCase().includes('application/json')) {
-        throw new Error(`HTTP ${response.status}`);
+      let finalReport = localReport;
+      const adapter = getExternalPressAiAdapter();
+      if (adapter?.generateReport) {
+        try {
+          const ext = await adapter.generateReport({ fixture, state, transcript: finalTranscript });
+          if (ext && ext.headline && ext.article) {
+            finalReport = {
+              ...localReport,
+              headline: ext.headline,
+              article: ext.article,
+              fanReaction: ext.fanReaction || localReport.fanReaction,
+              mediaGrade: ext.mediaGrade || localReport.mediaGrade
+            };
+          }
+        } catch {
+          // Always fall back safely to local report
+        }
       }
-      const data = await response.json();
-      const totalTrustDelta = Math.max(-5, Math.min(8, Math.round((choiceTrustSum + (data.playerTrustDelta || 0)) / 2)));
-      const totalBoardDelta = Math.max(-5, Math.min(8, Math.round((choiceBoardSum + (data.boardConfidenceDelta || 0)) / 2)));
 
-      const resultObj = {
-        ...data,
-        playerTrustDelta: totalTrustDelta,
-        boardConfidenceDelta: totalBoardDelta
-      };
-      setAnalysisResult(resultObj);
+      setAnalysisResult(finalReport);
 
       const qaDigest = finalTranscript
         .map((x, idx) =>
@@ -209,17 +146,12 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
             : `[Q${idx + 1}: ${tr(x.category)}] "${tr(x.answer)}"`
         )
         .join(' ');
+
       const generatedNews: NewsItem = {
         id: `news_press_${Date.now()}`,
         date: state.currentDate,
-        headline:
-          data.headline ||
-          tx(
-            `【記者会見】${state.manager.name}監督、${oppClub?.name}戦後に語る`,
-            `[PRESS] Manager ${state.manager.name} reflects after ${oppClub?.name} clash`,
-            `[PRENSA] ${state.manager.name} analiza el partido ante ${oppClub?.name}`
-          ),
-        body: `${data.article || latestAnswer}\n\n${qaDigest}`,
+        headline: finalReport.headline,
+        body: `${finalReport.article}\n\n${qaDigest}`,
         category: 'press',
         relatedClubId: userClub?.id,
         importance: 'high'
@@ -233,72 +165,13 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
         scoreStr,
         qa: finalTranscript.map(x => ({ question: x.question, answer: x.answer, category: x.category })),
         headline: generatedNews.headline,
-        trustDelta: totalTrustDelta,
-        boardDelta: totalBoardDelta
+        trustDelta: finalReport.playerTrustDelta,
+        boardDelta: finalReport.boardConfidenceDelta,
+        fanDelta: finalReport.fanApprovalDelta
       };
 
-      onComplete(generatedNews, totalTrustDelta, totalBoardDelta, record);
-    } catch (err) {
-      console.warn('API error, using local fallback:', err);
-      const totalTrustDelta = Math.max(-5, Math.min(8, choiceTrustSum));
-      const totalBoardDelta = Math.max(-5, Math.min(8, choiceBoardSum));
-      const qaDigest = finalTranscript
-        .map((x, idx) =>
-          language === 'ja'
-            ? `【Q${idx + 1}: ${x.category}】「${x.answer}」`
-            : `[Q${idx + 1}: ${tr(x.category)}] "${tr(x.answer)}"`
-        )
-        .join(' ');
-      const fallbackNews: NewsItem = {
-        id: `news_press_${Date.now()}`,
-        date: state.currentDate,
-        headline: tx(
-          `【公式会見】${state.manager.name}監督、${oppClub?.name}戦（${scoreStr}）後に見解を語る`,
-          `[OFFICIAL PRESS] ${state.manager.name} addresses media after ${oppClub?.name} (${scoreStr})`,
-          `[RUEDA OFICIAL] ${state.manager.name} habla tras el duelo ante ${oppClub?.name} (${scoreStr})`
-        ),
-        body: tx(
-          `「${latestAnswer}」と語った${state.manager.name}監督の発言に、クラブ内外から大きな関心が集まった。\n\n${qaDigest}`,
-          `"${tr(latestAnswer)}" — ${state.manager.name}'s post-match remarks drew keen attention around the club.\n\n${qaDigest}`,
-          `"${tr(latestAnswer)}" — Las palabras de ${state.manager.name} despertaron gran interés en el entorno del club.\n\n${qaDigest}`
-        ),
-        category: 'press',
-        relatedClubId: userClub?.id,
-        importance: 'high'
-      };
-      setAnalysisResult({
-        headline: fallbackNews.headline,
-        article: fallbackNews.body,
-        fanReaction:
-          totalTrustDelta >= 0
-            ? tx(
-                'サポーターは指揮官の言葉に前向きな反応を示しています。',
-                'Supporters reacted positively to the manager’s remarks.',
-                'La afición reaccionó positivamente a las palabras del técnico.'
-              )
-            : tx(
-                'SNS上では様々な議論が交わされています。',
-                'Mixed reactions and heated debate continue across fan social feeds.',
-                'Las redes sociales debaten con intensidad las declaraciones del técnico.'
-              ),
-        playerTrustDelta: totalTrustDelta,
-        boardConfidenceDelta: totalBoardDelta,
-        mediaGrade: totalTrustDelta >= 3 ? 'A' : 'B+'
-      });
-      const record: CompletedInterviewRecord = {
-        id: interviewId,
-        fixtureId: fixture.id,
-        date: state.currentDate,
-        opponentName: oppClub?.name || tx('対戦相手', 'Opponent', 'Rival'),
-        scoreStr,
-        qa: finalTranscript.map(x => ({ question: x.question, answer: x.answer, category: x.category })),
-        headline: fallbackNews.headline,
-        trustDelta: totalTrustDelta,
-        boardDelta: totalBoardDelta
-      };
-      onComplete(fallbackNews, totalTrustDelta, totalBoardDelta, record);
+      onComplete(generatedNews, finalReport.playerTrustDelta, finalReport.boardConfidenceDelta, record);
     } finally {
-      clearTimeout(timer);
       setIsSubmitting(false);
     }
   };

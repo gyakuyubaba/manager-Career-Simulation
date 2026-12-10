@@ -591,7 +591,7 @@ export function createNewGameWorld(
     tournaments: initializeTournamentCompetitions(2026, clubs, initialDate),
     negotiations: {},
     news: [welcomeNews],
-    youthAcademy: generateRandomYouthAcademy(manager.nationality === '日本' ? '日本' : 'イングランド', 6),
+    youthAcademy: generateRandomYouthAcademy(manager.nationality === '日本' ? '日本' : 'イングランド', 6, initialDate),
     careerHistory: [],
     trainingFocus: 'バランス総合',
     opponentAnalysisCache: {},
@@ -738,7 +738,7 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
   }
 
   const customYouth = (!state.youthAcademy || state.youthAcademy.length < 5 || state.youthAcademy.some(y => y.id === 'youth_1' || y.name.includes('高橋 蓮') || y.name.includes('(')))
-    ? generateRandomYouthAcademy(chosenClub.country, 6)
+    ? generateRandomYouthAcademy(chosenClub.country, 6, state.currentDate)
     : state.youthAcademy;
 
   let midSeasonText = '';
@@ -905,7 +905,7 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
     const clubCountry = migrated.userClubId && migrated.clubs[migrated.userClubId]
       ? migrated.clubs[migrated.userClubId].country
       : '日本';
-    migrated.youthAcademy = generateRandomYouthAcademy(clubCountry, 6);
+    migrated.youthAcademy = generateRandomYouthAcademy(clubCountry, 6, migrated.currentDate || '2026-07-01');
   }
 
   if (migrated.fixtures && Array.isArray(migrated.fixtures)) {

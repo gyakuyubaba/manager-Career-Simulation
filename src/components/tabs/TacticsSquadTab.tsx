@@ -16,6 +16,7 @@ import { FatigueGauge, getPlayerStaminaPercent, getStaminaTier } from '../common
 import { AbstractPlayerAvatar, TacticalOverlaySVG, getContrastInkColor } from '../common/FootballVisuals';
 import { useI18n } from '../../i18n/LanguageContext';
 import { localizeRecoveryState } from '../../i18n/translations';
+import { formatPlayerShortName } from '../../utils/playerNameFormat';
 
 const formatShirtTag = (n?: number): string => (n && n >= 1 && n <= 99 ? `#${n}` : '--');
 
@@ -1200,7 +1201,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                       {/* Name Badge with Condition & Effective OVR */}
                       <div className="bg-slate-950/95 border border-slate-700/90 px-2 py-0.5 rounded-lg mt-0.5 text-[11px] sm:text-xs text-white flex items-center gap-1.5 shadow-xl whitespace-nowrap">
                         {renderConditionDot(p.condition)}
-                        <span className="font-bold truncate max-w-[85px] sm:max-w-[110px]">{tr(p.name.split(' ')[0])}</span>
+                        <span className="font-bold truncate max-w-[85px] sm:max-w-[110px]">{formatPlayerShortName(p.name, language)}</span>
                         <span className="text-emerald-400 font-mono font-black">{fit.effectiveOvr}</span>
                       </div>
 

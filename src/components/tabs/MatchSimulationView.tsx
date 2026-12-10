@@ -56,6 +56,7 @@ import { PlayerReplacementModal } from '../PlayerReplacementModal';
 import { useI18n } from '../../i18n/LanguageContext';
 import { localizeRecoveryState } from '../../i18n/translations';
 import { deriveRecoveryStateLabel } from '../../data/realPlayersDatabase';
+import { formatPlayerShortName } from '../../utils/playerNameFormat';
 import { 
   Play, 
   Pause, 
@@ -188,8 +189,13 @@ export const MatchSimulationView: React.FC<Props> = ({
 
   const isFixtureAlreadyFinished =
     fixture.status === 'finished' || (state.processedMatchIds || []).includes(fixture.id);
-  const restoredFromLiveSnapRef = useRef<boolean>(Boolean(resolvedInitialSnap && !isFixtureAlreadyFinished));
+  const restoredFixtureIdRef = useRef<string | null>(
+    resolvedInitialSnap && !isFixtureAlreadyFinished ? fixture.id : null
+  );
   const [wasRestoredMidMatch] = useState<boolean>(() => Boolean(resolvedInitialSnap && !isFixtureAlreadyFinished));
+  const [showResumeInterstitial, setShowResumeInterstitial] = useState<boolean>(
+    () => Boolean(resolvedInitialSnap && !isFixtureAlreadyFinished)
+  );
 
   // Match progression states
   const [matchPhase, setMatchPhase] = useState<
@@ -305,12 +311,14 @@ export const MatchSimulationView: React.FC<Props> = ({
   // Pre-simulated full events & stats pool
   const [simulatedResult, setSimulatedResult] = useState<any>(() => {
     if (resolvedInitialSnap?.simulatedResult) {
+      const mergedPlayers: Record<string, Player> = { ...simPlayers };
+      Object.entries(resolvedInitialSnap.simulatedResult.updatedPlayers || {}).forEach(([pid, up]: [string, any]) => {
+        if (!up) return;
+        mergedPlayers[pid] = mergedPlayers[pid] ? { ...mergedPlayers[pid], ...up } : up;
+      });
       return {
         ...resolvedInitialSnap.simulatedResult,
-        updatedPlayers: {
-          ...simPlayers,
-          ...(resolvedInitialSnap.simulatedResult.updatedPlayers || {})
-        }
+        updatedPlayers: mergedPlayers
       };
     }
     return isFixtureAlreadyFinished ? { fixture, updatedPlayers: {} } : null;
@@ -638,8 +646,17 @@ export const MatchSimulationView: React.FC<Props> = ({
         ...((sim.fixture?.events || []).map((e: any) => e?.assistPlayerId).filter(Boolean) as string[])
       ]);
       relevantIds.forEach(pid => {
-        if (sim.updatedPlayers[pid]) {
-          trimmedPlayers[pid] = sim.updatedPlayers[pid];
+        const p = sim.updatedPlayers[pid];
+        if (p) {
+          const {
+            seasonHistory: _sh,
+            transferHistory: _th,
+            marketValueHistory: _mh,
+            skillHistory: _skh,
+            negotiationHistory: _nh,
+            ...compactPlayer
+          } = p as any;
+          trimmedPlayers[pid] = compactPlayer as Player;
         }
       });
     }
@@ -676,8 +693,8 @@ export const MatchSimulationView: React.FC<Props> = ({
     const snap = buildLiveSnapshot(overrides);
     if (!snap) return;
     saveActiveLiveMatchSync(snap);
-    if (immediateDb && onPersistLiveMatch) {
-      onPersistLiveMatch(snap, true);
+    if (onPersistLiveMatch && (immediateDb || (snap.minute ?? 0) % 5 === 0)) {
+      onPersistLiveMatch(snap, immediateDb);
     }
   };
 
@@ -715,6 +732,10 @@ export const MatchSimulationView: React.FC<Props> = ({
     hasCompletedMatchRef.current = true;
     markLiveMatchClearedSync(fixture.id);
     saveActiveLiveMatchSync(null);
+    if (onPersistLiveMatch) {
+      onPersistLiveMatch(null, false);
+    }
+    setShowResumeInterstitial(false);
     setIsPlaying(false);
     setMatchPhase('finished');
     matchPhaseRef.current = 'finished';
@@ -838,16 +859,16 @@ export const MatchSimulationView: React.FC<Props> = ({
     }
   };
 
-  // Initialize simulation pool on mount / fixture switch (preserve hydrated live match on reload!)
+  // Initialize simulation pool on mount / fixture switch (StrictMode-safe: preserve hydrated live match on reload!)
   useEffect(() => {
     if (isFixtureAlreadyFinished) {
       hasCompletedMatchRef.current = true;
       return;
     }
-    if (restoredFromLiveSnapRef.current && simulatedResultRef.current) {
-      restoredFromLiveSnapRef.current = false;
+    if (restoredFixtureIdRef.current === fixture.id && simulatedResultRef.current) {
       return;
     }
+    restoredFixtureIdRef.current = null;
     hasCompletedMatchRef.current = false;
     minuteRef.current = 0;
     if (!homeClub || !awayClub) return;
@@ -2006,15 +2027,89 @@ export const MatchSimulationView: React.FC<Props> = ({
         </div>
       )}
 
+      {/* BLOCKING MID-MATCH RESUME INTERSTITIAL (Prevents silent reset & accidental reload exploit) */}
+      {showResumeInterstitial && matchPhase !== 'pre' && (matchPhase as string) !== 'finished' && (
+        <div
+          className="fixed inset-0 z-[70] bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mid-match-resume-title"
+        >
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-3xl p-6 sm:p-7 shadow-2xl text-center space-y-6">
+            <div className="space-y-2">
+              <h2 id="mid-match-resume-title" className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                {tx('試合が途中で止まっています', 'Match Interrupted', 'Partido Interrumpido')}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-400 font-medium">
+                {localizeComp(fixture.competitionName || fixture.competition)}
+                {fixture.round ? ` · ${tr(fixture.round)}` : ''}
+              </p>
+            </div>
+
+            <div className="py-5 px-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+              <div className="flex items-center justify-center gap-4 sm:gap-5">
+                <span className="text-sm sm:text-base font-bold text-slate-200 truncate max-w-[34%]">
+                  {tr(homeClub?.shortName || homeClub?.name || '')}
+                </span>
+                <span className="text-3xl sm:text-4xl font-black font-mono text-white tracking-wider shrink-0">
+                  {currentScore[0]} - {currentScore[1]}
+                </span>
+                <span className="text-sm sm:text-base font-bold text-slate-200 truncate max-w-[34%]">
+                  {tr(awayClub?.shortName || awayClub?.name || '')}
+                </span>
+              </div>
+
+              <div className="text-xs sm:text-sm text-slate-300 font-medium">
+                {matchPhase === 'halftime'
+                  ? tx('前半終了（45:00）から再開します', 'Resuming from Half Time (45:00)', 'Reanudando desde el Descanso (45:00)')
+                  : matchPhase === 'fulltime_pause'
+                    ? tx('後半終了（90:00）延長戦前から再開します', 'Resuming before Extra Time (90:00)', 'Reanudando antes de la Prórroga (90:00)')
+                    : matchPhase === 'et_halftime'
+                      ? tx('延長前半終了（105:00）から再開します', 'Resuming from ET Half Time (105:00)', 'Reanudando desde Descanso de Prórroga (105:00)')
+                      : matchPhase === 'et_fulltime'
+                        ? tx('延長戦終了（120:00）PK戦前から再開します', 'Resuming before Penalty Shootout (120:00)', 'Reanudando antes de Penaltis (120:00)')
+                        : matchPhase === 'penalty_shootout'
+                          ? tx('PK戦から再開します', 'Resuming Penalty Shootout', 'Reanudando Tanda de Penaltis')
+                          : matchPhase === 'first_half'
+                            ? tx(`前半（${minute}分）から再開します`, `Resuming 1st Half (${minute}')`, `Reanudando 1.ª Parte (${minute}')`)
+                            : matchPhase === 'second_half'
+                              ? tx(`後半（${minute}分）から再開します`, `Resuming 2nd Half (${minute}')`, `Reanudando 2.ª Parte (${minute}')`)
+                              : matchPhase === 'extra_first'
+                                ? tx(`延長前半（${minute}分）から再開します`, `Resuming ET 1st Half (${minute}')`, `Reanudando Prórroga 1.ª Parte (${minute}')`)
+                                : tx(`延長後半（${minute}分）から再開します`, `Resuming ET 2nd Half (${minute}')`, `Reanudando Prórroga 2.ª Parte (${minute}')`)}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowResumeInterstitial(false);
+                if (
+                  matchPhase === 'first_half' ||
+                  matchPhase === 'second_half' ||
+                  matchPhase === 'extra_first' ||
+                  matchPhase === 'extra_second'
+                ) {
+                  setIsPlaying(true);
+                }
+              }}
+              className="w-full min-h-[48px] px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-black text-sm sm:text-base shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
+            >
+              {tx('続きから再開する', 'Resume Match', 'Reanudar Partido')}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* MAIN SIMULATION WORKSPACE */}
       <div className="flex-1 max-w-5xl mx-auto w-full px-3.5 sm:px-6 py-4 space-y-4">
-        {wasRestoredMidMatch && matchPhase !== 'pre' && matchPhase !== 'finished' && (
+        {wasRestoredMidMatch && !showResumeInterstitial && matchPhase !== 'pre' && matchPhase !== 'finished' && (
           <div className="bg-sky-950/75 border border-sky-500/45 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-sky-200">
             <span className="font-semibold">
               {tx(
-                `進行中の試合データを復元しました（${minute}分 ${currentScore[0]}-${currentScore[1]}）。「再開」を押して試合を続行してください。`,
-                `Resumed saved live match (${minute}' · ${currentScore[0]}-${currentScore[1]}). Press Resume to continue.`,
-                `Partido en curso restaurado (${minute}' · ${currentScore[0]}-${currentScore[1]}). Pulsa Reanudar para seguir.`
+                `進行中の試合データを復元しました（${minute}分 ${currentScore[0]}-${currentScore[1]}）。`,
+                `Resumed saved live match (${minute}' · ${currentScore[0]}-${currentScore[1]}).`,
+                `Partido en curso restaurado (${minute}' · ${currentScore[0]}-${currentScore[1]}).`
               )}
             </span>
           </div>
@@ -2867,9 +2962,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                                     applyPreMatchTacticsUpdate(
                                       committed,
                                       tx(
-                                        `自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}）`,
-                                        `Updated free position (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`,
-                                        `Posición libre actualizada (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`
+                                        `自由配置を更新しました（${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position}）`,
+                                        `Updated free position (${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position})`,
+                                        `Posición libre actualizada (${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position})`
                                       )
                                     );
                                   }
@@ -2928,7 +3023,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                                   isSelected={isSelected || isDraggingThis}
                                 />
                                 <div className="bg-slate-950/90 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 mt-0.5 truncate max-w-[68px] text-center">
-                                  {p.name.split(' ').pop()}
+                                  {formatPlayerShortName(p.name, language)}
                                 </div>
                                 <div className="w-11 mt-0.5">
                                   <FatigueGauge fatigue={p.fatigue ?? 0} size="xs" showLabel={false} />
@@ -3065,14 +3160,14 @@ export const MatchSimulationView: React.FC<Props> = ({
                                     const committed = latestDragTacticsRef.current;
                                     latestDragTacticsRef.current = null;
                                     const movedSlot = committed.lineup.starters.find(st => st.playerId === p.id);
-                                    applyPreMatchTacticsUpdate(
-                                      committed,
-                                      tx(
-                                        `自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}）`,
-                                        `Updated free position (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`,
-                                        `Posición libre actualizada (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`
-                                      )
-                                    );
+                                      applyPreMatchTacticsUpdate(
+                                        committed,
+                                        tx(
+                                          `自由配置を更新しました（${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position}）`,
+                                          `Updated free position (${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position})`,
+                                          `Posición libre actualizada (${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position})`
+                                        )
+                                      );
                                   }
                                 }}
                                 onPointerCancel={() => {
@@ -3129,7 +3224,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                                   isSelected={isSelected || isDraggingThis}
                                 />
                                 <div className="bg-slate-950/90 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 mt-0.5 truncate max-w-[68px] text-center">
-                                  {p.name.split(' ').pop()}
+                                  {formatPlayerShortName(p.name, language)}
                                 </div>
                                 <div className="w-11 mt-0.5">
                                   <FatigueGauge fatigue={p.fatigue ?? 0} size="xs" showLabel={false} />
@@ -4087,9 +4182,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                                   const movedSlot = committed.lineup.starters.find(st => st.playerId === p.id);
                                   setInMatchTacticsToast(
                                     tx(
-                                      `試合中自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}・残り試合へ反映）`,
-                                      `Live free position updated (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`,
-                                      `Posición libre actualizada (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`
+                                      `試合中自由配置を更新しました（${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position}・残り試合へ反映）`,
+                                      `Live free position updated (${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position})`,
+                                      `Posición libre actualizada (${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position})`
                                     )
                                   );
                                   setTimeout(() => setInMatchTacticsToast(null), 3000);
@@ -4140,9 +4235,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                                   triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
                                   setInMatchTacticsToast(
                                     tx(
-                                      `ポジション入替完了: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`,
-                                      `Position swap: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`,
-                                      `Cambio de posición: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`
+                                      `ポジション入替完了: ${formatPlayerShortName(simPlayers[selectedLivePitchPlayerId]?.name, language)} ⇄ ${formatPlayerShortName(p.name, language)}`,
+                                      `Position swap: ${formatPlayerShortName(simPlayers[selectedLivePitchPlayerId]?.name, language)} ⇄ ${formatPlayerShortName(p.name, language)}`,
+                                      `Cambio de posición: ${formatPlayerShortName(simPlayers[selectedLivePitchPlayerId]?.name, language)} ⇄ ${formatPlayerShortName(p.name, language)}`
                                     )
                                   );
                                   setTimeout(() => setInMatchTacticsToast(null), 3000);
@@ -4191,7 +4286,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                               </div>
                               <div className="flex items-center gap-0.5 mt-0.5">
                                 <div className="bg-slate-950/95 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 truncate max-w-[60px] text-center shadow-xs">
-                                  {p.name.split(' ').pop()}
+                                  {formatPlayerShortName(p.name, language)}
                                 </div>
                                 {liveMatchRatings[p.id] !== undefined && (
                                   <span className={`px-1 rounded text-[8px] font-mono font-black tabular-nums border ${
@@ -4357,9 +4452,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 const movedSlot = committed.lineup.starters.find(st => st.playerId === p.id);
                                 setInMatchTacticsToast(
                                   tx(
-                                    `試合中自由配置を更新しました（${p.name.split(' ').pop()}: ${movedSlot?.position || s.position}・残り試合へ反映）`,
-                                    `Live free position updated (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`,
-                                    `Posición libre actualizada (${p.name.split(' ').pop()}: ${movedSlot?.position || s.position})`
+                                    `試合中自由配置を更新しました（${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position}・残り試合へ反映）`,
+                                    `Live free position updated (${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position})`,
+                                    `Posición libre actualizada (${formatPlayerShortName(p.name, language)}: ${movedSlot?.position || s.position})`
                                   )
                                 );
                                 setTimeout(() => setInMatchTacticsToast(null), 3000);
@@ -4410,9 +4505,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
                                 setInMatchTacticsToast(
                                   tx(
-                                    `ポジション入替完了: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`,
-                                    `Position swap: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`,
-                                    `Cambio de posición: ${simPlayers[selectedLivePitchPlayerId]?.name.split(' ').pop()} ⇄ ${p.name.split(' ').pop()}`
+                                    `ポジション入替完了: ${formatPlayerShortName(simPlayers[selectedLivePitchPlayerId]?.name, language)} ⇄ ${formatPlayerShortName(p.name, language)}`,
+                                    `Position swap: ${formatPlayerShortName(simPlayers[selectedLivePitchPlayerId]?.name, language)} ⇄ ${formatPlayerShortName(p.name, language)}`,
+                                    `Cambio de posición: ${formatPlayerShortName(simPlayers[selectedLivePitchPlayerId]?.name, language)} ⇄ ${formatPlayerShortName(p.name, language)}`
                                   )
                                 );
                                 setTimeout(() => setInMatchTacticsToast(null), 3000);
@@ -4461,7 +4556,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                             </div>
                             <div className="flex items-center gap-0.5 mt-0.5">
                               <div className="bg-slate-950/95 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 truncate max-w-[60px] text-center shadow-xs">
-                                {p.name.split(' ').pop()}
+                                {formatPlayerShortName(p.name, language)}
                               </div>
                               {liveMatchRatings[p.id] !== undefined && (
                                 <span className={`px-1 rounded text-[8px] font-mono font-black tabular-nums border ${
@@ -5889,7 +5984,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         {/* Halftime pauses inline cleanly inside the match workspace above */}
 
         {/* PAUSE POINT ①: 90 MIN FULLTIME MODAL */}
-        {showFulltimeModal && matchPhase === 'fulltime_pause' && (
+        {!showResumeInterstitial && showFulltimeModal && matchPhase === 'fulltime_pause' && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
             <div className="bg-slate-900 border-2 border-amber-500/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
               <div className="flex items-center gap-3 border-b border-amber-500/30 pb-3">
@@ -5951,7 +6046,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         )}
 
         {/* PAUSE POINT ②: 105 MIN EXTRA TIME HALFTIME MODAL */}
-        {showEtHalftimeModal && matchPhase === 'et_halftime' && (
+        {!showResumeInterstitial && showEtHalftimeModal && matchPhase === 'et_halftime' && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
             <div className="bg-slate-900 border-2 border-amber-500/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
               <div className="flex items-center gap-3 border-b border-amber-500/30 pb-3">
@@ -6006,7 +6101,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         )}
 
         {/* PAUSE POINT ③: 120 MIN PRE-PK CONFIRMATION MODAL */}
-        {showEtFulltimeModal && matchPhase === 'et_fulltime' && (
+        {!showResumeInterstitial && showEtFulltimeModal && matchPhase === 'et_fulltime' && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
             <div className="bg-slate-900 border-2 border-rose-500/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
               <div className="flex items-center gap-3 border-b border-rose-500/30 pb-3">

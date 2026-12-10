@@ -872,17 +872,25 @@ export function executePlayerReplacement(
 // -------------------------------------------------------------
 // 【8. ユースアカデミー最低5名確保・ランダム生成・特級逸材】
 // -------------------------------------------------------------
-export function generateSingleYouthProspect(idSuffix?: string | number, clubCountry: string = '日本'): YouthProspect {
-  return generateSingleRandomYouthProspect(idSuffix ?? 1, clubCountry);
+export function generateSingleYouthProspect(
+  idSuffix?: string | number,
+  clubCountry: string = '日本',
+  referenceDate: string = '2026-07-01'
+): YouthProspect {
+  return generateSingleRandomYouthProspect(idSuffix ?? 1, clubCountry, referenceDate);
 }
 
-export function ensureYouthAcademyProspects(currentAcademy?: YouthProspect[], clubCountry: string = '日本'): YouthProspect[] {
+export function ensureYouthAcademyProspects(
+  currentAcademy?: YouthProspect[],
+  clubCountry: string = '日本',
+  referenceDate: string = '2026-07-01'
+): YouthProspect[] {
   let list = Array.isArray(currentAcademy) ? [...currentAcademy] : [];
   const activeCount = list.filter(p => !p.promoted).length;
   if (activeCount < 6) {
     const needed = 6 - activeCount;
     for (let i = 0; i < needed; i++) {
-      list.push(generateSingleRandomYouthProspect(i + 1, clubCountry));
+      list.push(generateSingleRandomYouthProspect(i + 1, clubCountry, referenceDate));
     }
   }
   return list;

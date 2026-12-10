@@ -42,7 +42,13 @@ import {
 } from './nationalTeamEngine';
 import { processDailyNationalCompetitions } from './nationalTournamentsEngine';
 import { refreshOpponentAnalysisForUpcomingFixtures } from './opponentAnalysisEngine';
-import { generateSingleRandomYouthProspect } from '../data/youthGenerator';
+import {
+  generateSingleRandomYouthProspect,
+  assignAvailableShirtNumber,
+  computeBirthDateForAge,
+  computeYouthPromotionEconomics
+} from '../data/youthGenerator';
+import { recordMilestoneBackupSync } from './storageEngine';
 import { calculatePlayerPositionProficiency } from '../data/playerPositionsHelper';
 import { romanizeKnownJapaneseEntities } from '../i18n/jpEntityRomanizer';
 
@@ -1818,6 +1824,19 @@ export function advanceOneDay(
 
       const primaryUserFixture = state.fixtures.find(f => f.id === dueUserFixtures[0].id) || dueUserFixtures[0];
       state = refreshOpponentAnalysisForUpcomingFixtures(state);
+
+      if (
+        primaryUserFixture.isFinal ||
+        (primaryUserFixture.round && (primaryUserFixture.round.includes('決勝') || primaryUserFixture.round.toLowerCase().includes('final')))
+      ) {
+        recordMilestoneBackupSync(
+          state,
+          'important_event',
+          `${primaryUserFixture.competitionName || primaryUserFixture.round || '決勝'} 前`,
+          `match_${primaryUserFixture.id}`
+        );
+      }
+
       const oppClubId = primaryUserFixture.homeClubId === state.userClubId ? primaryUserFixture.awayClubId : primaryUserFixture.homeClubId;
 
       let type2Notice = '';
@@ -1913,6 +1932,14 @@ export function advanceOneDay(
       }
     });
 
+    // Milestone backup right before season end rollover
+    recordMilestoneBackupSync(
+      state,
+      'season_end',
+      `${state.season} シーズン終了時`,
+      `season_end_${state.season}`
+    );
+
     const euroQual = calculateEuropeanQualifications(state);
     const nextEuroQual: GameWorldState['europeanQualifications'] = {
       uclClubIds: euroQual.uclClubs,
@@ -1923,12 +1950,35 @@ export function advanceOneDay(
     state = promRel.state;
     state.europeanQualifications = nextEuroQual;
     state.news = [promRel.news, ...euroQual.news, ...state.news];
+
+    // Milestone backups for new season start + summer transfer window opening
+    recordMilestoneBackupSync(
+      state,
+      'season_start',
+      `${state.season} シーズン開始時`,
+      `season_start_${state.season}`
+    );
+    recordMilestoneBackupSync(
+      state,
+      'transfer_window_open',
+      `夏の移籍市場開幕 (${state.currentDate})`,
+      `window_${state.currentDate}`
+    );
+
     if (!autoSimulateUserMatch) {
       stoppedReason = `【${state.season}新シーズン開幕】昇降格および欧州大会出場枠が確定し、新シーズンのプレシーズンツアーが開幕しました！`;
     }
   }
 
-  // Winter transfer window opening on Jan 1 (logged in news without emitting notification popup)
+  // Winter transfer window opening on Jan 1 (logged in news + milestone backup)
+  if (nextDate.endsWith('-01-01')) {
+    recordMilestoneBackupSync(
+      state,
+      'transfer_window_open',
+      `冬の移籍市場開幕 (${nextDate})`,
+      `window_${nextDate}`
+    );
+  }
   if (nextDate.endsWith('-01-01') && !autoSimulateUserMatch) {
     state.news = [{
       id: `news_winter_window_open_${Date.now()}`,
@@ -2935,6 +2985,52 @@ export function processSeasonEndPromotionsAndRelegations(
     }
   });
 
+  // Consume pendingNextSeasonTargetBoost (e.g. from Emergency Financial Support A or Consortium A)
+  const targetBoostNews: NewsItem[] = [];
+  const TARGET_ESCALATION: Record<Club['target'], Club['target']> = {
+    'リーグ残留': '中位安定',
+    '中位安定': '上位進出',
+    '上位進出': '欧州大会圏内',
+    '昇格プレーオフ進出': '1部昇格',
+    '1部昇格': '1部昇格',
+    'カップ戦タイトル': '上位進出',
+    '欧州大会圏内': 'チャンピオンズリーグ出場圏',
+    'チャンピオンズリーグ出場圏': 'リーグ優勝',
+    'リーグ優勝': 'リーグ優勝'
+  };
+  const EXPECTATION_ESCALATION: Record<Club['fanExpectation'], Club['fanExpectation']> = {
+    '残留最優先': '中位安定',
+    '中位安定': '中位以上',
+    '中位以上': '上位進出',
+    '現実的（堅実な戦い）': '上位進出',
+    'プレーオフ進出': '昇格争い',
+    '昇格争い': '自動昇格必須',
+    '自動昇格必須': '自動昇格必須',
+    '上位進出': '高い（上位争い）',
+    '高い（上位争い）': '極めて高い（タイトル必須）',
+    '極めて高い（タイトル必須）': '極めて高い（タイトル必須）'
+  };
+
+  Object.values(clubs).forEach(club => {
+    if (!club || !club.pendingNextSeasonTargetBoost) return;
+    const prevTarget = club.target;
+    const prevExpectation = club.fanExpectation;
+    club.target = TARGET_ESCALATION[prevTarget] || prevTarget;
+    club.fanExpectation = EXPECTATION_ESCALATION[prevExpectation] || prevExpectation;
+    club.pendingNextSeasonTargetBoost = false;
+    if (club.id === state.userClubId) {
+      targetBoostNews.push({
+        id: `news_target_boost_${club.id}_${Date.now()}`,
+        date: state.currentDate,
+        headline: `【来季目標引き上げ】資金支援・投資を受け、${club.name}の来季要求水準が上昇`,
+        body: `昨季受け入れた追加資金支援の期待に応えるため、理事会・サポーターは新シーズンのクラブ目標を「${club.target}」（期待度: ${club.fanExpectation}）へと引き上げました。`,
+        category: 'board',
+        relatedClubId: club.id,
+        importance: 'medium'
+      });
+    }
+  });
+
   // Handle User Club Promotion / Relegation effects
   let userClubNewsHeadline = '';
   let userClubNewsBody = '';
@@ -3194,7 +3290,7 @@ export function processSeasonEndPromotionsAndRelegations(
     preSeasonInvitations: nextYearInvitations,
     preSeasonHistory: state.preSeasonHistory || [],
     clubVision: updatedVision,
-    news: [mainNews, ...transferListingNewsList, ...(state.news || [])]
+    news: [mainNews, ...targetBoostNews, ...transferListingNewsList, ...(state.news || [])]
   };
 
   rolledState = validateAndRepairSeasonSchedule(rolledState).state;
@@ -3354,10 +3450,8 @@ export function createFastForwardSession(
   } else if (targetType === 'end_of_month') {
     const d = parseInt(cur.slice(8, 10), 10) || 1;
     const lastD = new Date(curYear, curMonth, 0).getDate();
-    estimatedTotalDays = Math.max(1, lastD - d + 1);
-    const nextM = curMonth === 12 ? 1 : curMonth + 1;
-    const nextY = curMonth === 12 ? curYear + 1 : curYear;
-    resolvedTargetDate = `${nextY}-${String(nextM).padStart(2, '0')}-01`;
+    estimatedTotalDays = Math.max(0, lastD - d);
+    resolvedTargetDate = `${curYear}-${String(curMonth).padStart(2, '0')}-${String(lastD).padStart(2, '0')}`;
   } else if (targetType === 'target_date' && options?.targetDate) {
     estimatedTotalDays = Math.max(1, daysBetweenDates(cur, options.targetDate));
     resolvedTargetDate = options.targetDate;
@@ -3385,8 +3479,11 @@ export function createFastForwardSession(
     estimatedTotalDays = 30;
   }
 
-  const immediateDone =
+  const immediateEomDone =
+    targetType === 'end_of_month' && Boolean(resolvedTargetDate && cur >= resolvedTargetDate);
+  const immediateTargetDone =
     targetType === 'target_date' && (!options?.targetDate || cur >= options.targetDate);
+  const immediateDone = immediateEomDone || immediateTargetDone;
 
   return {
     initialState,
@@ -3406,7 +3503,9 @@ export function createFastForwardSession(
     earlyResult: immediateDone
       ? {
           updatedState: initialState,
-          stoppedReason: `【指定日到達】${formatDateJP(cur)} に到達しました。`
+          stoppedReason: immediateEomDone
+            ? `【月末到達済み】本日は今月の最終日（${formatDateJP(cur)}）です。`
+            : `【指定日到達】${formatDateJP(cur)} に到達しました。`
         }
       : undefined
   };
@@ -3463,8 +3562,9 @@ export function stepFastForwardSession(session: FastForwardSession): FastForward
   } else if (session.targetType === 'days_7' && nextDaysCount >= 7) {
     reachedTarget = true;
   } else if (session.targetType === 'end_of_month') {
+    const targetEom = session.targetDate;
     const currentMonth = nextState.currentDate.split('-')[1];
-    if (currentMonth !== session.startMonth) {
+    if ((targetEom && nextState.currentDate >= targetEom) || currentMonth !== session.startMonth) {
       reachedTarget = true;
     }
   } else if (session.targetType === 'target_date' && session.targetDate && nextState.currentDate >= session.targetDate) {
@@ -4348,8 +4448,9 @@ export function generateAIClubsYouthPromotions(currentState: GameWorldState): Ga
     // 1-2 youth players per club
     const count = 1 + (Math.random() < 0.4 ? 1 : 0);
     const youthFac = club.youthFacility || 3;
+    const refDate = state.currentDate || '2026-07-01';
     for (let i = 0; i < count; i++) {
-      const prospect = generateSingleRandomYouthProspect(i + 1, club.country || '日本');
+      const prospect = generateSingleRandomYouthProspect(i + 1, club.country || '日本', refDate);
       const pos = prospect.position;
       const isGK = pos === 'GK';
       const regenId = `regen_${club.id}_${seasonYear}_${i}_${Math.floor(Math.random() * 100000)}`;
@@ -4357,18 +4458,18 @@ export function generateAIClubsYouthPromotions(currentState: GameWorldState): Ga
       const facBonus = Math.floor((youthFac - 3) * 1.2);
       const baseOvr = Math.max(54, Math.min(73, prospect.ovr + facBonus));
       const potential = Math.max(baseOvr + 10, Math.min(93, prospect.potential + facBonus));
-      const preferredPool = isGK
-        ? [12, 13, 22, 23, 31, 32, 33, 40, 41, 49, 50, ...Array.from({ length: 69 }, (_, k) => k + 31)]
-        : [...Array.from({ length: 70 }, (_, k) => k + 30), ...Array.from({ length: 18 }, (_, k) => k + 12)];
-      const shirtNumber = preferredPool.find(n => !usedNums.has(n)) ?? (30 + i);
+      const shirtNumber = assignAvailableShirtNumber(usedNums, isGK, 30 + i);
       usedNums.add(shirtNumber);
+      const regenBirthDate = prospect.birthDate || computeBirthDateForAge(prospect.age, refDate);
+      const regenAge = calculateAge(regenBirthDate, refDate);
+      const economics = computeYouthPromotionEconomics(baseOvr, potential, club);
 
       const baseStamina = prospect.stamina ?? (isGK ? 66 : 74);
       const draftRegen: Player = {
         id: regenId,
         name: prospect.name,
-        age: prospect.age,
-        birthDate: prospect.birthDate || `${seasonYear - prospect.age}-03-15`,
+        age: regenAge,
+        birthDate: regenBirthDate,
         birthCountry: prospect.birthCountry,
         nationality: prospect.nationality,
         eligibleNationalities: prospect.eligibleNationalities && prospect.eligibleNationalities.length > 0
@@ -4397,8 +4498,8 @@ export function generateAIClubsYouthPromotions(currentState: GameWorldState): Ga
         inMatchStamina: 100,
         accumulatedFatigue: 0,
         recoveryState: '万全',
-        marketValue: Math.round(baseOvr * 30000 * (potential / 70)),
-        wage: 1500 + Math.floor(Math.random() * 2000),
+        marketValue: economics.marketValue,
+        wage: economics.wage,
         contractYears: 3,
         clubId: club.id,
         currentClubId: club.id,

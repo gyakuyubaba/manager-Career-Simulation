@@ -14,10 +14,10 @@ import {
   GameWorldState,
   DifficultySettings,
   GameSettings,
-  DEFAULT_GAME_SETTINGS
+  DEFAULT_GAME_SETTINGS,
+  LiveMatchSnapshot
 } from '../types/game';
 import { REPAIR_SAVE_DATA_INTEGRITY } from './dataValidator';
-import { validateAndRepairSeasonSchedule } from './dateEngine';
 import { ensureSmartphoneState } from './smartphoneEngine';
 import { ensureNationalWorldState } from './nationalTeamEngine';
 import { getSavedLanguage } from '../i18n/translations';
@@ -34,6 +34,12 @@ export const BACKUP_PREV_SLOT_ID = 'backup_previous';
 export const BACKUP_OLD_SLOT_ID = 'backup_old';
 export const BACKUP_PRE_RESET_SLOT_ID = 'backup_pre_reset';
 export const BACKUP_PRE_MIGRATION_SLOT_ID = 'backup_pre_migration';
+export const BACKUP_MANIFEST_ID = 'backup_manifest_v1';
+export const LIVE_MATCH_SNAPSHOT_ID = 'live_match_snapshot_v1';
+
+export const MAX_DAILY_AUTO_BACKUPS = 10;
+export const MAX_MANUAL_BACKUPS = 10;
+export const MAX_MILESTONE_BACKUPS = 30;
 
 export const LEGACY_STORAGE_KEYS = [
   'fm26_career_save_v5_pure_europe',
@@ -45,6 +51,30 @@ export const LEGACY_STORAGE_KEYS = [
   'fm26_career_save',
   'fm26_save'
 ];
+
+export type BackupCategory =
+  | 'daily_auto'
+  | 'manual'
+  | 'season_start'
+  | 'season_end'
+  | 'transfer_window_open'
+  | 'important_event';
+
+export interface BackupManifestEntry {
+  id: string;
+  backupType: BackupCategory;
+  label: string;
+  createdAt: string;
+  gameDate: string;
+  season: string;
+  clubId: string | null;
+  clubName: string;
+  managerName: string;
+  transferBudget: number;
+  careerTrophies: number;
+  checksum: number;
+  protected: boolean;
+}
 
 export interface SaveMetadata {
   managerName: string;
@@ -67,10 +97,24 @@ export interface SaveEnvelope {
   checksum: number;
   state: GameWorldState;
   metadata: SaveMetadata;
+  backupType?: BackupCategory;
+  backupLabel?: string;
+}
+
+interface BackupManifestRecord {
+  id: string;
+  entries: BackupManifestEntry[];
+  updatedAt: string;
+}
+
+interface LiveMatchIDBRecord {
+  id: string;
+  snapshot: LiveMatchSnapshot;
+  updatedAt: string;
 }
 
 // In-memory fallback for environments without IndexedDB (e.g., node test runner)
-const inMemoryStore: Record<string, SaveEnvelope> = {};
+const inMemoryStore: Record<string, any> = {};
 
 /**
  * Fast 32-bit FNV-1a checksum for integrity validation
@@ -205,9 +249,10 @@ function openIDB(): Promise<IDBDatabase> {
 }
 
 /**
- * Low-level write to IndexedDB
+ * Low-level write to IndexedDB (always mirrors into inMemoryStore first)
  */
-async function writeEnvelopeToIDB(envelope: SaveEnvelope): Promise<void> {
+async function writeRecordToIDB(record: { id: string; [key: string]: any }): Promise<void> {
+  inMemoryStore[record.id] = record;
   try {
     const db = await openIDB();
     return await new Promise((resolve, reject) => {
@@ -222,7 +267,7 @@ async function writeEnvelopeToIDB(envelope: SaveEnvelope): Promise<void> {
 
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
-      const req = store.put(envelope);
+      const req = store.put(record);
 
       req.onsuccess = () => {
         if (!settled) {
@@ -247,16 +292,19 @@ async function writeEnvelopeToIDB(envelope: SaveEnvelope): Promise<void> {
         }
       };
     });
-  } catch (err) {
-    // Fallback to in-memory store
-    inMemoryStore[envelope.id] = envelope;
+  } catch {
+    // Already written to inMemoryStore fallback
   }
+}
+
+async function writeEnvelopeToIDB(envelope: SaveEnvelope): Promise<void> {
+  return writeRecordToIDB(envelope);
 }
 
 /**
  * Low-level read from IndexedDB
  */
-async function readEnvelopeFromIDB(id: string): Promise<SaveEnvelope | null> {
+async function readRecordFromIDB<T = any>(id: string): Promise<T | null> {
   try {
     const db = await openIDB();
     return await new Promise((resolve, reject) => {
@@ -277,7 +325,7 @@ async function readEnvelopeFromIDB(id: string): Promise<SaveEnvelope | null> {
         if (!settled) {
           settled = true;
           clearTimeout(timer);
-          resolve(req.result || inMemoryStore[id] || null);
+          resolve((req.result || inMemoryStore[id] || null) as T | null);
         }
       };
       req.onerror = () => {
@@ -296,15 +344,20 @@ async function readEnvelopeFromIDB(id: string): Promise<SaveEnvelope | null> {
         }
       };
     });
-  } catch (err) {
-    return inMemoryStore[id] || null;
+  } catch {
+    return (inMemoryStore[id] || null) as T | null;
   }
+}
+
+async function readEnvelopeFromIDB(id: string): Promise<SaveEnvelope | null> {
+  return readRecordFromIDB<SaveEnvelope>(id);
 }
 
 /**
  * Low-level delete from IndexedDB
  */
 async function deleteEnvelopeFromIDB(id: string): Promise<void> {
+  delete inMemoryStore[id];
   try {
     const db = await openIDB();
     return await new Promise((resolve, reject) => {
@@ -344,8 +397,8 @@ async function deleteEnvelopeFromIDB(id: string): Promise<void> {
         }
       };
     });
-  } catch (err) {
-    delete inMemoryStore[id];
+  } catch {
+    // Already removed from inMemoryStore
   }
 }
 
@@ -432,8 +485,134 @@ class StorageSaveManager {
 
 const saveManagerInstance = new StorageSaveManager();
 
+function safeCloneWorldState(state: GameWorldState): GameWorldState {
+  try {
+    if (typeof structuredClone === 'function') {
+      return structuredClone(state);
+    }
+  } catch {
+    // Fallback to JSON clone
+  }
+  return JSON.parse(JSON.stringify(state)) as GameWorldState;
+}
+
+function buildBackupEntry(
+  id: string,
+  backupType: BackupCategory,
+  label: string,
+  metadata: SaveMetadata,
+  checksum: number,
+  createdAt: string
+): BackupManifestEntry {
+  return {
+    id,
+    backupType,
+    label,
+    createdAt,
+    gameDate: metadata.currentDate,
+    season: metadata.season,
+    clubId: metadata.clubId,
+    clubName: metadata.clubName,
+    managerName: metadata.managerName,
+    transferBudget: metadata.transferBudget,
+    careerTrophies: metadata.careerTrophies,
+    checksum,
+    protected: backupType !== 'daily_auto'
+  };
+}
+
+function isProtectedBackupType(type: BackupCategory): boolean {
+  return type !== 'daily_auto';
+}
+
+function pruneBackupManifestEntries(
+  entries: BackupManifestEntry[]
+): { kept: BackupManifestEntry[]; removedIds: string[] } {
+  const daily = entries
+    .filter(e => e.backupType === 'daily_auto')
+    .sort((a, b) => b.gameDate.localeCompare(a.gameDate) || b.createdAt.localeCompare(a.createdAt));
+
+  // Ensure strictly 1 entry per gameDate
+  const seenDates = new Set<string>();
+  const uniqueDaily: BackupManifestEntry[] = [];
+  const removedIds: string[] = [];
+
+  for (const item of daily) {
+    if (seenDates.has(item.gameDate)) {
+      removedIds.push(item.id);
+    } else {
+      seenDates.add(item.gameDate);
+      uniqueDaily.push(item);
+    }
+  }
+
+  const keptDaily = uniqueDaily.slice(0, MAX_DAILY_AUTO_BACKUPS);
+  for (const dropped of uniqueDaily.slice(MAX_DAILY_AUTO_BACKUPS)) {
+    removedIds.push(dropped.id);
+  }
+
+  const manual = entries
+    .filter(e => e.backupType === 'manual')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const keptManual = manual.slice(0, MAX_MANUAL_BACKUPS);
+  for (const dropped of manual.slice(MAX_MANUAL_BACKUPS)) {
+    removedIds.push(dropped.id);
+  }
+
+  // Milestones are strictly protected against auto-save pruning (only capped at generous 30)
+  const milestones = entries
+    .filter(e => e.backupType !== 'daily_auto' && e.backupType !== 'manual')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const keptMilestones = milestones.slice(0, MAX_MILESTONE_BACKUPS);
+  for (const dropped of milestones.slice(MAX_MILESTONE_BACKUPS)) {
+    removedIds.push(dropped.id);
+  }
+
+  const kept = [...keptManual, ...keptMilestones, ...keptDaily].sort(
+    (a, b) => b.createdAt.localeCompare(a.createdAt) || b.gameDate.localeCompare(a.gameDate)
+  );
+  return { kept, removedIds };
+}
+
+async function readManifestEntries(): Promise<BackupManifestEntry[]> {
+  const rec = await readRecordFromIDB<BackupManifestRecord>(BACKUP_MANIFEST_ID);
+  return Array.isArray(rec?.entries) ? [...rec.entries] : [];
+}
+
+async function writeManifestEntries(entries: BackupManifestEntry[]): Promise<void> {
+  const record: BackupManifestRecord = {
+    id: BACKUP_MANIFEST_ID,
+    entries,
+    updatedAt: new Date().toISOString()
+  };
+  await writeRecordToIDB(record);
+}
+
+function updateManifestInMemorySync(newEntry: BackupManifestEntry): {
+  kept: BackupManifestEntry[];
+  removedIds: string[];
+} {
+  const existingRecord = inMemoryStore[BACKUP_MANIFEST_ID] as BackupManifestRecord | undefined;
+  const currentEntries: BackupManifestEntry[] = Array.isArray(existingRecord?.entries)
+    ? [...existingRecord.entries]
+    : [];
+  const filtered = currentEntries.filter(e => e.id !== newEntry.id);
+  filtered.unshift(newEntry);
+  const { kept, removedIds } = pruneBackupManifestEntries(filtered);
+  for (const rId of removedIds) {
+    delete inMemoryStore[rId];
+  }
+  inMemoryStore[BACKUP_MANIFEST_ID] = {
+    id: BACKUP_MANIFEST_ID,
+    entries: kept,
+    updatedAt: new Date().toISOString()
+  };
+  return { kept, removedIds };
+}
+
 /**
- * Executes the actual physical save with 3-generation rolling backup
+ * Executes physical save to primary slot, updates 1-per-day auto-backup,
+ * and rotates legacy crash-fallback slots ONLY when the in-game date advances.
  */
 async function executePhysicalSave(state: GameWorldState): Promise<{ success: boolean; error?: string }> {
   // 1. Validate state integrity
@@ -446,18 +625,26 @@ async function executePhysicalSave(state: GameWorldState): Promise<{ success: bo
     const now = new Date().toISOString();
     const checksum = computeStateChecksum(state);
     const metadata = extractMetadata(state);
+    const gameDate = metadata.currentDate;
 
-    // 2. Rolling backup: read current primary if exists
+    // 2. Date-gated rolling crash fallback (only rotates when in-game day changes so repeated same-day saves never push out prior days)
     const currentPrimary = await readEnvelopeFromIDB(PRIMARY_SLOT_ID);
     if (currentPrimary && currentPrimary.state) {
-      // Move previous to backup_old
-      const prevBackup = await readEnvelopeFromIDB(BACKUP_PREV_SLOT_ID);
-      if (prevBackup) {
-        await writeEnvelopeToIDB({ ...prevBackup, id: BACKUP_OLD_SLOT_ID });
+      const prevPrimaryDate = currentPrimary.metadata?.currentDate;
+      if (prevPrimaryDate && prevPrimaryDate !== gameDate) {
+        const prevBackup = await readEnvelopeFromIDB(BACKUP_PREV_SLOT_ID);
+        if (prevBackup && prevBackup.metadata?.currentDate !== prevPrimaryDate) {
+          await writeEnvelopeToIDB({ ...prevBackup, id: BACKUP_OLD_SLOT_ID });
+        }
+        await writeEnvelopeToIDB({ ...currentPrimary, id: BACKUP_PREV_SLOT_ID });
       }
-      // Move primary to backup_previous
-      await writeEnvelopeToIDB({ ...currentPrimary, id: BACKUP_PREV_SLOT_ID });
     }
+
+    const normalizedState: GameWorldState = {
+      ...state,
+      season: state.season || '2026/27',
+      rosterDataVersion: CURRENT_ROSTER_DATA_VERSION
+    };
 
     // 3. Write new envelope into primary
     const envelope: SaveEnvelope = {
@@ -467,17 +654,32 @@ async function executePhysicalSave(state: GameWorldState): Promise<{ success: bo
       appVersion: APP_CODE_VERSION,
       savedAt: now,
       checksum,
-      state: {
-        ...state,
-        season: state.season || '2026/27',
-        rosterDataVersion: CURRENT_ROSTER_DATA_VERSION
-      },
+      state: normalizedState,
       metadata
     };
-
     await writeEnvelopeToIDB(envelope);
 
-    // 4. Update memory cache & compact metadata in localStorage
+    // 4. Structured Daily Auto Backup (strictly 1 slot per in-game date)
+    const dailySlotId = `backup_auto_${gameDate}`;
+    const dailyLabel = `自動バックアップ (${gameDate})`;
+    const dailyEnvelope: SaveEnvelope = {
+      ...envelope,
+      id: dailySlotId,
+      backupType: 'daily_auto',
+      backupLabel: dailyLabel
+    };
+    await writeEnvelopeToIDB(dailyEnvelope);
+
+    const existingEntries = await readManifestEntries();
+    const dailyEntry = buildBackupEntry(dailySlotId, 'daily_auto', dailyLabel, metadata, checksum, now);
+    const mergedEntries = [dailyEntry, ...existingEntries.filter(e => e.id !== dailySlotId)];
+    const { kept, removedIds } = pruneBackupManifestEntries(mergedEntries);
+    await writeManifestEntries(kept);
+    for (const removedId of removedIds) {
+      await deleteEnvelopeFromIDB(removedId);
+    }
+
+    // 5. Update compact metadata in localStorage
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         window.localStorage.setItem('fm26_last_save_meta', JSON.stringify({
@@ -487,7 +689,7 @@ async function executePhysicalSave(state: GameWorldState): Promise<{ success: bo
           season: metadata.season,
           currentDate: metadata.currentDate
         }));
-      } catch (e) {
+      } catch {
         // Safe to ignore metadata quota
       }
     }
@@ -504,6 +706,297 @@ async function executePhysicalSave(state: GameWorldState): Promise<{ success: bo
  */
 export async function saveGameToStorage(state: GameWorldState): Promise<{ success: boolean; error?: string }> {
   return saveManagerInstance.requestSave(state);
+}
+
+/**
+ * Create a dedicated Manual Backup (protected from auto-save overwrites)
+ */
+export async function createManualBackup(
+  state: GameWorldState,
+  customLabel?: string
+): Promise<{ success: boolean; entry?: BackupManifestEntry; error?: string }> {
+  const validation = validateStateIntegrity(state);
+  if (!validation.isValid) {
+    return { success: false, error: `整合性エラー: ${validation.errors.join(', ')}` };
+  }
+  const now = new Date().toISOString();
+  const cloned = safeCloneWorldState(state);
+  const metadata = extractMetadata(cloned);
+  const checksum = computeStateChecksum(cloned);
+  const slotId = `backup_manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const label = (customLabel && customLabel.trim()) || `手動バックアップ (${metadata.currentDate})`;
+
+  const envelope: SaveEnvelope = {
+    id: slotId,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    rosterDataVersion: CURRENT_ROSTER_DATA_VERSION,
+    appVersion: APP_CODE_VERSION,
+    savedAt: now,
+    checksum,
+    state: {
+      ...cloned,
+      season: cloned.season || '2026/27',
+      rosterDataVersion: CURRENT_ROSTER_DATA_VERSION
+    },
+    metadata,
+    backupType: 'manual',
+    backupLabel: label
+  };
+
+  await writeEnvelopeToIDB(envelope);
+  const entry = buildBackupEntry(slotId, 'manual', label, metadata, checksum, now);
+  const existingEntries = await readManifestEntries();
+  const merged = [entry, ...existingEntries.filter(e => e.id !== slotId)];
+  const { kept, removedIds } = pruneBackupManifestEntries(merged);
+  await writeManifestEntries(kept);
+  for (const rId of removedIds) {
+    await deleteEnvelopeFromIDB(rId);
+  }
+  return { success: true, entry };
+}
+
+/**
+ * Create a Milestone Backup (season_start, season_end, transfer_window_open, important_event).
+ * Synchronously populates in-memory backup store immediately so synchronous simulation steps
+ * are deterministically reflected, then persists asynchronously to IndexedDB.
+ */
+export async function createMilestoneBackup(
+  state: GameWorldState,
+  backupType: Exclude<BackupCategory, 'daily_auto' | 'manual'>,
+  label?: string,
+  dedupeKey?: string
+): Promise<{ success: boolean; entry?: BackupManifestEntry; error?: string }> {
+  const validation = validateStateIntegrity(state);
+  if (!validation.isValid) {
+    return { success: false, error: `整合性エラー: ${validation.errors.join(', ')}` };
+  }
+
+  const now = new Date().toISOString();
+  const cloned = safeCloneWorldState(state);
+  const metadata = extractMetadata(cloned);
+  const checksum = computeStateChecksum(cloned);
+  const safeDedupe = dedupeKey ? dedupeKey.replace(/[^a-zA-Z0-9_-]/g, '_') : `${metadata.currentDate}_${Date.now()}`;
+  const slotId = `backup_ms_${backupType}_${safeDedupe}`;
+  const defaultLabels: Record<Exclude<BackupCategory, 'daily_auto' | 'manual'>, string> = {
+    season_start: `${metadata.season} シーズン開始`,
+    season_end: `${metadata.season} シーズン終了`,
+    transfer_window_open: `移籍市場開幕 (${metadata.currentDate})`,
+    important_event: `重要イベント前 (${metadata.currentDate})`
+  };
+  const resolvedLabel = label || defaultLabels[backupType];
+
+  const envelope: SaveEnvelope = {
+    id: slotId,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    rosterDataVersion: CURRENT_ROSTER_DATA_VERSION,
+    appVersion: APP_CODE_VERSION,
+    savedAt: now,
+    checksum,
+    state: {
+      ...cloned,
+      season: cloned.season || '2026/27',
+      rosterDataVersion: CURRENT_ROSTER_DATA_VERSION
+    },
+    metadata,
+    backupType,
+    backupLabel: resolvedLabel
+  };
+
+  // Sync in-memory update first
+  const entry = buildBackupEntry(slotId, backupType, resolvedLabel, metadata, checksum, now);
+  inMemoryStore[slotId] = envelope;
+  const { kept, removedIds } = updateManifestInMemorySync(entry);
+
+  // Flush to IndexedDB cleanly
+  await writeEnvelopeToIDB(envelope);
+  const idbExisting = await readManifestEntries();
+  const merged = [entry, ...idbExisting.filter(e => e.id !== slotId)];
+  const pruned = pruneBackupManifestEntries(merged);
+  const finalEntries = pruned.kept.length >= kept.length ? pruned.kept : kept;
+  await writeManifestEntries(finalEntries);
+  for (const rId of new Set([...removedIds, ...pruned.removedIds])) {
+    await deleteEnvelopeFromIDB(rId);
+  }
+  return { success: true, entry };
+}
+
+/**
+ * Synchronous helper for simulation engine hooks (dateEngine) that immediately captures
+ * an isolated snapshot in memory and persists asynchronously to IndexedDB.
+ */
+export function recordMilestoneBackupSync(
+  state: GameWorldState,
+  backupType: Exclude<BackupCategory, 'daily_auto' | 'manual'>,
+  label?: string,
+  dedupeKey?: string
+): BackupManifestEntry | null {
+  const validation = validateStateIntegrity(state);
+  if (!validation.isValid) return null;
+
+  const now = new Date().toISOString();
+  const cloned = safeCloneWorldState(state);
+  const metadata = extractMetadata(cloned);
+  const checksum = computeStateChecksum(cloned);
+  const safeDedupe = dedupeKey ? dedupeKey.replace(/[^a-zA-Z0-9_-]/g, '_') : `${metadata.currentDate}_${Date.now()}`;
+  const slotId = `backup_ms_${backupType}_${safeDedupe}`;
+  const defaultLabels: Record<Exclude<BackupCategory, 'daily_auto' | 'manual'>, string> = {
+    season_start: `${metadata.season} シーズン開始`,
+    season_end: `${metadata.season} シーズン終了`,
+    transfer_window_open: `移籍市場開幕 (${metadata.currentDate})`,
+    important_event: `重要イベント前 (${metadata.currentDate})`
+  };
+  const resolvedLabel = label || defaultLabels[backupType];
+
+  const envelope: SaveEnvelope = {
+    id: slotId,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    rosterDataVersion: CURRENT_ROSTER_DATA_VERSION,
+    appVersion: APP_CODE_VERSION,
+    savedAt: now,
+    checksum,
+    state: {
+      ...cloned,
+      season: cloned.season || '2026/27',
+      rosterDataVersion: CURRENT_ROSTER_DATA_VERSION
+    },
+    metadata,
+    backupType,
+    backupLabel: resolvedLabel
+  };
+
+  inMemoryStore[slotId] = envelope;
+  const entry = buildBackupEntry(slotId, backupType, resolvedLabel, metadata, checksum, now);
+  const { kept, removedIds } = updateManifestInMemorySync(entry);
+
+  void writeEnvelopeToIDB(envelope).then(async () => {
+    const idbEntries = await readManifestEntries();
+    const merged = [entry, ...idbEntries.filter(e => e.id !== slotId)];
+    const pruned = pruneBackupManifestEntries(merged);
+    await writeManifestEntries(pruned.kept.length >= kept.length ? pruned.kept : kept);
+    for (const rId of new Set([...removedIds, ...pruned.removedIds])) {
+      await deleteEnvelopeFromIDB(rId);
+    }
+  }).catch(() => {
+    // In-memory store already updated
+  });
+
+  return entry;
+}
+
+/**
+ * List all available structured backups sorted chronologically (newest first)
+ */
+export async function listStructuredBackups(): Promise<BackupManifestEntry[]> {
+  const idbEntries = await readManifestEntries();
+  const memRecord = inMemoryStore[BACKUP_MANIFEST_ID] as BackupManifestRecord | undefined;
+  const memEntries = Array.isArray(memRecord?.entries) ? memRecord.entries : [];
+
+  const byId = new Map<string, BackupManifestEntry>();
+  for (const e of [...memEntries, ...idbEntries]) {
+    if (!byId.has(e.id)) {
+      byId.set(e.id, {
+        ...e,
+        protected: isProtectedBackupType(e.backupType)
+      });
+    }
+  }
+
+  return Array.from(byId.values()).sort(
+    (a, b) => b.createdAt.localeCompare(a.createdAt) || b.gameDate.localeCompare(a.gameDate)
+  );
+}
+
+/**
+ * Inspect metadata of a specific backup slot for pre-restore comparison UI
+ */
+export async function getStructuredBackupDetails(
+  backupId: string
+): Promise<{ entry: BackupManifestEntry; metadata: SaveMetadata; savedAt: string } | null> {
+  const env = await readEnvelopeFromIDB(backupId);
+  if (!env || !env.state) return null;
+  const manifest = await listStructuredBackups();
+  const meta = env.metadata || extractMetadata(env.state);
+  const entry = manifest.find(e => e.id === backupId) || buildBackupEntry(
+    backupId,
+    env.backupType || 'manual',
+    env.backupLabel || `バックアップ (${meta.currentDate})`,
+    meta,
+    env.checksum,
+    env.savedAt
+  );
+  return { entry, metadata: meta, savedAt: env.savedAt };
+}
+
+/**
+ * Restore a selected structured backup into PRIMARY_SLOT_ID safely, preserving pre-restore snapshot.
+ */
+export async function restoreStructuredBackup(
+  backupId: string
+): Promise<{ success: boolean; state?: GameWorldState; error?: string }> {
+  const env = await readEnvelopeFromIDB(backupId);
+  if (!env || !env.state) {
+    return { success: false, error: '選択されたバックアップデータが見つかりません。' };
+  }
+  const validation = validateStateIntegrity(env.state);
+  if (!validation.isValid) {
+    return { success: false, error: `バックアップ整合性エラー: ${validation.errors.join(', ')}` };
+  }
+
+  // Safely archive current career before overwriting
+  const currentPrimary = await readEnvelopeFromIDB(PRIMARY_SLOT_ID);
+  if (currentPrimary && currentPrimary.state) {
+    await writeEnvelopeToIDB({ ...currentPrimary, id: BACKUP_PRE_RESET_SLOT_ID });
+  }
+
+  let restored = safeCloneWorldState(env.state);
+  const { migrateGameState, merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
+  const { validateAndRepairSeasonSchedule } = await import('./dateEngine');
+
+  if ((env.schemaVersion || 0) < CURRENT_SCHEMA_VERSION) {
+    restored = migrateGameState(restored, env.schemaVersion || 0);
+  }
+  const isActiveCareer = isExistingActiveCareerSave(restored);
+  if (!isActiveCareer && (!restored.rosterDataVersion || restored.rosterDataVersion !== CURRENT_ROSTER_DATA_VERSION)) {
+    restored = merge2026_27MasterRosterIntoSave(restored).state;
+  }
+
+  restored = normalizeLoadedStateFields(restored);
+  restored = REPAIR_SAVE_DATA_INTEGRITY(restored).state;
+  restored = validateAndRepairSeasonSchedule(restored).state;
+
+  // Clear stale live-match snapshot on backup restore so restored timeline starts clean
+  await writeLiveMatchSnapshotToIDB(null);
+  await saveGameToStorage(restored);
+  return { success: true, state: restored };
+}
+
+export async function deleteStructuredBackup(backupId: string): Promise<boolean> {
+  await deleteEnvelopeFromIDB(backupId);
+  const entries = await readManifestEntries();
+  const next = entries.filter(e => e.id !== backupId);
+  await writeManifestEntries(next);
+  return true;
+}
+
+export async function writeLiveMatchSnapshotToIDB(snapshot: LiveMatchSnapshot | null): Promise<void> {
+  if (!snapshot) {
+    await deleteEnvelopeFromIDB(LIVE_MATCH_SNAPSHOT_ID);
+    return;
+  }
+  const record: LiveMatchIDBRecord = {
+    id: LIVE_MATCH_SNAPSHOT_ID,
+    snapshot,
+    updatedAt: new Date().toISOString()
+  };
+  await writeRecordToIDB(record);
+}
+
+export async function readLiveMatchSnapshotFromIDB(fixtureId?: string): Promise<LiveMatchSnapshot | null> {
+  const rec = await readRecordFromIDB<LiveMatchIDBRecord>(LIVE_MATCH_SNAPSHOT_ID);
+  const snap = rec?.snapshot || null;
+  if (!snap) return null;
+  if (fixtureId && snap.fixtureId !== fixtureId) return null;
+  return snap;
 }
 
 /**
@@ -581,6 +1074,8 @@ export async function loadGameFromStorage(): Promise<{
   error?: string;
 }> {
   try {
+    const { validateAndRepairSeasonSchedule } = await import('./dateEngine');
+
     // 1. Try Primary Slot
     const primary = await readEnvelopeFromIDB(PRIMARY_SLOT_ID);
     if (primary && primary.state) {
@@ -706,10 +1201,11 @@ export async function clearAllGameStorage(): Promise<boolean> {
       await writeEnvelopeToIDB({ ...current, id: BACKUP_PRE_RESET_SLOT_ID });
     }
 
-    // 2. Delete primary and active backups
+    // 2. Delete primary, live-match snapshot, and rolling fallback slots
     await deleteEnvelopeFromIDB(PRIMARY_SLOT_ID);
     await deleteEnvelopeFromIDB(BACKUP_PREV_SLOT_ID);
     await deleteEnvelopeFromIDB(BACKUP_OLD_SLOT_ID);
+    await writeLiveMatchSnapshotToIDB(null);
 
     // 3. Clean legacy keys in localStorage
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -779,6 +1275,7 @@ export async function importSaveDataFromJSONAsync(jsonString: string): Promise<{
     }
 
     const { migrateGameState, merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
+    const { validateAndRepairSeasonSchedule } = await import('./dateEngine');
     let migratedState = migrateGameState(candidateState, parsed.schemaVersion || 1);
     const saveRosterVer = parsed.rosterDataVersion || migratedState.rosterDataVersion;
     if (!isExistingActiveCareerSave(migratedState) && (!saveRosterVer || saveRosterVer !== CURRENT_ROSTER_DATA_VERSION)) {
