@@ -367,7 +367,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     if (!import.meta.env.DEV) return;
     setIsRunningTests(true);
     try {
-      const { runLightweightDiagnostics } = await import('../engine/testSuite');
+      const testSuitePath = '/src/engine/testSuite.ts';
+      const { runLightweightDiagnostics } = await import(/* @vite-ignore */ testSuitePath);
       const results = runLightweightDiagnostics(state);
       setTestResults(results);
     } catch (e) {

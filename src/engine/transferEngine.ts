@@ -1937,6 +1937,16 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
     };
   };
 
+  const clubNeedsCache = new Map<string, ReturnType<typeof evaluateClubNeeds>>();
+  const getClubNeeds = (club: Club) => {
+    let cached = clubNeedsCache.get(club.id);
+    if (!cached) {
+      cached = evaluateClubNeeds(club, updatedState.players);
+      clubNeedsCache.set(club.id, cached);
+    }
+    return cached;
+  };
+
   const activeAiClubs = Object.values(updatedState.clubs).filter(
     c =>
       c.id !== updatedState.userClubId &&
@@ -1957,7 +1967,7 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
         tierRoll < 0.25 ? 'Elite' : tierRoll < 0.55 ? 'Upper' : tierRoll < 0.85 ? 'Mid' : 'Lower';
 
       const buyerCandidates = activeAiClubs.filter(c => {
-        const needs = evaluateClubNeeds(c, updatedState.players);
+        const needs = getClubNeeds(c);
         if (needs.squadSize >= 32) return false;
         if (c.tier === targetTier) return true;
         return needs.isUnderstaffed;
@@ -1966,12 +1976,12 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
       if (pool.length === 0) continue;
 
       // Prioritize understaffed clubs with positional gaps
-      const weightedPool = pool.filter(c => evaluateClubNeeds(c, updatedState.players).isUnderstaffed);
+      const weightedPool = pool.filter(c => getClubNeeds(c).isUnderstaffed);
       const buyerClub = (weightedPool.length > 0 && Math.random() < 0.72)
         ? weightedPool[Math.floor(Math.random() * weightedPool.length)]
         : pool[Math.floor(Math.random() * pool.length)];
 
-      const buyerNeeds = evaluateClubNeeds(buyerClub, updatedState.players);
+      const buyerNeeds = getClubNeeds(buyerClub);
       const preferLoan =
         buyerClub.transferBudget < 4000000 ||
         ((buyerClub.tier === 'Mid' || buyerClub.tier === 'Lower') && Math.random() < 0.35);
@@ -2001,7 +2011,7 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
       let executeAsLoan = false;
 
       for (const seller of shuffledSellers) {
-        const sellerNeeds = evaluateClubNeeds(seller, updatedState.players);
+        const sellerNeeds = getClubNeeds(seller);
         const candidates = (seller.playerIds || [])
           .map(id => updatedState.players[id])
           .filter((p): p is Player => {
@@ -2074,33 +2084,36 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
         };
 
         updatedState = executeTransferCompletion(updatedState, mockNegotiation);
+        clubNeedsCache.delete(buyerClub.id);
+        clubNeedsCache.delete(chosenSeller.id);
       }
     }
   }
 
   // 3. AI Clubs Autonomous Free Agent Signing across all tiers (skipping active user negotiations)
-  const availableFreeAgents = Object.values(updatedState.players).filter(p =>
-    (p.clubId === 'free_agent' || p.clubId === '') && !activeNegSet.has(p.id) && !shortlistSet.has(p.id)
-  );
-
-  if (availableFreeAgents.length > 0 && Math.random() < 0.35) {
-    const sortedCandidates = [...availableFreeAgents].sort((a, b) => b.ovr - a.ovr);
-    const targetFA = (sortedCandidates.length >= 4 && Math.random() < 0.65)
-      ? sortedCandidates[Math.floor(Math.random() * Math.min(4, sortedCandidates.length))]
-      : sortedCandidates[Math.floor(Math.random() * sortedCandidates.length)];
-
-    const targetGroup = getBroadGroup(targetFA.position);
-    const eligibleClubs = Object.values(updatedState.clubs).filter(c =>
-      c.id !== updatedState.userClubId &&
-      c.id !== 'free_agent' &&
-      !c.isTournamentOnly &&
-      (c.league as string) !== 'uefa-tournament' &&
-      (c.playerIds?.length || 0) < 32 &&
-      (targetFA.ovr >= 80 ? (c.tier === 'Elite' || c.tier === 'Upper') : true)
+  if (Math.random() < 0.35) {
+    const availableFreeAgents = Object.values(updatedState.players).filter(p =>
+      (p.clubId === 'free_agent' || p.clubId === '') && !activeNegSet.has(p.id) && !shortlistSet.has(p.id)
     );
 
-    if (eligibleClubs.length > 0) {
-      const needMatchClubs = eligibleClubs.filter(c => evaluateClubNeeds(c, updatedState.players).neededGroups.includes(targetGroup));
+    if (availableFreeAgents.length > 0) {
+      const sortedCandidates = [...availableFreeAgents].sort((a, b) => b.ovr - a.ovr);
+      const targetFA = (sortedCandidates.length >= 4 && Math.random() < 0.65)
+        ? sortedCandidates[Math.floor(Math.random() * Math.min(4, sortedCandidates.length))]
+        : sortedCandidates[Math.floor(Math.random() * sortedCandidates.length)];
+
+      const targetGroup = getBroadGroup(targetFA.position);
+      const eligibleClubs = Object.values(updatedState.clubs).filter(c =>
+        c.id !== updatedState.userClubId &&
+        c.id !== 'free_agent' &&
+        !c.isTournamentOnly &&
+        (c.league as string) !== 'uefa-tournament' &&
+        (c.playerIds?.length || 0) < 32 &&
+        (targetFA.ovr >= 80 ? (c.tier === 'Elite' || c.tier === 'Upper') : true)
+      );
+
+      if (eligibleClubs.length > 0) {
+        const needMatchClubs = eligibleClubs.filter(c => getClubNeeds(c).neededGroups.includes(targetGroup));
       const pool = needMatchClubs.length > 0 ? needMatchClubs : eligibleClubs;
       const tierMatched = targetFA.ovr >= 82
         ? pool.filter(c => c.tier === 'Elite' || c.tier === 'Upper')
@@ -2133,6 +2146,7 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
       };
 
       updatedState = executeTransferCompletion(updatedState, freeAgentNegotiation);
+      }
     }
   }
 

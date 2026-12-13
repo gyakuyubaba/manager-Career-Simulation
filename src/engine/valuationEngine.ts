@@ -219,23 +219,35 @@ export function recalculateDynamicMarketValue(
   newValue = Math.max(50000, Math.min(180000000, newValue));
 
   const prevValue = player.marketValue || newValue;
-  const history: MarketValueHistoryEntry[] = [...(player.marketValueHistory || [])];
-  if (date && (history.length === 0 || Math.abs(newValue - prevValue) / Math.max(1, prevValue) >= 0.025)) {
-    const last = history[0];
-    if (!last || last.date !== date || last.value !== newValue) {
-      history.unshift({
-        date,
-        value: newValue,
-        ovr,
-        reason
-      });
-    }
+  const existingHistory = player.marketValueHistory || [];
+  const shouldRecordHistory = Boolean(
+    date &&
+    (existingHistory.length === 0 || Math.abs(newValue - prevValue) / Math.max(1, prevValue) >= 0.025) &&
+    (!existingHistory[0] || existingHistory[0].date !== date || existingHistory[0].value !== newValue)
+  );
+
+  if (player.marketValue === newValue && !shouldRecordHistory && existingHistory.length <= 12) {
+    return player;
   }
+
+  const history: MarketValueHistoryEntry[] = shouldRecordHistory
+    ? [
+        {
+          date: date!,
+          value: newValue,
+          ovr,
+          reason
+        },
+        ...existingHistory
+      ].slice(0, 12)
+    : existingHistory.length > 12
+      ? existingHistory.slice(0, 12)
+      : existingHistory;
 
   return {
     ...player,
     marketValue: newValue,
-    marketValueHistory: history.slice(0, 20)
+    marketValueHistory: history
   };
 }
 

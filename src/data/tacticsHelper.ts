@@ -64,18 +64,37 @@ export function getDefaultTacticsForClub(club: Club, players: Record<string, Pla
     }
   });
 
+  const availDeltaById = new Map<string, number>();
+  const getCachedAvailDelta = (p: Player): number => {
+    let v = availDeltaById.get(p.id);
+    if (v === undefined) {
+      v = getAvailabilityScoreDelta(p);
+      availDeltaById.set(p.id, v);
+    }
+    return v;
+  };
+
   const sortedAll = [...clubPlayers].sort((a, b) => {
-    const scoreA = a.ovr + getAvailabilityScoreDelta(a) + (preferredBonusById.get(a.id) || 0);
-    const scoreB = b.ovr + getAvailabilityScoreDelta(b) + (preferredBonusById.get(b.id) || 0);
+    const scoreA = a.ovr + getCachedAvailDelta(a) + (preferredBonusById.get(a.id) || 0);
+    const scoreB = b.ovr + getCachedAvailDelta(b) + (preferredBonusById.get(b.id) || 0);
     return scoreB - scoreA || a.id.localeCompare(b.id);
   });
 
   const gks = sortedAll.filter(p => p.position === 'GK');
   const outfield = sortedAll.filter(p => p.position !== 'GK');
 
+  const slotScoreCache = new Map<string, number>();
+
   // Slot scoring helper for outfield candidates
   const scoreOutfieldSlot = (p: Player, slotPos: Position, pitchX: number): number => {
     if (p.position === 'GK' && outfield.length >= 10) return -500;
+    const isLeftLane = ['LB', 'LWB', 'LM', 'LW'].includes(slotPos) || (slotPos === 'CB' && pitchX < 44);
+    const isRightLane = ['RB', 'RWB', 'RM', 'RW'].includes(slotPos) || (slotPos === 'CB' && pitchX > 56);
+    const laneKey = isLeftLane ? 'L' : isRightLane ? 'R' : 'C';
+    const cacheKey = `${p.id}_${slotPos}_${laneKey}`;
+    const cached = slotScoreCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+
     const fit = getPositionFitOvr(p, slotPos);
     let score = fit.effectiveOvr;
 
@@ -118,8 +137,6 @@ export function getDefaultTacticsForClub(club: Club, players: Record<string, Pla
     }
 
     // Footedness fit on wide roles & left/right CB pairings
-    const isLeftLane = ['LB', 'LWB', 'LM', 'LW'].includes(slotPos) || (slotPos === 'CB' && pitchX < 44);
-    const isRightLane = ['RB', 'RWB', 'RM', 'RW'].includes(slotPos) || (slotPos === 'CB' && pitchX > 56);
     if (isLeftLane) {
       if (p.preferredFoot === '左') score += 1.25;
       else if (p.preferredFoot === '両足') score += 0.7;
@@ -129,7 +146,8 @@ export function getDefaultTacticsForClub(club: Club, players: Record<string, Pla
     }
 
     score += preferredBonusById.get(p.id) || 0;
-    score += getAvailabilityScoreDelta(p);
+    score += getCachedAvailDelta(p);
+    slotScoreCache.set(cacheKey, score);
     return score;
   };
 

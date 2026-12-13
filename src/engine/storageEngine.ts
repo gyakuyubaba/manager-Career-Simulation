@@ -21,6 +21,7 @@ import { REPAIR_SAVE_DATA_INTEGRITY } from './dataValidator';
 import { ensureSmartphoneState } from './smartphoneEngine';
 import { ensureNationalWorldState } from './nationalTeamEngine';
 import { getSavedLanguage } from '../i18n/translations';
+import { validateAndRepairSeasonSchedule } from './dateEngine';
 
 export const CURRENT_SCHEMA_VERSION = 13;
 export const CURRENT_ROSTER_DATA_VERSION = '2026_27_V11_VERIFIED_2026_12';
@@ -950,7 +951,6 @@ export async function restoreStructuredBackup(
 
   let restored = safeCloneWorldState(env.state);
   const { migrateGameState, merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
-  const { validateAndRepairSeasonSchedule } = await import('./dateEngine');
 
   if ((env.schemaVersion || 0) < CURRENT_SCHEMA_VERSION) {
     restored = migrateGameState(restored, env.schemaVersion || 0);
@@ -1074,8 +1074,6 @@ export async function loadGameFromStorage(): Promise<{
   error?: string;
 }> {
   try {
-    const { validateAndRepairSeasonSchedule } = await import('./dateEngine');
-
     // 1. Try Primary Slot
     const primary = await readEnvelopeFromIDB(PRIMARY_SLOT_ID);
     if (primary && primary.state) {
@@ -1275,7 +1273,6 @@ export async function importSaveDataFromJSONAsync(jsonString: string): Promise<{
     }
 
     const { migrateGameState, merge2026_27MasterRosterIntoSave } = await import('./worldFactory');
-    const { validateAndRepairSeasonSchedule } = await import('./dateEngine');
     let migratedState = migrateGameState(candidateState, parsed.schemaVersion || 1);
     const saveRosterVer = parsed.rosterDataVersion || migratedState.rosterDataVersion;
     if (!isExistingActiveCareerSave(migratedState) && (!saveRosterVer || saveRosterVer !== CURRENT_ROSTER_DATA_VERSION)) {

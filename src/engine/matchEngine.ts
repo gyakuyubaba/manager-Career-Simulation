@@ -1065,6 +1065,7 @@ export interface SimulateMatchOptions {
   initialHomeStarterIds?: string[];
   initialAwayStarterIds?: string[];
   fatigueRateMultiplier?: number;
+  returnDeltaPlayersOnly?: boolean;
 }
 
 function isRegularGoalEvent(e: MatchEvent): boolean {
@@ -1110,6 +1111,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
   playerShots?: Record<string, number>;
   playerShotsOnTarget?: Record<string, number>;
   fatigueRateMultiplier?: number;
+  returnDeltaPlayersOnly?: boolean;
 }): {
   fixture: MatchFixture;
   updatedPlayers: Record<string, Player>;
@@ -1138,8 +1140,9 @@ export function finalizeMatchResultAndPlayerStats(params: {
   const isNationalMatch = Boolean(fixture.isNationalTeamMatch || fixture.competitionType === 'international');
   const compCat: CompetitionCategory = isNationalMatch ? 'national_team' : getCompetitionCategory(fixture.competition);
 
-  // Build deep-enough cloned updatedPlayers
-  const updatedPlayers: Record<string, Player> = { ...playersRegistry };
+  const deltaOnly = Boolean(params.returnDeltaPlayersOnly);
+  const updatedPlayers: Record<string, Player> = deltaOnly ? {} : { ...playersRegistry };
+  const getBasePlayer = (id: string): Player | undefined => updatedPlayers[id] ?? playersRegistry[id];
 
   const starterSlotPositions: Record<string, Position> = {};
   (homeTactics?.lineup?.starters || []).forEach(s => {
@@ -1152,7 +1155,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
   const participants: Record<string, PlayerMatchStatSummary> = {};
   const initParticipant = (pId: string, clubId: string, isStarter: boolean, enteredMinute: number) => {
     if (!pId || participants[pId]) return;
-    const pObj = updatedPlayers[pId];
+    const pObj = getBasePlayer(pId);
     participants[pId] = {
       clubId,
       isStarter,
@@ -1191,7 +1194,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
   const registerBenchUnused = (benchIds: string[], clubId: string) => {
     (benchIds || []).forEach(id => {
       if (!id || participants[id]) return;
-      const pObj = updatedPlayers[id];
+      const pObj = getBasePlayer(id);
       if (!pObj) return;
       unusedBenchMap[id] = {
         clubId,
@@ -1246,7 +1249,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
       }
       if (inId) {
         initParticipant(inId, e.clubId, false, Math.min(matchEndMinute - 1, Math.max(1, e.minute)));
-        if (inheritedPos && participants[inId] && updatedPlayers[inId]?.position !== 'GK') {
+        if (inheritedPos && participants[inId] && getBasePlayer(inId)?.position !== 'GK') {
           participants[inId].playedPosition = starterSlotPositions[inId] || inheritedPos;
         }
         substitutions.push({
@@ -1333,8 +1336,8 @@ export function finalizeMatchResultAndPlayerStats(params: {
       if (e.clubId === homeClub.id) countedFoulsHome++;
       else countedFoulsAway++;
 
-      if (updatedPlayers[e.playerId] && !isPreseason && !isNationalMatch) {
-        const baseP = updatedPlayers[e.playerId];
+      const baseP = getBasePlayer(e.playerId);
+      if (baseP && !isPreseason && !isNationalMatch) {
         const cardDetails = determineRedCardSeverityAndSuspension(e.type === 'second_yellow', rng);
         const existingScoped = baseP.suspension?.competitionSuspensions?.[compCat] || 0;
         if (existingScoped === 0) {
@@ -1368,8 +1371,8 @@ export function finalizeMatchResultAndPlayerStats(params: {
       if (participants[e.playerId]) {
         participants[e.playerId].exitedMinute = Math.min(matchEndMinute, Math.max(participants[e.playerId].enteredMinute + 1, e.minute));
       }
-      if (updatedPlayers[e.playerId]) {
-        const baseP = updatedPlayers[e.playerId];
+      const baseP = getBasePlayer(e.playerId);
+      if (baseP) {
         if (!baseP.injury?.isInjured && baseP.injuryStatus !== 'INJURED') {
           const chosenInj = getRandomWeightedInjury();
           const returnDate = addDays(fixture.date, chosenInj.days);
@@ -1403,7 +1406,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
   let motmId = initialHomeStarterIds[0] || Object.keys(participants)[0];
 
   Object.entries(participants).forEach(([pId, ps]) => {
-    const pObj = updatedPlayers[pId];
+    const pObj = getBasePlayer(pId);
     ps.minutesPlayed = Math.max(1, Math.min(matchEndMinute, ps.exitedMinute - ps.enteredMinute));
 
     if (params.playerShots && params.playerShots[pId]) {
@@ -1524,7 +1527,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
 
   const matchAwards = computeMatchStandouts({
     playerMatchStats: combinedMatchStats,
-    players: updatedPlayers,
+    players: deltaOnly ? playersRegistry : updatedPlayers,
     clubs: { [homeClub.id]: homeClub, [awayClub.id]: awayClub },
     homeClubId: homeClub.id,
     awayClubId: awayClub.id,
@@ -1590,7 +1593,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
   };
 
   Object.entries(participants).forEach(([pId, ps]) => {
-    const existing = updatedPlayers[pId];
+    const existing = getBasePlayer(pId);
     if (!existing) return;
 
     let updated: Player = {
@@ -1737,7 +1740,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
 
   // Ensure unused bench players also synchronize matchStartStamina/matchEndStamina cleanly (with zero drain)
   Object.keys(unusedBenchMap).forEach(pId => {
-    const existing = updatedPlayers[pId];
+    const existing = getBasePlayer(pId);
     if (!existing) return;
     const avail = Math.max(0, Math.min(100, 100 - Math.round(existing.fatigue || 0)));
     updatedPlayers[pId] = {
@@ -1818,7 +1821,7 @@ export function simulateFullMatch(
 } {
   const startMinute = options?.startMinute ?? 0;
   const events: MatchEvent[] = options?.lockedEvents ? [...options.lockedEvents] : [];
-  const tempPlayers = { ...playersRegistry };
+  const tempPlayers = playersRegistry;
 
   const effectiveSeed =
     forcedSeed ??
@@ -3148,7 +3151,8 @@ export function simulateFullMatch(
     awayFouls,
     playerShots,
     playerShotsOnTarget,
-    fatigueRateMultiplier: options?.fatigueRateMultiplier
+    fatigueRateMultiplier: options?.fatigueRateMultiplier,
+    returnDeltaPlayersOnly: options?.returnDeltaPlayersOnly
   });
 }
 

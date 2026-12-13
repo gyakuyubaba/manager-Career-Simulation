@@ -28,6 +28,7 @@ import {
   buildTransientOpponentNationalSquad,
   checkNationalPoolCompleteness,
   createNationalVirtualClub,
+  getPlayerEligibleNationCodes,
   selectAutoNationalSquadIds
 } from '../data/nationalTeamsData';
 import { getDefaultTacticsForClub } from '../data/tacticsHelper';
@@ -207,17 +208,56 @@ export function syncNationalTeamPools(state: GameWorldState): GameWorldState {
   const withNt = ensureNationalWorldState(state);
   const nextTeams: Record<string, NationalTeamRecord> = { ...(withNt.nationalTeams || {}) };
 
+  const bucketByNation = new Map<
+    string,
+    { players: Player[]; gkCount: number; defCount: number; midCount: number; fwdCount: number }
+  >();
+
+  for (const p of Object.values(withNt.players)) {
+    if (!p || p.isRetired || p.id.startsWith('euro_synth_')) continue;
+    const isGk = p.position === 'GK';
+    const isDef = !isGk && (p.position === 'CB' || p.position === 'LB' || p.position === 'RB' || p.position === 'LWB' || p.position === 'RWB');
+    const isMid = !isGk && !isDef && (p.position === 'CDM' || p.position === 'CM' || p.position === 'CAM' || p.position === 'LM' || p.position === 'RM');
+    const isFwd = !isGk && !isDef && !isMid && (p.position === 'ST' || p.position === 'CF' || p.position === 'LW' || p.position === 'RW');
+
+    for (const code of getPlayerEligibleNationCodes(p)) {
+      let bucket = bucketByNation.get(code);
+      if (!bucket) {
+        bucket = { players: [], gkCount: 0, defCount: 0, midCount: 0, fwdCount: 0 };
+        bucketByNation.set(code, bucket);
+      }
+      bucket.players.push(p);
+      if (isGk) bucket.gkCount++;
+      else if (isDef) bucket.defCount++;
+      else if (isMid) bucket.midCount++;
+      else if (isFwd) bucket.fwdCount++;
+    }
+  }
+
   for (const seed of FIFA_NATION_SEEDS) {
     const existing = nextTeams[seed.code];
-    const check = checkNationalPoolCompleteness(seed.code, withNt.players);
-    const poolStatus: NationalTeamRecord['poolStatus'] = check.isComplete
+    const bucket = bucketByNation.get(seed.code);
+    const eligible = bucket ? [...bucket.players].sort((a, b) => b.ovr - a.ovr) : [];
+    const gkCount = bucket?.gkCount || 0;
+    const defCount = bucket?.defCount || 0;
+    const midCount = bucket?.midCount || 0;
+    const fwdCount = bucket?.fwdCount || 0;
+    const outfieldCount = eligible.length - gkCount;
+    const isComplete =
+      gkCount >= 2 &&
+      outfieldCount >= 18 &&
+      defCount >= 4 &&
+      midCount >= 4 &&
+      fwdCount >= 3;
+    const eligiblePlayerIds = eligible.map(p => p.id);
+    const poolStatus: NationalTeamRecord['poolStatus'] = isComplete
       ? 'complete'
-      : check.totalCount >= 8
+      : eligible.length >= 8
         ? 'partial'
         : 'non_playable_template';
 
     if (!existing) {
-      const autoIds = selectAutoNationalSquadIds(check.eligiblePlayerIds, withNt.players, 23);
+      const autoIds = selectAutoNationalSquadIds(eligiblePlayerIds, withNt.players, 23);
       const vClub = createNationalVirtualClub(seed, autoIds, '4-3-3');
       nextTeams[seed.code] = {
         code: seed.code,
@@ -230,7 +270,7 @@ export function syncNationalTeamPools(state: GameWorldState): GameWorldState {
         currentManagerName: `${seed.name}代表監督`,
         formation: '4-3-3',
         tactics: getDefaultTacticsForClub(vClub, withNt.players),
-        squadPlayerIds: check.eligiblePlayerIds,
+        squadPlayerIds: eligiblePlayerIds,
         announcedPlayerIds: autoIds,
         isSquadAnnounced: false,
         poolStatus,
@@ -243,11 +283,11 @@ export function syncNationalTeamPools(state: GameWorldState): GameWorldState {
       );
       nextTeams[seed.code] = {
         ...existing,
-        squadPlayerIds: check.eligiblePlayerIds,
+        squadPlayerIds: eligiblePlayerIds,
         announcedPlayerIds:
           validAnnounced.length >= 18
             ? validAnnounced
-            : selectAutoNationalSquadIds(check.eligiblePlayerIds, withNt.players, 23),
+            : selectAutoNationalSquadIds(eligiblePlayerIds, withNt.players, 23),
         poolStatus
       };
     }
@@ -305,22 +345,24 @@ export function evaluateNationalTeamOffers(
   state: GameWorldState,
   options?: { forceCheck?: boolean; ignoreThrottle?: boolean }
 ): GameWorldState {
-  const synced = syncNationalTeamPools(state);
-  const currentDate = synced.currentDate || '2026-07-01';
+  const initialDate = state.currentDate || '2026-07-01';
 
   // Must wait ~5 months (150 days) unless forced by tournament milestone/test
-  if (!options?.ignoreThrottle && synced.lastNationalOfferEvalDate) {
-    const gap = diffIsoDays(synced.lastNationalOfferEvalDate, currentDate);
-    if (gap < 150) return synced;
+  if (!options?.ignoreThrottle && state.lastNationalOfferEvalDate) {
+    const gap = diffIsoDays(state.lastNationalOfferEvalDate, initialDate);
+    if (gap < 150) return state;
   }
 
   // Already managing a national team actively -> do not spam new offers unless contract near end
-  if (synced.nationalManager?.status === 'active' && !options?.forceCheck) {
+  if (state.nationalManager?.status === 'active' && !options?.forceCheck) {
     return {
-      ...synced,
-      lastNationalOfferEvalDate: currentDate
+      ...state,
+      lastNationalOfferEvalDate: initialDate
     };
   }
+
+  const synced = syncNationalTeamPools(state);
+  const currentDate = synced.currentDate || initialDate;
 
   const mgr = synced.manager;
   const trophies = mgr.careerTrophies || 0;
@@ -363,8 +405,6 @@ export function evaluateNationalTeamOffers(
   // ONLY allow complete-pool playable nations!
   const baseEligible = Object.values(synced.nationalTeams || {}).filter(nt => {
     if (nt.poolStatus !== 'complete') return false;
-    const poolCheck = checkNationalPoolCompleteness(nt.code, synced.players);
-    if (!poolCheck.isComplete) return false;
     if (existingPendingCodes.has(nt.code)) return false;
     if (synced.nationalManager?.activeNationCode === nt.code && synced.nationalManager.status === 'active') return false;
 

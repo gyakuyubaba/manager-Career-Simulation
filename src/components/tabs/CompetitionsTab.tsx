@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { GameWorldState, LeagueKey, MatchFixture, CupKey } from '../../types/game';
 import { ENABLE_J_LEAGUE } from '../../data/clubsData';
 import { formatDateJP } from '../../engine/dateEngine';
@@ -49,54 +49,65 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
   const standings = state.standings[selectedLeague] || [];
 
   // Filter fixtures for selected league (current season only)
-  const leagueFixtures = state.fixtures.filter(
-    f => (f.competition === selectedLeague || f.competition === 'pre-season') && isFixtureInSeason(f, state.season)
+  const leagueFixtures = useMemo(
+    () => state.fixtures.filter(f => (f.competition === selectedLeague || f.competition === 'pre-season') && isFixtureInSeason(f, state.season)),
+    [state.fixtures, selectedLeague, state.season]
   );
 
   // Cup data
   const currentCupMeta = SUPPORTED_CUPS.find(c => c.id === selectedCup) || SUPPORTED_CUPS[0];
   const isEuroCup = currentCupMeta.format === 'european-league-phase';
   const cupStatusInfo = getTournamentStatus(selectedCup, state.currentDate);
-  const euroStandings = isEuroCup
-    ? getEuropeanLeaguePhaseStandings(selectedCup as 'ucl' | 'uel' | 'uecl', state.clubs, state.fixtures, {
-        participantClubIds: state.tournaments?.[selectedCup]?.participantClubIds,
-        europeanQualifications: state.europeanQualifications,
-        seasonId: state.season
-      })
-    : [];
-  const bracketRounds = getTournamentBracket(selectedCup, state);
-  const cupFixtures = state.fixtures.filter(f => f.competition === selectedCup && isFixtureInSeason(f, state.season));
+  const euroStandings = useMemo(
+    () =>
+      isEuroCup
+        ? getEuropeanLeaguePhaseStandings(selectedCup as 'ucl' | 'uel' | 'uecl', state.clubs, state.fixtures, {
+            participantClubIds: state.tournaments?.[selectedCup]?.participantClubIds,
+            europeanQualifications: state.europeanQualifications,
+            seasonId: state.season
+          })
+        : [],
+    [isEuroCup, selectedCup, state.clubs, state.fixtures, state.tournaments, state.europeanQualifications, state.season]
+  );
+  const bracketRounds = useMemo(
+    () => getTournamentBracket(selectedCup, state),
+    [selectedCup, state.fixtures, state.tournaments, state.clubs, state.season]
+  );
+  const cupFixtures = useMemo(
+    () => state.fixtures.filter(f => f.competition === selectedCup && isFixtureInSeason(f, state.season)),
+    [state.fixtures, selectedCup, state.season]
+  );
 
-  // Requirement 10: Official league match recent 5 form (newest on left, current season)
-  const getRecentLeagueForm = (clubId: string, league: LeagueKey): ('W' | 'D' | 'L')[] => {
-    const finishedLeagueFixtures = state.fixtures
-      .filter(f => f.competition === league && f.status === 'finished' && isFixtureInSeason(f, state.season) && (f.homeClubId === clubId || f.awayClubId === clubId))
+  // Build recent 5 form map in a single pass instead of sorting & scanning per club row
+  const buildFormMap = (compId: string): Record<string, ('W' | 'D' | 'L')[]> => {
+    const finished = state.fixtures
+      .filter(f => f.competition === compId && f.status === 'finished' && isFixtureInSeason(f, state.season))
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-    return finishedLeagueFixtures.slice(0, 5).map(f => {
-      const isHome = f.homeClubId === clubId;
-      const myScore = isHome ? (f.homeScore ?? 0) : (f.awayScore ?? 0);
-      const oppScore = isHome ? (f.awayScore ?? 0) : (f.homeScore ?? 0);
-      if (myScore > oppScore) return 'W';
-      if (myScore === oppScore) return 'D';
-      return 'L';
-    });
+    const map: Record<string, ('W' | 'D' | 'L')[]> = {};
+    for (let i = 0; i < finished.length; i++) {
+      const f = finished[i];
+      const h = f.homeScore ?? 0;
+      const a = f.awayScore ?? 0;
+      if (f.homeClubId) {
+        const list = (map[f.homeClubId] ||= []);
+        if (list.length < 5) list.push(h > a ? 'W' : h === a ? 'D' : 'L');
+      }
+      if (f.awayClubId) {
+        const list = (map[f.awayClubId] ||= []);
+        if (list.length < 5) list.push(a > h ? 'W' : a === h ? 'D' : 'L');
+      }
+    }
+    return map;
   };
 
-  const getRecentCupForm = (clubId: string, cup: CupKey): ('W' | 'D' | 'L')[] => {
-    const finishedCupFixtures = state.fixtures
-      .filter(f => f.competition === cup && f.status === 'finished' && isFixtureInSeason(f, state.season) && (f.homeClubId === clubId || f.awayClubId === clubId))
-      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-    return finishedCupFixtures.slice(0, 5).map(f => {
-      const isHome = f.homeClubId === clubId;
-      const myScore = isHome ? (f.homeScore ?? 0) : (f.awayScore ?? 0);
-      const oppScore = isHome ? (f.awayScore ?? 0) : (f.homeScore ?? 0);
-      if (myScore > oppScore) return 'W';
-      if (myScore === oppScore) return 'D';
-      return 'L';
-    });
-  };
+  const recentLeagueFormMap = useMemo(
+    () => buildFormMap(selectedLeague),
+    [state.fixtures, selectedLeague, state.season]
+  );
+  const recentCupFormMap = useMemo(
+    () => buildFormMap(selectedCup),
+    [state.fixtures, selectedCup, state.season]
+  );
 
   return (
     <div className="space-y-5 pb-20">
@@ -395,7 +406,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                         <td className="py-3 px-3 text-center">
                           <div className="flex items-center justify-center gap-1">
                             {(() => {
-                              const form = getRecentLeagueForm(row.clubId, selectedLeague);
+                              const form = recentLeagueFormMap[row.clubId] || [];
                               if (form.length === 0) return <span className="text-slate-600 font-mono text-[10px]">-</span>;
                               return form.map((res, fIdx) => (
                                 <span
@@ -643,7 +654,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                           <td className="py-3 px-2 text-center hidden md:table-cell">
                             <div className="flex items-center justify-center gap-1">
                               {(() => {
-                                const form = getRecentCupForm(row.clubId, selectedCup);
+                                const form = recentCupFormMap[row.clubId] || [];
                                 if (form.length === 0) return <span className="text-slate-600 font-mono text-[10px]">-</span>;
                                 return form.map((res, fIdx) => (
                                   <span

@@ -1741,6 +1741,7 @@ export interface GameWorldState {
   processedStatMatchIds?: string[];
   processedMatchIds?: string[];
   opponentAnalysisCache?: Record<string, OpponentAnalysisReport>;
+  archivedFixtures?: MatchFixture[];
 
   // National Team Manager Career (代表監督キャリア)
   fifaRankings?: FIFAWorldRankingEntry[];

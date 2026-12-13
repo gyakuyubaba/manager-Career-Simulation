@@ -94,18 +94,43 @@ export function formatDateJP(dateStr: string): string {
   return `${y}年${parseInt(m, 10)}月${parseInt(d, 10)}日`;
 }
 
+export function parseIsoDayNumber(dateStr: string): number {
+  if (!dateStr || dateStr.length < 10) return NaN;
+  const y =
+    (dateStr.charCodeAt(0) - 48) * 1000 +
+    (dateStr.charCodeAt(1) - 48) * 100 +
+    (dateStr.charCodeAt(2) - 48) * 10 +
+    (dateStr.charCodeAt(3) - 48);
+  const m = (dateStr.charCodeAt(5) - 48) * 10 + (dateStr.charCodeAt(6) - 48);
+  const d = (dateStr.charCodeAt(8) - 48) * 10 + (dateStr.charCodeAt(9) - 48);
+  if (y < 1900 || m < 1 || m > 12 || d < 1 || d > 31) return NaN;
+  return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+}
+
+export function formatDayNumber(dayNum: number): string {
+  const dt = new Date(dayNum * 86400000);
+  const y = dt.getUTCFullYear();
+  const m = dt.getUTCMonth() + 1;
+  const d = dt.getUTCDate();
+  return `${y}-${m < 10 ? '0' : ''}${m}-${d < 10 ? '0' : ''}${d}`;
+}
+
 // Add days to ISO date string
 export function addDays(dateStr: string, days: number): string {
-  const d = new Date(dateStr);
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split('T')[0];
+  const dayNum = parseIsoDayNumber(dateStr);
+  if (Number.isNaN(dayNum)) {
+    const d = new Date(dateStr);
+    d.setDate(d.getDate() + days);
+    return d.toISOString().split('T')[0];
+  }
+  return formatDayNumber(dayNum + days);
 }
 
 export function daysBetweenDates(fromDateStr: string, toDateStr: string): number {
-  const fromMs = new Date(fromDateStr).getTime();
-  const toMs = new Date(toDateStr).getTime();
-  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) return 99;
-  return Math.round((toMs - fromMs) / (1000 * 3600 * 24));
+  const fromDay = parseIsoDayNumber(fromDateStr);
+  const toDay = parseIsoDayNumber(toDateStr);
+  if (Number.isNaN(fromDay) || Number.isNaN(toDay)) return 99;
+  return toDay - fromDay;
 }
 
 export function calculateDailyFatigueRecovery(
@@ -173,9 +198,13 @@ export function calculateDailyFatigueRecovery(
 
 // Accurate age calculation based on birth date string and current game date (Requirement 9)
 export function calculateAge(birthDateStr: string, currentDateStr: string): number {
-  if (!birthDateStr) return 25;
-  const [bYear, bMonth, bDay] = birthDateStr.split('-').map(Number);
-  const [cYear, cMonth, cDay] = currentDateStr.split('-').map(Number);
+  if (!birthDateStr || birthDateStr.length < 10 || !currentDateStr || currentDateStr.length < 10) return 25;
+  const bYear = Number(birthDateStr.slice(0, 4));
+  const bMonth = Number(birthDateStr.slice(5, 7));
+  const bDay = Number(birthDateStr.slice(8, 10));
+  const cYear = Number(currentDateStr.slice(0, 4));
+  const cMonth = Number(currentDateStr.slice(5, 7));
+  const cDay = Number(currentDateStr.slice(8, 10));
   if (!bYear || !bMonth || !bDay || !cYear || !cMonth || !cDay) return 25;
   let age = cYear - bYear;
   if (cMonth < bMonth || (cMonth === bMonth && cDay < bDay)) {
@@ -186,27 +215,21 @@ export function calculateAge(birthDateStr: string, currentDateStr: string): numb
 
 // Check if a date falls within transfer windows (Summer: July 1 - Aug 31, Winter: Jan 1 - Jan 31)
 export function isTransferWindow(dateStr: string): boolean {
-  const parts = dateStr.split('-');
-  const month = parseInt(parts[1], 10);
-  return (month >= 7 && month <= 8) || month === 1;
+  if (!dateStr || dateStr.length < 7) return false;
+  const month = (dateStr.charCodeAt(5) - 48) * 10 + (dateStr.charCodeAt(6) - 48);
+  return month === 7 || month === 8 || month === 1;
 }
 
 export function getDaysUntilDeadline(dateStr: string): number {
-  const parts = dateStr.split('-');
-  const year = parseInt(parts[0], 10);
-  const month = parseInt(parts[1], 10);
+  if (!dateStr || dateStr.length < 10) return 0;
+  const year = dateStr.slice(0, 4);
+  const month = (dateStr.charCodeAt(5) - 48) * 10 + (dateStr.charCodeAt(6) - 48);
 
   if (month === 7 || month === 8) {
-    const deadline = new Date(`${year}-08-31`);
-    const current = new Date(dateStr);
-    const diff = Math.ceil((deadline.getTime() - current.getTime()) / (1000 * 3600 * 24));
-    return Math.max(0, diff);
+    return Math.max(0, daysBetweenDates(dateStr, `${year}-08-31`));
   }
   if (month === 1) {
-    const deadline = new Date(`${year}-01-31`);
-    const current = new Date(dateStr);
-    const diff = Math.ceil((deadline.getTime() - current.getTime()) / (1000 * 3600 * 24));
-    return Math.max(0, diff);
+    return Math.max(0, daysBetweenDates(dateStr, `${year}-01-31`));
   }
   return 0;
 }
@@ -301,6 +324,706 @@ export function determineMatchOutcome(fixture: {
   }
 }
 
+export function compactFinishedFixture(
+  f: MatchFixture,
+  preserveUserDetails: boolean,
+  stripRatings: boolean = false
+): MatchFixture {
+  if (preserveUserDetails && !stripRatings) {
+    if (f.stats?.liveRatingsByMinute) {
+      const { liveRatingsByMinute: _ignored, ...restStats } = f.stats;
+      return { ...f, stats: restStats };
+    }
+    return f;
+  }
+
+  let compactEvents = f.events;
+  if (Array.isArray(f.events) && f.events.length > 0) {
+    if (stripRatings) {
+      compactEvents = f.events
+        .filter(
+          e =>
+            e.type === 'goal' ||
+            e.type === 'penalty' ||
+            e.type === 'yellow_card' ||
+            e.type === 'red_card' ||
+            e.type === 'second_yellow'
+        )
+        .map(e => ({
+          minute: e.minute,
+          type: e.type,
+          clubId: e.clubId,
+          playerId: e.playerId,
+          playerName: e.playerName,
+          assistPlayerId: e.assistPlayerId,
+          assistPlayerName: e.assistPlayerName,
+          description: ''
+        }));
+    } else {
+      compactEvents = f.events.map(e => (e.goalDetail ? { ...e, goalDetail: undefined } : e));
+    }
+  }
+
+  let compactStats = f.stats;
+  if (stripRatings) {
+    compactStats = undefined;
+  } else if (f.stats) {
+    compactStats = {
+      homeScore: f.stats.homeScore,
+      awayScore: f.stats.awayScore,
+      possession: f.stats.possession,
+      shots: f.stats.shots,
+      shotsOnTarget: f.stats.shotsOnTarget,
+      xG: f.stats.xG,
+      corners: f.stats.corners,
+      fouls: f.stats.fouls,
+      passesCompleted: f.stats.passesCompleted,
+      passAccuracy: f.stats.passAccuracy,
+      playerRatings: f.stats.playerRatings
+    };
+  }
+
+  return {
+    ...f,
+    events: compactEvents,
+    stats: compactStats
+  };
+}
+
+interface MatchApplyBatchContext {
+  state: GameWorldState;
+  fixtures: MatchFixture[];
+  fixtureIndexById: Map<string, number>;
+  processedMatchIdSet: Set<string>;
+  processedMatchIds: string[];
+  players: Record<string, Player>;
+  suspendedIdsByClub: Map<string, Set<string>>;
+  news: NewsItem[];
+  clubTitlesHistory: NonNullable<GameWorldState['clubTitlesHistory']>;
+  tournaments: GameWorldState['tournaments'];
+  manager: GameWorldState['manager'];
+  boardConfidence: number;
+  fanApproval: number;
+  consecutiveLosses: number;
+  consecutiveWinless: number;
+  boardConfidenceStage: NonNullable<GameWorldState['boardConfidenceStage']>;
+  auditLog: NonNullable<GameWorldState['boardConfidenceAuditLog']>;
+  processedBcIds: string[];
+  processedBcSet: Set<string>;
+  isSacked: boolean;
+  touchedLeague: boolean;
+  touchedUefa: boolean;
+  touchedDomesticCup: boolean;
+  touchedPreSeason: boolean;
+  userPreSeasonFixtures: MatchFixture[];
+}
+
+function createMatchApplyBatchContext(state: GameWorldState): MatchApplyBatchContext {
+  const fixtures = [...(state.fixtures || [])];
+  const fixtureIndexById = new Map<string, number>();
+  for (let i = 0; i < fixtures.length; i++) {
+    const fx = fixtures[i];
+    if (fx?.id) fixtureIndexById.set(fx.id, i);
+  }
+  const processedMatchIds = [...(state.processedMatchIds || [])];
+  const processedMatchIdSet = new Set(processedMatchIds);
+  const players = { ...state.players };
+  const suspendedIdsByClub = new Map<string, Set<string>>();
+  for (const pid in players) {
+    const p = players[pid];
+    if (!p?.suspension) continue;
+    const hasScoped = p.suspension.competitionSuspensions
+      ? Object.values(p.suspension.competitionSuspensions).some(v => (v || 0) > 0)
+      : false;
+    if (p.suspension.isSuspended || (p.suspension.matchesRemaining || 0) > 0 || hasScoped) {
+      let set = suspendedIdsByClub.get(p.clubId);
+      if (!set) {
+        set = new Set<string>();
+        suspendedIdsByClub.set(p.clubId, set);
+      }
+      set.add(pid);
+    }
+  }
+
+  const processedBcIds = [...(state.processedBoardConfidenceMatchIds || [])];
+
+  return {
+    state,
+    fixtures,
+    fixtureIndexById,
+    processedMatchIdSet,
+    processedMatchIds,
+    players,
+    suspendedIdsByClub,
+    news: [...(state.news || [])],
+    clubTitlesHistory: { ...(state.clubTitlesHistory || {}) },
+    tournaments: state.tournaments ? { ...state.tournaments } : undefined,
+    manager: { ...state.manager },
+    boardConfidence: state.boardConfidence,
+    fanApproval: state.fanApproval,
+    consecutiveLosses: state.consecutiveLosses,
+    consecutiveWinless: state.consecutiveWinless || 0,
+    boardConfidenceStage: state.boardConfidenceStage || getBoardConfidenceStage(state.boardConfidence, state.isSacked),
+    auditLog: [...(state.boardConfidenceAuditLog || [])],
+    processedBcIds,
+    processedBcSet: new Set(processedBcIds),
+    isSacked: state.isSacked,
+    touchedLeague: false,
+    touchedUefa: false,
+    touchedDomesticCup: false,
+    touchedPreSeason: false,
+    userPreSeasonFixtures: []
+  };
+}
+
+function applyMatchResultWithContext(
+  ctx: MatchApplyBatchContext,
+  fixture: MatchFixture,
+  updatedPlayers?: Record<string, Player>
+): void {
+  if (!fixture || !fixture.id) return;
+  if (ctx.processedMatchIdSet.has(fixture.id)) return;
+  if (!ctx.state.clubs?.[fixture.homeClubId] || !ctx.state.clubs?.[fixture.awayClubId]) {
+    ctx.processedMatchIdSet.add(fixture.id);
+    ctx.processedMatchIds.push(fixture.id);
+    return;
+  }
+
+  const homeScore = fixture.homeScore ?? 0;
+  const awayScore = fixture.awayScore ?? 0;
+  const existingIdx = ctx.fixtureIndexById.get(fixture.id);
+  const existingFixture = existingIdx !== undefined ? ctx.fixtures[existingIdx] : undefined;
+
+  if (
+    existingFixture &&
+    existingFixture.status === 'finished' &&
+    existingFixture.isResultApplied &&
+    existingFixture.homeScore === homeScore &&
+    existingFixture.awayScore === awayScore
+  ) {
+    ctx.processedMatchIdSet.add(fixture.id);
+    ctx.processedMatchIds.push(fixture.id);
+    return;
+  }
+
+  ctx.processedMatchIdSet.add(fixture.id);
+  ctx.processedMatchIds.push(fixture.id);
+
+  const outcome = determineMatchOutcome({
+    homeClubId: fixture.homeClubId,
+    awayClubId: fixture.awayClubId,
+    homeScore,
+    awayScore,
+    penaltyShootout: fixture.penaltyShootout
+  });
+
+  const isUserMatch = Boolean(
+    fixture.isUserMatch ||
+    (ctx.state.userClubId && (fixture.homeClubId === ctx.state.userClubId || fixture.awayClubId === ctx.state.userClubId))
+  );
+
+  const rawFinalFixture: MatchFixture = {
+    ...fixture,
+    status: 'finished',
+    homeScore,
+    awayScore,
+    winnerClubId: outcome.winnerClubId,
+    resultType: outcome.resultType,
+    isResultApplied: true
+  };
+  const finalFixture = compactFinishedFixture(rawFinalFixture, isUserMatch, false);
+
+  if (existingIdx !== undefined) {
+    ctx.fixtures[existingIdx] = finalFixture;
+  } else {
+    ctx.fixtureIndexById.set(finalFixture.id, ctx.fixtures.length);
+    ctx.fixtures.push(finalFixture);
+  }
+
+  if (STANDINGS_LEAGUES.includes(finalFixture.competition as LeagueKey)) {
+    ctx.touchedLeague = true;
+  }
+
+  const isPreseasonMatch = finalFixture.competition === 'pre-season' || finalFixture.competitionType === 'preseason';
+  const isNationalMatch = Boolean(finalFixture.isNationalTeamMatch || finalFixture.competitionType === 'international');
+
+  if (updatedPlayers) {
+    for (const pid in updatedPlayers) {
+      const pObj = updatedPlayers[pid];
+      if (!pObj) continue;
+      ctx.players[pid] = pObj;
+      if (pObj.suspension?.isSuspended || (pObj.suspension?.matchesRemaining || 0) > 0) {
+        let set = ctx.suspendedIdsByClub.get(pObj.clubId);
+        if (!set) {
+          set = new Set<string>();
+          ctx.suspendedIdsByClub.set(pObj.clubId, set);
+        }
+        set.add(pid);
+      }
+    }
+  }
+
+  if (finalFixture.events && !isNationalMatch) {
+    for (const e of finalFixture.events) {
+      if (e.playerId && ctx.players[e.playerId]) {
+        const pObj = { ...ctx.players[e.playerId] };
+        if (isPreseasonMatch) {
+          pObj.preseasonStats = pObj.preseasonStats
+            ? { ...pObj.preseasonStats }
+            : { appearances: 0, starts: 0, minutes: 0, goals: 0, assists: 0, cleanSheets: 0, yellowCards: 0, redCards: 0, avgRating: 0, saves: 0, goalsConceded: 0 };
+          if (e.type === 'yellow_card') pObj.preseasonStats.yellowCards += 1;
+          else if (e.type === 'red_card' || e.type === 'second_yellow') pObj.preseasonStats.redCards += 1;
+        } else {
+          pObj.stats = { ...pObj.stats };
+          if (e.type === 'yellow_card') pObj.stats.yellowCards += 1;
+          else if (e.type === 'red_card' || e.type === 'second_yellow') pObj.stats.redCards += 1;
+        }
+        ctx.players[e.playerId] = pObj;
+      }
+    }
+  }
+
+  if (!isPreseasonMatch && !isNationalMatch) {
+    const newlyCardedPlayerIds = new Set(
+      (finalFixture.events || [])
+        .filter(e => e.type === 'red_card' || e.type === 'second_yellow')
+        .map(e => e.playerId)
+    );
+    const matchCategory = getCompetitionCategory(finalFixture.competition);
+    for (const teamId of [finalFixture.homeClubId, finalFixture.awayClubId]) {
+      const suspIds = ctx.suspendedIdsByClub.get(teamId);
+      if (!suspIds || suspIds.size === 0) continue;
+      for (const pid of Array.from(suspIds)) {
+        const origPlayer = ctx.players[pid];
+        if (!origPlayer || origPlayer.clubId !== teamId || !origPlayer.suspension || newlyCardedPlayerIds.has(pid)) continue;
+        const processedIds = origPlayer.suspension.processedMatchIds || [];
+        if (processedIds.includes(finalFixture.id)) continue;
+
+        const susp = {
+          ...origPlayer.suspension,
+          competitionSuspensions: origPlayer.suspension.competitionSuspensions
+            ? { ...origPlayer.suspension.competitionSuspensions }
+            : undefined,
+          processedMatchIds: [...processedIds],
+        };
+
+        let servedThisMatch = false;
+        if (susp.competitionSuspensions && susp.competitionSuspensions[matchCategory] !== undefined) {
+          const curScoped = susp.competitionSuspensions[matchCategory] || 0;
+          if (curScoped > 0) {
+            susp.competitionSuspensions[matchCategory] = Math.max(0, curScoped - 1);
+            servedThisMatch = true;
+          }
+        } else if (susp.isSuspended && (!susp.competitionCategory || susp.competitionCategory === matchCategory)) {
+          if (susp.matchesRemaining > 0) {
+            susp.matchesRemaining = Math.max(0, susp.matchesRemaining - 1);
+            servedThisMatch = true;
+          }
+        }
+
+        if (servedThisMatch) {
+          susp.processedMatchIds.push(finalFixture.id);
+          if (susp.processedMatchIds.length > 40) {
+            susp.processedMatchIds = susp.processedMatchIds.slice(-40);
+          }
+          if (susp.competitionSuspensions) {
+            const activeCats = Object.entries(susp.competitionSuspensions).filter(
+              ([cat, rem]) => cat !== 'preseason' && (rem || 0) > 0,
+            );
+            if (activeCats.length > 0) {
+              susp.matchesRemaining = Math.max(...activeCats.map(([, rem]) => rem || 0));
+              susp.competitionCategory = activeCats[0][0] as CompetitionCategory;
+              susp.isSuspended = true;
+            } else {
+              susp.matchesRemaining = 0;
+              susp.isSuspended = false;
+              susp.reason = undefined;
+              susp.competitionCategory = undefined;
+              suspIds.delete(pid);
+            }
+          } else if (susp.matchesRemaining <= 0) {
+            susp.matchesRemaining = 0;
+            susp.isSuspended = false;
+            susp.reason = undefined;
+            susp.competitionCategory = undefined;
+            suspIds.delete(pid);
+          }
+
+          const updatedP: Player = { ...origPlayer, suspension: susp };
+          if (!susp.isSuspended && updatedP.squadStatus === 'OUT_OF_SQUAD') {
+            updatedP.squadStatus = 'RESERVE';
+          }
+          ctx.players[pid] = updatedP;
+        }
+      }
+    }
+  }
+
+  const isEuroComp = ['ucl', 'uel', 'uecl'].includes(finalFixture.competition);
+  const isKnockout =
+    isEuroComp ||
+    finalFixture.competition.includes('cup') ||
+    ['copa-del-rey', 'coppa-italia', 'dfb-pokal', 'coupe-de-france'].includes(finalFixture.competition);
+  if (isEuroComp) ctx.touchedUefa = true;
+  else if (isKnockout) ctx.touchedDomesticCup = true;
+  if (finalFixture.competition === 'pre-season') {
+    ctx.touchedPreSeason = true;
+    if (finalFixture.isUserMatch) ctx.userPreSeasonFixtures.push(finalFixture);
+  }
+
+  const isLeg1Fixture = finalFixture.leg === 1 || finalFixture.round?.includes('Leg 1') || finalFixture.round?.includes('第1戦');
+  const getBaseRoundKey = (roundStr?: string) =>
+    (roundStr || '').replace(/\s*Leg\s*[12]/i, '').replace(/\s*第[12]戦/g, '').trim();
+
+  if (isLeg1Fixture) {
+    const baseRound = getBaseRoundKey(finalFixture.round);
+    let leg2Idx = ctx.fixtures.findIndex(f =>
+      f.competition === finalFixture.competition &&
+      (!f.seasonId || !finalFixture.seasonId || f.seasonId === finalFixture.seasonId) &&
+      (!baseRound || getBaseRoundKey(f.round) === baseRound) &&
+      (f.leg === 2 || f.round?.includes('Leg 2') || f.round?.includes('第2戦')) &&
+      f.homeClubId === finalFixture.awayClubId && f.awayClubId === finalFixture.homeClubId
+    );
+    if (leg2Idx === -1) {
+      const leg1MatchIndex = finalFixture.id.match(/_m(\d+)_/)?.[1];
+      leg2Idx = ctx.fixtures.findIndex(f =>
+        f.competition === finalFixture.competition &&
+        (!f.seasonId || !finalFixture.seasonId || f.seasonId === finalFixture.seasonId) &&
+        (!baseRound || getBaseRoundKey(f.round) === baseRound) &&
+        (f.leg === 2 || f.round?.includes('Leg 2') || f.round?.includes('第2戦')) &&
+        (!leg1MatchIndex || f.id.includes(`_m${leg1MatchIndex}_`)) &&
+        (!f.homeClubId || f.homeClubId === 'tbd' || f.homeClubId === finalFixture.awayClubId)
+      );
+      if (leg2Idx !== -1) {
+        ctx.fixtures[leg2Idx] = {
+          ...ctx.fixtures[leg2Idx],
+          homeClubId: finalFixture.awayClubId,
+          awayClubId: finalFixture.homeClubId,
+          leg: 2,
+          isUserMatch: Boolean(
+            ctx.state.userClubId &&
+            (finalFixture.awayClubId === ctx.state.userClubId || finalFixture.homeClubId === ctx.state.userClubId)
+          )
+        };
+      }
+    }
+    if (leg2Idx !== -1) {
+      ctx.fixtures[leg2Idx] = {
+        ...ctx.fixtures[leg2Idx],
+        leg1Score: { homeScore: finalFixture.homeScore ?? 0, awayScore: finalFixture.awayScore ?? 0 }
+      };
+    }
+    if (isUserMatch) {
+      ctx.news.unshift({
+        id: `news_leg1_${Date.now()}_${finalFixture.id}`,
+        date: finalFixture.date || ctx.state.currentDate,
+        headline: `【第1戦終了】${finalFixture.competitionName} ${finalFixture.homeScore} - ${finalFixture.awayScore} で決着`,
+        body: `${finalFixture.competitionName}の第1戦は${finalFixture.homeScore}-${finalFixture.awayScore}のスコアで終了。勝負の行方はホーム＆アウェーの第2戦へ持ち越されました。`,
+        category: 'tournament',
+        relatedClubId: finalFixture.homeClubId,
+        importance: 'medium'
+      });
+    }
+  } else if (isKnockout && finalFixture.homeScore !== undefined && finalFixture.awayScore !== undefined) {
+    let winnerId: string;
+    let loserId: string;
+    const deterministicTieWinner = (aId: string, bId: string) => {
+      const repA = ctx.state.clubs[aId]?.reputation || 60;
+      const repB = ctx.state.clubs[bId]?.reputation || 60;
+      if (repA !== repB) return repA > repB ? aId : bId;
+      return `${aId}_${finalFixture.id}`.length % 2 === 0 ? aId : bId;
+    };
+
+    if (finalFixture.leg === 2 || finalFixture.round?.includes('Leg 2') || finalFixture.round?.includes('第2戦')) {
+      const homeLeg1 = finalFixture.leg1Score ? (finalFixture.leg1Score.awayScore ?? finalFixture.leg1Score.away ?? 0) : 0;
+      const awayLeg1 = finalFixture.leg1Score ? (finalFixture.leg1Score.homeScore ?? finalFixture.leg1Score.home ?? 0) : 0;
+      const totalHome = homeLeg1 + finalFixture.homeScore;
+      const totalAway = awayLeg1 + finalFixture.awayScore;
+      finalFixture.aggregateScore = { homeScore: totalHome, awayScore: totalAway };
+      if (finalFixture.penaltyShootout) {
+        winnerId = finalFixture.penaltyShootout.winnerClubId || (finalFixture.penaltyShootout.homeScore > finalFixture.penaltyShootout.awayScore ? finalFixture.homeClubId : finalFixture.awayClubId);
+      } else if (totalHome > totalAway) {
+        winnerId = finalFixture.homeClubId;
+      } else if (totalAway > totalHome) {
+        winnerId = finalFixture.awayClubId;
+      } else {
+        winnerId = deterministicTieWinner(finalFixture.homeClubId, finalFixture.awayClubId);
+      }
+      loserId = winnerId === finalFixture.homeClubId ? finalFixture.awayClubId : finalFixture.homeClubId;
+    } else {
+      if (finalFixture.homeScore > finalFixture.awayScore) {
+        winnerId = finalFixture.homeClubId;
+        loserId = finalFixture.awayClubId;
+      } else if (finalFixture.awayScore > finalFixture.homeScore) {
+        winnerId = finalFixture.awayClubId;
+        loserId = finalFixture.homeClubId;
+      } else if (finalFixture.penaltyShootout) {
+        winnerId = finalFixture.penaltyShootout.winnerClubId || (finalFixture.penaltyShootout.homeScore > finalFixture.penaltyShootout.awayScore ? finalFixture.homeClubId : finalFixture.awayClubId);
+        loserId = winnerId === finalFixture.homeClubId ? finalFixture.awayClubId : finalFixture.homeClubId;
+      } else {
+        winnerId = deterministicTieWinner(finalFixture.homeClubId, finalFixture.awayClubId);
+        loserId = winnerId === finalFixture.homeClubId ? finalFixture.awayClubId : finalFixture.homeClubId;
+      }
+    }
+
+    const winnerClub = ctx.state.clubs[winnerId];
+    const loserClub = ctx.state.clubs[loserId];
+    const roundLower = (finalFixture.round || '').toLowerCase();
+    const compLower = (finalFixture.competitionName || '').toLowerCase();
+    const isSemiOrQuarter = roundLower.includes('semi') ||
+                           roundLower.includes('quarter') ||
+                           roundLower.includes('play-off') ||
+                           roundLower.includes('playoff') ||
+                           finalFixture.round?.includes('準') ||
+                           finalFixture.round?.includes('プレーオフ') ||
+                           compLower.includes('準') ||
+                           compLower.includes('プレーオフ');
+
+    const isFinal = !isSemiOrQuarter && Boolean(
+      finalFixture.isFinal ||
+      roundLower === 'final' ||
+      finalFixture.round === '決勝' ||
+      (finalFixture.competitionName && finalFixture.competitionName.endsWith('決勝') && !finalFixture.competitionName.includes('準'))
+    );
+    const isUserInvolved = winnerId === ctx.state.userClubId || loserId === ctx.state.userClubId;
+    const isWinnerUser = winnerId === ctx.state.userClubId;
+
+    if (isFinal) {
+      const seasonYear = parseInt(ctx.state.season?.split('/')[0], 10) || 2026;
+      const winnerTitles = ctx.clubTitlesHistory[winnerId] ? [...ctx.clubTitlesHistory[winnerId]] : [];
+      winnerTitles.push({
+        year: seasonYear,
+        competitionName: finalFixture.competitionName,
+        category: getCompetitionCategory(finalFixture.competition)
+      });
+      ctx.clubTitlesHistory[winnerId] = winnerTitles;
+
+      if (ctx.tournaments && (ctx.tournaments as any)[finalFixture.competition]) {
+        (ctx.tournaments as any)[finalFixture.competition] = {
+          ...(ctx.tournaments as any)[finalFixture.competition],
+          championClubId: winnerId,
+          status: 'completed'
+        };
+      }
+
+      if (isWinnerUser) {
+        ctx.manager.careerTrophies = (ctx.manager.careerTrophies || 0) + 1;
+      }
+
+      ctx.news.unshift({
+        id: `news_champ_${Date.now()}_${finalFixture.id}`,
+        date: finalFixture.date || ctx.state.currentDate,
+        headline: isWinnerUser
+          ? `【歓喜の戴冠・タイトル獲得！】${winnerClub?.name}、${finalFixture.competitionName}制覇を達成！`
+          : `【大会制覇！】${winnerClub?.name}が${loserClub?.name}を破り、${finalFixture.competitionName}優勝！`,
+        body: `栄光のカップ戦決勝。激戦の末に${winnerClub?.name}が${loserClub?.name}を下し、見事に${finalFixture.competitionName}のトロフィーを掲げました！${winnerClub?.name}のサポーターは街中で歴史的戴冠を祝い、選手たちの勇敢な戦いぶりに惜しみない称賛が送られています。`,
+        category: 'tournament',
+        relatedClubId: winnerId,
+        importance: 'high'
+      });
+    } else {
+      let nextRoundFixture: MatchFixture | undefined;
+      const matchIdParts = finalFixture.id.match(/^fix_([a-z0-9_-]+)_r(\d+)_m(\d+)_(\d+)$/);
+      if (matchIdParts) {
+        const [, cupKey, rStr, mStr, yearStr] = matchIdParts;
+        const nextR = parseInt(rStr, 10) + 1;
+        const nextM = Math.floor(parseInt(mStr, 10) / 2);
+        const targetId = `fix_${cupKey}_r${nextR}_m${nextM}_${yearStr}`;
+        const nextIdx = ctx.fixtureIndexById.get(targetId);
+        if (nextIdx !== undefined) {
+          const isHomeSlot = parseInt(mStr, 10) % 2 === 0;
+          const updatedNext: MatchFixture = {
+            ...ctx.fixtures[nextIdx],
+            homeClubId: isHomeSlot ? winnerId : ctx.fixtures[nextIdx].homeClubId,
+            awayClubId: !isHomeSlot ? winnerId : ctx.fixtures[nextIdx].awayClubId
+          };
+          updatedNext.isUserMatch = Boolean(
+            ctx.state.userClubId && (updatedNext.homeClubId === ctx.state.userClubId || updatedNext.awayClubId === ctx.state.userClubId)
+          );
+          ctx.fixtures[nextIdx] = updatedNext;
+          nextRoundFixture = updatedNext;
+        }
+      }
+
+      if (!nextRoundFixture && !isEuroComp) {
+        const nextIdx = ctx.fixtures.findIndex(f =>
+          f.competition === finalFixture.competition &&
+          (!f.seasonId || !finalFixture.seasonId || f.seasonId === finalFixture.seasonId) &&
+          f.status === 'upcoming' &&
+          f.date > finalFixture.date &&
+          (!f.homeClubId || !f.awayClubId || f.homeClubId === 'tbd' || f.awayClubId === 'tbd')
+        );
+        if (nextIdx !== -1) {
+          const curNext = ctx.fixtures[nextIdx];
+          const updatedNext: MatchFixture = {
+            ...curNext,
+            homeClubId: (!curNext.homeClubId || curNext.homeClubId === 'tbd') ? winnerId : curNext.homeClubId,
+            awayClubId: (curNext.homeClubId && curNext.homeClubId !== 'tbd' && (!curNext.awayClubId || curNext.awayClubId === 'tbd')) ? winnerId : curNext.awayClubId
+          };
+          updatedNext.isUserMatch = Boolean(
+            ctx.state.userClubId && (updatedNext.homeClubId === ctx.state.userClubId || updatedNext.awayClubId === ctx.state.userClubId)
+          );
+          ctx.fixtures[nextIdx] = updatedNext;
+          nextRoundFixture = updatedNext;
+        }
+      }
+
+      if (isUserInvolved) {
+        ctx.news.unshift({
+          id: `news_cup_${Date.now()}_${finalFixture.id}`,
+          date: finalFixture.date || ctx.state.currentDate,
+          headline: isWinnerUser
+            ? `【カップ戦勝利】${winnerClub?.name || 'チーム'}が${loserClub?.name || '対戦相手'}を撃破し次ラウンド進出決定！`
+            : `【カップ戦敗退】${loserClub?.name || 'チーム'}、${winnerClub?.name || '相手'}に惜敗しトーナメント敗退決定`,
+          body: `${finalFixture.competitionName}の熱戦。${winnerClub?.name || '勝者'}が${loserClub?.name || '敗者'}との激闘を制し、見事次のトーナメントラウンドへの切符を掴み取りました。`,
+          category: 'tournament',
+          relatedClubId: winnerId,
+          importance: 'high'
+        });
+      }
+    }
+  }
+
+  if (isUserMatch && finalFixture.homeScore !== undefined && finalFixture.awayScore !== undefined) {
+    const isUserHome = finalFixture.homeClubId === ctx.state.userClubId;
+    const userScore = isUserHome ? finalFixture.homeScore : finalFixture.awayScore;
+    const oppScore = isUserHome ? finalFixture.awayScore : finalFixture.homeScore;
+    if (!ctx.processedBcSet.has(finalFixture.id)) {
+      const evalInputState: GameWorldState = {
+        ...ctx.state,
+        fixtures: ctx.fixtures,
+        boardConfidence: ctx.boardConfidence,
+        fanApproval: ctx.fanApproval,
+        consecutiveLosses: ctx.consecutiveLosses,
+        consecutiveWinless: ctx.consecutiveWinless,
+        boardConfidenceStage: ctx.boardConfidenceStage,
+        isSacked: ctx.isSacked,
+        manager: ctx.manager
+      };
+      const evalResult = evaluateMatchBoardConfidence(evalInputState, finalFixture, userScore, oppScore);
+      ctx.boardConfidence = evalResult.newConfidence;
+      ctx.fanApproval = evalResult.newFanApproval;
+      ctx.consecutiveLosses = evalResult.newConsecutiveLosses;
+      ctx.consecutiveWinless = evalResult.newConsecutiveWinless;
+      ctx.boardConfidenceStage = evalResult.stage;
+
+      if (evalResult.auditEntry) {
+        ctx.auditLog.unshift(evalResult.auditEntry);
+        if (ctx.auditLog.length > 50) ctx.auditLog.pop();
+      }
+      ctx.processedBcSet.add(finalFixture.id);
+      ctx.processedBcIds.push(finalFixture.id);
+
+      if (evalResult.sackTriggered) ctx.isSacked = true;
+      if (evalResult.newsItem) ctx.news.unshift(evalResult.newsItem);
+
+      ctx.manager.matchesManaged += 1;
+      if (userScore > oppScore) {
+        ctx.manager.wins += 1;
+        ctx.manager.reputation = Math.min(99, ctx.manager.reputation + 1);
+      } else if (userScore === oppScore) {
+        ctx.manager.draws += 1;
+      } else {
+        ctx.manager.losses += 1;
+      }
+    }
+  }
+}
+
+function commitMatchApplyBatchContext(ctx: MatchApplyBatchContext): {
+  state: GameWorldState;
+  touchedLeague: boolean;
+  touchedUefa: boolean;
+  touchedDomesticCup: boolean;
+  touchedPreSeason: boolean;
+} {
+  const trimmedProcessedIds = ctx.processedMatchIds.length >= 4000
+    ? ctx.processedMatchIds.slice(-3500)
+    : ctx.processedMatchIds;
+
+  let nextState: GameWorldState = {
+    ...ctx.state,
+    processedMatchIds: trimmedProcessedIds,
+    fixtures: ctx.fixtures,
+    players: ctx.players,
+    news: ctx.news.length > 150 ? ctx.news.slice(0, 150) : ctx.news,
+    clubTitlesHistory: ctx.clubTitlesHistory,
+    ...(ctx.tournaments ? { tournaments: ctx.tournaments } : {}),
+    boardConfidence: ctx.boardConfidence,
+    fanApproval: ctx.fanApproval,
+    consecutiveLosses: ctx.consecutiveLosses,
+    consecutiveWinless: ctx.consecutiveWinless,
+    boardConfidenceStage: ctx.boardConfidenceStage,
+    boardConfidenceAuditLog: ctx.auditLog,
+    processedBoardConfidenceMatchIds: ctx.processedBcIds,
+    isSacked: ctx.isSacked,
+    manager: ctx.manager
+  };
+
+  if (ctx.touchedUefa) {
+    populateEuropeanKnockoutFixtures(nextState);
+    advanceEuropeanKnockoutBrackets(nextState);
+  }
+  if (ctx.touchedDomesticCup) {
+    advanceDomesticCupBrackets(nextState);
+  }
+  if (ctx.touchedPreSeason) {
+    for (const psFix of ctx.userPreSeasonFixtures) {
+      nextState = processPreSeasonMatchRewards(nextState, psFix).updatedState;
+    }
+    nextState = advancePreSeasonTournamentState(nextState);
+  }
+
+  return {
+    state: nextState,
+    touchedLeague: ctx.touchedLeague,
+    touchedUefa: ctx.touchedUefa,
+    touchedDomesticCup: ctx.touchedDomesticCup,
+    touchedPreSeason: ctx.touchedPreSeason
+  };
+}
+
+function runBatchFixtures(
+  state: GameWorldState,
+  fixturesToRun: MatchFixture[],
+  fatigueRateMultiplier: number,
+  options?: { allowUserTactics?: boolean; userAutoSub?: boolean }
+): { state: GameWorldState; simulatedUserFixtures: MatchFixture[]; touchedLeague: boolean } {
+  if (fixturesToRun.length === 0) {
+    return { state, simulatedUserFixtures: [], touchedLeague: false };
+  }
+  const ctx = createMatchApplyBatchContext(state);
+  const simulatedUserFixtures: MatchFixture[] = [];
+
+  for (const f of fixturesToRun) {
+    const homeClub = ctx.state.clubs[f.homeClubId];
+    const awayClub = ctx.state.clubs[f.awayClubId];
+    if (!homeClub || !awayClub) continue;
+
+    const isUserHome = Boolean(options?.allowUserTactics && f.homeClubId === ctx.state.userClubId);
+    const isUserAway = Boolean(options?.allowUserTactics && f.awayClubId === ctx.state.userClubId);
+    const homeTac = isUserHome ? ctx.state.tactics : getDefaultTacticsForClub(homeClub, ctx.players);
+    const awayTac = isUserAway ? ctx.state.tactics : getDefaultTacticsForClub(awayClub, ctx.players);
+    const isUserSide = isUserHome || isUserAway;
+    const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, ctx.players, undefined, {
+      fatigueRateMultiplier,
+      returnDeltaPlayersOnly: true,
+      skipAutoSubsForClubId: isUserSide && options?.userAutoSub === false ? (ctx.state.userClubId || undefined) : undefined
+    });
+    applyMatchResultWithContext(ctx, simRes.fixture, simRes.updatedPlayers);
+    if (isUserSide) {
+      simulatedUserFixtures.push(simRes.fixture);
+    }
+  }
+
+  const committed = commitMatchApplyBatchContext(ctx);
+  return {
+    state: committed.state,
+    simulatedUserFixtures,
+    touchedLeague: committed.touchedLeague
+  };
+}
+
 // -------------------------------------------------------------
 // 【9. MATCH_RESULT 大会・順位表・選手個人成績への確実な反映】
 // -------------------------------------------------------------
@@ -366,11 +1089,11 @@ export function applyMatchResultToWorld(
     // Copy updated real players ONLY (never leak transient nt_ai_* players into state.players)
     const nextPlayers = { ...state.players };
     if (updatedPlayers) {
-      Object.entries(updatedPlayers).forEach(([pid, pObj]) => {
+      for (const pid in updatedPlayers) {
         if (nextPlayers[pid] && !pid.startsWith('nt_ai_')) {
-          nextPlayers[pid] = pObj;
+          nextPlayers[pid] = updatedPlayers[pid];
         }
-      });
+      }
     }
 
     const hCode = finalFixture.homeNationCode || finalFixture.homeClubId.replace(/^nt_/, '');
@@ -563,7 +1286,12 @@ export function applyMatchResultToWorld(
     penaltyShootout: fixture.penaltyShootout
   });
 
-  const finalFixture: MatchFixture = {
+  const isUserMatch = Boolean(
+    fixture.isUserMatch ||
+    (state.userClubId && (fixture.homeClubId === state.userClubId || fixture.awayClubId === state.userClubId))
+  );
+
+  const rawFinalFixture: MatchFixture = {
     ...fixture,
     status: 'finished',
     homeScore,
@@ -572,6 +1300,7 @@ export function applyMatchResultToWorld(
     resultType: outcome.resultType,
     isResultApplied: true
   };
+  const finalFixture = compactFinishedFixture(rawFinalFixture, isUserMatch, false);
 
   const fixtures = [...state.fixtures];
   const idx = fixtures.findIndex(f => f.id === fixture.id);
@@ -591,7 +1320,7 @@ export function applyMatchResultToWorld(
 
   // 3. Update player season stats from events (Requirement 2: プレシーズン・代表個人成績混入防止)
   const isPreseasonMatch = finalFixture.competition === 'pre-season' || finalFixture.competitionType === 'preseason';
-  const players = { ...(updatedPlayers || state.players) };
+  const players = updatedPlayers ? { ...state.players, ...updatedPlayers } : { ...state.players };
   if (finalFixture.events && !isNationalMatch) {
     finalFixture.events.forEach(e => {
       if (e.playerId && players[e.playerId]) {
@@ -625,14 +1354,17 @@ export function applyMatchResultToWorld(
         .filter(e => e.type === 'red_card' || e.type === 'second_yellow')
         .map(e => e.playerId)
     );
-    const participatingTeamIds = [finalFixture.homeClubId, finalFixture.awayClubId];
+    const homeId = finalFixture.homeClubId;
+    const awayId = finalFixture.awayClubId;
     const matchCategory = getCompetitionCategory(finalFixture.competition);
 
-    Object.entries(players).forEach(([pid, origPlayer]) => {
-      if (!origPlayer || !participatingTeamIds.includes(origPlayer.clubId)) return;
-      if (!origPlayer.suspension || newlyCardedPlayerIds.has(pid)) return;
+    for (const pid in players) {
+      const origPlayer = players[pid];
+      if (!origPlayer || (origPlayer.clubId !== homeId && origPlayer.clubId !== awayId)) continue;
+      if (!origPlayer.suspension || newlyCardedPlayerIds.has(pid)) continue;
+      if (!origPlayer.suspension.isSuspended && (origPlayer.suspension.matchesRemaining || 0) <= 0 && !origPlayer.suspension.competitionSuspensions) continue;
       const processedIds = origPlayer.suspension.processedMatchIds || [];
-      if (processedIds.includes(finalFixture.id)) return;
+      if (processedIds.includes(finalFixture.id)) continue;
 
       const susp = {
         ...origPlayer.suspension,
@@ -696,7 +1428,7 @@ export function applyMatchResultToWorld(
         }
         players[pid] = updatedP;
       }
-    });
+    }
   }
 
   // 4. Knockout Cup Tournament Advancement & 2-Legged Ties (Requirement 1, 4, 8)
@@ -948,8 +1680,6 @@ export function applyMatchResultToWorld(
   let processedMatchIds = [...(state.processedBoardConfidenceMatchIds || [])];
   let boardConfidenceStage = state.boardConfidenceStage || getBoardConfidenceStage(state.boardConfidence, state.isSacked);
 
-  const isUserMatch = Boolean(finalFixture.isUserMatch || (state.userClubId && (finalFixture.homeClubId === state.userClubId || finalFixture.awayClubId === state.userClubId)));
-
   if (isUserMatch && finalFixture.homeScore !== undefined && finalFixture.awayScore !== undefined) {
     const isUserHome = finalFixture.homeClubId === state.userClubId;
     const userScore = isUserHome ? finalFixture.homeScore : finalFixture.awayScore;
@@ -1105,10 +1835,33 @@ export function advanceOneDay(
   let injuryNews: NewsItem | null = null;
   const recoveryNewsList: NewsItem[] = [];
   const retirementNewsList: NewsItem[] = [];
-  const todayFixtures = state.fixtures.filter(f => f.date === nextDate);
+  const todayClubIds = new Set<string>();
+  for (const f of state.fixtures) {
+    if (f.date === nextDate) {
+      if (f.homeClubId) todayClubIds.add(f.homeClubId);
+      if (f.awayClubId) todayClubIds.add(f.awayClubId);
+    }
+  }
 
-  // Exact Birthday & Age Recalculation (Requirement 9: 全選手が毎年確実に歳を取る)
-  Object.values(updatedPlayers).forEach(p => {
+  const skillDeclineNotices: string[] = [];
+  const nextMonthNum = (nextDate.charCodeAt(5) - 48) * 10 + (nextDate.charCodeAt(6) - 48);
+  const isFirstOfMonth = nextDate.endsWith('-01');
+  const isRetAnnMonth = nextMonthNum === 12 || (nextMonthNum >= 1 && nextMonthNum <= 4);
+  const seasonEndYear = (parseInt(state.season?.split('/')[0], 10) || 2026) + 1;
+  const diffSettings = state.difficultySettings || DEFAULT_DIFFICULTY_SETTINGS;
+  const injuryRateMod = diffSettings.injuryFrequency === 'low' ? 0.35 : diffSettings.injuryFrequency === 'high' ? 1.4 : 0.70;
+  const growthRateMod = diffSettings.playerGrowthRate === 'slow' ? 0.01 : diffSettings.playerGrowthRate === 'fast' ? 0.045 : 0.02;
+  const userClubId = state.userClubId;
+  const loanReturnNews: NewsItem[] = [];
+  const userLoanReturnEvents: Array<{ player: Player; isReturnToUser: boolean; otherClub: Club }> = [];
+  const conditions: Player['condition'][] = ['pink', 'red', 'yellow', 'cyan', 'purple'];
+  const conditionWeights = [0.15, 0.35, 0.35, 0.10, 0.05];
+
+  // Single pass: exact age, fatigue recovery, condition, injury lifecycle, growth/decline/retirement, valuation, and loan expiry
+  for (const pid in updatedPlayers) {
+    const p = updatedPlayers[pid];
+    if (!p) continue;
+
     if (!p.birthDate) {
       const bMonth = ((p.shirtNumber * 5 + p.name.length) % 12) + 1;
       const bDay = ((p.shirtNumber * 7 + p.name.length * 3) % 28) + 1;
@@ -1118,20 +1871,10 @@ export function advanceOneDay(
     if (p.age !== exactAge) {
       p.age = exactAge;
     }
-  });
 
-  const skillDeclineNotices: string[] = [];
+    const hasMatchToday = todayClubIds.has(p.clubId);
 
-  // Re-run OVR growth, decline, skill aging & valuation
-  Object.values(updatedPlayers).forEach(p => {
-    // Dynamic age calculation based on birthDate and current in-game date (Requirement 5)
-    if (p.birthDate) {
-      p.age = calculateAge(p.birthDate, nextDate);
-    }
-
-    // Individualized multi-day fatigue recovery based on stamina, physical, age, rest days, congestion, trainingFocus & career recovery setting
     if (p.fatigue > 0) {
-      const hasMatchToday = todayFixtures.some(f => f.homeClubId === p.clubId || f.awayClubId === p.clubId);
       const restFactor = calculateDailyFatigueRecovery(p, {
         hasMatchToday,
         trainingFocus: state.trainingFocus,
@@ -1144,14 +1887,11 @@ export function advanceOneDay(
     p.currentMatchStamina = Math.max(0, Math.min(100, Math.round(100 - p.fatigue)));
     p.recoveryState = deriveRecoveryStateLabel(p.fatigue);
 
-    // Condition subtle daily fluctuation
     if (Math.random() < 0.15) {
-      const conditions: Player['condition'][] = ['pink', 'red', 'yellow', 'cyan', 'purple'];
-      const weights = [0.15, 0.35, 0.35, 0.10, 0.05];
       const r = Math.random();
       let cum = 0;
       for (let i = 0; i < conditions.length; i++) {
-        cum += weights[i];
+        cum += conditionWeights[i];
         if (r <= cum) {
           p.condition = conditions[i];
           break;
@@ -1159,7 +1899,6 @@ export function advanceOneDay(
       }
     }
 
-    // --- Injury state maintenance & recovery check ---
     const isInjured = p.injuryStatus === 'INJURED' || p.injury?.isInjured;
     if (isInjured) {
       if (p.injuryDaysRemaining !== undefined && p.injuryDaysRemaining > 0) {
@@ -1169,7 +1908,6 @@ export function advanceOneDay(
         p.injury.recoveryDays -= 1;
       }
 
-      // Check if return date reached or recovery days completed
       const reachedReturnDate = (p.injuryReturnDate && nextDate >= p.injuryReturnDate) || (p.injury?.returnDate && nextDate >= p.injury.returnDate);
       const zeroDaysLeft = p.injuryDaysRemaining === 0 || (p.injury?.recoveryDays === 0 && !p.injuryReturnDate);
 
@@ -1184,7 +1922,7 @@ export function advanceOneDay(
           p.squadStatus = 'RESERVE';
         }
 
-        if (p.clubId === state.userClubId) {
+        if (p.clubId === userClubId) {
           dayEvents.push({
             date: nextDate,
             type: 'recovery',
@@ -1202,75 +1940,62 @@ export function advanceOneDay(
           category: 'injury',
           relatedClubId: p.clubId,
           relatedPlayerId: p.id,
-          importance: p.clubId === state.userClubId ? 'high' : 'medium'
+          importance: p.clubId === userClubId ? 'high' : 'medium'
         });
       } else {
-        // Strictly maintain INJURED state and prevent participation
         p.injuryStatus = 'INJURED';
         p.injury.isInjured = true;
         if (p.squadStatus === 'STARTING' || p.squadStatus === 'BENCH') {
           p.squadStatus = 'OUT_OF_SQUAD';
         }
       }
-    } else {
-      // Training injury check (Requirement 2: 試合日は試合シミュレーション側で判定し、二重加算を完全防止)
-      const hasMatchToday = todayFixtures.some(f => f.homeClubId === p.clubId || f.awayClubId === p.clubId);
-      if (!hasMatchToday) {
-        const diffSettings = state.difficultySettings || DEFAULT_DIFFICULTY_SETTINGS;
-        const injuryRateMod = diffSettings.injuryFrequency === 'low' ? 0.35 : diffSettings.injuryFrequency === 'high' ? 1.4 : 0.70;
-        const trainingRisk = calculatePlayerInjuryRisk(p, 30, '標準的', false, diffSettings.injuryFrequency) * 0.12 * injuryRateMod;
-        if (Math.random() < trainingRisk) {
-          const chosenInj = getRandomWeightedInjury();
-          const returnDate = addDays(nextDate, chosenInj.days);
-          p.injury = {
-            isInjured: true,
-            type: `${chosenInj.name} (練習中)`,
-            recoveryDays: chosenInj.days,
-            returnDate
-          };
-          p.injuryStatus = 'INJURED';
-          p.injuryStartDate = nextDate;
-          p.injuryReturnDate = returnDate;
-          p.injuryType = `${chosenInj.name} (練習中)`;
-          p.injuryDaysRemaining = chosenInj.days;
-          p.squadStatus = 'OUT_OF_SQUAD';
+    } else if (!hasMatchToday) {
+      const trainingRisk = calculatePlayerInjuryRisk(p, 30, '標準的', false, diffSettings.injuryFrequency) * 0.12 * injuryRateMod;
+      if (Math.random() < trainingRisk) {
+        const chosenInj = getRandomWeightedInjury();
+        const returnDate = addDays(nextDate, chosenInj.days);
+        p.injury = {
+          isInjured: true,
+          type: `${chosenInj.name} (練習中)`,
+          recoveryDays: chosenInj.days,
+          returnDate
+        };
+        p.injuryStatus = 'INJURED';
+        p.injuryStartDate = nextDate;
+        p.injuryReturnDate = returnDate;
+        p.injuryType = `${chosenInj.name} (練習中)`;
+        p.injuryDaysRemaining = chosenInj.days;
+        p.squadStatus = 'OUT_OF_SQUAD';
 
-          if (p.clubId === state.userClubId) {
-            dayEvents.push({
-              date: nextDate,
-              type: 'injury',
-              message: `${p.name}が練習中に負傷（全治約${chosenInj.days}日）`
-            });
-            if (!autoSimulateUserMatch) {
-              stoppedReason = `【緊急速報】${p.name}が練習中に負傷しました。(全治約${chosenInj.days}日・復帰予定: ${returnDate})`;
-            }
-            injuryNews = {
-              id: `news_inj_${Date.now()}_${p.id}`,
-              date: nextDate,
-              headline: `【負傷者情報】${state.clubs[state.userClubId]?.name}の${p.name}が練習中に負傷離脱`,
-              body: `チームに痛手。${p.name}が本日のトレーニング中に負傷。メディカルスタッフの初期診断によると全治約${chosenInj.days}日（復帰予定: ${returnDate}）の見込み。試合出場不可のためベンチ外へ移動しました。`,
-              category: 'injury',
-              relatedClubId: state.userClubId,
-              relatedPlayerId: p.id,
-              importance: 'high'
-            };
+        if (p.clubId === userClubId) {
+          dayEvents.push({
+            date: nextDate,
+            type: 'injury',
+            message: `${p.name}が練習中に負傷（全治約${chosenInj.days}日）`
+          });
+          if (!autoSimulateUserMatch) {
+            stoppedReason = `【緊急速報】${p.name}が練習中に負傷しました。(全治約${chosenInj.days}日・復帰予定: ${returnDate})`;
           }
+          injuryNews = {
+            id: `news_inj_${Date.now()}_${p.id}`,
+            date: nextDate,
+            headline: `【負傷者情報】${state.clubs[userClubId]?.name}の${p.name}が練習中に負傷離脱`,
+            body: `チームに痛手。${p.name}が本日のトレーニング中に負傷。メディカルスタッフの初期診断によると全治約${chosenInj.days}日（復帰予定: ${returnDate}）の見込み。試合出場不可のためベンチ外へ移動しました。`,
+            category: 'injury',
+            relatedClubId: userClubId,
+            relatedPlayerId: p.id,
+            importance: 'high'
+          };
         }
       }
     }
 
-    // Requirements 8, 9, 10: 全選手の適切な成長・POT予測値化・高齢衰退・引退表明
-    const diffSettings = state.difficultySettings || DEFAULT_DIFFICULTY_SETTINGS;
-    const growthRateMod = diffSettings.playerGrowthRate === 'slow' ? 0.01 : diffSettings.playerGrowthRate === 'fast' ? 0.045 : 0.02;
-
-    // A. Growth Processing (All players, especially active starters)
     let ovrChanged = false;
     let physicalDropped = false;
     if (p.age <= 28) {
       const isStarter = p.squadStatus === 'STARTING' || (p.stats && p.stats.starts >= 5);
       const starterBoost = isStarter ? 1.5 : 0.8;
-      // POT is an estimate, not a strict ceiling (Requirement 10: POTを超えて成長する選手も存在)
-      const canExceedPot = Math.random() < 0.15; // 15% chance to break through POT ceiling
+      const canExceedPot = Math.random() < 0.15;
       const ceiling = canExceedPot ? Math.min(99, p.potential + 4) : p.potential;
 
       if (p.ovr < ceiling && Math.random() < (growthRateMod * starterBoost)) {
@@ -1285,8 +2010,6 @@ export function advanceOneDay(
         ovrChanged = true;
       }
     } else if (p.age >= 34) {
-      // B. Aging Decline for 34+ players (Requirement 8)
-      // Gradual and realistic decline; active starters decline slower
       const isStarter = p.squadStatus === 'STARTING' || (p.stats && p.stats.starts >= 10);
       const declineChance = (p.age >= 37 ? 0.03 : 0.012) * (isStarter ? 0.6 : 1.2);
       if (Math.random() < declineChance && p.ovr > 58) {
@@ -1300,90 +2023,78 @@ export function advanceOneDay(
         const skillDec = processSkillDeclineCheck(p, nextDate, true);
         p.skills = skillDec.player.skills;
         p.skillHistory = skillDec.player.skillHistory;
-        if (skillDec.declineNoticeMessage && p.clubId === state.userClubId) {
+        if (skillDec.declineNoticeMessage && p.clubId === userClubId) {
           skillDeclineNotices.push(skillDec.declineNoticeMessage);
         }
       }
 
-      // C. Retirement Announcement (Requirement 8: 30代後半〜40代の引退表明)
-      if (p.age >= 35 && !p.retirementAnnounced && !p.isRetired) {
-        // Chance of announcing retirement between December and April
-        const currentMonth = parseInt(nextDate.split('-')[1], 10);
-        if ([12, 1, 2, 3, 4].includes(currentMonth) && Math.random() < (p.age >= 38 ? 0.05 : 0.015)) {
-          p.retirementAnnounced = true;
-          const seasonEndYear = parseInt(state.season?.split('/')[0], 10) + 1 || 2027;
-          p.retirementDate = `${seasonEndYear}-06-30`;
-          p.retirementReason = p.age >= 38 ? '年齢による体力の限界とキャリアの節目' : '新世代へのバトンタッチと指導者への転身';
+      if (p.age >= 35 && !p.retirementAnnounced && !p.isRetired && isRetAnnMonth && Math.random() < (p.age >= 38 ? 0.05 : 0.015)) {
+        p.retirementAnnounced = true;
+        p.retirementDate = `${seasonEndYear}-06-30`;
+        p.retirementReason = p.age >= 38 ? '年齢による体力の限界とキャリアの節目' : '新世代へのバトンタッチと指導者への転身';
 
-          const retNews: NewsItem = {
-            id: `news_ret_ann_${Date.now()}_${p.id}`,
-            date: nextDate,
-            headline: `【現役引退表明】${p.name}（${p.age}歳）、今シーズン限りでの現役引退を発表`,
-            body: `長年にわたりフットボール界を牽引してきた名手${p.name}が記者会見を開き、今季終了（${p.retirementDate}）をもってプロ現役生活に終止符を打つことを正式表明しました。「最後までクラブのために全力を尽くす」と語り、サポーターから温かい拍手が送られました。`,
-            category: 'press',
-            relatedClubId: p.clubId,
-            relatedPlayerId: p.id,
-            importance: p.clubId === state.userClubId ? 'high' : 'medium'
-          };
-          retirementNewsList.push(retNews);
-        }
+        retirementNewsList.push({
+          id: `news_ret_ann_${Date.now()}_${p.id}`,
+          date: nextDate,
+          headline: `【現役引退表明】${p.name}（${p.age}歳）、今シーズン限りでの現役引退を発表`,
+          body: `長年にわたりフットボール界を牽引してきた名手${p.name}が記者会見を開き、今季終了（${p.retirementDate}）をもってプロ現役生活に終止符を打つことを正式表明しました。「最後までクラブのために全力を尽くす」と語り、サポーターから温かい拍手が送られました。`,
+          category: 'press',
+          relatedClubId: p.clubId,
+          relatedPlayerId: p.id,
+          importance: p.clubId === userClubId ? 'high' : 'medium'
+        });
       }
     }
 
-    if (ovrChanged || nextDate.endsWith('-01')) {
+    let curPlayer = p;
+    if (ovrChanged || isFirstOfMonth) {
       const synced = syncPlayerGkAttributes(p);
-      const revalued = recalculateDynamicMarketValue(
+      curPlayer = recalculateDynamicMarketValue(
         synced,
         nextDate,
         physicalDropped ? '加齢に伴う評価調整' : ovrChanged ? '能力成長に伴う市場価値上昇' : '月次市場評価更新'
       );
-      updatedPlayers[p.id] = revalued;
+      updatedPlayers[pid] = curPlayer;
     }
-  });
 
-  // Daily Loan Expiration Check
-  const userClubId = state.userClubId;
-  const loanReturnNews: NewsItem[] = [];
-  const userLoanReturnEvents: Array<{ player: Player; isReturnToUser: boolean; otherClub: Club }> = [];
-  Object.values(updatedPlayers).forEach(p => {
-    if (p.isLoaned && p.loanEndDate && p.loanEndDate <= nextDate) {
-      const parentClubId = p.loanFromClubId || p.parentClubId;
-      const loanClubId = p.clubId;
+    if (curPlayer.isLoaned && curPlayer.loanEndDate && curPlayer.loanEndDate <= nextDate) {
+      const parentClubId = curPlayer.loanFromClubId || curPlayer.parentClubId;
+      const loanClubId = curPlayer.clubId;
       const parentClub = parentClubId ? state.clubs[parentClubId] : null;
       const loanClub = state.clubs[loanClubId];
 
       if (parentClub && loanClub) {
-        loanClub.playerIds = loanClub.playerIds.filter(id => id !== p.id);
-        if (!parentClub.playerIds.includes(p.id)) {
-          parentClub.playerIds.push(p.id);
+        loanClub.playerIds = loanClub.playerIds.filter(id => id !== curPlayer.id);
+        if (!parentClub.playerIds.includes(curPlayer.id)) {
+          parentClub.playerIds.push(curPlayer.id);
         }
 
-        p.clubId = parentClub.id;
-        p.currentClubId = parentClub.id;
-        p.isLoaned = false;
-        p.loanFromClubId = undefined;
-        p.loanEndDate = undefined;
-        p.loanOptionBuyFee = undefined;
-        p.squadStatus = 'OUT_OF_SQUAD';
+        curPlayer.clubId = parentClub.id;
+        curPlayer.currentClubId = parentClub.id;
+        curPlayer.isLoaned = false;
+        curPlayer.loanFromClubId = undefined;
+        curPlayer.loanEndDate = undefined;
+        curPlayer.loanOptionBuyFee = undefined;
+        curPlayer.squadStatus = 'OUT_OF_SQUAD';
 
         if (!state.transferHistory) state.transferHistory = [];
         const appointmentDate = state.managerAppointmentDate || state.manager?.managerAppointmentDate;
         const timingTag: 'pre_appointment' | 'post_appointment' =
           appointmentDate && nextDate < appointmentDate ? 'pre_appointment' : 'post_appointment';
-        const loanReturnId = `tr_loan_return_${Date.now()}_${p.id}`;
+        const loanReturnId = `tr_loan_return_${Date.now()}_${curPlayer.id}`;
         state.transferHistory.unshift({
           id: loanReturnId,
           date: nextDate,
-          playerId: p.id,
-          playerName: p.name,
+          playerId: curPlayer.id,
+          playerName: curPlayer.name,
           sellerClubId: loanClub.id,
           buyerClubId: parentClub.id,
           fee: 0,
           type: 'loan_return',
           timingTag,
-          managerClubId: state.userClubId || undefined
+          managerClubId: userClubId || undefined
         });
-        p.transferHistory = [
+        curPlayer.transferHistory = [
           {
             id: loanReturnId,
             date: nextDate,
@@ -1395,31 +2106,31 @@ export function advanceOneDay(
             fee: 0,
             type: 'loan_return'
           },
-          ...(Array.isArray(p.transferHistory) ? p.transferHistory : [])
+          ...(Array.isArray(curPlayer.transferHistory) ? curPlayer.transferHistory : [])
         ];
 
-        const headline = `【レンタル復帰】${p.name}が期限付き移籍期間満了に伴い${parentClub.name}へ復帰`;
+        const headline = `【レンタル復帰】${curPlayer.name}が期限付き移籍期間満了に伴い${parentClub.name}へ復帰`;
         loanReturnNews.push({
-          id: `news_loan_ret_${Date.now()}_${p.id}`,
+          id: `news_loan_ret_${Date.now()}_${curPlayer.id}`,
           date: nextDate,
           headline,
-          body: `期限付き移籍期間の終了。${p.name}が${loanClub.name}でのレンタル期間を満了し、所属元の${parentClub.name}へ復帰しました。`,
+          body: `期限付き移籍期間の終了。${curPlayer.name}が${loanClub.name}でのレンタル期間を満了し、所属元の${parentClub.name}へ復帰しました。`,
           category: 'transfer',
           relatedClubId: parentClub.id,
-          relatedPlayerId: p.id,
+          relatedPlayerId: curPlayer.id,
           importance: 'high'
         });
 
         if (userClubId && (parentClub.id === userClubId || loanClub.id === userClubId)) {
           userLoanReturnEvents.push({
-            player: { ...p },
+            player: { ...curPlayer },
             isReturnToUser: parentClub.id === userClubId,
             otherClub: parentClub.id === userClubId ? loanClub : parentClub
           });
         }
       }
     }
-  });
+  }
 
   state.players = updatedPlayers;
   if (recoveryNewsList.length > 0) {
@@ -1548,9 +2259,13 @@ export function advanceOneDay(
   }
 
   // European Knockout Seeding (Top 8 get 1-month bye in Feb, 9-24 play PO) & Promotion Playoff Scheduling
-  populateEuropeanKnockoutFixtures(state);
-  advanceEuropeanPlayoffWinnersToRoundOf16(state);
-  scheduleSecondDivisionPlayoffs(state);
+  if (nextMonthNum >= 1 && nextMonthNum <= 6) {
+    populateEuropeanKnockoutFixtures(state);
+    advanceEuropeanPlayoffWinnersToRoundOf16(state);
+  }
+  if (nextMonthNum === 5 || nextMonthNum === 6 || nextMonthNum === 11 || nextMonthNum === 12) {
+    scheduleSecondDivisionPlayoffs(state);
+  }
 
   // Ensure multi-year Summer Tour invitations are populated every June/July pre-season window without duplicates
   const nextDateYear = parseInt(nextDate.slice(0, 4), 10) || 2026;
@@ -1722,11 +2437,6 @@ export function advanceOneDay(
   // -------------------------------------------------------------
   // 【1 & 3. 試合シミュレーション：ユーザー戦・AI戦の完全処理（衝突解消・期限切れ安全処理）】
   // -------------------------------------------------------------
-  // Ensure European & domestic brackets are populated before matching today's fixtures
-  populateEuropeanKnockoutFixtures(state);
-  advanceEuropeanKnockoutBrackets(state);
-  advanceDomesticCupBrackets(state);
-
   const isConcreteClubPair = (f: MatchFixture) =>
     Boolean(f.homeClubId && f.awayClubId && f.homeClubId !== 'tbd' && f.awayClubId !== 'tbd' && state.clubs[f.homeClubId] && state.clubs[f.awayClubId]);
 
@@ -1742,11 +2452,11 @@ export function advanceOneDay(
 
   const findNextFreeDateForMatch = (homeClubId: string, awayClubId: string, startIso: string): string => {
     const occupied = new Set<string>();
-    state.fixtures.forEach(fx => {
+    for (const fx of state.fixtures) {
       if (fx.status !== 'finished' && (fx.homeClubId === homeClubId || fx.awayClubId === homeClubId || fx.homeClubId === awayClubId || fx.awayClubId === awayClubId)) {
         occupied.add(fx.date);
       }
-    });
+    }
     for (let off = 1; off <= 7; off++) {
       const cand = addDays(startIso, off);
       if (!occupied.has(cand)) return cand;
@@ -1754,43 +2464,45 @@ export function advanceOneDay(
     return addDays(startIso, 2);
   };
 
-  // Resolve any overdue AI fixtures cleanly before handling today
-  const overdueAiFixtures = state.fixtures.filter(
-    f => f.date < nextDate && f.status === 'upcoming' && !isUserSideMatch(f) && isConcreteClubPair(f)
-  );
-  overdueAiFixtures.forEach(f => {
-    const homeClub = state.clubs[f.homeClubId];
-    const awayClub = state.clubs[f.awayClubId];
-    if (homeClub && awayClub) {
-      const homeTac = getDefaultTacticsForClub(homeClub, state.players);
-      const awayTac = getDefaultTacticsForClub(awayClub, state.players);
-      const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, state.players, undefined, {
-        fatigueRateMultiplier
-      });
-      state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
-    }
-  });
+  const overdueAiFixtures: MatchFixture[] = [];
+  const overdueUserFixtures: MatchFixture[] = [];
+  const dueUserFixturesRaw: MatchFixture[] = [];
+  const pendingAiFixtures: MatchFixture[] = [];
 
-  // Collect overdue or today's user-club matches so none are ever stranded or skipped
-  const overdueUserFixtures = state.fixtures.filter(
-    f => f.date < nextDate && f.status === 'upcoming' && isUserSideMatch(f) && isConcreteClubPair(f)
-  );
+  for (const f of state.fixtures) {
+    if (f.status !== 'upcoming' || f.date > nextDate) continue;
+    if (!isConcreteClubPair(f)) continue;
+    const isUser = isUserSideMatch(f);
+    if (!isUser) {
+      if (f.date < nextDate) overdueAiFixtures.push(f);
+      else pendingAiFixtures.push(f);
+    } else {
+      if (f.date < nextDate) {
+        overdueUserFixtures.push(f);
+        if (autoSimulateUserMatch) dueUserFixturesRaw.push(f);
+      } else {
+        dueUserFixturesRaw.push(f);
+      }
+    }
+  }
+
+  let anyLeagueTouchedToday = false;
+  if (overdueAiFixtures.length > 0) {
+    const overdueRes = runBatchFixtures(state, overdueAiFixtures, fatigueRateMultiplier);
+    state = overdueRes.state;
+    if (overdueRes.touchedLeague) anyLeagueTouchedToday = true;
+  }
+
   if (overdueUserFixtures.length > 0 && !autoSimulateUserMatch) {
     // Re-anchor any missed/overdue concrete user match onto today so the user never loses it
     const overdueIds = new Set(overdueUserFixtures.map(f => f.id));
     state.fixtures = state.fixtures.map(f =>
       overdueIds.has(f.id) ? { ...f, date: nextDate, isUserMatch: true } : f
     );
+    dueUserFixturesRaw.push(...overdueUserFixtures.map(f => ({ ...f, date: nextDate, isUserMatch: true })));
   }
 
-  let dueUserFixtures = state.fixtures.filter(
-    f =>
-      ((autoSimulateUserMatch && f.date <= nextDate) || (!autoSimulateUserMatch && f.date === nextDate)) &&
-      f.status === 'upcoming' &&
-      isUserSideMatch(f) &&
-      isConcreteClubPair(f)
-  );
-
+  let dueUserFixtures = dueUserFixturesRaw;
   if (dueUserFixtures.length > 0) {
     dueUserFixtures = [...dueUserFixtures].sort((a, b) => {
       const pDiff = compPriority(b) - compPriority(a);
@@ -1841,8 +2553,10 @@ export function advanceOneDay(
 
       let type2Notice = '';
       if (state.userClubId) {
-        const userClubPlayers = Object.values(state.players).filter(p => p.clubId === state.userClubId);
-        const unavailableType2 = userClubPlayers.filter(p => p.isType2Registered && isType2PlayerUnavailableOnDate(p, nextDate));
+        const userClubSquadIds = state.clubs[state.userClubId]?.playerIds || [];
+        const unavailableType2 = userClubSquadIds
+          .map(id => state.players[id])
+          .filter((p): p is Player => Boolean(p && p.isType2Registered && isType2PlayerUnavailableOnDate(p, nextDate)));
         if (unavailableType2.length > 0) {
           type2Notice = ` (⚠️ 2種登録: ${unavailableType2.map(p => p.name).join('、')}選手は高校公式戦のため出場不可)`;
         }
@@ -1860,52 +2574,36 @@ export function advanceOneDay(
       };
     } else {
       // Simulate all due user fixtures cleanly during fast-forward
-      for (const userFix of dueUserFixtures) {
-        const homeClub = state.clubs[userFix.homeClubId];
-        const awayClub = state.clubs[userFix.awayClubId];
-        if (homeClub && awayClub) {
-          const isUserHome = userFix.homeClubId === state.userClubId;
-          const homeTac = isUserHome ? state.tactics : getDefaultTacticsForClub(homeClub, state.players);
-          const awayTac = !isUserHome ? state.tactics : getDefaultTacticsForClub(awayClub, state.players);
-          const userAutoSub = state.settings?.match?.defaultAutoSub ?? state.autoSubstitutionEnabled ?? true;
-          const simRes = simulateFullMatch(userFix, homeClub, awayClub, homeTac, awayTac, state.players, undefined, {
-            fatigueRateMultiplier,
-            skipAutoSubsForClubId: userAutoSub ? undefined : (state.userClubId || undefined)
-          });
-          state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
-          userSimulatedFixture = simRes.fixture;
-          dayEvents.push({
-            date: nextDate,
-            type: 'match',
-            message: `${homeClub.shortName || homeClub.name} ${simRes.fixture.homeScore ?? 0}-${simRes.fixture.awayScore ?? 0} ${awayClub.shortName || awayClub.name}`
-          });
-        }
+      const userAutoSub = state.settings?.match?.defaultAutoSub ?? state.autoSubstitutionEnabled ?? true;
+      const userBatchRes = runBatchFixtures(state, dueUserFixtures, fatigueRateMultiplier, {
+        allowUserTactics: true,
+        userAutoSub
+      });
+      state = userBatchRes.state;
+      if (userBatchRes.touchedLeague) anyLeagueTouchedToday = true;
+      for (const simFix of userBatchRes.simulatedUserFixtures) {
+        userSimulatedFixture = simFix;
+        const hClub = state.clubs[simFix.homeClubId];
+        const aClub = state.clubs[simFix.awayClubId];
+        dayEvents.push({
+          date: nextDate,
+          type: 'match',
+          message: `${hClub?.shortName || hClub?.name || simFix.homeClubId} ${simFix.homeScore ?? 0}-${simFix.awayScore ?? 0} ${aClub?.shortName || aClub?.name || simFix.awayClubId}`
+        });
       }
     }
   }
 
-  // Simulate all AI fixtures due up to nextDate across all competitions (with concrete non-tbd clubs)
-  const pendingFixtures = state.fixtures.filter(
-    f => f.date <= nextDate && f.status === 'upcoming' && !isUserSideMatch(f) && isConcreteClubPair(f)
-  );
-  pendingFixtures.forEach(f => {
-    const homeClub = state.clubs[f.homeClubId];
-    const awayClub = state.clubs[f.awayClubId];
-    if (homeClub && awayClub) {
-      const homeTac = getDefaultTacticsForClub(homeClub, state.players);
-      const awayTac = getDefaultTacticsForClub(awayClub, state.players);
-      const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, state.players, undefined, {
-        fatigueRateMultiplier
-      });
-      state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
-    }
-  });
+  // Simulate all AI fixtures due today across all competitions (with concrete non-tbd clubs)
+  if (pendingAiFixtures.length > 0) {
+    const aiBatchRes = runBatchFixtures(state, pendingAiFixtures, fatigueRateMultiplier);
+    state = aiBatchRes.state;
+    if (aiBatchRes.touchedLeague) anyLeagueTouchedToday = true;
+  }
 
-  // Advance any European/domestic rounds unlocked by today's results & rebuild current-season standings once
-  populateEuropeanKnockoutFixtures(state);
-  advanceEuropeanKnockoutBrackets(state);
-  advanceDomesticCupBrackets(state);
-  state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings, state.season);
+  if (anyLeagueTouchedToday) {
+    state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings, state.season);
+  }
 
   // Dynamic Season Transition check (Specification 8 & 9: 7月のシーズン更新と昇降格・2年目以降のプレシーズン開始)
   const currentSeasonYear = parseInt(state.season.split('/')[0], 10) || 2026;
@@ -1913,24 +2611,24 @@ export function advanceOneDay(
 
   if (nextDate.endsWith('-07-01') || (nextDate >= `${currentSeasonYear + 1}-07-01` && state.season === seasonString)) {
     // Simulate any remaining unplayed fixtures from the previous season using matchEngine before rollover
-    const remainingPastFixtures = state.fixtures.filter(
-      f => f.status === 'upcoming' && f.date < nextDate
-    );
-    remainingPastFixtures.forEach(f => {
-      const homeClub = state.clubs[f.homeClubId];
-      const awayClub = state.clubs[f.awayClubId];
-      if (homeClub && awayClub) {
-        const homeTac = getDefaultTacticsForClub(homeClub, state.players);
-        const awayTac = getDefaultTacticsForClub(awayClub, state.players);
-        const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, state.players, undefined, {
-          fatigueRateMultiplier
-        });
-        state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers);
-      } else {
-        f.status = 'finished';
-        f.isResultApplied = true;
+    const remainingPastConcrete: MatchFixture[] = [];
+    for (const f of state.fixtures) {
+      if (f.status === 'upcoming' && f.date < nextDate) {
+        if (state.clubs[f.homeClubId] && state.clubs[f.awayClubId]) {
+          remainingPastConcrete.push(f);
+        } else {
+          f.status = 'finished';
+          f.isResultApplied = true;
+        }
       }
-    });
+    }
+    if (remainingPastConcrete.length > 0) {
+      const remRes = runBatchFixtures(state, remainingPastConcrete, fatigueRateMultiplier);
+      state = remRes.state;
+      if (remRes.touchedLeague) {
+        state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings, state.season);
+      }
+    }
 
     // Milestone backup right before season end rollover
     recordMilestoneBackupSync(
@@ -2027,9 +2725,10 @@ export function advanceOneDay(
     // Salary promise deadline lifecycle: active -> expired -> (smartphone re_demanding) -> rejected (single-fire penalty)
     const expiredPromiseNotices: Array<{ id: string; date: string; type: 'contract'; title: string; message: string; relatedPlayerId: string; relatedClubId?: string; isRead: boolean }> = [];
     const expiredPromiseNews: NewsItem[] = [];
-    Object.values(state.players).forEach(pl => {
-      const prom = pl.salaryPromise;
-      if (!prom) return;
+    for (const pid in state.players) {
+      const pl = state.players[pid];
+      const prom = pl?.salaryPromise;
+      if (!prom) continue;
 
       // Stage 1: active passes initial deadline -> expired (single-fire mild dissatisfaction; opens re-demand window)
       if (prom.status === 'active' && nextDate > prom.deadlineDate && !prom.initialPenaltyApplied) {
@@ -2114,7 +2813,7 @@ export function advanceOneDay(
           });
         }
       }
-    });
+    }
 
     if (expiredPromiseNotices.length > 0 && state.smartphone) {
       const existingNoticeIds = new Set(state.smartphone.clubNotices.map(n => n.id));
@@ -2130,7 +2829,7 @@ export function advanceOneDay(
       const existingNewsIds = new Set(state.news.map(n => n.id));
       const freshNews = expiredPromiseNews.filter(n => !existingNewsIds.has(n.id));
       if (freshNews.length > 0) {
-        state.news = [...freshNews, ...state.news].slice(0, 120);
+        state.news = [...freshNews, ...state.news].slice(0, 150);
       }
     }
 
@@ -2148,6 +2847,10 @@ export function advanceOneDay(
         stoppedReason = `【予期せぬ出来事】${dailyEvent.title}`;
       }
     }
+  }
+
+  if (state.news.length > 150) {
+    state.news = state.news.slice(0, 150);
   }
 
   return {
@@ -3260,18 +3963,47 @@ export function processSeasonEndPromotionsAndRelegations(
       : undefined;
 
   const nextFixtureIds = new Set(nextFixtures.map(f => f.id));
-  // Preserve ALL finished historical matches across seasons (tagged with seasonId & cleared of upcoming user flag)
-  const archivedFinishedFixtures = (state.fixtures || [])
-    .filter(f => f.status === 'finished' && !nextFixtureIds.has(f.id))
-    .map(f => ({
-      ...f,
-      seasonId: f.seasonId || endingSeason,
-      isUserMatch: false
-    }));
+  const existingArchived = state.archivedFixtures || [];
+  const archivedIdSet = new Set(existingArchived.map(f => f.id));
+  const newlyArchived: MatchFixture[] = [];
+
+  for (const f of state.fixtures || []) {
+    if (f.status === 'finished' && !nextFixtureIds.has(f.id) && !archivedIdSet.has(f.id)) {
+      archivedIdSet.add(f.id);
+      newlyArchived.push(
+        compactFinishedFixture(
+          {
+            ...f,
+            seasonId: f.seasonId || endingSeason,
+            isUserMatch: false
+          },
+          false,
+          true
+        )
+      );
+    }
+  }
+  for (const pf of playoffFixtures) {
+    if (!nextFixtureIds.has(pf.id) && !archivedIdSet.has(pf.id)) {
+      archivedIdSet.add(pf.id);
+      newlyArchived.push(
+        compactFinishedFixture(
+          {
+            ...pf,
+            seasonId: pf.seasonId || endingSeason,
+            isUserMatch: false
+          },
+          false,
+          true
+        )
+      );
+    }
+  }
+
   const preservedFutureFixtures = (state.fixtures || []).filter(
     f => f.status === 'upcoming' && f.date >= nextDate && !nextFixtureIds.has(f.id)
   );
-  const mergedNextFixtures = [...archivedFinishedFixtures, ...playoffFixtures, ...nextFixtures, ...preservedFutureFixtures]
+  const mergedNextFixtures = [...nextFixtures, ...preservedFutureFixtures]
     .sort((a, b) => a.date.localeCompare(b.date));
 
   let rolledState: GameWorldState = {
@@ -3284,13 +4016,14 @@ export function processSeasonEndPromotionsAndRelegations(
     standings: updatedStandings,
     europeanQualifications: resolvedEuroQual,
     fixtures: mergedNextFixtures,
+    archivedFixtures: [...existingArchived, ...newlyArchived],
     tournaments: updatedTournaments,
     selectedPreSeason: undefined, // Clears selection so new pre-season invitations show in July!
     preSeasonTournament: undefined,
     preSeasonInvitations: nextYearInvitations,
     preSeasonHistory: state.preSeasonHistory || [],
     clubVision: updatedVision,
-    news: [mainNews, ...targetBoostNews, ...transferListingNewsList, ...(state.news || [])]
+    news: [mainNews, ...targetBoostNews, ...transferListingNewsList, ...(state.news || [])].slice(0, 150)
   };
 
   rolledState = validateAndRepairSeasonSchedule(rolledState).state;
@@ -3739,10 +4472,13 @@ export function rebuildStandingsFromMatchResults(
   targetSeasonId?: string
 ): Record<LeagueKey, StandingsRow[]> {
   const standingsMap: Record<string, Record<string, StandingsRow>> = {};
+  const standingsLeagueSet = new Set<string>(STANDINGS_LEAGUES);
+  const leagueMatchesByClub = new Map<string, MatchFixture[]>();
 
   // 1. Initialize clean entries for all clubs across their registered leagues
-  Object.values(clubs).forEach(club => {
-    if (!club || !club.league) return;
+  for (const cId in clubs) {
+    const club = clubs[cId];
+    if (!club || !club.league) continue;
     if (!standingsMap[club.league]) {
       standingsMap[club.league] = {};
     }
@@ -3759,29 +4495,35 @@ export function rebuildStandingsFromMatchResults(
       points: 0,
       form: []
     };
-  });
+  }
 
   // 2. Aggregate all finished fixtures strictly once (deduplicate by match ID, active season only, official leagues only)
   const processedFixtureIds = new Set<string>();
-  const validFixtures = (fixtures || []).filter(f => {
-    if (!f || !f.id || processedFixtureIds.has(f.id)) return false;
-    processedFixtureIds.add(f.id);
-    if (f.status !== 'finished' || f.homeScore === undefined || f.awayScore === undefined) return false;
-    if (targetSeasonId && !isFixtureInSeason(f, targetSeasonId)) return false;
-    return true;
-  });
+  for (const fixture of fixtures || []) {
+    if (!fixture || !fixture.id || processedFixtureIds.has(fixture.id)) continue;
+    processedFixtureIds.add(fixture.id);
+    if (fixture.status !== 'finished' || fixture.homeScore === undefined || fixture.awayScore === undefined) continue;
+    if (targetSeasonId && !isFixtureInSeason(fixture, targetSeasonId)) continue;
 
-  validFixtures.forEach(fixture => {
     const leagueKey = fixture.competition as LeagueKey;
-    // Strictly isolate league standings: never process cup or friendly fixtures into league tables
-    if (!STANDINGS_LEAGUES.includes(leagueKey) || !standingsMap[leagueKey]) return;
+    if (!standingsLeagueSet.has(leagueKey) || !standingsMap[leagueKey]) continue;
 
     const homeRow = standingsMap[leagueKey][fixture.homeClubId];
     const awayRow = standingsMap[leagueKey][fixture.awayClubId];
-    if (!homeRow || !awayRow) return;
+    if (!homeRow || !awayRow) continue;
 
-    const hScore = fixture.homeScore!;
-    const aScore = fixture.awayScore!;
+    const hKey = `${leagueKey}__${fixture.homeClubId}`;
+    let hList = leagueMatchesByClub.get(hKey);
+    if (!hList) { hList = []; leagueMatchesByClub.set(hKey, hList); }
+    hList.push(fixture);
+
+    const aKey = `${leagueKey}__${fixture.awayClubId}`;
+    let aList = leagueMatchesByClub.get(aKey);
+    if (!aList) { aList = []; leagueMatchesByClub.set(aKey, aList); }
+    aList.push(fixture);
+
+    const hScore = fixture.homeScore;
+    const aScore = fixture.awayScore;
 
     homeRow.played += 1;
     awayRow.played += 1;
@@ -3807,17 +4549,29 @@ export function rebuildStandingsFromMatchResults(
       awayRow.drawn += 1;
       awayRow.points += 1;
     }
-  });
+  }
 
   // 3. Format, calculate recent 5 form (newest on left), and sort each league table
   const result: Record<LeagueKey, StandingsRow[]> = {} as any;
   for (const [leagueKey, clubsMap] of Object.entries(standingsMap)) {
     const rows = Object.values(clubsMap);
 
-    // Populate recent 5 form for each club based on chronological league matches
-    rows.forEach(r => {
-      r.form = getRecentLeagueForm(r.clubId, leagueKey as LeagueKey, validFixtures);
-    });
+    for (const r of rows) {
+      const clubMatches = leagueMatchesByClub.get(`${leagueKey}__${r.clubId}`);
+      if (clubMatches && clubMatches.length > 0) {
+        clubMatches.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        r.form = clubMatches.slice(0, 5).map(f => {
+          const isHome = f.homeClubId === r.clubId;
+          const myScore = isHome ? (f.homeScore ?? 0) : (f.awayScore ?? 0);
+          const oppScore = isHome ? (f.awayScore ?? 0) : (f.homeScore ?? 0);
+          if (myScore > oppScore) return 'W';
+          if (myScore === oppScore) return 'D';
+          return 'L';
+        });
+      } else {
+        r.form = [];
+      }
+    }
 
     // Points DESC -> GoalDiff DESC -> GoalsFor DESC -> Won DESC -> Alphabetical
     rows.sort((a, b) => {
@@ -3856,26 +4610,61 @@ export function validateAndRepairSeasonSchedule(inputState: GameWorldState): {
     repairsCount++;
   }
 
-  // 1. Deduplicate fixtures by id and stamp seasonId on legacy un-tagged fixtures in active window
+  // 1. Deduplicate fixtures by id, stamp seasonId, and offload prior-season finished fixtures into archivedFixtures
   const seenIds = new Set<string>();
   const deduped: MatchFixture[] = [];
+  const existingArchived = state.archivedFixtures || [];
+  const archivedIdSet = new Set(existingArchived.map(f => f.id));
+  const newlyArchived: MatchFixture[] = [];
+  let stampedOrDedupedCount = 0;
+
   (state.fixtures || []).forEach(f => {
     if (!f || !f.id || seenIds.has(f.id)) {
       repairsCount++;
+      stampedOrDedupedCount++;
       return;
     }
     seenIds.add(f.id);
-    const stamped = f.seasonId
-      ? { ...f }
-      : {
-          ...f,
-          seasonId: isFixtureInSeason(f, currentSeasonId)
-            ? currentSeasonId
-            : `${parseInt((f.date || `${currentSeasonYear}-08-01`).slice(0, 4), 10)}/${String((parseInt((f.date || `${currentSeasonYear}-08-01`).slice(0, 4), 10) + 1)).slice(2)}`
-        };
+    const inActiveSeason = isFixtureInSeason(f, currentSeasonId);
+    const resolvedSeasonId = f.seasonId
+      ? f.seasonId
+      : inActiveSeason
+        ? currentSeasonId
+        : `${parseInt((f.date || `${currentSeasonYear}-08-01`).slice(0, 4), 10)}/${String((parseInt((f.date || `${currentSeasonYear}-08-01`).slice(0, 4), 10) + 1)).slice(2)}`;
+
+    if (!f.seasonId) {
+      stampedOrDedupedCount++;
+    }
+
+    if (f.status === 'finished' && !inActiveSeason) {
+      if (!archivedIdSet.has(f.id)) {
+        archivedIdSet.add(f.id);
+        newlyArchived.push(
+          compactFinishedFixture(
+            {
+              ...f,
+              seasonId: resolvedSeasonId,
+              isUserMatch: false
+            },
+            false,
+            true
+          )
+        );
+      }
+      repairsCount++;
+      return;
+    }
+
+    const stamped = f.seasonId ? f : { ...f, seasonId: resolvedSeasonId };
     deduped.push(stamped);
   });
-  state.fixtures = deduped;
+
+  if (stampedOrDedupedCount > 0 || newlyArchived.length > 0) {
+    state.fixtures = deduped;
+  }
+  if (newlyArchived.length > 0) {
+    state.archivedFixtures = [...existingArchived, ...newlyArchived];
+  }
 
   // 2. Ensure complete active-season fixtures exist (full round-robin, spring schedule, domestic cups, & UEFA competitions)
   const seasonFixtures = state.fixtures.filter(f => isFixtureInSeason(f, currentSeasonId));
@@ -3998,18 +4787,11 @@ export function validateAndRepairSeasonSchedule(inputState: GameWorldState): {
   );
 
   if (overduePast.length > 0) {
-    overduePast.forEach(f => {
-      const hc = state.clubs[f.homeClubId];
-      const ac = state.clubs[f.awayClubId];
-      if (hc && ac) {
-        const isUserHome = f.homeClubId === state.userClubId;
-        const isUserAway = f.awayClubId === state.userClubId;
-        const hTac = isUserHome ? state.tactics : getDefaultTacticsForClub(hc, state.players);
-        const aTac = isUserAway ? state.tactics : getDefaultTacticsForClub(ac, state.players);
-        const simRes = simulateFullMatch(f, hc, ac, hTac, aTac, state.players);
-        state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
-      }
+    const overdueRes = runBatchFixtures(state, overduePast, 1.0, {
+      allowUserTactics: true,
+      userAutoSub: true
     });
+    state = overdueRes.state;
     repairsCount += overduePast.length;
     logs.push(`[未消化過去試合復旧] 期日経過済みの未消化試合(${overduePast.length}件)を確定処理しました。`);
   }
@@ -4031,16 +4813,11 @@ export function validateAndRepairSeasonSchedule(inputState: GameWorldState): {
         Boolean(state.clubs?.[f.homeClubId] && state.clubs?.[f.awayClubId])
     );
     if (newlyOverdue.length === 0) break;
-    newlyOverdue.forEach(f => {
-      const hc = state.clubs[f.homeClubId];
-      const ac = state.clubs[f.awayClubId];
-      if (hc && ac) {
-        const hTac = f.homeClubId === state.userClubId ? state.tactics : getDefaultTacticsForClub(hc, state.players);
-        const aTac = f.awayClubId === state.userClubId ? state.tactics : getDefaultTacticsForClub(ac, state.players);
-        const simRes = simulateFullMatch(f, hc, ac, hTac, aTac, state.players);
-        state = applyMatchResultToWorld(state, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
-      }
+    const newlyOverdueRes = runBatchFixtures(state, newlyOverdue, 1.0, {
+      allowUserTactics: true,
+      userAutoSub: true
     });
+    state = newlyOverdueRes.state;
     repairsCount += newlyOverdue.length;
     populateEuropeanKnockoutFixtures(state);
     advanceEuropeanKnockoutBrackets(state);
@@ -4119,18 +4896,10 @@ export function simulatePendingAIFixturesForDate(
   const fatigueRateMultiplier =
     fatigueRateSetting === 'low' ? 0.78 : fatigueRateSetting === 'high' ? 1.25 : 1.0;
 
-  fixturesToSimulate.forEach(f => {
-    const homeClub = currentState.clubs[f.homeClubId];
-    const awayClub = currentState.clubs[f.awayClubId];
-    if (homeClub && awayClub) {
-      const homeTac = getDefaultTacticsForClub(homeClub, currentState.players);
-      const awayTac = getDefaultTacticsForClub(awayClub, currentState.players);
-      const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, currentState.players, undefined, {
-        fatigueRateMultiplier
-      });
-      currentState = applyMatchResultToWorld(currentState, simRes.fixture, simRes.updatedPlayers, { skipStandingsRebuild: true });
-    }
-  });
+  if (fixturesToSimulate.length > 0) {
+    const batchRes = runBatchFixtures(currentState, fixturesToSimulate, fatigueRateMultiplier);
+    currentState = batchRes.state;
+  }
 
   populateEuropeanKnockoutFixtures(currentState);
   advanceEuropeanKnockoutBrackets(currentState);

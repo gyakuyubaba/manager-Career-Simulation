@@ -1377,20 +1377,24 @@ export function advanceDomesticCupBrackets(state: GameWorldState): boolean {
         const w1 = prev1 ? resolveSingleWinner(prev1) : undefined;
         const w2 = prev2 ? resolveSingleWinner(prev2) : undefined;
 
+        let newlyPopulated = false;
         if (w1 && (!nextFix.homeClubId || nextFix.homeClubId === 'tbd')) {
           nextFix.homeClubId = w1;
           changed = true;
+          newlyPopulated = true;
         }
         if (w2 && (!nextFix.awayClubId || nextFix.awayClubId === 'tbd')) {
           nextFix.awayClubId = w2;
           changed = true;
+          newlyPopulated = true;
         }
         if (
           nextFix.status === 'upcoming' &&
           nextFix.homeClubId &&
           nextFix.homeClubId !== 'tbd' &&
           nextFix.awayClubId &&
-          nextFix.awayClubId !== 'tbd'
+          nextFix.awayClubId !== 'tbd' &&
+          (newlyPopulated || !nextFix.date || nextFix.date <= state.currentDate)
         ) {
           ensureResolvedCupFixtureConflictFree(nextFix, state.fixtures, state.currentDate, seasonYear);
         }

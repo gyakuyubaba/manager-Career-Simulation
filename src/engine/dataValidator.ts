@@ -1238,7 +1238,7 @@ export function REPAIR_SAVE_DATA_INTEGRITY(
             p.name.includes('吉永 夢希') ||
             p.name.includes('山本 理仁');
 
-          if (!isAllowedEuroJapanese) {
+          if (!isAllowedEuroJapanese && !inGameTransferIds.has(p.id)) {
             playersToEvict.push(pId);
             p.clubId = 'free_agent';
             p.currentClubId = 'free_agent';

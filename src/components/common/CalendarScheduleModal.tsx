@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { GameWorldState, MatchFixture } from '../../types/game';
 import { formatDateJP } from '../../engine/dateEngine';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, Trophy, Clock, Play, MapPin, Award } from 'lucide-react';
@@ -61,17 +61,28 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
   const daysInMonth = new Date(year, month, 0).getDate();
   const firstDayOfWeek = new Date(year, month - 1, 1).getDay(); // 0 is Sunday
 
+  const allFixtures = useMemo(
+    () => [...(state.archivedFixtures || []), ...(state.fixtures || [])],
+    [state.archivedFixtures, state.fixtures]
+  );
+
   // Fixtures in this month
   const monthPrefix = `${year}-${String(month).padStart(2, '0')}`;
-  const monthFixtures = state.fixtures.filter(f => f.date && f.date.startsWith(monthPrefix));
+  const monthFixtures = useMemo(
+    () => allFixtures.filter(f => f.date && f.date.startsWith(monthPrefix)),
+    [allFixtures, monthPrefix]
+  );
 
   // User fixtures map
   const userClubId = state.userClubId;
-  const fixturesByDate: Record<string, MatchFixture[]> = {};
-  state.fixtures.forEach(f => {
-    if (!fixturesByDate[f.date]) fixturesByDate[f.date] = [];
-    fixturesByDate[f.date].push(f);
-  });
+  const fixturesByDate = useMemo(() => {
+    const map: Record<string, MatchFixture[]> = {};
+    allFixtures.forEach(f => {
+      if (!map[f.date]) map[f.date] = [];
+      map[f.date].push(f);
+    });
+    return map;
+  }, [allFixtures]);
 
   // Key event dates
   const isSummerDeadline = (d: string) => d.endsWith('-08-31');

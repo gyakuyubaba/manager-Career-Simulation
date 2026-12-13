@@ -781,7 +781,7 @@ export function refreshOpponentAnalysisForUpcomingFixtures(state: GameWorldState
     .filter(f => f.status === 'upcoming' && state.nationalManager && (f.homeNationCode === state.nationalManager.activeNationCode || f.awayNationCode === state.nationalManager.activeNationCode))
     .slice(0, 2);
 
-  const nextMap: Record<string, OpponentAnalysisReport> = { ...(state.opponentAnalysisCache || {}) };
+  const nextMap: Record<string, OpponentAnalysisReport> = {};
   for (const fx of [...upcomingUserClubFixtures, ...upcomingNationalFixtures]) {
     nextMap[fx.id] = generateOpponentAnalysis(state, fx);
   }
