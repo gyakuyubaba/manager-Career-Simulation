@@ -1,4 +1,4 @@
-import { GameWorldState, MatchFixture, MatchEvent, StandingsRow, LeagueKey, NewsItem, Player, Club, DEFAULT_DIFFICULTY_SETTINGS, PeriodSummary, SeasonStatsHistory, CompetitionCategory, PendingTransfer, PenaltyShootoutResult } from '../types/game';
+import { GameWorldState, MatchFixture, MatchEvent, StandingsRow, LeagueKey, NewsItem, Player, Club, DEFAULT_DIFFICULTY_SETTINGS, PeriodSummary, SeasonStatsHistory, CompetitionCategory, PendingTransfer, PenaltyShootoutResult, SeasonSummaryAwardPlayer, SeasonSummaryData } from '../types/game';
 import { ENABLE_J_LEAGUE } from '../data/clubsData';
 import { simulateFullMatch, calculatePlayerInjuryRisk, INJURY_VARIETIES, getRandomWeightedInjury } from './matchEngine';
 import { simulateAITransfers, processShortlistCompetingOffers } from './transferEngine';
@@ -22,7 +22,8 @@ import {
   ensureResolvedCupFixtureConflictFree,
   isFixtureInSeason
 } from './cupEngine';
-import { evaluateDailyUnexpectedEvent } from './unexpectedEventsEngine';
+import { evaluateDailyUnexpectedEvent, processSponsorContractsDaily } from './unexpectedEventsEngine';
+import { evaluatePromisesAfterMatch, evaluatePromisesDaily } from './promiseEngine';
 import { processSkillDeclineCheck, initializePlayerSkills } from './skillEngine';
 import { recalculateDynamicMarketValue, syncPlayerGkAttributes } from './valuationEngine';
 import { processDailySmartphoneEvents, recordMatchSmartphoneUpdate } from './smartphoneEngine';
@@ -199,13 +200,21 @@ export function calculateDailyFatigueRecovery(
 // Accurate age calculation based on birth date string and current game date (Requirement 9)
 export function calculateAge(birthDateStr: string, currentDateStr: string): number {
   if (!birthDateStr || birthDateStr.length < 10 || !currentDateStr || currentDateStr.length < 10) return 25;
-  const bYear = Number(birthDateStr.slice(0, 4));
-  const bMonth = Number(birthDateStr.slice(5, 7));
-  const bDay = Number(birthDateStr.slice(8, 10));
-  const cYear = Number(currentDateStr.slice(0, 4));
-  const cMonth = Number(currentDateStr.slice(5, 7));
-  const cDay = Number(currentDateStr.slice(8, 10));
-  if (!bYear || !bMonth || !bDay || !cYear || !cMonth || !cDay) return 25;
+  const bYear =
+    (birthDateStr.charCodeAt(0) - 48) * 1000 +
+    (birthDateStr.charCodeAt(1) - 48) * 100 +
+    (birthDateStr.charCodeAt(2) - 48) * 10 +
+    (birthDateStr.charCodeAt(3) - 48);
+  const bMonth = (birthDateStr.charCodeAt(5) - 48) * 10 + (birthDateStr.charCodeAt(6) - 48);
+  const bDay = (birthDateStr.charCodeAt(8) - 48) * 10 + (birthDateStr.charCodeAt(9) - 48);
+  const cYear =
+    (currentDateStr.charCodeAt(0) - 48) * 1000 +
+    (currentDateStr.charCodeAt(1) - 48) * 100 +
+    (currentDateStr.charCodeAt(2) - 48) * 10 +
+    (currentDateStr.charCodeAt(3) - 48);
+  const cMonth = (currentDateStr.charCodeAt(5) - 48) * 10 + (currentDateStr.charCodeAt(6) - 48);
+  const cDay = (currentDateStr.charCodeAt(8) - 48) * 10 + (currentDateStr.charCodeAt(9) - 48);
+  if (!(bYear > 1900 && bMonth >= 1 && bMonth <= 12 && bDay >= 1 && cYear > 1900 && cMonth >= 1 && cMonth <= 12 && cDay >= 1)) return 25;
   let age = cYear - bYear;
   if (cMonth < bMonth || (cMonth === bMonth && cDay < bDay)) {
     age--;
@@ -341,6 +350,23 @@ export function compactFinishedFixture(
   if (Array.isArray(f.events) && f.events.length > 0) {
     if (stripRatings) {
       compactEvents = f.events
+        .filter(e =>
+          preserveUserDetails
+            ? (e.type === 'goal' || e.type === 'penalty' || e.type === 'yellow_card' || e.type === 'red_card' || e.type === 'second_yellow')
+            : (e.type === 'goal' || e.type === 'penalty' || e.type === 'red_card' || e.type === 'second_yellow')
+        )
+        .map(e => ({
+          minute: e.minute,
+          type: e.type,
+          clubId: e.clubId,
+          playerId: e.playerId,
+          playerName: e.playerName,
+          ...(e.assistPlayerId ? { assistPlayerId: e.assistPlayerId, assistPlayerName: e.assistPlayerName } : {}),
+          description: ''
+        }));
+    } else {
+      // Active-season non-user AI match: preserve key stat/integrity events (goals, penalties, cards) and drop 40+ verbose play-by-play entries
+      compactEvents = f.events
         .filter(
           e =>
             e.type === 'goal' ||
@@ -355,12 +381,9 @@ export function compactFinishedFixture(
           clubId: e.clubId,
           playerId: e.playerId,
           playerName: e.playerName,
-          assistPlayerId: e.assistPlayerId,
-          assistPlayerName: e.assistPlayerName,
+          ...(e.assistPlayerId ? { assistPlayerId: e.assistPlayerId, assistPlayerName: e.assistPlayerName } : {}),
           description: ''
         }));
-    } else {
-      compactEvents = f.events.map(e => (e.goalDetail ? { ...e, goalDetail: undefined } : e));
     }
   }
 
@@ -368,17 +391,10 @@ export function compactFinishedFixture(
   if (stripRatings) {
     compactStats = undefined;
   } else if (f.stats) {
+    // Preserve homeScore, awayScore, and playerRatings (required by REPAIR_SAVE_DATA_INTEGRITY) while omitting bulky match analytics on AI matches
     compactStats = {
       homeScore: f.stats.homeScore,
       awayScore: f.stats.awayScore,
-      possession: f.stats.possession,
-      shots: f.stats.shots,
-      shotsOnTarget: f.stats.shotsOnTarget,
-      xG: f.stats.xG,
-      corners: f.stats.corners,
-      fouls: f.stats.fouls,
-      passesCompleted: f.stats.passesCompleted,
-      passAccuracy: f.stats.passAccuracy,
       playerRatings: f.stats.playerRatings
     };
   }
@@ -412,6 +428,7 @@ interface MatchApplyBatchContext {
   processedBcSet: Set<string>;
   isSacked: boolean;
   touchedLeague: boolean;
+  touchedLeagues: Set<LeagueKey>;
   touchedUefa: boolean;
   touchedDomesticCup: boolean;
   touchedPreSeason: boolean;
@@ -469,6 +486,7 @@ function createMatchApplyBatchContext(state: GameWorldState): MatchApplyBatchCon
     processedBcSet: new Set(processedBcIds),
     isSacked: state.isSacked,
     touchedLeague: false,
+    touchedLeagues: new Set<LeagueKey>(),
     touchedUefa: false,
     touchedDomesticCup: false,
     touchedPreSeason: false,
@@ -542,6 +560,7 @@ function applyMatchResultWithContext(
 
   if (STANDINGS_LEAGUES.includes(finalFixture.competition as LeagueKey)) {
     ctx.touchedLeague = true;
+    ctx.touchedLeagues.add(finalFixture.competition as LeagueKey);
   }
 
   const isPreseasonMatch = finalFixture.competition === 'pre-season' || finalFixture.competitionType === 'preseason';
@@ -933,12 +952,13 @@ function applyMatchResultWithContext(
 function commitMatchApplyBatchContext(ctx: MatchApplyBatchContext): {
   state: GameWorldState;
   touchedLeague: boolean;
+  touchedLeagues: Set<LeagueKey>;
   touchedUefa: boolean;
   touchedDomesticCup: boolean;
   touchedPreSeason: boolean;
 } {
-  const trimmedProcessedIds = ctx.processedMatchIds.length >= 4000
-    ? ctx.processedMatchIds.slice(-3500)
+  const trimmedProcessedIds = ctx.processedMatchIds.length >= 2500
+    ? ctx.processedMatchIds.slice(-2000)
     : ctx.processedMatchIds;
 
   let nextState: GameWorldState = {
@@ -977,6 +997,7 @@ function commitMatchApplyBatchContext(ctx: MatchApplyBatchContext): {
   return {
     state: nextState,
     touchedLeague: ctx.touchedLeague,
+    touchedLeagues: ctx.touchedLeagues,
     touchedUefa: ctx.touchedUefa,
     touchedDomesticCup: ctx.touchedDomesticCup,
     touchedPreSeason: ctx.touchedPreSeason
@@ -988,12 +1009,21 @@ function runBatchFixtures(
   fixturesToRun: MatchFixture[],
   fatigueRateMultiplier: number,
   options?: { allowUserTactics?: boolean; userAutoSub?: boolean }
-): { state: GameWorldState; simulatedUserFixtures: MatchFixture[]; touchedLeague: boolean } {
+): { state: GameWorldState; simulatedUserFixtures: MatchFixture[]; touchedLeague: boolean; touchedLeagues: Set<LeagueKey> } {
   if (fixturesToRun.length === 0) {
-    return { state, simulatedUserFixtures: [], touchedLeague: false };
+    return { state, simulatedUserFixtures: [], touchedLeague: false, touchedLeagues: new Set<LeagueKey>() };
   }
   const ctx = createMatchApplyBatchContext(state);
   const simulatedUserFixtures: MatchFixture[] = [];
+  const defaultTacticsCache = new Map<string, ReturnType<typeof getDefaultTacticsForClub>>();
+  const getCachedTactics = (club: Club) => {
+    let tac = defaultTacticsCache.get(club.id);
+    if (!tac) {
+      tac = getDefaultTacticsForClub(club, ctx.players);
+      defaultTacticsCache.set(club.id, tac);
+    }
+    return tac;
+  };
 
   for (const f of fixturesToRun) {
     const homeClub = ctx.state.clubs[f.homeClubId];
@@ -1002,8 +1032,8 @@ function runBatchFixtures(
 
     const isUserHome = Boolean(options?.allowUserTactics && f.homeClubId === ctx.state.userClubId);
     const isUserAway = Boolean(options?.allowUserTactics && f.awayClubId === ctx.state.userClubId);
-    const homeTac = isUserHome ? ctx.state.tactics : getDefaultTacticsForClub(homeClub, ctx.players);
-    const awayTac = isUserAway ? ctx.state.tactics : getDefaultTacticsForClub(awayClub, ctx.players);
+    const homeTac = isUserHome ? ctx.state.tactics : getCachedTactics(homeClub);
+    const awayTac = isUserAway ? ctx.state.tactics : getCachedTactics(awayClub);
     const isUserSide = isUserHome || isUserAway;
     const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, ctx.players, undefined, {
       fatigueRateMultiplier,
@@ -1020,7 +1050,8 @@ function runBatchFixtures(
   return {
     state: committed.state,
     simulatedUserFixtures,
-    touchedLeague: committed.touchedLeague
+    touchedLeague: committed.touchedLeague,
+    touchedLeagues: committed.touchedLeagues
   };
 }
 
@@ -1040,8 +1071,8 @@ export function applyMatchResultToWorld(
     return state;
   }
 
-  const nextGlobalProcessedIds = existingProcessedMatchIds.length >= 4000
-    ? [...existingProcessedMatchIds.slice(-3500), fixture.id]
+  const nextGlobalProcessedIds = existingProcessedMatchIds.length >= 2500
+    ? [...existingProcessedMatchIds.slice(-2000), fixture.id]
     : [...existingProcessedMatchIds, fixture.id];
 
   const homeScore = fixture.homeScore ?? 0;
@@ -1314,8 +1345,14 @@ export function applyMatchResultToWorld(
   let standings = { ...state.standings };
   const isOfficialLeague = STANDINGS_LEAGUES.includes(finalFixture.competition as LeagueKey);
   if (isOfficialLeague && !options?.skipStandingsRebuild) {
-    // Rebuilding standings strictly scoped to the active season ensures clean recalculation without ghost points or prior-season bleed
-    standings = rebuildStandingsFromMatchResults(fixtures, state.clubs, standings, state.season);
+    // Rebuilding only the touched league strictly scoped to the active season avoids redundant scans of untouched leagues
+    standings = rebuildStandingsFromMatchResults(
+      fixtures,
+      state.clubs,
+      standings,
+      state.season,
+      new Set<LeagueKey>([finalFixture.competition as LeagueKey])
+    );
   }
 
   // 3. Update player season stats from events (Requirement 2: プレシーズン・代表個人成績混入防止)
@@ -1746,15 +1783,25 @@ export function applyMatchResultToWorld(
     advanceDomesticCupBrackets(baseResultState);
   }
 
-  if (finalFixture.competition === 'pre-season') {
-    if (finalFixture.isUserMatch) {
-      const psRes = processPreSeasonMatchRewards(baseResultState, finalFixture);
-      return psRes.updatedState;
-    }
-    return advancePreSeasonTournamentState(baseResultState);
+  let finalResultState = baseResultState;
+  if (
+    finalFixture.status === 'finished' &&
+    !finalFixture.isNationalTeamMatch &&
+    state.userClubId &&
+    (finalFixture.homeClubId === state.userClubId || finalFixture.awayClubId === state.userClubId)
+  ) {
+    finalResultState = evaluatePromisesAfterMatch(finalResultState, finalFixture);
   }
 
-  return baseResultState;
+  if (finalFixture.competition === 'pre-season') {
+    if (finalFixture.isUserMatch) {
+      const psRes = processPreSeasonMatchRewards(finalResultState, finalFixture);
+      return psRes.updatedState;
+    }
+    return advancePreSeasonTournamentState(finalResultState);
+  }
+
+  return finalResultState;
 }
 
 export function isImportantUserMatch(fixture: MatchFixture, state: GameWorldState): boolean {
@@ -1992,31 +2039,101 @@ export function advanceOneDay(
 
     let ovrChanged = false;
     let physicalDropped = false;
-    if (p.age <= 28) {
-      const isStarter = p.squadStatus === 'STARTING' || (p.stats && p.stats.starts >= 5);
-      const starterBoost = isStarter ? 1.5 : 0.8;
-      const canExceedPot = Math.random() < 0.15;
-      const ceiling = canExceedPot ? Math.min(99, p.potential + 4) : p.potential;
+    if (p.age <= 30) {
+      const ceiling = Math.min(99, p.potential || p.ovr);
+      if (p.ovr < ceiling) {
+        const recentMinutes = p.stats?.minutes || 0;
+        const recentApps = p.stats?.appearances || 0;
+        const recentAvgRating = p.stats?.avgRating || 0;
+        const hasMatchTime = recentMinutes > 0 || recentApps > 0;
+        const isInjuredNow = p.injuryStatus === 'INJURED' || Boolean(p.injury?.isInjured);
 
-      if (p.ovr < ceiling && Math.random() < (growthRateMod * starterBoost)) {
-        p.ovr += 1;
-        p.exactOvr = (p.exactOvr || p.ovr) + 1;
-        p.pace = Math.min(99, p.pace + (Math.random() < 0.5 ? 1 : 0));
-        p.passing = Math.min(99, p.passing + (Math.random() < 0.5 ? 1 : 0));
-        p.shooting = Math.min(99, p.shooting + (Math.random() < 0.5 ? 1 : 0));
-        p.dribbling = Math.min(99, p.dribbling + (Math.random() < 0.5 ? 1 : 0));
-        p.defending = Math.min(99, p.defending + (Math.random() < 0.5 ? 1 : 0));
-        p.physical = Math.min(99, p.physical + (Math.random() < 0.5 ? 1 : 0));
-        ovrChanged = true;
+        if (!isInjuredNow) {
+          // Calibrated progress points toward +1 OVR (100 points = +1 OVR)
+          // Unused players (0 minutes) get 0 match growth and at most minimal youth academy conditioning under age 20.
+          const ageGrowthFactor = p.age <= 20 ? 1.35 : p.age <= 23 ? 1.15 : p.age <= 26 ? 0.8 : 0.4;
+          const headroomFactor = Math.max(0.25, Math.min(1.6, (ceiling - p.ovr) * 0.14));
+          const minutesPerDaySignal = hasMatchTime
+            ? Math.min(1.8, (recentMinutes / Math.max(90, recentApps * 90)) * (recentApps >= 5 ? 1.25 : 0.75))
+            : 0;
+          const ratingFactor = recentAvgRating > 0
+            ? Math.max(0.55, Math.min(1.45, 1 + (recentAvgRating - 6.6) * 0.45))
+            : 0.7;
+          const focusBoost = state.trainingFocus === '若手重点育成' && p.age <= 22 ? 1.3 : state.trainingFocus === '攻撃・連係強化' || state.trainingFocus === '守備戦術・プレス' ? 1.08 : 1.0;
+
+          // Match-driven daily progress + minimal base training ONLY for U20 academy prospects
+          const matchProgress = hasMatchTime
+            ? 0.65 * ageGrowthFactor * headroomFactor * minutesPerDaySignal * ratingFactor * focusBoost * (growthRateMod / 0.004)
+            : 0;
+          const passiveYouthTraining = !hasMatchTime && p.age <= 20 && p.clubId === userClubId
+            ? 0.08 * focusBoost
+            : 0;
+          const dailyProgress = matchProgress + passiveYouthTraining;
+
+          if (dailyProgress > 0) {
+            const nextProgress = (p.ovrGrowthProgress || 0) + dailyProgress;
+            if (nextProgress >= 100) {
+              const prevOvr = p.ovr;
+              p.ovr += 1;
+              p.exactOvr = Math.min(99, (p.exactOvr || prevOvr) + 1);
+              p.ovrGrowthProgress = Number((nextProgress - 100).toFixed(2));
+              p.pace = Math.min(99, p.pace + (p.position === 'GK' ? 0 : 1));
+              p.passing = Math.min(99, p.passing + 1);
+              p.shooting = Math.min(99, p.shooting + (['ST', 'CF', 'LW', 'RW', 'CAM'].includes(p.position) ? 1 : 0));
+              p.dribbling = Math.min(99, p.dribbling + (['LW', 'RW', 'CAM', 'CM', 'ST'].includes(p.position) ? 1 : 0));
+              p.defending = Math.min(99, p.defending + (['CB', 'LB', 'RB', 'CDM', 'LWB', 'RWB'].includes(p.position) ? 1 : 0));
+              p.physical = Math.min(99, p.physical + (p.age <= 23 ? 1 : 0));
+              if (p.position === 'GK') {
+                p.gk = Math.min(99, (p.gk || prevOvr) + 1);
+              }
+              const entryReason = hasMatchTime
+                ? `試合出場(${recentMinutes}分・平均評価${recentAvgRating ? recentAvgRating.toFixed(1) : '-'})とトレーニング成果`
+                : '若手トレーニングによる成長';
+              p.growthHistory = [
+                {
+                  id: `gr_${p.id}_${nextDate}_${p.ovr}`,
+                  date: nextDate,
+                  age: p.age,
+                  fromOvr: prevOvr,
+                  toOvr: p.ovr,
+                  delta: 1,
+                  reason: entryReason,
+                  minutesSnapshot: recentMinutes,
+                  avgRatingSnapshot: recentAvgRating || undefined
+                },
+                ...(p.growthHistory || [])
+              ].slice(0, 20);
+              ovrChanged = true;
+            } else {
+              p.ovrGrowthProgress = Number(nextProgress.toFixed(2));
+            }
+          }
+        }
       }
-    } else if (p.age >= 34) {
-      const isStarter = p.squadStatus === 'STARTING' || (p.stats && p.stats.starts >= 10);
-      const declineChance = (p.age >= 37 ? 0.03 : 0.012) * (isStarter ? 0.6 : 1.2);
+    } else if (p.age >= 33) {
+      const recentMinutes = p.stats?.minutes || 0;
+      const isActiveStarter = p.squadStatus === 'STARTING' || recentMinutes >= 600;
+      const declineChance = (p.age >= 37 ? 0.024 : p.age >= 35 ? 0.014 : 0.006) * (isActiveStarter ? 0.6 : 1.15);
       if (Math.random() < declineChance && p.ovr > 58) {
+        const prevOvr = p.ovr;
         p.ovr = Math.max(55, p.ovr - 1);
-        p.exactOvr = Math.max(55, (p.exactOvr || p.ovr) - 1);
+        p.exactOvr = Math.max(55, (p.exactOvr || prevOvr) - 1);
         p.pace = Math.max(40, p.pace - 1);
         p.physical = Math.max(45, p.physical - 1);
+        p.growthHistory = [
+          {
+            id: `gr_dec_${p.id}_${nextDate}_${p.ovr}`,
+            date: nextDate,
+            age: p.age,
+            fromOvr: prevOvr,
+            toOvr: p.ovr,
+            delta: -1,
+            reason: '加齢に伴うフィジカル・能力の自然低下',
+            minutesSnapshot: recentMinutes,
+            avgRatingSnapshot: p.stats?.avgRating || undefined
+          },
+          ...(p.growthHistory || [])
+        ].slice(0, 20);
         ovrChanged = true;
         physicalDropped = true;
 
@@ -2047,14 +2164,19 @@ export function advanceOneDay(
     }
 
     let curPlayer = p;
-    if (ovrChanged || isFirstOfMonth) {
+    const shouldUpdateMonthlyValuation =
+      isFirstOfMonth &&
+      (p.clubId === userClubId || (p.stats?.appearances || 0) > 0 || p.isTransferListed || nextMonthNum % 3 === 1);
+    if (ovrChanged || shouldUpdateMonthlyValuation) {
       const synced = syncPlayerGkAttributes(p);
       curPlayer = recalculateDynamicMarketValue(
         synced,
         nextDate,
         physicalDropped ? '加齢に伴う評価調整' : ovrChanged ? '能力成長に伴う市場価値上昇' : '月次市場評価更新'
       );
-      updatedPlayers[pid] = curPlayer;
+      if (curPlayer !== p) {
+        updatedPlayers[pid] = curPlayer;
+      }
     }
 
     if (curPlayer.isLoaned && curPlayer.loanEndDate && curPlayer.loanEndDate <= nextDate) {
@@ -2486,11 +2608,11 @@ export function advanceOneDay(
     }
   }
 
-  let anyLeagueTouchedToday = false;
+  const touchedLeaguesToday = new Set<LeagueKey>();
   if (overdueAiFixtures.length > 0) {
     const overdueRes = runBatchFixtures(state, overdueAiFixtures, fatigueRateMultiplier);
     state = overdueRes.state;
-    if (overdueRes.touchedLeague) anyLeagueTouchedToday = true;
+    overdueRes.touchedLeagues.forEach(lk => touchedLeaguesToday.add(lk));
   }
 
   if (overdueUserFixtures.length > 0 && !autoSimulateUserMatch) {
@@ -2580,7 +2702,7 @@ export function advanceOneDay(
         userAutoSub
       });
       state = userBatchRes.state;
-      if (userBatchRes.touchedLeague) anyLeagueTouchedToday = true;
+      userBatchRes.touchedLeagues.forEach(lk => touchedLeaguesToday.add(lk));
       for (const simFix of userBatchRes.simulatedUserFixtures) {
         userSimulatedFixture = simFix;
         const hClub = state.clubs[simFix.homeClubId];
@@ -2598,11 +2720,11 @@ export function advanceOneDay(
   if (pendingAiFixtures.length > 0) {
     const aiBatchRes = runBatchFixtures(state, pendingAiFixtures, fatigueRateMultiplier);
     state = aiBatchRes.state;
-    if (aiBatchRes.touchedLeague) anyLeagueTouchedToday = true;
+    aiBatchRes.touchedLeagues.forEach(lk => touchedLeaguesToday.add(lk));
   }
 
-  if (anyLeagueTouchedToday) {
-    state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings, state.season);
+  if (touchedLeaguesToday.size > 0) {
+    state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings, state.season, touchedLeaguesToday);
   }
 
   // Dynamic Season Transition check (Specification 8 & 9: 7月のシーズン更新と昇降格・2年目以降のプレシーズン開始)
@@ -2625,8 +2747,8 @@ export function advanceOneDay(
     if (remainingPastConcrete.length > 0) {
       const remRes = runBatchFixtures(state, remainingPastConcrete, fatigueRateMultiplier);
       state = remRes.state;
-      if (remRes.touchedLeague) {
-        state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings, state.season);
+      if (remRes.touchedLeagues.size > 0) {
+        state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings, state.season, remRes.touchedLeagues);
       }
     }
 
@@ -2649,18 +2771,12 @@ export function advanceOneDay(
     state.europeanQualifications = nextEuroQual;
     state.news = [promRel.news, ...euroQual.news, ...state.news];
 
-    // Milestone backups for new season start + summer transfer window opening
+    // Consolidate new season start + summer transfer window opening into a single milestone snapshot
     recordMilestoneBackupSync(
       state,
       'season_start',
-      `${state.season} シーズン開始時`,
+      `${state.season} シーズン開始・夏の移籍市場開幕 (${state.currentDate})`,
       `season_start_${state.season}`
-    );
-    recordMilestoneBackupSync(
-      state,
-      'transfer_window_open',
-      `夏の移籍市場開幕 (${state.currentDate})`,
-      `window_${state.currentDate}`
     );
 
     if (!autoSimulateUserMatch) {
@@ -2837,6 +2953,8 @@ export function advanceOneDay(
     void skillDeclineNotices;
     state = processDailySmartphoneEvents(state, nextDate);
     state = processDailyTransferRumorsAndWaves(state, nextDate);
+    state = evaluatePromisesDaily(state, nextDate);
+    state = processSponsorContractsDaily(state, nextDate);
 
     // Unexpected Events System (Requirement 10: 「予期せぬ出来事」)
   if (!state.activeUnexpectedEvent) {
@@ -3006,14 +3124,14 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
     }
   }
 
-  // 3. J2 League (Japan): 3rd vs 6th, 4th vs 5th -> Final at National Stadium
-  if ((state.currentDate || '') >= `${currentYear}-11-20`) {
+  // 3. J2 League (Japan): 3rd vs 6th, 4th vs 5th -> Final at National Stadium (May end-of-season)
+  if ((state.currentDate || '') >= `${nextYear}-05-18`) {
     const j2Rows = state.standings['j2-league'] || [];
     if (j2Rows.length >= 6) {
-      if (!hasForYear('j2-playoffs', currentYear)) {
+      if (!hasForYear('j2-playoffs', nextYear)) {
         pushPlayoffFixture({
-          id: `fix_j2_po_sf1_${currentYear}`,
-          date: `${currentYear}-12-01`,
+          id: `fix_j2_po_sf1_${nextYear}`,
+          date: `${nextYear}-05-24`,
           competition: 'j2-playoffs',
           competitionName: 'J2 昇格プレーオフ 準決勝',
           seasonId: seasonString,
@@ -3024,8 +3142,8 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           isUserMatch: Boolean(state.userClubId && (j2Rows[2].clubId === state.userClubId || j2Rows[5].clubId === state.userClubId))
         });
         pushPlayoffFixture({
-          id: `fix_j2_po_sf2_${currentYear}`,
-          date: `${currentYear}-12-01`,
+          id: `fix_j2_po_sf2_${nextYear}`,
+          date: `${nextYear}-05-24`,
           competition: 'j2-playoffs',
           competitionName: 'J2 昇格プレーオフ 準決勝',
           seasonId: seasonString,
@@ -3036,8 +3154,8 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           isUserMatch: Boolean(state.userClubId && (j2Rows[3].clubId === state.userClubId || j2Rows[4].clubId === state.userClubId))
         });
         pushPlayoffFixture({
-          id: `fix_j2_po_final_${currentYear}`,
-          date: `${currentYear}-12-07`,
+          id: `fix_j2_po_final_${nextYear}`,
+          date: `${nextYear}-05-30`,
           competition: 'j2-playoffs',
           competitionName: 'J2 昇格プレーオフ 決勝 (国立競技場)',
           seasonId: seasonString,
@@ -3050,9 +3168,9 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
         });
         changed = true;
       } else {
-        const sf1 = state.fixtures.find(f => f.id === `fix_j2_po_sf1_${currentYear}`);
-        const sf2 = state.fixtures.find(f => f.id === `fix_j2_po_sf2_${currentYear}`);
-        const fin = state.fixtures.find(f => f.id === `fix_j2_po_final_${currentYear}`);
+        const sf1 = state.fixtures.find(f => f.id === `fix_j2_po_sf1_${nextYear}`);
+        const sf2 = state.fixtures.find(f => f.id === `fix_j2_po_sf2_${nextYear}`);
+        const fin = state.fixtures.find(f => f.id === `fix_j2_po_final_${nextYear}`);
         if (sf1?.status === 'finished' && sf2?.status === 'finished' && fin && (fin.homeClubId === 'tbd' || !fin.homeClubId)) {
           const w1 = sf1.penaltyShootout ? (sf1.penaltyShootout.winnerClubId || (sf1.penaltyShootout.homeScore > sf1.penaltyShootout.awayScore ? sf1.homeClubId : sf1.awayClubId)) : ((sf1.homeScore ?? 0) >= (sf1.awayScore ?? 0) ? sf1.homeClubId : sf1.awayClubId);
           const w2 = sf2.penaltyShootout ? (sf2.penaltyShootout.winnerClubId || (sf2.penaltyShootout.homeScore > sf2.penaltyShootout.awayScore ? sf2.homeClubId : sf2.awayClubId)) : ((sf2.homeScore ?? 0) >= (sf2.awayScore ?? 0) ? sf2.homeClubId : sf2.awayClubId);
@@ -3066,14 +3184,14 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
     }
   }
 
-  // 3b. J3 League (Japan): 3rd vs 6th, 4th vs 5th -> J2昇格プレーオフ 決勝
-  if ((state.currentDate || '') >= `${currentYear}-11-20`) {
+  // 3b. J3 League (Japan): 3rd vs 6th, 4th vs 5th -> J2昇格プレーオフ 決勝 (May end-of-season)
+  if ((state.currentDate || '') >= `${nextYear}-05-18`) {
     const j3Rows = state.standings['j3-league'] || [];
     if (j3Rows.length >= 6) {
-      if (!hasForYear('j3-playoffs', currentYear)) {
+      if (!hasForYear('j3-playoffs', nextYear)) {
         pushPlayoffFixture({
-          id: `fix_j3_po_sf1_${currentYear}`,
-          date: `${currentYear}-12-01`,
+          id: `fix_j3_po_sf1_${nextYear}`,
+          date: `${nextYear}-05-24`,
           competition: 'j3-playoffs',
           competitionName: 'J2 昇格プレーオフ (J3) 準決勝',
           seasonId: seasonString,
@@ -3084,8 +3202,8 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           isUserMatch: Boolean(state.userClubId && (j3Rows[2].clubId === state.userClubId || j3Rows[5].clubId === state.userClubId))
         });
         pushPlayoffFixture({
-          id: `fix_j3_po_sf2_${currentYear}`,
-          date: `${currentYear}-12-01`,
+          id: `fix_j3_po_sf2_${nextYear}`,
+          date: `${nextYear}-05-24`,
           competition: 'j3-playoffs',
           competitionName: 'J2 昇格プレーオフ (J3) 準決勝',
           seasonId: seasonString,
@@ -3096,8 +3214,8 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
           isUserMatch: Boolean(state.userClubId && (j3Rows[3].clubId === state.userClubId || j3Rows[4].clubId === state.userClubId))
         });
         pushPlayoffFixture({
-          id: `fix_j3_po_final_${currentYear}`,
-          date: `${currentYear}-12-07`,
+          id: `fix_j3_po_final_${nextYear}`,
+          date: `${nextYear}-05-30`,
           competition: 'j3-playoffs',
           competitionName: 'J2 昇格プレーオフ (J3) 決勝',
           seasonId: seasonString,
@@ -3110,9 +3228,9 @@ export function scheduleSecondDivisionPlayoffs(state: GameWorldState): boolean {
         });
         changed = true;
       } else {
-        const sf1 = state.fixtures.find(f => f.id === `fix_j3_po_sf1_${currentYear}`);
-        const sf2 = state.fixtures.find(f => f.id === `fix_j3_po_sf2_${currentYear}`);
-        const fin = state.fixtures.find(f => f.id === `fix_j3_po_final_${currentYear}`);
+        const sf1 = state.fixtures.find(f => f.id === `fix_j3_po_sf1_${nextYear}`);
+        const sf2 = state.fixtures.find(f => f.id === `fix_j3_po_sf2_${nextYear}`);
+        const fin = state.fixtures.find(f => f.id === `fix_j3_po_final_${nextYear}`);
         if (sf1?.status === 'finished' && sf2?.status === 'finished' && fin && (fin.homeClubId === 'tbd' || !fin.homeClubId)) {
           const w1 = sf1.penaltyShootout ? (sf1.penaltyShootout.winnerClubId || (sf1.penaltyShootout.homeScore > sf1.penaltyShootout.awayScore ? sf1.homeClubId : sf1.awayClubId)) : ((sf1.homeScore ?? 0) >= (sf1.awayScore ?? 0) ? sf1.homeClubId : sf1.awayClubId);
           const w2 = sf2.penaltyShootout ? (sf2.penaltyShootout.winnerClubId || (sf2.penaltyShootout.homeScore > sf2.penaltyShootout.awayScore ? sf2.homeClubId : sf2.awayClubId)) : ((sf2.homeScore ?? 0) >= (sf2.awayScore ?? 0) ? sf2.homeClubId : sf2.awayClubId);
@@ -3275,7 +3393,10 @@ export function processSeasonEndPromotionsAndRelegations(
   const clubs = { ...state.clubs };
   const standings = state.standings;
 
-  const getStandings = (k: LeagueKey) => standings[k] || [];
+  const getStandings = (k: LeagueKey) =>
+    [...(standings[k] || [])].sort(
+      (a, b) => (b.points - a.points) || (b.goalDiff - a.goalDiff) || (b.goalsFor - a.goalsFor)
+    );
   const nameOf = (id: string) => clubs[id]?.name || id;
 
   const currentYear = parseInt(state.season.split('/')[0], 10) || 2026;
@@ -3319,8 +3440,12 @@ export function processSeasonEndPromotionsAndRelegations(
       winnerId = homePenWins ? homeClubId : awayClubId;
     }
 
-    const homePlayers = Object.values(state.players).filter(p => p.clubId === homeClubId && p.position !== 'GK');
-    const awayPlayers = Object.values(state.players).filter(p => p.clubId === awayClubId && p.position !== 'GK');
+    const homePlayers = (homeClub?.playerIds || [])
+      .map(id => state.players[id])
+      .filter((p): p is Player => Boolean(p && p.position !== 'GK'));
+    const awayPlayers = (awayClub?.playerIds || [])
+      .map(id => state.players[id])
+      .filter((p): p is Player => Boolean(p && p.position !== 'GK'));
     const events: MatchEvent[] = [];
 
     for (let g = 0; g < homeScore; g++) {
@@ -3367,17 +3492,52 @@ export function processSeasonEndPromotionsAndRelegations(
     return { fixture, winnerId };
   };
 
+  // Match playoff finals to the ending season so stale fixtures never interfere
+  const isCurrentSeasonPlayoff = (f: MatchFixture) => !f.seasonId || f.seasonId === state.season;
+
+  // Guarantee disjoint, duplicate-free, equal-size swap sets across tiers so no league ever gains/loses clubs
+  const reconcileSwapSets = (
+    rawRelegated: string[],
+    rawPromoted: string[],
+    lowerRows: StandingsRow[],
+    excludedLowerIds: Set<string> = new Set()
+  ): { relegated: string[]; promoted: string[] } => {
+    const relegated = Array.from(new Set(rawRelegated.filter(id => Boolean(clubs[id]))));
+    const lowerValid = new Set(lowerRows.map(r => r.clubId));
+    const promoted: string[] = [];
+    const seenProm = new Set<string>();
+    for (const id of rawPromoted) {
+      if (clubs[id] && lowerValid.has(id) && !seenProm.has(id) && !excludedLowerIds.has(id) && !relegated.includes(id)) {
+        seenProm.add(id);
+        promoted.push(id);
+      }
+    }
+    for (const row of lowerRows) {
+      if (promoted.length >= relegated.length) break;
+      if (clubs[row.clubId] && !seenProm.has(row.clubId) && !excludedLowerIds.has(row.clubId) && !relegated.includes(row.clubId)) {
+        seenProm.add(row.clubId);
+        promoted.push(row.clubId);
+      }
+    }
+    const swapCount = Math.min(relegated.length, promoted.length);
+    return {
+      relegated: relegated.slice(0, swapCount),
+      promoted: promoted.slice(0, swapCount)
+    };
+  };
+
   // 1. ENGLAND: Premier League (20) ⇄ Championship (24)
   // Promotion: 1st, 2nd auto promoted. 3rd-6th enter promotion playoffs (SFs, Final at Wembley)
   const plRows = getStandings('premier-league');
-  const plRelegated = plRows.length >= 20 ? plRows.slice(-3).map(r => r.clubId) : (plRows.length >= 3 ? plRows.slice(-3).map(r => r.clubId) : []);
+  const rawPlRelegated = plRows.length >= 20 ? plRows.slice(-3).map(r => r.clubId) : (plRows.length >= 3 ? plRows.slice(-3).map(r => r.clubId) : []);
   const champRows = getStandings('championship');
   const champDirectPromoted = champRows.length >= 2 ? champRows.slice(0, 2).map(r => r.clubId) : [];
-  
+
   let champPlayoffWinner = '';
-  const existingChampFinal = state.fixtures.find(f => 
-    f.competition === 'championship-playoffs' && 
-    (f.round === '決勝' || f.competitionName?.includes('決勝')) && 
+  const existingChampFinal = state.fixtures.find(f =>
+    f.competition === 'championship-playoffs' &&
+    isCurrentSeasonPlayoff(f) &&
+    (f.round === '決勝' || f.competitionName?.includes('決勝')) &&
     f.status === 'finished'
   );
 
@@ -3393,28 +3553,33 @@ export function processSeasonEndPromotionsAndRelegations(
     const seed5 = champRows[4].clubId;
     const seed6 = champRows[5].clubId;
 
-    const sf1 = simulatePlayoffMatch(seed3, seed6, 'championship-playoffs', 'EFL Championship 昇格プレーオフ 準決勝', '準決勝', `${currentYear}-05-12`);
-    const sf2 = simulatePlayoffMatch(seed4, seed5, 'championship-playoffs', 'EFL Championship 昇格プレーオフ 準決勝', '準決勝', `${currentYear}-05-13`);
+    const sf1 = simulatePlayoffMatch(seed3, seed6, 'championship-playoffs', 'EFL Championship 昇格プレーオフ 準決勝', '準決勝', `${currentYear + 1}-05-12`);
+    const sf2 = simulatePlayoffMatch(seed4, seed5, 'championship-playoffs', 'EFL Championship 昇格プレーオフ 準決勝', '準決勝', `${currentYear + 1}-05-13`);
     playoffFixtures.push(sf1.fixture, sf2.fixture);
 
-    const finalMatch = simulatePlayoffMatch(sf1.winnerId, sf2.winnerId, 'championship-playoffs', 'EFL Championship 昇格プレーオフ 決勝 (ウェンブリー)', '決勝', `${currentYear}-05-25`, 'ウェンブリー・スタジアム');
+    const finalMatch = simulatePlayoffMatch(sf1.winnerId, sf2.winnerId, 'championship-playoffs', 'EFL Championship 昇格プレーオフ 決勝 (ウェンブリー)', '決勝', `${currentYear + 1}-05-25`, 'ウェンブリー・スタジアム');
     playoffFixtures.push(finalMatch.fixture);
     champPlayoffWinner = finalMatch.winnerId;
   } else {
     champPlayoffWinner = champRows[2]?.clubId || '';
   }
-  const champPromoted = [...champDirectPromoted, ...(champPlayoffWinner ? [champPlayoffWinner] : [])];
+  const { relegated: plRelegated, promoted: champPromoted } = reconcileSwapSets(
+    rawPlRelegated,
+    [...champDirectPromoted, ...(champPlayoffWinner ? [champPlayoffWinner] : [])],
+    champRows
+  );
 
   // 2. SPAIN: La Liga (20) ⇄ Segunda División (22)
   const llRows = getStandings('laliga');
-  const llRelegated = llRows.length >= 20 ? llRows.slice(-3).map(r => r.clubId) : (llRows.length >= 3 ? llRows.slice(-3).map(r => r.clubId) : []);
+  const rawLlRelegated = llRows.length >= 20 ? llRows.slice(-3).map(r => r.clubId) : (llRows.length >= 3 ? llRows.slice(-3).map(r => r.clubId) : []);
   const segRows = getStandings('segunda-division');
   const segDirectPromoted = segRows.length >= 2 ? segRows.slice(0, 2).map(r => r.clubId) : [];
   let segPlayoffWinner = '';
 
-  const existingSegFinal = state.fixtures.find(f => 
-    f.competition === 'segunda-playoffs' && 
-    (f.round === '決勝' || f.competitionName?.includes('決勝')) && 
+  const existingSegFinal = state.fixtures.find(f =>
+    f.competition === 'segunda-playoffs' &&
+    isCurrentSeasonPlayoff(f) &&
+    (f.round === '決勝' || f.competitionName?.includes('決勝')) &&
     f.status === 'finished'
   );
 
@@ -3425,54 +3590,60 @@ export function processSeasonEndPromotionsAndRelegations(
       segPlayoffWinner = (existingSegFinal.homeScore ?? 0) >= (existingSegFinal.awayScore ?? 0) ? existingSegFinal.homeClubId : existingSegFinal.awayClubId;
     }
   } else if (segRows.length >= 6) {
-    const s1 = simulatePlayoffMatch(segRows[2].clubId, segRows[5].clubId, 'segunda-playoffs', 'セグンダ・ディビシオン 昇格プレーオフ 準決勝', '準決勝', `${currentYear}-06-03`);
-    const s2 = simulatePlayoffMatch(segRows[3].clubId, segRows[4].clubId, 'segunda-playoffs', 'セグンダ・ディビシオン 昇格プレーオフ 準決勝', '準決勝', `${currentYear}-06-04`);
+    const s1 = simulatePlayoffMatch(segRows[2].clubId, segRows[5].clubId, 'segunda-playoffs', 'セグンダ・ディビシオン 昇格プレーオフ 準決勝', '準決勝', `${currentYear + 1}-06-03`);
+    const s2 = simulatePlayoffMatch(segRows[3].clubId, segRows[4].clubId, 'segunda-playoffs', 'セグンダ・ディビシオン 昇格プレーオフ 準決勝', '準決勝', `${currentYear + 1}-06-04`);
     playoffFixtures.push(s1.fixture, s2.fixture);
-    const fin = simulatePlayoffMatch(s1.winnerId, s2.winnerId, 'segunda-playoffs', 'セグンダ・ディビシオン 昇格プレーオフ 決勝', '決勝', `${currentYear}-06-11`);
+    const fin = simulatePlayoffMatch(s1.winnerId, s2.winnerId, 'segunda-playoffs', 'セグンダ・ディビシオン 昇格プレーオフ 決勝', '決勝', `${currentYear + 1}-06-11`);
     playoffFixtures.push(fin.fixture);
     segPlayoffWinner = fin.winnerId;
   } else {
     segPlayoffWinner = segRows.length >= 3 ? segRows[2]?.clubId : '';
   }
-  const segPromoted = [...segDirectPromoted, ...(segPlayoffWinner ? [segPlayoffWinner] : [])];
+  const { relegated: llRelegated, promoted: segPromoted } = reconcileSwapSets(
+    rawLlRelegated,
+    [...segDirectPromoted, ...(segPlayoffWinner ? [segPlayoffWinner] : [])],
+    segRows
+  );
 
   // 3. GERMANY: Bundesliga (18) ⇄ 2. Bundesliga (18)
   const blRows = getStandings('bundesliga');
   const blDirectRelegated = blRows.length >= 18 ? blRows.slice(-2).map(r => r.clubId) : (blRows.length >= 2 ? blRows.slice(-2).map(r => r.clubId) : []);
-  const blPlayoffClubId = blRows.length >= 16 ? blRows[15]?.clubId : ''; // 16th place Relegation Playoff
+  const blPlayoffClubId = blRows.length >= 16 ? blRows[15]?.clubId : '';
   const bl2Rows = getStandings('2-bundesliga');
   const bl2DirectPromoted = bl2Rows.length >= 2 ? bl2Rows.slice(0, 2).map(r => r.clubId) : [];
-  const bl2PlayoffClubId = bl2Rows.length >= 3 ? bl2Rows[2]?.clubId : ''; // 3rd place Promotion Playoff
-  const blRelegated = [...blDirectRelegated];
-  const bl2Promoted = [...bl2DirectPromoted];
+  const bl2PlayoffClubId = bl2Rows.length >= 3 ? bl2Rows[2]?.clubId : '';
+  const rawBlRelegated = [...blDirectRelegated];
+  const rawBl2Promoted = [...bl2DirectPromoted];
   if (blPlayoffClubId && bl2PlayoffClubId) {
-    const existingBlPo = state.fixtures.find(f => f.competition === 'bundesliga-relegation-playoffs' && f.status === 'finished');
+    const existingBlPo = state.fixtures.find(f => f.competition === 'bundesliga-relegation-playoffs' && isCurrentSeasonPlayoff(f) && f.status === 'finished');
     if (existingBlPo) {
       const winner = existingBlPo.penaltyShootout ? (existingBlPo.penaltyShootout.winnerClubId || (existingBlPo.penaltyShootout.homeScore > existingBlPo.penaltyShootout.awayScore ? existingBlPo.homeClubId : existingBlPo.awayClubId)) : ((existingBlPo.homeScore ?? 0) >= (existingBlPo.awayScore ?? 0) ? existingBlPo.homeClubId : existingBlPo.awayClubId);
       if (winner === bl2PlayoffClubId) {
-        blRelegated.push(blPlayoffClubId);
-        bl2Promoted.push(bl2PlayoffClubId);
+        rawBlRelegated.push(blPlayoffClubId);
+        rawBl2Promoted.push(bl2PlayoffClubId);
       }
     } else {
-      const blRelegationMatch = simulatePlayoffMatch(blPlayoffClubId, bl2PlayoffClubId, 'bundesliga-relegation-playoffs', 'ブンデスリーガ 入替戦', '入替戦', `${currentYear}-05-24`);
+      const blRelegationMatch = simulatePlayoffMatch(blPlayoffClubId, bl2PlayoffClubId, 'bundesliga-relegation-playoffs', 'ブンデスリーガ 入替戦', '入替戦', `${currentYear + 1}-05-24`);
       playoffFixtures.push(blRelegationMatch.fixture);
       if (blRelegationMatch.winnerId === bl2PlayoffClubId) {
-        blRelegated.push(blPlayoffClubId);
-        bl2Promoted.push(bl2PlayoffClubId);
+        rawBlRelegated.push(blPlayoffClubId);
+        rawBl2Promoted.push(bl2PlayoffClubId);
       }
     }
   }
+  const { relegated: blRelegated, promoted: bl2Promoted } = reconcileSwapSets(rawBlRelegated, rawBl2Promoted, bl2Rows);
 
   // 4. ITALY: Serie A (20) ⇄ Serie B (20)
   const saRows = getStandings('serie-a');
-  const saRelegated = saRows.length >= 20 ? saRows.slice(-3).map(r => r.clubId) : (saRows.length >= 3 ? saRows.slice(-3).map(r => r.clubId) : []);
+  const rawSaRelegated = saRows.length >= 20 ? saRows.slice(-3).map(r => r.clubId) : (saRows.length >= 3 ? saRows.slice(-3).map(r => r.clubId) : []);
   const sbRows = getStandings('serie-b');
   const sbDirectPromoted = sbRows.length >= 2 ? sbRows.slice(0, 2).map(r => r.clubId) : [];
   let sbPlayoffWinner = '';
 
-  const existingSbFinal = state.fixtures.find(f => 
-    f.competition === 'serie-b-playoffs' && 
-    (f.round === '決勝' || f.competitionName?.includes('決勝')) && 
+  const existingSbFinal = state.fixtures.find(f =>
+    f.competition === 'serie-b-playoffs' &&
+    isCurrentSeasonPlayoff(f) &&
+    (f.round === '決勝' || f.competitionName?.includes('決勝')) &&
     f.status === 'finished'
   );
 
@@ -3483,55 +3654,63 @@ export function processSeasonEndPromotionsAndRelegations(
       sbPlayoffWinner = (existingSbFinal.homeScore ?? 0) >= (existingSbFinal.awayScore ?? 0) ? existingSbFinal.homeClubId : existingSbFinal.awayClubId;
     }
   } else if (sbRows.length >= 6) {
-    const sbSf1 = simulatePlayoffMatch(sbRows[2].clubId, sbRows[5].clubId, 'serie-b-playoffs', 'セリエB 昇格プレーオフ 準決勝', '準決勝', `${currentYear}-05-22`);
-    const sbSf2 = simulatePlayoffMatch(sbRows[3].clubId, sbRows[4].clubId, 'serie-b-playoffs', 'セリエB 昇格プレーオフ 準決勝', '準決勝', `${currentYear}-05-23`);
+    const sbSf1 = simulatePlayoffMatch(sbRows[2].clubId, sbRows[5].clubId, 'serie-b-playoffs', 'セリエB 昇格プレーオフ 準決勝', '準決勝', `${currentYear + 1}-05-22`);
+    const sbSf2 = simulatePlayoffMatch(sbRows[3].clubId, sbRows[4].clubId, 'serie-b-playoffs', 'セリエB 昇格プレーオフ 準決勝', '準決勝', `${currentYear + 1}-05-23`);
     playoffFixtures.push(sbSf1.fixture, sbSf2.fixture);
-    const sbFin = simulatePlayoffMatch(sbSf1.winnerId, sbSf2.winnerId, 'serie-b-playoffs', 'セリエB 昇格プレーオフ 決勝', '決勝', `${currentYear}-05-29`);
+    const sbFin = simulatePlayoffMatch(sbSf1.winnerId, sbSf2.winnerId, 'serie-b-playoffs', 'セリエB 昇格プレーオフ 決勝', '決勝', `${currentYear + 1}-05-29`);
     playoffFixtures.push(sbFin.fixture);
     sbPlayoffWinner = sbFin.winnerId;
   } else {
     sbPlayoffWinner = sbRows.length >= 3 ? sbRows[2]?.clubId : '';
   }
-  const sbPromoted = [...sbDirectPromoted, ...(sbPlayoffWinner ? [sbPlayoffWinner] : [])];
+  const { relegated: saRelegated, promoted: sbPromoted } = reconcileSwapSets(
+    rawSaRelegated,
+    [...sbDirectPromoted, ...(sbPlayoffWinner ? [sbPlayoffWinner] : [])],
+    sbRows
+  );
 
   // 5. FRANCE: Ligue 1 (18) ⇄ Ligue 2 (18)
   const l1Rows = getStandings('ligue-1');
   const l1DirectRelegated = l1Rows.length >= 18 ? l1Rows.slice(-2).map(r => r.clubId) : (l1Rows.length >= 2 ? l1Rows.slice(-2).map(r => r.clubId) : []);
-  const l1PlayoffClubId = l1Rows.length >= 16 ? l1Rows[15]?.clubId : ''; // 16th place Barrages
+  const l1PlayoffClubId = l1Rows.length >= 16 ? l1Rows[15]?.clubId : '';
   const l2Rows = getStandings('ligue-2');
   const l2DirectPromoted = l2Rows.length >= 2 ? l2Rows.slice(0, 2).map(r => r.clubId) : [];
-  const l2PlayoffClubId = l2Rows.length >= 3 ? l2Rows[2]?.clubId : ''; // 3rd place Barrages
-  const l1Relegated = [...l1DirectRelegated];
-  const l2Promoted = [...l2DirectPromoted];
+  const l2PlayoffClubId = l2Rows.length >= 3 ? l2Rows[2]?.clubId : '';
+  const rawL1Relegated = [...l1DirectRelegated];
+  const rawL2Promoted = [...l2DirectPromoted];
   if (l1PlayoffClubId && l2PlayoffClubId) {
-    const existingL1Barrage = state.fixtures.find(f => f.competition === 'ligue-1-barrages' && f.status === 'finished');
+    const existingL1Barrage = state.fixtures.find(f => f.competition === 'ligue-1-barrages' && isCurrentSeasonPlayoff(f) && f.status === 'finished');
     if (existingL1Barrage) {
       const winner = existingL1Barrage.penaltyShootout ? (existingL1Barrage.penaltyShootout.winnerClubId || (existingL1Barrage.penaltyShootout.homeScore > existingL1Barrage.penaltyShootout.awayScore ? existingL1Barrage.homeClubId : existingL1Barrage.awayClubId)) : ((existingL1Barrage.homeScore ?? 0) >= (existingL1Barrage.awayScore ?? 0) ? existingL1Barrage.homeClubId : existingL1Barrage.awayClubId);
       if (winner === l2PlayoffClubId) {
-        l1Relegated.push(l1PlayoffClubId);
-        l2Promoted.push(l2PlayoffClubId);
+        rawL1Relegated.push(l1PlayoffClubId);
+        rawL2Promoted.push(l2PlayoffClubId);
       }
     } else {
-      const l1BarrageMatch = simulatePlayoffMatch(l1PlayoffClubId, l2PlayoffClubId, 'ligue-1-barrages', 'リーグ・アン 昇降格プレーオフ (バラージュ)', '入替戦', `${currentYear}-05-28`);
+      const l1BarrageMatch = simulatePlayoffMatch(l1PlayoffClubId, l2PlayoffClubId, 'ligue-1-barrages', 'リーグ・アン 昇降格プレーオフ (バラージュ)', '入替戦', `${currentYear + 1}-05-28`);
       playoffFixtures.push(l1BarrageMatch.fixture);
       if (l1BarrageMatch.winnerId === l2PlayoffClubId) {
-        l1Relegated.push(l1PlayoffClubId);
-        l2Promoted.push(l2PlayoffClubId);
+        rawL1Relegated.push(l1PlayoffClubId);
+        rawL2Promoted.push(l2PlayoffClubId);
       }
     }
   }
+  const { relegated: l1Relegated, promoted: l2Promoted } = reconcileSwapSets(rawL1Relegated, rawL2Promoted, l2Rows);
 
-  // 6. JAPAN: J1 League (20) ⇄ J2 League (20)
+  // 6. JAPAN: J1 League (20) ⇄ J2 League (20) ⇄ J3 League (20)
   // J1: bottom 3 relegated. J2: 1st, 2nd auto promoted. 3rd-6th enter J2 Playoff (SFs, Final)
   const j1Rows = getStandings('j1-league');
-  const j1Relegated = j1Rows.length >= 20 ? j1Rows.slice(-3).map(r => r.clubId) : (j1Rows.length >= 3 ? j1Rows.slice(-3).map(r => r.clubId) : []);
+  const rawJ1Relegated = j1Rows.length >= 20 ? j1Rows.slice(-3).map(r => r.clubId) : (j1Rows.length >= 3 ? j1Rows.slice(-3).map(r => r.clubId) : []);
   const j2Rows = getStandings('j2-league');
   const j2DirectPromoted = j2Rows.length >= 2 ? j2Rows.slice(0, 2).map(r => r.clubId) : [];
+  const rawJ2Relegated = j2Rows.length >= 20 ? j2Rows.slice(-3).map(r => r.clubId) : (j2Rows.length >= 3 ? j2Rows.slice(-3).map(r => r.clubId) : []);
+  const j2RelegatedSet = new Set(rawJ2Relegated);
   let j2PlayoffWinner = '';
 
-  const existingJ2Final = state.fixtures.find(f => 
-    f.competition === 'j2-playoffs' && 
-    (f.round === '決勝' || f.competitionName?.includes('決勝')) && 
+  const existingJ2Final = state.fixtures.find(f =>
+    f.competition === 'j2-playoffs' &&
+    isCurrentSeasonPlayoff(f) &&
+    (f.round === '決勝' || f.competitionName?.includes('決勝')) &&
     f.status === 'finished'
   );
 
@@ -3542,26 +3721,31 @@ export function processSeasonEndPromotionsAndRelegations(
       j2PlayoffWinner = (existingJ2Final.homeScore ?? 0) >= (existingJ2Final.awayScore ?? 0) ? existingJ2Final.homeClubId : existingJ2Final.awayClubId;
     }
   } else if (j2Rows.length >= 6) {
-    const j2Sf1 = simulatePlayoffMatch(j2Rows[2].clubId, j2Rows[5].clubId, 'j2-playoffs', 'J2 昇格プレーオフ 準決勝', '準決勝', `${currentYear}-12-01`);
-    const j2Sf2 = simulatePlayoffMatch(j2Rows[3].clubId, j2Rows[4].clubId, 'j2-playoffs', 'J2 昇格プレーオフ 準決勝', '準決勝', `${currentYear}-12-01`);
+    const j2Sf1 = simulatePlayoffMatch(j2Rows[2].clubId, j2Rows[5].clubId, 'j2-playoffs', 'J2 昇格プレーオフ 準決勝', '準決勝', `${currentYear + 1}-05-24`);
+    const j2Sf2 = simulatePlayoffMatch(j2Rows[3].clubId, j2Rows[4].clubId, 'j2-playoffs', 'J2 昇格プレーオフ 準決勝', '準決勝', `${currentYear + 1}-05-24`);
     playoffFixtures.push(j2Sf1.fixture, j2Sf2.fixture);
-    const j2Fin = simulatePlayoffMatch(j2Sf1.winnerId, j2Sf2.winnerId, 'j2-playoffs', 'J2 昇格プレーオフ 決勝', '決勝', `${currentYear}-12-07`, '国立競技場');
+    const j2Fin = simulatePlayoffMatch(j2Sf1.winnerId, j2Sf2.winnerId, 'j2-playoffs', 'J2 昇格プレーオフ 決勝', '決勝', `${currentYear + 1}-05-30`, '国立競技場');
     playoffFixtures.push(j2Fin.fixture);
     j2PlayoffWinner = j2Fin.winnerId;
   } else {
     j2PlayoffWinner = j2Rows.length >= 3 ? j2Rows[2]?.clubId : '';
   }
-  const j2Promoted = [...j2DirectPromoted, ...(j2PlayoffWinner ? [j2PlayoffWinner] : [])];
+  const { relegated: j1Relegated, promoted: j2Promoted } = reconcileSwapSets(
+    rawJ1Relegated,
+    [...j2DirectPromoted, ...(j2PlayoffWinner ? [j2PlayoffWinner] : [])],
+    j2Rows,
+    j2RelegatedSet
+  );
 
   // J2 bottom 3 relegated to J3. J3: 1st, 2nd auto promoted, 3rd-6th enter J3 Playoff
-  const j2Relegated = j2Rows.length >= 20 ? j2Rows.slice(-3).map(r => r.clubId) : (j2Rows.length >= 3 ? j2Rows.slice(-3).map(r => r.clubId) : []);
   const j3Rows = getStandings('j3-league');
   const j3DirectPromoted = j3Rows.length >= 2 ? j3Rows.slice(0, 2).map(r => r.clubId) : [];
   let j3PlayoffWinner = '';
 
-  const existingJ3Final = state.fixtures.find(f => 
-    f.competition === 'j3-playoffs' && 
-    (f.round === '決勝' || f.competitionName?.includes('決勝')) && 
+  const existingJ3Final = state.fixtures.find(f =>
+    f.competition === 'j3-playoffs' &&
+    isCurrentSeasonPlayoff(f) &&
+    (f.round === '決勝' || f.competitionName?.includes('決勝')) &&
     f.status === 'finished'
   );
 
@@ -3572,16 +3756,20 @@ export function processSeasonEndPromotionsAndRelegations(
       j3PlayoffWinner = (existingJ3Final.homeScore ?? 0) >= (existingJ3Final.awayScore ?? 0) ? existingJ3Final.homeClubId : existingJ3Final.awayClubId;
     }
   } else if (j3Rows.length >= 6) {
-    const j3Sf1 = simulatePlayoffMatch(j3Rows[2].clubId, j3Rows[5].clubId, 'j3-playoffs', 'J2 昇格プレーオフ (J3) 準決勝', '準決勝', `${currentYear}-12-01`);
-    const j3Sf2 = simulatePlayoffMatch(j3Rows[3].clubId, j3Rows[4].clubId, 'j3-playoffs', 'J2 昇格プレーオフ (J3) 準決勝', '準決勝', `${currentYear}-12-01`);
+    const j3Sf1 = simulatePlayoffMatch(j3Rows[2].clubId, j3Rows[5].clubId, 'j3-playoffs', 'J2 昇格プレーオフ (J3) 準決勝', '準決勝', `${currentYear + 1}-05-24`);
+    const j3Sf2 = simulatePlayoffMatch(j3Rows[3].clubId, j3Rows[4].clubId, 'j3-playoffs', 'J2 昇格プレーオフ (J3) 準決勝', '準決勝', `${currentYear + 1}-05-24`);
     playoffFixtures.push(j3Sf1.fixture, j3Sf2.fixture);
-    const j3Fin = simulatePlayoffMatch(j3Sf1.winnerId, j3Sf2.winnerId, 'j3-playoffs', 'J2 昇格プレーオフ (J3) 決勝', '決勝', `${currentYear}-12-07`);
+    const j3Fin = simulatePlayoffMatch(j3Sf1.winnerId, j3Sf2.winnerId, 'j3-playoffs', 'J2 昇格プレーオフ (J3) 決勝', '決勝', `${currentYear + 1}-05-30`);
     playoffFixtures.push(j3Fin.fixture);
     j3PlayoffWinner = j3Fin.winnerId;
   } else {
     j3PlayoffWinner = j3Rows.length >= 3 ? j3Rows[2]?.clubId : '';
   }
-  const j3Promoted = [...j3DirectPromoted, ...(j3PlayoffWinner ? [j3PlayoffWinner] : [])];
+  const { relegated: j2Relegated, promoted: j3Promoted } = reconcileSwapSets(
+    rawJ2Relegated.filter(id => !j2Promoted.includes(id)),
+    [...j3DirectPromoted, ...(j3PlayoffWinner ? [j3PlayoffWinner] : [])],
+    j3Rows
+  );
 
   // Store newly simulated playoff fixtures into state
   if (playoffFixtures.length > 0) {
@@ -3645,8 +3833,8 @@ export function processSeasonEndPromotionsAndRelegations(
     rc.wageBudget = Math.round(rc.wageBudget * 0.65); // 35% wage budget slash
     rc.target = '1部昇格';
 
-    // Player transfer requests
-    const clubPlayers = Object.values(state.players).filter(p => p.clubId === cId);
+    // Player transfer requests (scoped by club.playerIds instead of 9,631 full scan)
+    const clubPlayers = (rc.playerIds || []).map(id => state.players[id]).filter(Boolean);
     const starPlayers = clubPlayers.filter(p => (rc.league === 'j2-league' ? p.ovr >= 70 : p.ovr >= 75) || p.wage >= 40000);
 
     if (starPlayers.length > 0) {
@@ -3783,11 +3971,52 @@ export function processSeasonEndPromotionsAndRelegations(
     importance: 'high'
   };
 
-  // Reset standings for all domestic leagues for the next season (exclude tournament-only Group B clubs)
+  // Build & archive comprehensive Season Summary BEFORE resetting standings for next season
+  const prevRankByLeague: Record<string, Record<string, number>> = {};
+  const reigningChampionByLeague: Record<string, string> = {};
+  const preResetStandingsSnapshot: Record<string, StandingsRow[]> = {};
+  (Object.keys(standings) as LeagueKey[]).forEach(lk => {
+    const sortedPrev = getStandings(lk);
+    preResetStandingsSnapshot[lk] = sortedPrev;
+    const rankMap: Record<string, number> = {};
+    sortedPrev.forEach((row, idx) => {
+      rankMap[row.clubId] = idx;
+    });
+    prevRankByLeague[lk] = rankMap;
+    if (sortedPrev[0]?.clubId) {
+      reigningChampionByLeague[lk] = sortedPrev[0].clubId;
+    }
+  });
+
+  const endingSeasonSummary = buildSeasonSummaryData(state, state.season, preResetStandingsSnapshot);
+
+  // Reset standings for all domestic leagues deterministically (champion 1st -> retained -> promoted -> reputation -> name)
   const updatedStandings = { ...standings };
   (Object.keys(updatedStandings) as LeagueKey[]).forEach(k => {
     const lgClubs = Object.values(clubs).filter(c => c.league === k && !c.isTournamentOnly && (c.league as string) !== 'uefa-tournament');
-    updatedStandings[k] = lgClubs.map(c => ({
+    const champId = reigningChampionByLeague[k];
+    const prevRankMap = prevRankByLeague[k] || {};
+    const promotedSet = new Set(allPromotedClubIds);
+    const relegatedSet = new Set(allRelegatedClubIds);
+
+    const sortedClubs = [...lgClubs].sort((a, b) => {
+      if (champId) {
+        if (a.id === champId && b.id !== champId) return -1;
+        if (b.id === champId && a.id !== champId) return 1;
+      }
+      const aTier = promotedSet.has(a.id) ? 2 : relegatedSet.has(a.id) ? 3 : (prevRankMap[a.id] !== undefined ? 1 : 4);
+      const bTier = promotedSet.has(b.id) ? 2 : relegatedSet.has(b.id) ? 3 : (prevRankMap[b.id] !== undefined ? 1 : 4);
+      if (aTier !== bTier) return aTier - bTier;
+      if (aTier === 1 && prevRankMap[a.id] !== prevRankMap[b.id]) {
+        return prevRankMap[a.id] - prevRankMap[b.id];
+      }
+      if ((b.reputation || 0) !== (a.reputation || 0)) {
+        return (b.reputation || 0) - (a.reputation || 0);
+      }
+      return (a.name || '').localeCompare(b.name || '');
+    });
+
+    updatedStandings[k] = sortedClubs.map(c => ({
       clubId: c.id,
       clubName: c.name,
       played: 0,
@@ -3831,30 +4060,41 @@ export function processSeasonEndPromotionsAndRelegations(
   } : state.tactics;
 
   Object.entries(state.players).forEach(([pId, p]) => {
-    const historyEntry: SeasonStatsHistory = {
-      seasonId: endingSeason,
-      seasonName: endingSeason,
-      clubId: p.clubId,
-      clubName: clubs[p.clubId]?.name || p.clubId,
-      appearances: p.stats.appearances,
-      starts: p.stats.starts,
-      minutes: p.stats.minutes,
-      goals: p.stats.goals,
-      assists: p.stats.assists,
-      avgRating: p.stats.avgRating,
-      yellowCards: p.stats.yellowCards,
-      redCards: p.stats.redCards,
-      cleanSheets: p.stats.cleanSheets,
-      saves: p.stats.saves || 0,
-      goalsConceded: p.stats.goalsConceded || 0,
-      competitionStats: p.competitionStats ? { ...p.competitionStats } : undefined,
-      awards: []
-    };
+    const isUserPlayer = Boolean(uClubId && p.clubId === uClubId);
+    const hasSeasonActivity =
+      p.stats.appearances > 0 ||
+      p.stats.goals > 0 ||
+      p.stats.assists > 0 ||
+      p.stats.yellowCards > 0 ||
+      p.stats.redCards > 0;
+    const shouldAppendSeasonHistory = isUserPlayer || hasSeasonActivity;
+    const historyEntry: SeasonStatsHistory | null = shouldAppendSeasonHistory
+      ? {
+          seasonId: endingSeason,
+          seasonName: endingSeason,
+          clubId: p.clubId,
+          clubName: clubs[p.clubId]?.name || p.clubId,
+          appearances: p.stats.appearances,
+          starts: p.stats.starts,
+          minutes: p.stats.minutes,
+          goals: p.stats.goals,
+          assists: p.stats.assists,
+          avgRating: p.stats.avgRating,
+          yellowCards: p.stats.yellowCards,
+          redCards: p.stats.redCards,
+          cleanSheets: p.stats.cleanSheets,
+          saves: p.stats.saves || 0,
+          goalsConceded: p.stats.goalsConceded || 0,
+          ...(isUserPlayer && p.competitionStats && Object.keys(p.competitionStats).length > 0
+            ? { competitionStats: { ...p.competitionStats } }
+            : {})
+        }
+      : null;
 
     const nextContractYears = Math.max(0, (p.contractYears ?? 2) - 1);
     const canExpireUserPlayer =
       Boolean(uClubId && uClubObj) &&
-      p.clubId === uClubId &&
+      isUserPlayer &&
       !p.isLoaned &&
       !p.id.startsWith('youth_') &&
       nextContractYears <= 0 &&
@@ -3898,6 +4138,16 @@ export function processSeasonEndPromotionsAndRelegations(
       }
     }
 
+    const nextSeasonHistoryRaw = historyEntry
+      ? [...(p.seasonHistory || []), historyEntry]
+      : (p.seasonHistory || []);
+    const nextSeasonHistory =
+      !isUserPlayer && nextSeasonHistoryRaw.length > 4
+        ? nextSeasonHistoryRaw.slice(-4)
+        : nextSeasonHistoryRaw;
+    const mvCap = isUserPlayer ? 6 : 2;
+    const skCap = isUserPlayer ? 6 : 2;
+
     updatedPlayers[pId] = {
       ...p,
       clubId: finalClubId,
@@ -3906,7 +4156,12 @@ export function processSeasonEndPromotionsAndRelegations(
       contractYearsRemaining: finalContractYears,
       squadStatus: finalSquadStatus,
       age: p.age + 1,
-      seasonHistory: [...(p.seasonHistory || []), historyEntry],
+      recentMatchDates: undefined,
+      lastFatigueAppliedFixtureId: undefined,
+      matchRatingsHistory: isUserPlayer ? p.matchRatingsHistory : undefined,
+      ...(p.marketValueHistory && p.marketValueHistory.length > mvCap ? { marketValueHistory: p.marketValueHistory.slice(0, mvCap) } : {}),
+      ...(p.skillHistory && p.skillHistory.length > skCap ? { skillHistory: p.skillHistory.slice(0, skCap) } : {}),
+      seasonHistory: nextSeasonHistory,
       stats: {
         appearances: 0,
         starts: 0,
@@ -3920,19 +4175,7 @@ export function processSeasonEndPromotionsAndRelegations(
         saves: 0,
         goalsConceded: 0
       },
-      preseasonStats: {
-        appearances: 0,
-        starts: 0,
-        minutes: 0,
-        goals: 0,
-        assists: 0,
-        cleanSheets: 0,
-        yellowCards: 0,
-        redCards: 0,
-        avgRating: 0,
-        saves: 0,
-        goalsConceded: 0
-      },
+      preseasonStats: undefined,
       competitionStats: {}
     };
 
@@ -3963,21 +4206,35 @@ export function processSeasonEndPromotionsAndRelegations(
       : undefined;
 
   const nextFixtureIds = new Set(nextFixtures.map(f => f.id));
-  const existingArchived = state.archivedFixtures || [];
-  const archivedIdSet = new Set(existingArchived.map(f => f.id));
+  const isUserOrMajorArchived = (f: MatchFixture) =>
+    Boolean(
+      f.isUserMatch ||
+      (uClubId && (f.homeClubId === uClubId || f.awayClubId === uClubId)) ||
+      f.isFinal ||
+      f.round === 'Final' ||
+      f.round === '決勝' ||
+      (f.competition && (f.competition.includes('playoff') || f.competition.includes('barrage')))
+    );
+
+  // Preserve ALL user matches and ALL Finals/Playoffs across every season; routine AI-vs-AI league matches are already aggregated in standings/titles/seasonHistory
+  const retainedExistingArchived = (state.archivedFixtures || []).filter(
+    f => f && isUserOrMajorArchived(f)
+  );
+  const archivedIdSet = new Set(retainedExistingArchived.map(f => f.id));
   const newlyArchived: MatchFixture[] = [];
 
   for (const f of state.fixtures || []) {
-    if (f.status === 'finished' && !nextFixtureIds.has(f.id) && !archivedIdSet.has(f.id)) {
+    if (f.status === 'finished' && isUserOrMajorArchived(f) && !nextFixtureIds.has(f.id) && !archivedIdSet.has(f.id)) {
       archivedIdSet.add(f.id);
+      const isUserSide = Boolean(uClubId && (f.homeClubId === uClubId || f.awayClubId === uClubId));
       newlyArchived.push(
         compactFinishedFixture(
           {
             ...f,
             seasonId: f.seasonId || endingSeason,
-            isUserMatch: false
+            isUserMatch: isUserSide
           },
-          false,
+          isUserSide,
           true
         )
       );
@@ -3986,14 +4243,15 @@ export function processSeasonEndPromotionsAndRelegations(
   for (const pf of playoffFixtures) {
     if (!nextFixtureIds.has(pf.id) && !archivedIdSet.has(pf.id)) {
       archivedIdSet.add(pf.id);
+      const isUserSide = Boolean(uClubId && (pf.homeClubId === uClubId || pf.awayClubId === uClubId));
       newlyArchived.push(
         compactFinishedFixture(
           {
             ...pf,
             seasonId: pf.seasonId || endingSeason,
-            isUserMatch: false
+            isUserMatch: isUserSide
           },
-          false,
+          isUserSide,
           true
         )
       );
@@ -4016,13 +4274,18 @@ export function processSeasonEndPromotionsAndRelegations(
     standings: updatedStandings,
     europeanQualifications: resolvedEuroQual,
     fixtures: mergedNextFixtures,
-    archivedFixtures: [...existingArchived, ...newlyArchived],
+    archivedFixtures: [...retainedExistingArchived, ...newlyArchived],
     tournaments: updatedTournaments,
     selectedPreSeason: undefined, // Clears selection so new pre-season invitations show in July!
     preSeasonTournament: undefined,
     preSeasonInvitations: nextYearInvitations,
     preSeasonHistory: state.preSeasonHistory || [],
     clubVision: updatedVision,
+    seasonSummaries: {
+      ...(state.seasonSummaries || {}),
+      [endingSeason]: endingSeasonSummary
+    },
+    pendingSeasonSummarySeasonId: endingSeason,
     news: [mainNews, ...targetBoostNews, ...transferListingNewsList, ...(state.news || [])].slice(0, 150)
   };
 
@@ -4043,6 +4306,401 @@ export function processSeasonEndPromotionsAndRelegations(
   return {
     state: rolledState,
     news: mainNews
+  };
+}
+
+function toSeasonAwardPlayer(
+  p: Player,
+  clubs: Record<string, Club>,
+  overrideStats?: { appearances?: number; goals?: number; assists?: number; cleanSheets?: number; avgRating?: number }
+): SeasonSummaryAwardPlayer {
+  return {
+    playerId: p.id,
+    playerName: p.name,
+    clubId: p.clubId,
+    clubName: clubs[p.clubId]?.name || p.clubId,
+    position: p.position,
+    ovr: p.ovr,
+    appearances: overrideStats?.appearances ?? p.stats?.appearances ?? 0,
+    goals: overrideStats?.goals ?? p.stats?.goals ?? 0,
+    assists: overrideStats?.assists ?? p.stats?.assists ?? 0,
+    cleanSheets: overrideStats?.cleanSheets ?? p.stats?.cleanSheets ?? 0,
+    avgRating: overrideStats?.avgRating ?? p.stats?.avgRating ?? 0,
+  };
+}
+
+function pickBestXi(
+  candidates: Array<{ player: Player; appearances: number; goals: number; assists: number; cleanSheets: number; avgRating: number; bonus?: number }>,
+  clubs: Record<string, Club>
+): SeasonSummaryAwardPlayer[] {
+  const scoreCand = (c: typeof candidates[number]) =>
+    (c.avgRating > 0 ? c.avgRating * 10 : c.player.ovr * 0.85) +
+    c.goals * 1.4 +
+    c.assists * 1.0 +
+    c.cleanSheets * 0.6 +
+    (c.bonus || 0);
+
+  const sorted = [...candidates].sort((a, b) => scoreCand(b) - scoreCand(a) || b.player.ovr - a.player.ovr);
+  const picked = new Set<string>();
+  const xi: SeasonSummaryAwardPlayer[] = [];
+
+  const takeByGroup = (positions: string[], count: number) => {
+    for (const c of sorted) {
+      if (xi.length >= 11 || count <= 0) break;
+      if (picked.has(c.player.id)) continue;
+      if (positions.includes(c.player.position)) {
+        picked.add(c.player.id);
+        xi.push(toSeasonAwardPlayer(c.player, clubs, c));
+        count--;
+      }
+    }
+  };
+
+  takeByGroup(['GK'], 1);
+  takeByGroup(['CB', 'LB', 'RB', 'LWB', 'RWB'], 4);
+  takeByGroup(['CDM', 'CM', 'CAM', 'LM', 'RM'], 3);
+  takeByGroup(['ST', 'CF', 'LW', 'RW'], 3);
+
+  for (const c of sorted) {
+    if (xi.length >= 11) break;
+    if (!picked.has(c.player.id)) {
+      picked.add(c.player.id);
+      xi.push(toSeasonAwardPlayer(c.player, clubs, c));
+    }
+  }
+  return xi;
+}
+
+export function buildSeasonSummaryData(
+  state: GameWorldState,
+  endingSeason: string,
+  standingsByLeague?: Record<string, StandingsRow[]>
+): SeasonSummaryData {
+  const clubs = state.clubs || {};
+  const players = state.players || {};
+  const standingsSource = standingsByLeague || state.standings || {};
+  const userClub = state.userClubId ? clubs[state.userClubId] : undefined;
+  const userLeagueKey: LeagueKey = userClub?.league || 'premier-league';
+
+  const LEAGUE_TITLE_MAP: Record<string, string> = {
+    'premier-league': 'プレミアリーグ',
+    'championship': 'EFLチャンピオンシップ',
+    'laliga': 'ラ・リーガ',
+    'segunda-division': 'セグンダ・ディビシオン',
+    'bundesliga': 'ブンデスリーガ',
+    '2-bundesliga': '2. ブンデスリーガ',
+    'serie-a': 'セリエA',
+    'serie-b': 'セリエB',
+    'ligue-1': 'リーグ・アン',
+    'ligue-2': 'リーグ・ドゥ',
+    'j1-league': '明治安田J1リーグ',
+    'j2-league': '明治安田J2リーグ',
+    'j3-league': '明治安田J3リーグ',
+    'super-lig': 'スュペル・リグ',
+    'primeira-liga': 'リーガ・ポルトガル',
+    'eredivisie': 'エールディヴィジ',
+    'pro-league': 'ベルギー・プロ・リーグ'
+  };
+
+  const sortStandings = (rows: StandingsRow[]) =>
+    [...rows].sort((a, b) =>
+      (b.points - a.points) || (b.goalDiff - a.goalDiff) || (b.goalsFor - a.goalsFor)
+    );
+
+  const leagueChampions: SeasonSummaryData['leagueChampions'] = {};
+  Object.entries(standingsSource).forEach(([lk, rows]) => {
+    if (!rows || rows.length === 0) return;
+    const sorted = sortStandings(rows);
+    const champ = sorted[0];
+    if (champ) {
+      leagueChampions[lk] = {
+        leagueName: LEAGUE_TITLE_MAP[lk] || lk,
+        clubId: champ.clubId,
+        clubName: clubs[champ.clubId]?.name || champ.clubName || champ.clubId,
+        points: champ.points || 0
+      };
+    }
+  });
+
+  const userRows = sortStandings(standingsSource[userLeagueKey] || []);
+  const userRankIdx = state.userClubId ? userRows.findIndex(r => r.clubId === state.userClubId) : -1;
+  const userRow = userRankIdx >= 0 ? userRows[userRankIdx] : undefined;
+
+  const cupChampions: SeasonSummaryData['cupChampions'] = {};
+  const tournaments = (state.tournaments || {}) as Record<string, any>;
+  Object.entries(tournaments).forEach(([cupId, tour]) => {
+    if (!tour || !tour.championClubId) return;
+    cupChampions[cupId] = {
+      competitionId: cupId,
+      competitionName: tour.name || cupId,
+      championClubId: tour.championClubId,
+      championClubName: clubs[tour.championClubId]?.name || tour.championClubId,
+      runnerUpClubId: tour.runnerUpClubId,
+      runnerUpClubName: tour.runnerUpClubId ? (clubs[tour.runnerUpClubId]?.name || tour.runnerUpClubId) : undefined
+    };
+  });
+
+  // Also inspect finished final fixtures for cups whose tournament.championClubId wasn't stamped
+  const allSeasonFixtures = [...(state.fixtures || []), ...(state.archivedFixtures || [])].filter(
+    f => f.status === 'finished' && (!f.seasonId || f.seasonId === endingSeason)
+  );
+
+  for (const f of allSeasonFixtures) {
+    if (f.competition === 'pre-season' || f.isNationalTeamMatch) continue;
+    const isFinal = Boolean(
+      f.isFinal ||
+      f.round === 'Final' ||
+      f.round === '決勝' ||
+      (f.round || '').toLowerCase() === 'final'
+    );
+    if (!isFinal) continue;
+    const hs = f.homeScore ?? 0;
+    const as = f.awayScore ?? 0;
+    const winnerId = f.winnerClubId || f.penaltyShootout?.winnerClubId || (hs >= as ? f.homeClubId : f.awayClubId);
+    const loserId = winnerId === f.homeClubId ? f.awayClubId : f.homeClubId;
+    if (!cupChampions[f.competition] && winnerId) {
+      cupChampions[f.competition] = {
+        competitionId: f.competition,
+        competitionName: f.competitionName || f.competition,
+        championClubId: winnerId,
+        championClubName: clubs[winnerId]?.name || winnerId,
+        runnerUpClubId: loserId,
+        runnerUpClubName: clubs[loserId]?.name || loserId
+      };
+    }
+  }
+
+  // Emperor's Cup specific Champion, MVP, and Best XI
+  const empFixtures = allSeasonFixtures.filter(f => f.competition === 'emperors-cup');
+  const empFinal = empFixtures.find(f =>
+    f.isFinal || f.round === 'Final' || f.round === '決勝' || (f.round || '').toLowerCase() === 'final'
+  );
+  const empCupRecord = cupChampions['emperors-cup'];
+  let emperorsCupChampion: SeasonSummaryData['emperorsCupChampion'];
+  if (empFinal) {
+    const hs = empFinal.homeScore ?? 0;
+    const as = empFinal.awayScore ?? 0;
+    const wId = empFinal.winnerClubId || empFinal.penaltyShootout?.winnerClubId || (hs >= as ? empFinal.homeClubId : empFinal.awayClubId);
+    const lId = wId === empFinal.homeClubId ? empFinal.awayClubId : empFinal.homeClubId;
+    const pkStr = empFinal.penaltyShootout ? ` (PK ${empFinal.penaltyShootout.homeScore}-${empFinal.penaltyShootout.awayScore})` : '';
+    emperorsCupChampion = {
+      clubId: wId,
+      clubName: clubs[wId]?.name || wId,
+      runnerUpClubName: clubs[lId]?.name || lId,
+      finalScore: `${hs}-${as}${pkStr}`
+    };
+  } else if (empCupRecord) {
+    emperorsCupChampion = {
+      clubId: empCupRecord.championClubId,
+      clubName: empCupRecord.championClubName,
+      runnerUpClubName: empCupRecord.runnerUpClubName
+    };
+  }
+
+  // Aggregate Emperor's Cup participant performance from fixture stats / events / J-League fallback
+  const empAgg = new Map<string, { apps: number; goals: number; assists: number; cs: number; rSum: number; rCount: number }>();
+  const touchEmp = (pid: string) => {
+    let rec = empAgg.get(pid);
+    if (!rec) {
+      rec = { apps: 0, goals: 0, assists: 0, cs: 0, rSum: 0, rCount: 0 };
+      empAgg.set(pid, rec);
+    }
+    return rec;
+  };
+  for (const f of empFixtures) {
+    if (f.stats?.playerMatchStats && Object.keys(f.stats.playerMatchStats).length > 0) {
+      for (const [pid, ps] of Object.entries(f.stats.playerMatchStats)) {
+        if (!players[pid] || !ps || ps.minutesPlayed <= 0) continue;
+        const r = touchEmp(pid);
+        r.apps += 1;
+        r.goals += ps.goals || 0;
+        r.assists += ps.assists || 0;
+        if (ps.cleanSheet) r.cs += 1;
+        if (typeof ps.rating === 'number' && ps.rating > 0) {
+          r.rSum += ps.rating;
+          r.rCount += 1;
+        }
+      }
+    } else if (f.events) {
+      const seenMatch = new Set<string>();
+      for (const ev of f.events) {
+        if (ev.playerId && players[ev.playerId]) {
+          const r = touchEmp(ev.playerId);
+          if (!seenMatch.has(ev.playerId)) { seenMatch.add(ev.playerId); r.apps += 1; }
+          if (ev.type === 'goal' || ev.type === 'penalty') r.goals += 1;
+        }
+        if (ev.assistPlayerId && players[ev.assistPlayerId] && (ev.type === 'goal' || ev.type === 'penalty')) {
+          const r = touchEmp(ev.assistPlayerId);
+          if (!seenMatch.has(ev.assistPlayerId)) { seenMatch.add(ev.assistPlayerId); r.apps += 1; }
+          r.assists += 1;
+        }
+      }
+    }
+  }
+
+  let empCandidates: Array<{ player: Player; appearances: number; goals: number; assists: number; cleanSheets: number; avgRating: number; bonus?: number }> = [];
+  empAgg.forEach((agg, pid) => {
+    const p = players[pid];
+    if (!p) return;
+    const isChamp = Boolean(emperorsCupChampion && p.clubId === emperorsCupChampion.clubId);
+    empCandidates.push({
+      player: p,
+      appearances: agg.apps,
+      goals: agg.goals,
+      assists: agg.assists,
+      cleanSheets: agg.cs,
+      avgRating: agg.rCount > 0 ? +(agg.rSum / agg.rCount).toFixed(2) : (p.stats?.avgRating || 6.8),
+      bonus: isChamp ? 8 : 0
+    });
+  });
+
+  if (empCandidates.length < 11) {
+    // Fallback pool from Emperor's Cup winner / J1 clubs if match stats were compacted
+    const fallbackPool = Object.values(players).filter(p =>
+      p &&
+      (p.clubId === emperorsCupChampion?.clubId || clubs[p.clubId]?.league === 'j1-league')
+    );
+    const seenIds = new Set(empCandidates.map(c => c.player.id));
+    fallbackPool
+      .sort((a, b) => b.ovr - a.ovr)
+      .slice(0, 30)
+      .forEach(p => {
+        if (seenIds.has(p.id)) return;
+        const ecStats = p.competitionStats?.['emperors-cup'];
+        empCandidates.push({
+          player: p,
+          appearances: ecStats?.appearances || Math.max(1, Math.min(5, p.stats?.appearances || 1)),
+          goals: ecStats?.goals || 0,
+          assists: ecStats?.assists || 0,
+          cleanSheets: ecStats?.cleanSheets || 0,
+          avgRating: ecStats?.avgRating || p.stats?.avgRating || 6.9,
+          bonus: p.clubId === emperorsCupChampion?.clubId ? 8 : 0
+        });
+      });
+  }
+
+  const empSortedForMvp = [...empCandidates].sort((a, b) => {
+    const sa = (a.avgRating * 10) + a.goals * 2.5 + a.assists * 1.5 + (a.bonus || 0);
+    const sb = (b.avgRating * 10) + b.goals * 2.5 + b.assists * 1.5 + (b.bonus || 0);
+    return sb - sa || b.player.ovr - a.player.ovr;
+  });
+  const emperorsCupMvp = empSortedForMvp[0]
+    ? toSeasonAwardPlayer(empSortedForMvp[0].player, clubs, empSortedForMvp[0])
+    : undefined;
+  const emperorsCupBestXi = empCandidates.length > 0 ? pickBestXi(empCandidates, clubs) : undefined;
+
+  // Domestic League individual awards
+  const leagueClubIds = new Set(
+    Object.values(clubs)
+      .filter(c => c.league === userLeagueKey)
+      .map(c => c.id)
+  );
+  const leaguePlayers = Object.values(players).filter(p => p && leagueClubIds.has(p.clubId));
+  const activeLeaguePlayers = leaguePlayers.filter(p => (p.stats?.appearances || 0) > 0);
+  const awardPool = activeLeaguePlayers.length > 0 ? activeLeaguePlayers : leaguePlayers;
+
+  const byMvp = [...awardPool].sort((a, b) => {
+    const scoreA = (a.stats?.avgRating || 6.5) * 10 + (a.stats?.goals || 0) * 1.1 + (a.stats?.assists || 0) * 0.8 + (a.clubId === leagueChampions[userLeagueKey]?.clubId ? 3 : 0);
+    const scoreB = (b.stats?.avgRating || 6.5) * 10 + (b.stats?.goals || 0) * 1.1 + (b.stats?.assists || 0) * 0.8 + (b.clubId === leagueChampions[userLeagueKey]?.clubId ? 3 : 0);
+    return scoreB - scoreA || b.ovr - a.ovr;
+  });
+  const byScorer = [...awardPool].sort((a, b) => (b.stats?.goals || 0) - (a.stats?.goals || 0) || b.ovr - a.ovr);
+  const byAssister = [...awardPool].sort((a, b) => (b.stats?.assists || 0) - (a.stats?.assists || 0) || b.ovr - a.ovr);
+  const youngPool = awardPool.filter(p => p.age <= 21);
+  const byYoung = [...(youngPool.length > 0 ? youngPool : awardPool)].sort((a, b) =>
+    ((b.stats?.avgRating || 6.5) * 10 + (b.stats?.goals || 0) + (b.stats?.assists || 0)) -
+    ((a.stats?.avgRating || 6.5) * 10 + (a.stats?.goals || 0) + (a.stats?.assists || 0)) || b.ovr - a.ovr
+  );
+
+  const leagueBestXi = pickBestXi(
+    awardPool.map(p => ({
+      player: p,
+      appearances: p.stats?.appearances || 0,
+      goals: p.stats?.goals || 0,
+      assists: p.stats?.assists || 0,
+      cleanSheets: p.stats?.cleanSheets || 0,
+      avgRating: p.stats?.avgRating || 0
+    })),
+    clubs
+  );
+
+  // Financial Summary
+  const seasonStartYear = parseInt(endingSeason.split('/')[0], 10) || 2026;
+  const seasonStartDate = `${seasonStartYear}-07-01`;
+  const seasonTransfers = (state.transferHistory || []).filter(
+    tr => tr.timingTag !== 'preseason_history' && tr.date >= seasonStartDate
+  );
+  const transferInSpend = seasonTransfers
+    .filter(tr => tr.buyerClubId === state.userClubId)
+    .reduce((acc, tr) => acc + (tr.fee || 0), 0);
+  const transferOutIncome = seasonTransfers
+    .filter(tr => tr.sellerClubId === state.userClubId)
+    .reduce((acc, tr) => acc + (tr.fee || 0), 0);
+  const sponsorPaid = (state.sponsorContracts || [])
+    .filter(sc => sc.clubId === state.userClubId)
+    .reduce((acc, sc) => acc + (sc.paidDates?.length || 0) * (sc.annualPayout || 0), 0);
+  const endingBudget = userClub?.transferBudget || 0;
+  const startingBudget = Math.max(0, endingBudget + transferInSpend - transferOutIncome - sponsorPaid);
+
+  const finishPos = userRankIdx >= 0 ? userRankIdx + 1 : 0;
+  const wonUserCupCount = Object.values(cupChampions).filter(c => c.championClubId === state.userClubId).length;
+  const conf = state.boardConfidence ?? 75;
+  let managerGrade: SeasonSummaryData['managerGrade'] = 'B';
+  if ((finishPos === 1 && wonUserCupCount >= 1) || (finishPos === 1 && conf >= 88)) managerGrade = 'S';
+  else if (finishPos === 1 || (finishPos <= 3 && wonUserCupCount >= 1) || conf >= 84) managerGrade = 'A+';
+  else if (finishPos <= 4 || wonUserCupCount >= 1 || conf >= 76) managerGrade = 'A';
+  else if (finishPos <= 8 || conf >= 66) managerGrade = 'B+';
+  else if (finishPos <= 14 || conf >= 52) managerGrade = 'B';
+  else if (conf >= 40) managerGrade = 'C';
+  else managerGrade = 'D';
+
+  const managerComment =
+    finishPos === 1
+      ? `${userClub?.name || 'クラブ'}を見事リーグ制覇へと導き、クラブの歴史に新たな黄金時代を刻みました。`
+      : wonUserCupCount > 0
+      ? `カップ戦タイトルを獲得し、勝負強さと確かなチームマネジメントを示した実りあるシーズンとなりました。`
+      : conf >= 70
+      ? `安定した戦術と選手起用で理事会・サポーターの期待に応える堅実なシーズンを締めくくりました。`
+      : `課題も残る一年となりましたが、積み上げた経験を糧に来季の巻き返しが期待されます。`;
+
+  return {
+    season: endingSeason,
+    userClubId: state.userClubId || '',
+    userClubName: userClub?.name || '',
+    leagueKey: userLeagueKey,
+    leagueName: LEAGUE_TITLE_MAP[userLeagueKey] || userLeagueKey,
+    userLeagueFinish: finishPos,
+    userLeaguePoints: userRow?.points || 0,
+    userLeagueRecord: {
+      played: userRow?.played || 0,
+      won: userRow?.won || 0,
+      drawn: userRow?.drawn || 0,
+      lost: userRow?.lost || 0,
+      goalsFor: userRow?.goalsFor || 0,
+      goalsAgainst: userRow?.goalsAgainst || 0
+    },
+    leagueChampions,
+    cupChampions,
+    emperorsCupChampion,
+    emperorsCupMvp,
+    emperorsCupBestXi,
+    leagueMvp: byMvp[0] ? toSeasonAwardPlayer(byMvp[0], clubs) : undefined,
+    leagueTopScorer: byScorer[0] ? toSeasonAwardPlayer(byScorer[0], clubs) : undefined,
+    leagueTopAssister: byAssister[0] ? toSeasonAwardPlayer(byAssister[0], clubs) : undefined,
+    leagueYoungPlayer: byYoung[0] ? toSeasonAwardPlayer(byYoung[0], clubs) : undefined,
+    leagueBestXi,
+    finalStandingsTop10: userRows.slice(0, 10),
+    financialSummary: {
+      startingBudget,
+      endingBudget,
+      transferInSpend,
+      transferOutIncome,
+      prizeAndSponsorIncome: sponsorPaid,
+      weeklyWageBill: userClub?.currentWageSpend || 0
+    },
+    managerGrade,
+    managerComment,
+    generatedAt: state.currentDate
   };
 }
 
@@ -4469,16 +5127,23 @@ export function rebuildStandingsFromMatchResults(
   fixtures: MatchFixture[],
   clubs: Record<string, Club>,
   currentStandings?: Record<string, StandingsRow[]>,
-  targetSeasonId?: string
+  targetSeasonId?: string,
+  onlyLeagues?: Set<LeagueKey>
 ): Record<LeagueKey, StandingsRow[]> {
   const standingsMap: Record<string, Record<string, StandingsRow>> = {};
   const standingsLeagueSet = new Set<string>(STANDINGS_LEAGUES);
+  const activeScope = onlyLeagues && onlyLeagues.size > 0 && currentStandings
+    ? onlyLeagues
+    : undefined;
   const leagueMatchesByClub = new Map<string, MatchFixture[]>();
 
-  // 1. Initialize clean entries for all clubs across their registered leagues
+  // 1. Initialize clean entries for clubs across the target league scope
   for (const cId in clubs) {
     const club = clubs[cId];
     if (!club || !club.league) continue;
+    if (activeScope && !activeScope.has(club.league as LeagueKey) && currentStandings?.[club.league]) {
+      continue;
+    }
     if (!standingsMap[club.league]) {
       standingsMap[club.league] = {};
     }
@@ -4551,8 +5216,10 @@ export function rebuildStandingsFromMatchResults(
     }
   }
 
-  // 3. Format, calculate recent 5 form (newest on left), and sort each league table
-  const result: Record<LeagueKey, StandingsRow[]> = {} as any;
+  // 3. Format, calculate recent 5 form (newest on left), and sort each rebuilt league table
+  const result: Record<LeagueKey, StandingsRow[]> = currentStandings && activeScope
+    ? ({ ...currentStandings } as Record<LeagueKey, StandingsRow[]>)
+    : ({} as any);
   for (const [leagueKey, clubsMap] of Object.entries(standingsMap)) {
     const rows = Object.values(clubsMap);
 
@@ -4613,7 +5280,18 @@ export function validateAndRepairSeasonSchedule(inputState: GameWorldState): {
   // 1. Deduplicate fixtures by id, stamp seasonId, and offload prior-season finished fixtures into archivedFixtures
   const seenIds = new Set<string>();
   const deduped: MatchFixture[] = [];
-  const existingArchived = state.archivedFixtures || [];
+  const isArchivedKeepUserOrFinal = (f: MatchFixture) =>
+    Boolean(
+      f.isUserMatch ||
+      (state.userClubId && (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId)) ||
+      f.isFinal ||
+      f.round === 'Final' ||
+      f.round === '決勝' ||
+      (f.competition && (f.competition.includes('playoff') || f.competition.includes('barrage')))
+    );
+  const existingArchived = (state.archivedFixtures || []).filter(
+    f => f && isArchivedKeepUserOrFinal(f)
+  );
   const archivedIdSet = new Set(existingArchived.map(f => f.id));
   const newlyArchived: MatchFixture[] = [];
   let stampedOrDedupedCount = 0;
@@ -4637,16 +5315,17 @@ export function validateAndRepairSeasonSchedule(inputState: GameWorldState): {
     }
 
     if (f.status === 'finished' && !inActiveSeason) {
-      if (!archivedIdSet.has(f.id)) {
+      if (isArchivedKeepUserOrFinal(f) && !archivedIdSet.has(f.id)) {
         archivedIdSet.add(f.id);
+        const isUserSide = Boolean(state.userClubId && (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId));
         newlyArchived.push(
           compactFinishedFixture(
             {
               ...f,
               seasonId: resolvedSeasonId,
-              isUserMatch: false
+              isUserMatch: isUserSide
             },
-            false,
+            isUserSide,
             true
           )
         );
@@ -4662,7 +5341,7 @@ export function validateAndRepairSeasonSchedule(inputState: GameWorldState): {
   if (stampedOrDedupedCount > 0 || newlyArchived.length > 0) {
     state.fixtures = deduped;
   }
-  if (newlyArchived.length > 0) {
+  if (newlyArchived.length > 0 || existingArchived.length !== (state.archivedFixtures || []).length) {
     state.archivedFixtures = [...existingArchived, ...newlyArchived];
   }
 
@@ -4859,18 +5538,42 @@ export function validateAndRepairSeasonSchedule(inputState: GameWorldState): {
     }
   }
 
-  // 6. De-conflict upcoming same-day double-bookings & sync isUserMatch flags
-  state.fixtures = deconflictClubFixtureDates(state.fixtures, currentSeasonYear).map(f => ({
-    ...f,
-    isUserMatch: Boolean(
+  // 6. De-conflict upcoming same-day double-bookings (only when actual conflicts exist) & sync isUserMatch flags
+  const clubDateSeen = new Map<string, Set<string>>();
+  let hasDoubleBooking = false;
+  for (let i = 0; i < state.fixtures.length; i++) {
+    const fx = state.fixtures[i];
+    if (fx.status === 'finished' || !fx.homeClubId || !fx.awayClubId || fx.homeClubId === 'tbd' || fx.awayClubId === 'tbd') continue;
+    let hSet = clubDateSeen.get(fx.homeClubId);
+    if (!hSet) { hSet = new Set(); clubDateSeen.set(fx.homeClubId, hSet); }
+    let aSet = clubDateSeen.get(fx.awayClubId);
+    if (!aSet) { aSet = new Set(); clubDateSeen.set(fx.awayClubId, aSet); }
+    if (hSet.has(fx.date) || aSet.has(fx.date)) {
+      hasDoubleBooking = true;
+      break;
+    }
+    hSet.add(fx.date);
+    aSet.add(fx.date);
+  }
+  const normalizedFixtures = hasDoubleBooking
+    ? deconflictClubFixtureDates(state.fixtures, currentSeasonYear)
+    : state.fixtures;
+
+  state.fixtures = normalizedFixtures.map(f => {
+    const expectedIsUser = Boolean(
       state.userClubId &&
       f.status === 'upcoming' &&
       (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId)
-    )
-  }));
+    );
+    return f.isUserMatch === expectedIsUser ? f : { ...f, isUserMatch: expectedIsUser };
+  });
 
   // 7. Reconcile active-season league standings
-  state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings, currentSeasonId);
+  const hasAnyFinishedInSeason = state.fixtures.some(f => f.status === 'finished' && isFixtureInSeason(f, currentSeasonId));
+  const hasAllStandings = Boolean(state.standings && STANDINGS_LEAGUES.every(lk => Array.isArray(state.standings[lk])));
+  if (hasAnyFinishedInSeason || !hasAllStandings || repairsCount > 0) {
+    state.standings = rebuildStandingsFromMatchResults(state.fixtures, state.clubs, state.standings, currentSeasonId);
+  }
 
   return { state, repairsCount, logs };
 }

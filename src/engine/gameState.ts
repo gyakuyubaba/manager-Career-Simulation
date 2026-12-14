@@ -16,6 +16,7 @@ import {
   validateStateIntegrity,
   normalizeLoadedStateFields
 } from './storageEngine';
+import { recordMatchDiagnostic } from './matchDiagnostics';
 
 export {
   saveGameToStorage,
@@ -303,20 +304,11 @@ let inMemoryStateCache: GameWorldState | null = null;
 export function saveGameState(state: GameWorldState): boolean {
   try {
     inMemoryStateCache = state;
-    // 1. Asynchronously persist to authoritative IndexedDB with 3-generation rolling backup
+    // Asynchronously persist to authoritative IndexedDB with rolling backups.
+    // Avoid synchronous 20-60MB JSON.stringify into localStorage (quota is 5MB and causes WebKit memory spikes).
     saveGameToStorage(state).catch(err => {
       console.warn('Background saveGameToStorage error:', err);
     });
-
-    // 2. Best-effort mirror to LocalStorage (catching QuotaExceededError gracefully)
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-      } catch (e) {
-        // LocalStorage 5MB quota exceeded is expected for ~7.2MB full state; IndexedDB handles full persistence
-      }
-      return true;
-    }
     return true;
   } catch (err) {
     console.error('Failed to save game state:', err);
@@ -406,9 +398,37 @@ export function saveActiveLiveMatchSync(snapshot: LiveMatchSnapshot | null): voi
         window.localStorage.removeItem(CLEARED_LIVE_MATCH_STORAGE_KEY);
       }
     }
-    window.localStorage.setItem(LIVE_MATCH_STORAGE_KEY, JSON.stringify(snapshot));
+    const serialized = JSON.stringify(snapshot);
+    if (serialized.length > 2_000_000) {
+      // Fallback: strip simulatedResult pool so localStorage never blows quota
+      const minimalSnap: LiveMatchSnapshot = {
+        ...snapshot,
+        simulatedResult: null
+      };
+      window.localStorage.setItem(LIVE_MATCH_STORAGE_KEY, JSON.stringify(minimalSnap));
+      recordMatchDiagnostic({
+        level: 'warn',
+        stage: 'live_save',
+        fixtureId: snapshot.fixtureId,
+        minute: snapshot.minute,
+        phase: snapshot.matchPhase,
+        snapBytes: serialized.length,
+        message: 'Live snapshot exceeded 2MB in localStorage; saved compact version while IDB holds full snapshot'
+      });
+      return;
+    }
+    window.localStorage.setItem(LIVE_MATCH_STORAGE_KEY, serialized);
   } catch (err) {
     console.warn('saveActiveLiveMatchSync warning:', err);
+    recordMatchDiagnostic({
+      level: 'warn',
+      stage: 'live_save',
+      fixtureId: snapshot?.fixtureId,
+      minute: snapshot?.minute,
+      phase: snapshot?.matchPhase,
+      message: 'saveActiveLiveMatchSync localStorage quota/error',
+      error: err
+    });
   }
 }
 

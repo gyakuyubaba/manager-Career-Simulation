@@ -7,7 +7,8 @@ import {
   TeamTactics,
   NewsItem,
   YouthProspect,
-  TransferInterviewRequest
+  TransferInterviewRequest,
+  MatchViewingMode
 } from './types/game';
 import {
   getInitialClubOffers,
@@ -25,6 +26,7 @@ import {
   readLiveMatchSnapshotFromIDB,
   writeLiveMatchSnapshotToIDB
 } from './engine/storageEngine';
+import { recordMatchDiagnostic } from './engine/matchDiagnostics';
 import {
   advanceOneDay,
   FastForwardTargetType,
@@ -37,6 +39,7 @@ import {
   advanceDeadlineHours,
   calculateAge
 } from './engine/dateEngine';
+import { applyDiminishingTrustDelta, getBoardConfidenceStage } from './engine/boardConfidenceEngine';
 import {
   assignAvailableShirtNumber,
   computeBirthDateForAge,
@@ -87,6 +90,7 @@ const CalendarScheduleModal = lazy(() => import('./components/common/CalendarSch
 const SmartphoneModal = lazy(() => import('./components/SmartphoneModal').then(m => ({ default: m.SmartphoneModal })));
 const TeamHubModal = lazy(() => import('./components/TeamHubModal').then(m => ({ default: m.TeamHubModal })));
 const TransferInterviewModal = lazy(() => import('./components/tabs/TransferInterviewModal').then(m => ({ default: m.TransferInterviewModal })));
+const SeasonSummaryModal = lazy(() => import('./components/SeasonSummaryModal').then(m => ({ default: m.SeasonSummaryModal })));
 
 const STOP_IMPORTANT_MATCH_KEY = 'fm_stop_important_match';
 
@@ -132,6 +136,26 @@ export default function App() {
   const [showSmartphone, setShowSmartphone] = useState<boolean>(false);
   const [showTeamHub, setShowTeamHub] = useState<boolean>(false);
   const [activeTransferInterview, setActiveTransferInterview] = useState<TransferInterviewRequest | null>(null);
+
+  const findPendingLiveResumeFixture = (curState: GameWorldState): MatchFixture | null => {
+    const syncLive = loadActiveLiveMatchSync();
+    const cand = curState.activeLiveMatch || syncLive;
+    if (
+      !cand ||
+      !cand.fixtureId ||
+      (cand.matchPhase as string) === 'pre' ||
+      (cand.matchPhase as string) === 'finished' ||
+      (curState.processedMatchIds || []).includes(cand.fixtureId) ||
+      isLiveMatchClearedSync(cand.fixtureId, cand.savedAt)
+    ) {
+      return null;
+    }
+    const worldFix =
+      curState.fixtures.find(f => f.id === cand.fixtureId) ||
+      (curState.nationalFixtures || []).find(f => f.id === cand.fixtureId);
+    if (worldFix?.status === 'finished') return null;
+    return worldFix || cand.fixture;
+  };
 
   const handleToggleStopBeforeImportantMatch = (next: boolean) => {
     setStopBeforeImportantMatch(next);
@@ -312,15 +336,8 @@ export default function App() {
   // Date advance 1 day
   const handleAdvanceDay = () => {
     if (!gameState || isSimulating) return;
-    if (
-      gameState.activeLiveMatch &&
-      !(gameState.processedMatchIds || []).includes(gameState.activeLiveMatch.fixtureId) &&
-      !isLiveMatchClearedSync(gameState.activeLiveMatch.fixtureId, gameState.activeLiveMatch.savedAt)
-    ) {
-      const resumeFix =
-        gameState.fixtures.find(f => f.id === gameState.activeLiveMatch!.fixtureId) ||
-        (gameState.nationalFixtures || []).find(f => f.id === gameState.activeLiveMatch!.fixtureId) ||
-        gameState.activeLiveMatch.fixture;
+    const resumeFix = findPendingLiveResumeFixture(gameState);
+    if (resumeFix) {
       setActiveMatchFixture(resumeFix);
       return;
     }
@@ -328,7 +345,9 @@ export default function App() {
     setIsSimulating(true);
     try {
       const result = advanceOneDay(gameState, undefined, { stopBeforeImportantMatch });
-      saveGameState(result.updatedState);
+      if (result.updatedState.settings?.game?.autoSaveEnabled === false) {
+        saveGameState(result.updatedState);
+      }
       setGameState(result.updatedState);
 
       if (result.hasUserMatchToday && result.userMatchFixture) {
@@ -372,15 +391,8 @@ export default function App() {
   // Non-blocking Async Fast Forward with live Progress Modal & immediate Stop/Save
   const handleFastForward = (type: FastForwardTargetType, options?: { targetDate?: string }) => {
     if (!gameState || isSimulating) return;
-    if (
-      gameState.activeLiveMatch &&
-      !(gameState.processedMatchIds || []).includes(gameState.activeLiveMatch.fixtureId) &&
-      !isLiveMatchClearedSync(gameState.activeLiveMatch.fixtureId, gameState.activeLiveMatch.savedAt)
-    ) {
-      const resumeFix =
-        gameState.fixtures.find(f => f.id === gameState.activeLiveMatch!.fixtureId) ||
-        (gameState.nationalFixtures || []).find(f => f.id === gameState.activeLiveMatch!.fixtureId) ||
-        gameState.activeLiveMatch.fixture;
+    const resumeFix = findPendingLiveResumeFixture(gameState);
+    if (resumeFix) {
       setActiveMatchFixture(resumeFix);
       return;
     }
@@ -407,7 +419,6 @@ export default function App() {
     const finishSession = async (stoppedByUser: boolean) => {
       try {
         const result = buildFastForwardSummaryResult(session, stoppedByUser);
-        saveGameState(result.updatedState);
         await saveGameToStorage(result.updatedState).catch(() => {});
         setGameState(result.updatedState);
 
@@ -592,9 +603,7 @@ export default function App() {
       saveActiveLiveMatchSync(null);
       void writeLiveMatchSnapshotToIDB(null);
       if (gameState.activeLiveMatch?.fixtureId === updatedFixture.id) {
-        const cleaned = { ...gameState, activeLiveMatch: null };
-        saveGameState(cleaned);
-        setGameState(cleaned);
+        setGameState({ ...gameState, activeLiveMatch: null });
       }
       return;
     }
@@ -603,6 +612,13 @@ export default function App() {
     markLiveMatchClearedSync(updatedFixture.id);
     saveActiveLiveMatchSync(null);
     void writeLiveMatchSnapshotToIDB(null);
+    recordMatchDiagnostic({
+      level: 'info',
+      stage: 'apply_world',
+      fixtureId: updatedFixture.id,
+      playerCount: Object.keys(updatedPlayers || {}).length,
+      message: `Applying match result ${updatedFixture.homeScore ?? 0}-${updatedFixture.awayScore ?? 0}`
+    });
     try {
       // 1. Apply single authoritative MATCH_RESULT update (club or national team)
       const stateWithMatchResult = applyMatchResultToWorld(
@@ -620,6 +636,13 @@ export default function App() {
         );
       } catch (aiErr) {
         console.warn('Non-fatal AI fixture batch error on match finish:', aiErr);
+        recordMatchDiagnostic({
+          level: 'warn',
+          stage: 'apply_world',
+          fixtureId: updatedFixture.id,
+          message: 'Non-fatal AI fixture batch error on match finish',
+          error: aiErr
+        });
       }
 
       try {
@@ -629,24 +652,37 @@ export default function App() {
       }
 
       stateWithAllMatches = { ...stateWithAllMatches, activeLiveMatch: null };
-      saveGameState(stateWithAllMatches);
-      saveGameToStorage(stateWithAllMatches).catch(() => {});
+      if (stateWithAllMatches.settings?.game?.autoSaveEnabled === false) {
+        saveGameState(stateWithAllMatches);
+      }
       setGameState(stateWithAllMatches);
     } catch (err) {
       console.error('Match finish error handled cleanly:', err);
+      recordMatchDiagnostic({
+        level: 'error',
+        stage: 'apply_world',
+        fixtureId: updatedFixture.id,
+        message: 'handleFinishMatch fallback engaged',
+        error: err
+      });
       // Fallback: ensure the user's finished fixture score and player fatigue are still preserved safely
       const fallbackProcessed = Array.from(new Set([...(gameState.processedMatchIds || []), updatedFixture.id]));
+      const mergedFallbackPlayers =
+        updatedPlayers && Object.keys(updatedPlayers).length < Object.keys(gameState.players).length
+          ? { ...gameState.players, ...updatedPlayers }
+          : (updatedPlayers || gameState.players);
       const fallbackState: GameWorldState = {
         ...gameState,
         activeLiveMatch: null,
         processedMatchIds: fallbackProcessed,
-        players: updatedPlayers || gameState.players,
+        players: mergedFallbackPlayers,
         fixtures: gameState.fixtures.map(f =>
           f.id === updatedFixture.id ? { ...updatedFixture, status: 'finished', isResultApplied: true } : f
         )
       };
-      saveGameState(fallbackState);
-      saveGameToStorage(fallbackState).catch(() => {});
+      if (fallbackState.settings?.game?.autoSaveEnabled === false) {
+        saveGameState(fallbackState);
+      }
       setGameState(fallbackState);
     } finally {
       finishingMatchIdRef.current = null;
@@ -679,10 +715,13 @@ export default function App() {
       : gameState.interviewHistory;
 
     const fanDelta = interviewRecord?.fanDelta || 0;
+    const nextBoard = applyDiminishingTrustDelta(gameState.boardConfidence, boardDelta, 10, 100);
+    const nextFan = applyDiminishingTrustDelta(gameState.fanApproval ?? 75, fanDelta, 10, 100);
     const nextState: GameWorldState = {
       ...gameState,
-      boardConfidence: Math.min(100, Math.max(10, gameState.boardConfidence + boardDelta)),
-      fanApproval: Math.min(100, Math.max(10, (gameState.fanApproval ?? 75) + fanDelta)),
+      boardConfidence: nextBoard,
+      boardConfidenceStage: getBoardConfidenceStage(nextBoard, gameState.isSacked),
+      fanApproval: nextFan,
       players: updatedPlayers,
       news: [news, ...gameState.news],
       interviewHistory: nextInterviewHistory
@@ -1210,6 +1249,9 @@ export default function App() {
           <CompetitionsTab
             state={gameState}
             onOpenMatch={(f) => setActiveMatchFixture(f)}
+            onOpenSeasonSummary={(seasonId) => {
+              setGameState(prev => (prev ? { ...prev, pendingSeasonSummarySeasonId: seasonId } : prev));
+            }}
           />
         )}
 
@@ -1236,6 +1278,9 @@ export default function App() {
             onRequestReset={handleOpenResetModal}
             onResetCareer={handleOpenResetModal}
             onReplayTutorial={() => setShowTutorial(true)}
+            onOpenSeasonSummary={(seasonId) => {
+              setGameState(prev => (prev ? { ...prev, pendingSeasonSummarySeasonId: seasonId } : prev));
+            }}
             initialSubSection={clubSubSection}
           />
         )}
@@ -1310,20 +1355,23 @@ export default function App() {
                 }
               }}
               onPersistLiveMatch={(snapshot, immediateDb) => {
-                void writeLiveMatchSnapshotToIDB(snapshot).catch(() => {});
-                setGameState(prev => {
-                  if (!prev) return prev;
-                  const next = { ...prev, activeLiveMatch: snapshot };
-                  if (immediateDb) {
-                    saveGameToStorage(next).catch(() => {});
-                  }
-                  return next;
-                });
+                // Persist ONLY to lightweight live-match IDB slot; never mutate full-world gameState or trigger 30MB+ DB clones mid-match
+                if (immediateDb || snapshot === null) {
+                  void writeLiveMatchSnapshotToIDB(snapshot).catch(() => {});
+                }
               }}
               onFinishMatch={handleFinishMatch}
               onOpenPressConference={(f) => {
                 setActivePressFixture(f);
                 setActiveMatchFixture(null);
+              }}
+              onChangeMatchViewMode={(mode: MatchViewingMode) => {
+                setGameState(prev => {
+                  if (!prev) return prev;
+                  const next = { ...prev, matchViewMode: mode };
+                  saveGameState(next);
+                  return next;
+                });
               }}
               onClose={() => setActiveMatchFixture(null)}
             />
@@ -1731,6 +1779,33 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {/* SEASON SUMMARY MODAL (Auto-shown at end of season & revistable from Competitions/Career) */}
+      {gameState.pendingSeasonSummarySeasonId &&
+        gameState.seasonSummaries?.[gameState.pendingSeasonSummarySeasonId] && (
+          <ErrorBoundary
+            fallbackTitle={tx('シーズン総括の表示エラー', 'Season Summary Error', 'Error de Resumen de Temporada')}
+            resetLabel={tx('閉じる', 'Close', 'Cerrar')}
+            onResetView={() =>
+              setGameState(prev => (prev ? { ...prev, pendingSeasonSummarySeasonId: null } : prev))
+            }
+          >
+            <Suspense fallback={null}>
+              <SeasonSummaryModal
+                summary={gameState.seasonSummaries[gameState.pendingSeasonSummarySeasonId]}
+                state={gameState}
+                onClose={() => {
+                  setGameState(prev => {
+                    if (!prev) return prev;
+                    const next = { ...prev, pendingSeasonSummarySeasonId: null };
+                    saveGameState(next);
+                    return next;
+                  });
+                }}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
 
     </div>
   );

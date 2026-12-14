@@ -1,4 +1,4 @@
-import { Club, FormationName, Player, Position, TeamTactics } from '../types/game';
+import { Club, FormationName, ManagerProfile, Player, Position, TeamTactics } from '../types/game';
 import { FORMATION_TEMPLATES, getPositionFitOvr } from '../engine/tacticsEngine';
 import { normalizePlayerNameKey } from '../engine/dataValidator';
 import { CLUB_PREFERRED_STARTERS_2026, getClubTacticalProfile } from './tacticalProfiles2026';
@@ -332,3 +332,125 @@ export function getDefaultTacticsForClub(club: Club, players: Record<string, Pla
     }
   };
 }
+
+export function getPhilosophyAlignedTacticsForClub(
+  club: Club,
+  players: Record<string, Player>,
+  manager?: ManagerProfile
+): TeamTactics {
+  const clubProfile = getClubTacticalProfile(club);
+  if (!manager) {
+    const base = getDefaultTacticsForClub(club, players);
+    return {
+      ...base,
+      philosophyAligned: true,
+      isCustomTactics: false,
+      philosophyTag: club.name ? `${club.name} 標準哲学` : '標準戦術',
+    };
+  }
+
+  let preferredFormation: FormationName = club.currentFormation || '4-3-3';
+  const instructions: TeamTactics['instructions'] = { ...clubProfile };
+
+  switch (manager.tacticalType) {
+    case 'ゲーゲンプレス':
+      preferredFormation = '4-2-3-1';
+      instructions.attackingStyle = 'ダイレクト・カウンター';
+      instructions.defensiveStyle = 'ゲーゲンプレス';
+      instructions.pressIntensity = '非常に激しい';
+      instructions.defensiveLine = 'ハイライン';
+      instructions.tempo = '高速テンポ';
+      instructions.counterUrgency = 'ボール奪取時即カウンター';
+      break;
+    case 'ティキタカ（ポゼッション）':
+      preferredFormation = '4-3-3';
+      instructions.attackingStyle = 'ティキタカ・超近距離パス回し';
+      instructions.defensiveStyle = 'ハイプレス';
+      instructions.pressIntensity = '相手CB・GK限定猛プレス';
+      instructions.defensiveLine = 'ハイライン';
+      instructions.tempo = '緩急コントロール・ゲーム支配';
+      instructions.counterUrgency = '一度落ち着いて組み立て';
+      break;
+    case 'ポゼッション主導':
+      preferredFormation = '4-3-3 Holding';
+      instructions.attackingStyle = 'ポジショナルプレー・ハーフスペース攻略';
+      instructions.defensiveStyle = 'ミドルブロック';
+      instructions.pressIntensity = '標準的';
+      instructions.defensiveLine = 'ハイライン';
+      instructions.tempo = 'じっくりビルドアップ';
+      instructions.counterUrgency = '一度落ち着いて組み立て';
+      break;
+    case '堅守速攻（カウンター）':
+      preferredFormation = '4-4-2';
+      instructions.attackingStyle = 'ダイレクト・カウンター';
+      instructions.defensiveStyle = 'ローブロック・堅守';
+      instructions.pressIntensity = '自陣引き気味';
+      instructions.defensiveLine = 'ディープライン';
+      instructions.tempo = '標準';
+      instructions.counterUrgency = 'ボール奪取時即カウンター';
+      break;
+    case 'ダイレクト・カウンター':
+      preferredFormation = '4-2-4';
+      instructions.attackingStyle = 'ダイレクト・カウンター';
+      instructions.defensiveStyle = 'ミドルブロック';
+      instructions.pressIntensity = '標準的';
+      instructions.defensiveLine = '標準';
+      instructions.tempo = '高速テンポ';
+      instructions.counterUrgency = 'サイド高速展開カウンター';
+      break;
+    case 'ハイブリッドプレッシング':
+      preferredFormation = '4-2-3-1';
+      instructions.attackingStyle = '中央突破';
+      instructions.defensiveStyle = 'サイド誘導トラップ';
+      instructions.pressIntensity = 'セカンドボール回収特化';
+      instructions.defensiveLine = '可変ディフェンスライン';
+      instructions.tempo = '緩急コントロール・ゲーム支配';
+      instructions.counterUrgency = 'サイド高速展開カウンター';
+      break;
+    case '5バック低重心守備':
+      preferredFormation = '5-3-2';
+      instructions.attackingStyle = 'ロングボール・ターゲットマン';
+      instructions.defensiveStyle = 'カテナチオ・中央完全封鎖';
+      instructions.pressIntensity = '自陣引き気味';
+      instructions.defensiveLine = 'ディープライン';
+      instructions.tempo = 'じっくりビルドアップ';
+      instructions.counterUrgency = 'ボール奪取時即カウンター';
+      break;
+    case 'トータルフットボール':
+      preferredFormation = '3-4-3';
+      instructions.attackingStyle = 'ポジショナルプレー・ハーフスペース攻略';
+      instructions.defensiveStyle = 'オールコート・マンツーマン';
+      instructions.pressIntensity = '非常に激しい';
+      instructions.defensiveLine = '超ハイライン・オフサイドトラップ特化';
+      instructions.tempo = '電光石火・超ハイテンポ';
+      instructions.counterUrgency = 'ボール奪取時即カウンター';
+      break;
+  }
+
+  // Specialty fine-tuning
+  if (manager.specialty === '攻撃戦術' && instructions.pressIntensity === '自陣引き気味') {
+    instructions.pressIntensity = '標準的';
+  } else if (manager.specialty === '守備構築' && instructions.defensiveLine === '超ハイライン・オフサイドトラップ特化') {
+    instructions.defensiveLine = '標準';
+  }
+
+  const resolvedFormation: FormationName = FORMATION_TEMPLATES[preferredFormation]
+    ? preferredFormation
+    : (club.currentFormation && FORMATION_TEMPLATES[club.currentFormation] ? club.currentFormation : '4-3-3');
+
+  const alignedClub: Club = {
+    ...club,
+    currentFormation: resolvedFormation,
+  };
+  const baseTactics = getDefaultTacticsForClub(alignedClub, players);
+
+  return {
+    ...baseTactics,
+    formation: resolvedFormation,
+    instructions,
+    philosophyAligned: true,
+    isCustomTactics: false,
+    philosophyTag: `${manager.tacticalType} (${manager.style})`,
+  };
+}
+

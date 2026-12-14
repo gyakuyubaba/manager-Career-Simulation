@@ -1,5 +1,56 @@
-import { GkDetailAttributes, MarketValueHistoryEntry, Player } from '../types/game';
+import { GkDetailAttributes, LeagueKey, MarketValueHistoryEntry, Player } from '../types/game';
 import { SKILL_TIER_MULTIPLIER } from './skillEngine';
+import { ALL_CLUBS } from '../data/clubsData';
+import { J2_20_CLUBS, J3_20_CLUBS } from '../data/jLeagueClubsData';
+import { ALL_EUROPEAN_2ND_DIVISION_CLUBS } from '../data/europeanSecondDivisionClubs';
+import { ALL_NEW_4_LEAGUES_CLUBS } from '../data/europeanNewLeaguesClubs';
+
+let cachedClubLeagueMap: Map<string, LeagueKey> | null = null;
+
+function getClubLeagueMap(): Map<string, LeagueKey> {
+  if (cachedClubLeagueMap) return cachedClubLeagueMap;
+  const map = new Map<string, LeagueKey>();
+  [
+    ...ALL_CLUBS,
+    ...J2_20_CLUBS,
+    ...J3_20_CLUBS,
+    ...ALL_EUROPEAN_2ND_DIVISION_CLUBS,
+    ...ALL_NEW_4_LEAGUES_CLUBS
+  ].forEach(c => {
+    if (c && c.id && c.league) map.set(c.id, c.league);
+  });
+  cachedClubLeagueMap = map;
+  return map;
+}
+
+export function getLeagueEconomicMultiplier(league?: LeagueKey | string): number {
+  switch (league) {
+    case 'premier-league': return 1.00;
+    case 'laliga': return 0.98;
+    case 'bundesliga': return 0.95;
+    case 'serie-a': return 0.94;
+    case 'ligue-1': return 0.90;
+    case 'primeira-liga': return 0.72;
+    case 'eredivisie': return 0.72;
+    case 'super-lig': return 0.66;
+    case 'pro-league': return 0.64;
+    case 'championship': return 0.56;
+    case 'segunda-division':
+    case '2-bundesliga':
+    case 'serie-b':
+    case 'ligue-2': return 0.40;
+    case 'j1-league': return 0.22;
+    case 'j2-league': return 0.12;
+    case 'j3-league': return 0.07;
+    default: return 1.00;
+  }
+}
+
+export function resolveClubLeague(clubId?: string, explicitLeague?: LeagueKey | string): LeagueKey | string | undefined {
+  if (explicitLeague) return explicitLeague;
+  if (!clubId || clubId === 'free_agent') return undefined;
+  return getClubLeagueMap().get(clubId);
+}
 
 function clampAttr(v: number, min = 30, max = 99): number {
   return Math.max(min, Math.min(max, Math.round(v)));
@@ -54,9 +105,30 @@ export function deriveGkDetailAttributes(player: Player): GkDetailAttributes {
 
 export function syncPlayerGkAttributes(player: Player): Player {
   if (player.position !== 'GK') return player;
+  const next = deriveGkDetailAttributes(player);
+  const cur = player.gkAttributes;
+  if (
+    cur &&
+    cur.gkSaving === next.gkSaving &&
+    cur.gkReflexes === next.gkReflexes &&
+    cur.gkPositioning === next.gkPositioning &&
+    cur.gkHandling === next.gkHandling &&
+    cur.gkRushingOut === next.gkRushingOut &&
+    cur.gkCrossClaiming === next.gkCrossClaiming &&
+    cur.shortPassing === next.shortPassing &&
+    cur.longPassing === next.longPassing &&
+    cur.kickingAccuracy === next.kickingAccuracy &&
+    cur.physical === next.physical &&
+    cur.jumping === next.jumping &&
+    cur.pace === next.pace &&
+    cur.stamina === next.stamina &&
+    cur.composure === next.composure
+  ) {
+    return player;
+  }
   return {
     ...player,
-    gkAttributes: deriveGkDetailAttributes(player)
+    gkAttributes: next
   };
 }
 
@@ -109,14 +181,20 @@ function getOvrBandSpec(ovr: number): {
 export function recalculateDynamicMarketValue(
   player: Player,
   date?: string,
-  reason: string = '定期市場評価更新'
+  reason: string = '定期市場評価更新',
+  clubLeague?: LeagueKey | string
 ): Player {
   const ovr = Math.max(50, Math.min(99, player.ovr || 70));
   const potential = Math.max(ovr, Math.min(99, player.potential || ovr));
   const age = Math.max(15, Math.min(45, player.age || 24));
   const potGap = Math.max(0, potential - ovr);
 
-  const { mid: baseEur, bandMin, bandMax } = getOvrBandSpec(ovr);
+  const resolvedLeague = resolveClubLeague(player.clubId, clubLeague);
+  const leagueMult = getLeagueEconomicMultiplier(resolvedLeague);
+  const { mid: baseEurRaw, bandMin: bandMinRaw, bandMax: bandMaxRaw } = getOvrBandSpec(ovr);
+  const baseEur = baseEurRaw * leagueMult;
+  const bandMin = bandMinRaw * leagueMult;
+  const bandMax = bandMaxRaw * leagueMult;
 
   // 1. Age & Potential Adjustment (non-compounding; rewards young elite wonderkids fairly without inflating 26yo role players)
   let ageFactor = 0;
@@ -208,6 +286,9 @@ export function recalculateDynamicMarketValue(
   if (age <= 28 && yearsLeft > 1 && player.clubId !== 'free_agent') {
     rawValue = Math.max(bandMin, rawValue);
   }
+  if (resolvedLeague === 'j1-league' && ovr >= 70 && ovr <= 74) {
+    rawValue = Math.max(400000, Math.min(2500000, rawValue));
+  }
 
   // Smooth rounding to realistic football market steps
   let newValue = rawValue;
@@ -220,13 +301,14 @@ export function recalculateDynamicMarketValue(
 
   const prevValue = player.marketValue || newValue;
   const existingHistory = player.marketValueHistory || [];
+  const threshold = existingHistory.length >= 2 ? 0.04 : 0.025;
   const shouldRecordHistory = Boolean(
     date &&
-    (existingHistory.length === 0 || Math.abs(newValue - prevValue) / Math.max(1, prevValue) >= 0.025) &&
+    (existingHistory.length === 0 || Math.abs(newValue - prevValue) / Math.max(1, prevValue) >= threshold) &&
     (!existingHistory[0] || existingHistory[0].date !== date || existingHistory[0].value !== newValue)
   );
 
-  if (player.marketValue === newValue && !shouldRecordHistory && existingHistory.length <= 12) {
+  if (player.marketValue === newValue && !shouldRecordHistory && existingHistory.length <= 6) {
     return player;
   }
 
@@ -239,9 +321,9 @@ export function recalculateDynamicMarketValue(
           reason
         },
         ...existingHistory
-      ].slice(0, 12)
-    : existingHistory.length > 12
-      ? existingHistory.slice(0, 12)
+      ].slice(0, 6)
+    : existingHistory.length > 6
+      ? existingHistory.slice(0, 6)
       : existingHistory;
 
   return {
@@ -258,7 +340,8 @@ export function recalculateDynamicMarketValue(
 export function normalizeAllPlayerMarketValues(
   players: Record<string, Player>,
   date: string,
-  reason: string = '市場価値評価システム正規化'
+  reason: string = '市場価値評価システム正規化',
+  clubs?: Record<string, { league?: LeagueKey | string }>
 ): { players: Record<string, Player>; recalculatedCount: number } {
   const nextPlayers: Record<string, Player> = {};
   let recalculatedCount = 0;
@@ -266,7 +349,8 @@ export function normalizeAllPlayerMarketValues(
   Object.entries(players).forEach(([pId, p]) => {
     if (!p) return;
     const prev = p.marketValue;
-    const normalized = recalculateDynamicMarketValue(p, date, reason);
+    const clubLeague = clubs && p.clubId ? clubs[p.clubId]?.league : undefined;
+    const normalized = recalculateDynamicMarketValue(p, date, reason, clubLeague);
     if (normalized.marketValue !== prev) {
       recalculatedCount++;
     }

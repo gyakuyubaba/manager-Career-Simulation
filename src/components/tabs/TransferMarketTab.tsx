@@ -8,6 +8,7 @@ import {
   calculatePlayerInterestInUserClub,
   calculatePlayerValuation,
   createTransferNegotiation,
+  evaluateTransferPackageValue,
   finalizeAgreedTransfer,
   withdrawNegotiation
 } from '../../engine/transferEngine';
@@ -121,6 +122,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
   const [negotiationType, setNegotiationType] = useState<'permanent' | 'loan' | 'buy_option' | 'dev_loan'>('permanent');
   const [buyOptionFee, setBuyOptionFee] = useState<number>(0);
   const [bidFee, setBidFee] = useState<number>(0);
+  const [installmentsCount, setInstallmentsCount] = useState<1 | 2 | 3>(1);
+  const [performanceBonusFee, setPerformanceBonusFee] = useState<number>(0);
+  const [sellOnPercentage, setSellOnPercentage] = useState<number>(0);
   const [wageOffer, setWageOffer] = useState<number>(0);
   const [contractYears, setContractYears] = useState<number>(3);
   const [squadRole, setSquadRole] = useState<Player['squadRole']>('重要選手');
@@ -447,6 +451,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     setNegotiationType(neg.negotiationType || (neg.isLoan ? 'loan' : 'permanent'));
     setBuyOptionFee(neg.buyOptionFee ?? Math.round(targetPlayer.marketValue * 1.25));
     setBidFee(neg.currentBidFee);
+    const inst = neg.installmentsCount;
+    setInstallmentsCount(inst === 2 ? 2 : inst === 3 ? 3 : 1);
+    setPerformanceBonusFee(neg.performanceBonusFee || 0);
+    setSellOnPercentage(neg.sellOnPercentage || 0);
     setWageOffer(neg.wageOffered);
     setContractYears(neg.contractYearsOffered);
     setSquadRole(neg.squadRoleOffered);
@@ -527,10 +535,20 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
       ...activeNegotiation,
       isLoan: negotiationType !== 'permanent',
       negotiationType,
-      buyOptionFee: negotiationType === 'buy_option' ? buyOptionFee : undefined
+      buyOptionFee: negotiationType === 'buy_option' ? buyOptionFee : undefined,
+      installmentsCount,
+      performanceBonusFee,
+      sellOnPercentage
     };
 
-    const res = handleClubNegotiationStep(updatedWithMode, bidFee, sellerClub, targetPlayer, state.currentDate);
+    const res = handleClubNegotiationStep(
+      updatedWithMode,
+      bidFee,
+      sellerClub,
+      targetPlayer,
+      state.currentDate,
+      { installmentsCount, performanceBonusFee, sellOnPercentage }
+    );
 
     if (res.isAgreed) {
       const updatedWithPlayerStage: TransferNegotiation = {
@@ -758,7 +776,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
   const [proposedFee, setProposedFee] = useState<number>(0);
   const [proposedBonus, setProposedBonus] = useState<number>(0);
   const [installments, setInstallments] = useState<number>(1);
-  const [sellOnPercentage, setSellOnPercentage] = useState<number>(0);
+  const [counterSellOnPercentage, setCounterSellOnPercentage] = useState<number>(0);
   const [buybackClause, setBuybackClause] = useState<boolean>(false);
   const [negotiationAgreed, setNegotiationAgreed] = useState<boolean>(false);
 
@@ -767,7 +785,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     setProposedFee(offer.fee);
     setProposedBonus(offer.bonusFee || 0);
     setInstallments(offer.installments || 1);
-    setSellOnPercentage(offer.sellOnPercentage || 0);
+    setCounterSellOnPercentage(offer.sellOnPercentage || 0);
     setBuybackClause(offer.buybackClause || false);
     setNegotiationAgreed(false);
   };
@@ -784,7 +802,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
       proposedFee,
       proposedBonus,
       installments,
-      sellOnPercentage,
+      counterSellOnPercentage,
       buybackClause
     );
 
@@ -792,7 +810,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
       ...(offer.dialogueHistory || []),
       {
         speaker: 'user' as const,
-        message: `監督/クラブ提示: 「移籍金 €${(proposedFee / 1000000).toFixed(1)}M${proposedBonus > 0 ? ` ＋ 活躍ボーナス €${(proposedBonus / 1000000).toFixed(1)}M` : ''}${installments > 1 ? ` (${installments}回分割)` : ''}${sellOnPercentage > 0 ? ` (次回売却益${sellOnPercentage}%)` : ''}${buybackClause ? ` (買戻し特約)` : ''} を提案する。」`,
+        message: `監督/クラブ提示: 「移籍金 €${(proposedFee / 1000000).toFixed(1)}M${proposedBonus > 0 ? ` ＋ 活躍ボーナス €${(proposedBonus / 1000000).toFixed(1)}M` : ''}${installments > 1 ? ` (${installments}回分割)` : ''}${counterSellOnPercentage > 0 ? ` (次回売却益${counterSellOnPercentage}%)` : ''}${buybackClause ? ` (買戻し特約)` : ''} を提案する。」`,
         termsSummary: `移籍金: €${(proposedFee / 1000000).toFixed(1)}M`
       },
       {
@@ -809,7 +827,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
         fee: proposedFee,
         bonusFee: proposedBonus,
         installments,
-        sellOnPercentage,
+        sellOnPercentage: counterSellOnPercentage,
         buybackClause,
         aiPatience: result.newPatience,
         dialogueHistory: updatedDialogue
@@ -1214,8 +1232,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       <div>
                         <span className="text-slate-400 block mb-1">{tx('④ 次回売却時パーセンテージ', '4. Sell-On Clause', '4. Porcentaje futura venta')}</span>
                         <select
-                          value={sellOnPercentage}
-                          onChange={e => setSellOnPercentage(Number(e.target.value))}
+                          value={counterSellOnPercentage}
+                          onChange={e => setCounterSellOnPercentage(Number(e.target.value))}
                           className="w-full min-h-[44px] bg-slate-900 border border-slate-800 rounded-xl p-2 text-white"
                         >
                           <option value={0}>{tx('条項なし (0%)', 'None (0%)', 'Ninguno (0%)')}</option>
@@ -2577,10 +2595,70 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       </div>
                     )}
 
+                    {negotiationType === 'permanent' && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-700/60">
+                        <div>
+                          <label className="text-[11px] text-slate-400 block mb-1">
+                            {tx('支払方法', 'Installments', 'Plazos')}
+                          </label>
+                          <select
+                            value={installmentsCount}
+                            onChange={e => setInstallmentsCount(Number(e.target.value) as 1 | 2 | 3)}
+                            className="w-full min-h-[38px] bg-slate-950 border border-slate-700 rounded-xl px-2.5 text-xs text-slate-200 font-semibold"
+                          >
+                            <option value={1}>{tx('一括払い', 'Upfront (1x)', 'Al contado')}</option>
+                            <option value={2}>{tx('2回分割払い', '2 Installments', '2 Plazos')}</option>
+                            <option value={3}>{tx('3回分割払い', '3 Installments', '3 Plazos')}</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-[11px] text-slate-400 block mb-1">
+                            {tx('出場/優勝ボーナス', 'Add-on Bonus', 'Variables')}
+                          </label>
+                          <select
+                            value={performanceBonusFee}
+                            onChange={e => setPerformanceBonusFee(Number(e.target.value))}
+                            className="w-full min-h-[38px] bg-slate-950 border border-slate-700 rounded-xl px-2.5 text-xs text-slate-200 font-mono tabular-nums"
+                          >
+                            <option value={0}>€0</option>
+                            <option value={500000}>+€0.5M</option>
+                            <option value={1000000}>+€1.0M</option>
+                            <option value={2500000}>+€2.5M</option>
+                            <option value={5000000}>+€5.0M</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-[11px] text-slate-400 block mb-1">
+                            {tx('次回売却条項', 'Sell-on %', 'Cláusula reventa')}
+                          </label>
+                          <select
+                            value={sellOnPercentage}
+                            onChange={e => setSellOnPercentage(Number(e.target.value))}
+                            className="w-full min-h-[38px] bg-slate-950 border border-slate-700 rounded-xl px-2.5 text-xs text-slate-200 font-mono tabular-nums"
+                          >
+                            <option value={0}>0%</option>
+                            <option value={10}>10%</option>
+                            <option value={15}>15%</option>
+                            <option value={20}>20%</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
                       <span>
                         {tx('相場目安:', 'Est. Range:', 'Rango est.:')} €{(targetPlayerInNeg.marketValue * 0.4 / 1000000).toFixed(1)}M – €{(targetPlayerInNeg.marketValue * 2 / 1000000).toFixed(1)}M
                       </span>
+                      {negotiationType === 'permanent' && (
+                        <span className="text-emerald-300">
+                          {tx('実質パッケージ評価:', 'Package Value:', 'Valor Paquete:')} €{(evaluateTransferPackageValue(
+                            bidFee,
+                            targetPlayerInNeg.marketValue,
+                            targetPlayerInNeg.age,
+                            { installmentsCount, performanceBonusFee, sellOnPercentage }
+                          ).effectivePackageValue / 1000000).toFixed(2)}M
+                        </span>
+                      )}
                       <span>
                         {tx('残忍耐度:', 'Patience:', 'Paciencia:')}{' '}
                         <strong className="text-amber-400">{'★'.repeat(activeNegotiation.clubPatience)} ({activeNegotiation.clubPatience})</strong>

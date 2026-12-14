@@ -774,8 +774,24 @@ export function deconflictClubFixtureDates(fixtures: MatchFixture[], seasonYear:
     return a.date.localeCompare(b.date);
   });
 
+  const parseDayNumFast = (iso: string): number => {
+    if (!iso || iso.length < 10) return NaN;
+    const y = (iso.charCodeAt(0) - 48) * 1000 + (iso.charCodeAt(1) - 48) * 100 + (iso.charCodeAt(2) - 48) * 10 + (iso.charCodeAt(3) - 48);
+    const m = (iso.charCodeAt(5) - 48) * 10 + (iso.charCodeAt(6) - 48);
+    const d = (iso.charCodeAt(8) - 48) * 10 + (iso.charCodeAt(9) - 48);
+    return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+  };
+  const formatDayNumFast = (dayNum: number): string => {
+    const dt = new Date(dayNum * 86400000);
+    const y = dt.getUTCFullYear();
+    const m = dt.getUTCMonth() + 1;
+    const d = dt.getUTCDate();
+    return `${y}-${m < 10 ? '0' : ''}${m}-${d < 10 ? '0' : ''}${d}`;
+  };
+
   const hardMaxIso = `${seasonYear + 1}-06-15`;
   const hardMinIso = `${seasonYear}-07-01`;
+  const offsets = [1, 2, -1, 3, -2, 4, -3, 5, 6, 7];
 
   for (const fix of sorted) {
     if (fix.status === 'finished' || !fix.homeClubId || !fix.awayClubId || fix.homeClubId === 'tbd' || fix.awayClubId === 'tbd') {
@@ -790,16 +806,16 @@ export function deconflictClubFixtureDates(fixtures: MatchFixture[], seasonYear:
       continue;
     }
 
-    const baseDate = new Date(`${fix.date}T12:00:00Z`);
-    const offsets = [1, 2, -1, 3, -2, 4, -3, 5, 6, 7];
-    for (const off of offsets) {
-      const candidate = new Date(baseDate.getTime() + off * 24 * 3600 * 1000);
-      const iso = candidate.toISOString().split('T')[0];
-      if (iso < hardMinIso || iso > hardMaxIso) continue;
-      if (isClubFifaBreakDate(iso, seasonYear)) continue;
-      if (!isOccupied(fix.homeClubId, iso) && !isOccupied(fix.awayClubId, iso)) {
-        fix.date = iso;
-        break;
+    const baseDayNum = parseDayNumFast(fix.date);
+    if (!Number.isNaN(baseDayNum)) {
+      for (let i = 0; i < offsets.length; i++) {
+        const iso = formatDayNumFast(baseDayNum + offsets[i]);
+        if (iso < hardMinIso || iso > hardMaxIso) continue;
+        if (isClubFifaBreakDate(iso, seasonYear)) continue;
+        if (!isOccupied(fix.homeClubId, iso) && !isOccupied(fix.awayClubId, iso)) {
+          fix.date = iso;
+          break;
+        }
       }
     }
     addOccupied(fix.homeClubId, fix.date);

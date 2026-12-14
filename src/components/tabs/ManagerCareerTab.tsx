@@ -19,7 +19,8 @@ import {
 import { useI18n } from '../../i18n/LanguageContext';
 import { saveGameToStorage } from '../../engine/storageEngine';
 import { generateRandomYouthAcademy } from '../../data/youthGenerator';
-import { getDefaultTacticsForClub } from '../../data/tacticsHelper';
+import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '../../data/tacticsHelper';
+import { getBoardConfidenceBreakdown } from '../../engine/boardConfidenceEngine';
 import { SettingsPanel } from '../SettingsPanel';
 import {
   AbstractPlayerAvatar,
@@ -69,6 +70,7 @@ interface Props {
   onRequestReset?: () => void;
   onResetCareer: () => void;
   onReplayTutorial?: () => void;
+  onOpenSeasonSummary?: (seasonId: string) => void;
   initialSubSection?: 'academy_training' | 'career_trophies' | 'finance_board' | 'settings';
 }
 
@@ -79,6 +81,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
   onRequestReset,
   onResetCareer,
   onReplayTutorial,
+  onOpenSeasonSummary,
   initialSubSection
 }) => {
   const { t, tx, tr, localizeNat, localizeStyle, localizeComp } = useI18n();
@@ -718,6 +721,46 @@ export const ManagerCareerTab: React.FC<Props> = ({
             </div>
           </div>
 
+          {/* Season Summary Archive */}
+          {onOpenSeasonSummary && state.seasonSummaries && Object.keys(state.seasonSummaries).length > 0 && (
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3">
+              <div className="flex items-center gap-2 pb-2 border-b border-slate-800">
+                <Award className="w-4 h-4 text-amber-400" />
+                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                  {tx('シーズン総括アーカイブ', 'Season Summary Archive', 'Archivo de Resúmenes de Temporada')}
+                </h3>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {Object.keys(state.seasonSummaries)
+                  .sort((a, b) => b.localeCompare(a))
+                  .map(seasonId => {
+                    const summary = state.seasonSummaries?.[seasonId];
+                    if (!summary) return null;
+                    return (
+                      <button
+                        key={seasonId}
+                        type="button"
+                        onClick={() => onOpenSeasonSummary(seasonId)}
+                        className="p-3.5 rounded-2xl bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-amber-500/40 text-left transition-all cursor-pointer flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-white font-mono">{seasonId}</div>
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {summary.userLeagueFinish > 0
+                              ? tx(`${summary.userLeagueFinish}位 · 評価 ${summary.managerGrade}`, `Rank #${summary.userLeagueFinish} · Grade ${summary.managerGrade}`)
+                              : tx(`監督評価 ${summary.managerGrade}`, `Manager Grade ${summary.managerGrade}`)}
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold whitespace-nowrap shrink-0">
+                          {tx('総括を見る', 'View', 'Ver')}
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
           {/* National Team Management Status */}
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
@@ -821,16 +864,19 @@ export const ManagerCareerTab: React.FC<Props> = ({
                 </span>
               </div>
               <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
-                <span className="text-slate-500 block mb-1">{tx('理事会支持率', 'Board Confidence', 'Confianza Directiva')}</span>
-                <span className={`text-base sm:text-lg font-bold font-mono ${
-                  state.boardConfidence >= 65 ? 'text-emerald-400' : state.boardConfidence >= 40 ? 'text-amber-400' : 'text-rose-400'
-                }`}>
-                  {state.boardConfidence}% ({state.boardConfidence >= 65
-                    ? tx('極めて強固', 'Very Secure', 'Muy Sólida')
-                    : state.boardConfidence >= 40
-                      ? tx('注視中', 'Monitored', 'En Observación')
-                      : tx('解任寸前・危機', 'Critical Risk', 'Riesgo Crítico')})
-                </span>
+                {(() => {
+                  const boardBreakdown = getBoardConfidenceBreakdown(state);
+                  return (
+                    <>
+                      <span className="text-slate-500 block mb-1">{tx('理事会支持率', 'Board Confidence', 'Confianza Directiva')}</span>
+                      <span className={`text-base sm:text-lg font-bold font-mono tabular-nums ${
+                        boardBreakdown.confidence >= 60 ? 'text-emerald-400' : boardBreakdown.confidence >= 40 ? 'text-amber-400' : 'text-rose-400'
+                      }`}>
+                        {boardBreakdown.confidence}% ({tr(boardBreakdown.stage)} · {tx(boardBreakdown.statusSummary, boardBreakdown.statusSummary)})
+                      </span>
+                    </>
+                  );
+                })()}
               </div>
             </div>
 
@@ -985,7 +1031,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                             nextClubs[offer.clubId] = { ...targetClubObj, isUserClub: true };
                           }
                           const nextTactics = targetClubObj
-                            ? getDefaultTacticsForClub(targetClubObj, state.players)
+                            ? getPhilosophyAlignedTacticsForClub(targetClubObj, state.players, state.manager)
                             : state.tactics;
                           const appointmentNews: NewsItem = {
                             id: `news_app_${Date.now()}`,

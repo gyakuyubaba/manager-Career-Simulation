@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { getSavedLanguage } from '../../i18n/translations';
+import { recordMatchDiagnostic } from '../../engine/matchDiagnostics';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -37,6 +38,13 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
     console.error('ErrorBoundary caught UI error:', error, info);
+    recordMatchDiagnostic({
+      level: 'error',
+      stage: 'ui_error',
+      message: error?.message || 'React ErrorBoundary caught UI error',
+      stack: info?.componentStack || error?.stack,
+      error
+    });
   }
 
   handleRecover = () => {

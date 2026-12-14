@@ -489,8 +489,7 @@ function buildDeterministicTemplateResponse(
     const boardConf = state.boardConfidence ?? 75;
     if (boardConf >= 82 && (state.consecutiveLosses || 0) === 0) {
       return {
-        reply: `取締役会へ監督のご要望を共有しました。現在の好調なチーム運営（ボード信頼度 ${boardConf}%）が評価されており、次の決算・移籍市場査定において前向きな予算上乗せが検討対象となっております。`,
-        boardConfidenceDelta: 1
+        reply: `取締役会へ監督のご要望を共有しました。現在の好調なチーム運営（ボード信頼度 ${boardConf}%）が評価されており、次の決算・移籍市場査定において前向きな予算上乗せが検討対象となっております。`
       };
     }
     return {
@@ -611,8 +610,7 @@ function buildDeterministicTemplateResponse(
   if (id === 'fo_ops_medical_recovery') {
     const tired = squad.filter(p => (p.fatigue ?? 0) >= 55).length;
     return {
-      reply: `メディカル部門へリカバリーセッションの優先配分を指示しました。現在疲労蓄積（55%以上）の選手は${tired}名です。試合間のターンオーバーとトレーニング強度の調整を併せてご活用ください。`,
-      boardConfidenceDelta: 1
+      reply: `メディカル部門へリカバリーセッションの優先配分を指示しました。現在疲労蓄積（55%以上）の選手は${tired}名です。試合間のターンオーバーとトレーニング強度の調整を併せてご活用ください。`
     };
   }
 
@@ -624,8 +622,7 @@ function buildDeterministicTemplateResponse(
 
   if (id === 'fo_ops_training_facility') {
     return {
-      reply: `トレーニング設備および分析・育成環境の拡充要望を取締役会のアジェンダに登録しました。収益と予算バランスを見極めながら、段階的な設備投資（パフォーマンス分析・ユース育成連携）を進めてまいります。`,
-      boardConfidenceDelta: 1
+      reply: `トレーニング設備および分析・育成環境の拡充要望を取締役会のアジェンダに登録しました。収益と予算バランスを見極めながら、段階的な設備投資（パフォーマンス分析・ユース育成連携）を進めてまいります。`
     };
   }
 
@@ -652,15 +649,13 @@ function buildDeterministicTemplateResponse(
 
   if (id === 'fo_trb_slump_crisis') {
     return {
-      reply: `厳しい結果が続いておりますが、強化部・フロントも全面的にバックアップします。過密日程による疲労・負傷・戦術の噛み合わせを整理し、ホーム戦での堅実な勝ち点確保からリズムを取り戻しましょう。`,
-      boardConfidenceDelta: 1
+      reply: `厳しい結果が続いておりますが、強化部・フロントも全面的にバックアップします。過密日程による疲労・負傷・戦術の噛み合わせを整理し、ホーム戦での堅実な勝ち点確保からリズムを取り戻しましょう。`
     };
   }
 
   if (id === 'fo_trb_manager_vision') {
     return {
-      reply: `${state.manager.name}監督からの正式なご意見を受領いたしました。現場の視点をクラブ運営と中長期強化計画へ反映し、フロント・現場一体となって目標達成を目指します。`,
-      boardConfidenceDelta: 1
+      reply: `${state.manager.name}監督からの正式なご意見を受領いたしました。現場の視点をクラブ運営と中長期強化計画へ反映し、フロント・現場一体となって目標達成を目指します。`
     };
   }
 

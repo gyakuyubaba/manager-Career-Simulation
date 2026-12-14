@@ -12,6 +12,7 @@ import {
   resetFreePlacementToFormation,
   autoArrangeTacticsLineup
 } from '../../engine/tacticsEngine';
+import { getPhilosophyAlignedTacticsForClub } from '../../data/tacticsHelper';
 import { FatigueGauge, getPlayerStaminaPercent, getStaminaTier } from '../common/FatigueGauge';
 import { AbstractPlayerAvatar, TacticalOverlaySVG, getContrastInkColor } from '../common/FootballVisuals';
 import { useI18n } from '../../i18n/LanguageContext';
@@ -352,7 +353,12 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
   };
 
   const handleFormationChange = (formation: FormationName) => {
-    const updated = updateTacticsFormation(tactics, formation, state.players);
+    const baseUpdated = updateTacticsFormation(tactics, formation, state.players);
+    const updated: TeamTactics = {
+      ...baseUpdated,
+      philosophyAligned: false,
+      isCustomTactics: true
+    };
     setFreeDraftTactics(null);
     onUpdateTactics(updated);
     if (onUpdateState) {
@@ -1830,17 +1836,65 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
       {/* TAB 2: TACTICAL INSTRUCTIONS */}
       {activeSubTab === 'instructions' && (
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-6">
-          <div className="border-b border-slate-800 pb-3">
-            <h3 className="text-base font-bold text-white">
-              {tx('詳細戦術パラメータ設定', 'Tactical Instructions', 'Instrucciones Tácticas')}
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {tx(
-                'プレースタイルや相手クラブの相性に合わせて、攻撃・守備の原則を設定します。',
-                'Configure attacking and defensive principles to match your squad profile and opponents.',
-                'Ajusta los principios ofensivos y defensivos según tu plantilla y rival.'
-              )}
-            </p>
+          <div className="border-b border-slate-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-base font-bold text-white">
+                  {tx('詳細戦術パラメータ設定', 'Tactical Instructions', 'Instrucciones Tácticas')}
+                </h3>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
+                  tactics.philosophyAligned !== false && !tactics.isCustomTactics
+                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                }`}>
+                  {tactics.philosophyAligned !== false && !tactics.isCustomTactics
+                    ? tx(`監督哲学と連動中: ${state.manager.tacticalType}`, `Philosophy Aligned: ${state.manager.tacticalType}`, `Filosofía activa`)
+                    : tx('カスタム設定中', 'Custom Tactics', 'Táctica personalizada')}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {tx(
+                  'プレースタイルや相手クラブの相性に合わせて、攻撃・守備の原則を設定します。',
+                  'Configure attacking and defensive principles to match your squad profile and opponents.',
+                  'Ajusta los principios ofensivos y defensivos según tu plantilla y rival.'
+                )}
+              </p>
+            </div>
+            {userClub && (
+              <button
+                type="button"
+                onClick={() => {
+                  const aligned = getPhilosophyAlignedTacticsForClub(userClub, state.players, state.manager);
+                  const preservedLineupTactics: TeamTactics = {
+                    ...tactics,
+                    formation: aligned.formation,
+                    instructions: aligned.instructions,
+                    philosophyAligned: true,
+                    isCustomTactics: false,
+                    philosophyTag: aligned.philosophyTag,
+                  };
+                  const withFormation = updateTacticsFormation(preservedLineupTactics, aligned.formation, state.players);
+                  onUpdateTactics({
+                    ...withFormation,
+                    philosophyAligned: true,
+                    isCustomTactics: false,
+                    philosophyTag: aligned.philosophyTag,
+                  });
+                  setToastMessage(
+                    tx(
+                      `監督哲学（${state.manager.tacticalType}）の基本戦術に戻しました。`,
+                      `Reset to manager philosophy (${state.manager.tacticalType}).`,
+                      `Restaurado a la filosofía del entrenador.`
+                    )
+                  );
+                  setTimeout(() => setToastMessage(null), 3000);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold border border-emerald-500/30 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{tx('監督哲学に戻す', 'Reset to Philosophy', 'Restaurar filosofía')}</span>
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1907,6 +1961,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 value={tactics.instructions.attackingStyle}
                 onChange={e => onUpdateTactics({
                   ...tactics,
+                  philosophyAligned: false,
+                  isCustomTactics: true,
                   instructions: { ...tactics.instructions, attackingStyle: e.target.value as any }
                 })}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
@@ -1931,6 +1987,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 value={tactics.instructions.defensiveStyle}
                 onChange={e => onUpdateTactics({
                   ...tactics,
+                  philosophyAligned: false,
+                  isCustomTactics: true,
                   instructions: { ...tactics.instructions, defensiveStyle: e.target.value as any }
                 })}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
@@ -1954,6 +2012,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 value={tactics.instructions.pressIntensity}
                 onChange={e => onUpdateTactics({
                   ...tactics,
+                  philosophyAligned: false,
+                  isCustomTactics: true,
                   instructions: { ...tactics.instructions, pressIntensity: e.target.value as any }
                 })}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
@@ -1975,6 +2035,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 value={tactics.instructions.defensiveLine}
                 onChange={e => onUpdateTactics({
                   ...tactics,
+                  philosophyAligned: false,
+                  isCustomTactics: true,
                   instructions: { ...tactics.instructions, defensiveLine: e.target.value as any }
                 })}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
@@ -1996,6 +2058,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 value={tactics.instructions.tempo}
                 onChange={e => onUpdateTactics({
                   ...tactics,
+                  philosophyAligned: false,
+                  isCustomTactics: true,
                   instructions: { ...tactics.instructions, tempo: e.target.value as any }
                 })}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
@@ -2017,6 +2081,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 value={tactics.instructions.counterUrgency}
                 onChange={e => onUpdateTactics({
                   ...tactics,
+                  philosophyAligned: false,
+                  isCustomTactics: true,
                   instructions: { ...tactics.instructions, counterUrgency: e.target.value as any }
                 })}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"

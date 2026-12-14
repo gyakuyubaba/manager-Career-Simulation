@@ -145,16 +145,18 @@ export function isClubInEuropeanComp(
 
 // Realistic transfer valuation (seller club's asking evaluation, intentionally decoupled from base marketValue)
 export function calculatePlayerValuation(player: Player, club: Club, buyerClubId?: string): number {
-  const baseValue = Math.max(250000, player.marketValue || 500000);
+  const isJapan = club.league === 'j1-league' || club.league === 'j2-league' || club.league === 'j3-league';
+  const minFloor = isJapan ? 100000 : 250000;
+  const baseValue = Math.max(minFloor, player.marketValue || minFloor);
   let multiplier = 1.04;
 
   // Squad importance at current club: key players command strong markup, listed players get discount
   if (player.isTransferListed || player.transferListed) {
     multiplier *= 0.78;
   } else if (player.squadRole === '絶対的主力') {
-    multiplier *= 1.24;
+    multiplier *= isJapan ? 1.15 : 1.24;
   } else if (player.squadRole === '重要選手') {
-    multiplier *= 1.12;
+    multiplier *= isJapan ? 1.08 : 1.12;
   } else if (player.squadRole === '控え・バックアップ') {
     multiplier *= 0.90;
   }
@@ -164,31 +166,34 @@ export function calculatePlayerValuation(player: Player, club: Club, buyerClubId
   if (contractYears <= 1) {
     multiplier *= 0.72; // Expiring bargain
   } else if (contractYears >= 4) {
-    multiplier *= 1.18; // Long term security premium
+    multiplier *= isJapan ? 1.08 : 1.18; // Long term security premium
   }
 
   // Potential and age
   if (player.age <= 21 && (player.potential || player.ovr) >= 85) {
-    multiplier *= 1.24; // Wonderkid premium
+    multiplier *= isJapan ? 1.12 : 1.24; // Wonderkid premium
   } else if (player.age >= 33) {
     multiplier *= 0.68; // Veteran discount
   }
 
   // Club reputation & financial leverage
   if (club.tier === 'Elite') {
-    multiplier *= 1.12;
+    multiplier *= isJapan ? 1.06 : 1.12;
   } else if (club.tier === 'Lower') {
     multiplier *= 0.94;
   }
 
   // RIVALRY PENALTY: Asking price is higher when negotiating with a direct rival
   if (buyerClubId && isRivalClub(club.id, buyerClubId)) {
-    multiplier *= 1.38;
+    multiplier *= isJapan ? 1.25 : 1.38;
   }
 
-  const rawFee = baseValue * multiplier;
-  const step = rawFee >= 5000000 ? 500000 : 100000;
-  return Math.max(250000, Math.round(rawFee / step) * step);
+  let rawFee = baseValue * multiplier;
+  if (club.league === 'j1-league' && player.ovr >= 70 && player.ovr <= 74 && !(buyerClubId && isRivalClub(club.id, buyerClubId))) {
+    rawFee = Math.min(2750000, Math.max(400000, rawFee));
+  }
+  const step = rawFee >= 5000000 ? 500000 : rawFee >= 1000000 ? 100000 : 50000;
+  return Math.max(minFloor, Math.round(rawFee / step) * step);
 }
 
 export function createTransferNegotiation(
@@ -322,7 +327,59 @@ export function createTransferNegotiation(
     signingBonusOffered: options?.signingBonus ?? 500000,
     playerPatience: 3,
     playerMessages: [],
-    joinTiming: options?.joinTiming || (state.isTransferWindowOpen ? 'immediate' : 'next_window')
+    joinTiming: options?.joinTiming || (state.isTransferWindowOpen ? 'immediate' : 'next_window'),
+    installmentsCount: 1,
+    performanceBonusFee: 0,
+    performanceBonusCondition: '公式戦20試合出場時',
+    sellOnPercentage: 0,
+    clubStance: sellerClub && userClub && isRivalClub(sellerClub.id, userClub.id)
+      ? '宿敵警戒'
+      : (targetPlayer.isTransferListed || (targetPlayer.contractYears ?? 3) <= 1)
+        ? '売却容認'
+        : targetPlayer.squadRole === '絶対的主力'
+          ? '堅硬'
+          : '標準',
+    effectivePackageValue: initialBid
+  };
+}
+
+export function evaluateTransferPackageValue(
+  upfrontFee: number,
+  targetValuation: number,
+  playerAge: number,
+  clauses?: {
+    installmentsCount?: number;
+    performanceBonusFee?: number;
+    sellOnPercentage?: number;
+  }
+): {
+  effectivePackageValue: number;
+  installmentsCount: number;
+  performanceBonusFee: number;
+  sellOnPercentage: number;
+} {
+  const installmentsCount = Math.max(1, Math.min(3, Math.round(clauses?.installmentsCount ?? 1)));
+  const performanceBonusFee = Math.max(0, Math.round(clauses?.performanceBonusFee ?? 0));
+  const sellOnPercentage = Math.max(0, Math.min(25, Math.round(clauses?.sellOnPercentage ?? 0)));
+
+  // Seller discounts deferred installments slightly vs upfront cash
+  const installmentWeight = installmentsCount === 1 ? 1.0 : installmentsCount === 2 ? 0.94 : 0.88;
+  // Performance bonus valued at realistic achievement likelihood
+  const bonusWeight = playerAge <= 28 ? 0.72 : 0.62;
+  // Future sell-on clause valued significantly higher on young high-upside prospects
+  const sellOnBaseUpside = playerAge <= 22 ? 0.55 : playerAge <= 26 ? 0.35 : 0.12;
+  const sellOnCredit = Math.round(targetValuation * (sellOnPercentage / 100) * sellOnBaseUpside);
+
+  const effectivePackageValue = Math.max(
+    0,
+    Math.round(upfrontFee * installmentWeight + performanceBonusFee * bonusWeight + sellOnCredit)
+  );
+
+  return {
+    effectivePackageValue,
+    installmentsCount,
+    performanceBonusFee,
+    sellOnPercentage
   };
 }
 
@@ -331,7 +388,13 @@ export function handleClubNegotiationStep(
   userOfferedFee: number,
   sellerClub: Club,
   player: Player,
-  currentDate?: string
+  currentDate?: string,
+  clauses?: {
+    installmentsCount?: number;
+    performanceBonusFee?: number;
+    performanceBonusCondition?: string;
+    sellOnPercentage?: number;
+  }
 ): {
   updatedNegotiation: TransferNegotiation;
   responseMessage: string;
@@ -345,29 +408,56 @@ export function handleClubNegotiationStep(
   const targetValuation = isLoan ? Math.max(100000, Math.round(fullValuation * loanRatio)) : fullValuation;
   const dateLabel = currentDate || negotiation.lastUpdatedDate || '今日';
 
-  const minAcceptableFee = Math.round(targetValuation * (isRival ? 0.98 : 0.90));
-  const askingPrice = Math.round(targetValuation * (isRival ? 1.18 : 1.08));
+  const stance: NonNullable<TransferNegotiation['clubStance']> = isRival
+    ? '宿敵警戒'
+    : (player.isTransferListed || (player.contractYears ?? 3) <= 1)
+      ? '売却容認'
+      : player.squadRole === '絶対的主力'
+        ? '堅硬'
+        : '標準';
+
+  const pkg = evaluateTransferPackageValue(userOfferedFee, targetValuation, player.age, {
+    installmentsCount: clauses?.installmentsCount ?? negotiation.installmentsCount,
+    performanceBonusFee: clauses?.performanceBonusFee ?? negotiation.performanceBonusFee,
+    sellOnPercentage: clauses?.sellOnPercentage ?? negotiation.sellOnPercentage
+  });
+
+  const roundCount = (negotiation.clubMessages || []).filter(m => m.sender === 'user').length + 1;
+  const stanceMinMult = stance === '宿敵警戒' ? 1.00 : stance === '堅硬' ? 0.94 : stance === '売却容認' ? 0.84 : 0.90;
+  const stanceAskMult = stance === '宿敵警戒' ? 1.22 : stance === '堅硬' ? 1.14 : stance === '売却容認' ? 1.00 : 1.08;
+  const minAcceptableFee = Math.round(targetValuation * stanceMinMult);
+  const askingPrice = Math.round(targetValuation * stanceAskMult);
+
+  const clauseParts: string[] = [`${pkg.installmentsCount}回払い`];
+  if (pkg.performanceBonusFee > 0) clauseParts.push(`ボーナス €${(pkg.performanceBonusFee / 1000000).toFixed(2)}M`);
+  if (pkg.sellOnPercentage > 0) clauseParts.push(`転売条項 ${pkg.sellOnPercentage}%`);
 
   const updated: TransferNegotiation = {
     ...negotiation,
     currentBidFee: userOfferedFee,
+    installmentsCount: pkg.installmentsCount,
+    performanceBonusFee: pkg.performanceBonusFee,
+    performanceBonusCondition: clauses?.performanceBonusCondition ?? negotiation.performanceBonusCondition ?? '公式戦20試合出場時',
+    sellOnPercentage: pkg.sellOnPercentage,
+    clubStance: stance,
+    effectivePackageValue: pkg.effectivePackageValue,
     lastUpdatedDate: dateLabel,
     clubMessages: [
       ...(negotiation.clubMessages || []),
       {
         sender: 'user',
-        text: `${isLoan ? 'レンタル料' : '移籍金'} €${(userOfferedFee / 1000000).toFixed(2)}M を正式提示しました。`,
+        text: `${isLoan ? 'レンタル料' : '移籍金'} €${(userOfferedFee / 1000000).toFixed(2)}M（${clauseParts.join(' / ')}・実質評価 €${(pkg.effectivePackageValue / 1000000).toFixed(2)}M）を正式提示しました。`,
         date: dateLabel
       }
     ]
   };
 
-  if (userOfferedFee >= minAcceptableFee) {
+  if (pkg.effectivePackageValue >= minAcceptableFee) {
     updated.status = 'club_agreed';
     updated.clubAgreedFee = userOfferedFee;
     const msg = isRival
-      ? `【ライバル間合意】${sellerClub.name}は提示額 €${(userOfferedFee / 1000000).toFixed(1)}M を受諾しました。選手本人・代理人との契約条件交渉に進んでください。`
-      : `【クラブ間合意】${sellerClub.name}と移籍金 €${(userOfferedFee / 1000000).toFixed(1)}M で合意に達しました。続いて個人条件の交渉へ進んでください。`;
+      ? `【ライバル間合意】${sellerClub.name}は条件総額（実質 €${(pkg.effectivePackageValue / 1000000).toFixed(1)}M）を受諾しました。選手本人・代理人との契約条件交渉に進んでください。`
+      : `【クラブ間合意】${sellerClub.name}と基本移籍金 €${(userOfferedFee / 1000000).toFixed(1)}M（${clauseParts.join('・')}）で合意に達しました。続いて個人条件の交渉へ進んでください。`;
 
     updated.clubMessages.push({ sender: 'ai', text: msg, date: dateLabel });
     return {
@@ -378,15 +468,15 @@ export function handleClubNegotiationStep(
     };
   }
 
-  const insultThreshold = isRival ? targetValuation * 0.72 : targetValuation * 0.62;
-  const isInsulting = userOfferedFee < insultThreshold;
+  const insultThreshold = isRival ? targetValuation * 0.72 : stance === '売却容認' ? targetValuation * 0.55 : targetValuation * 0.62;
+  const isInsulting = pkg.effectivePackageValue < insultThreshold;
 
   if (isInsulting) {
     updated.clubPatience -= isRival ? 2 : 1;
     if (updated.clubPatience <= 0) {
       updated.status = 'collapsed';
       updated.cooldownUntil = addDays(currentDate || '2026-07-01', 10);
-      updated.outcomeReason = `移籍金提示（€${(userOfferedFee / 1000000).toFixed(1)}M）が${sellerClub.name}の評価額を大きく下回り決裂`;
+      updated.outcomeReason = `条件パッケージ（実質 €${(pkg.effectivePackageValue / 1000000).toFixed(1)}M）が${sellerClub.name}の評価額を大きく下回り決裂`;
       const msg = isRival
         ? `「ライバルクラブからの低額オファーは到底受け入れられません。今回の交渉は打ち切ります。」(10日間再交渉不可)`
         : `「評価額との乖離が大きく、これ以上の協議は困難と判断しました。交渉を打ち切ります。」(10日間再交渉不可)`;
@@ -395,18 +485,22 @@ export function handleClubNegotiationStep(
       return { updatedNegotiation: updated, responseMessage: msg, isAgreed: false, isCollapsed: true };
     } else {
       const msg = isRival
-        ? `「宿敵への売却には相場以上の条件が不可欠です。再提示をお願いします。(残忍耐度: ${updated.clubPatience})」`
-        : `「提示額はクラブ査定を下回っています。より誠意ある条件の提示をお願いします。(残忍耐度: ${updated.clubPatience})」`;
+        ? `「宿敵への売却には相場以上の条件が不可欠です。条項や金額を見直して再提示してください。(残忍耐度: ${updated.clubPatience})」`
+        : `「提示パッケージ（実質 €${(pkg.effectivePackageValue / 1000000).toFixed(2)}M）はクラブ査定を下回っています。分割見直しや出来高ボーナス・転売条項も含めて再考ください。(残忍耐度: ${updated.clubPatience})」`;
 
       updated.clubMessages.push({ sender: 'ai', text: msg, date: dateLabel });
       return { updatedNegotiation: updated, responseMessage: msg, isAgreed: false, isCollapsed: false };
     }
   }
 
-  const counterFee = Math.max(minAcceptableFee, Math.round((askingPrice - userOfferedFee * 0.12) / 100000) * 100000);
+  // Strategic concession counteroffer based on stance, round, and gap ratio
+  const concessionRatio = Math.min(0.85, (roundCount - 1) * (stance === '売却容認' ? 0.35 : stance === '堅硬' ? 0.18 : 0.28));
+  const rawCounter = askingPrice - (askingPrice - minAcceptableFee) * concessionRatio - Math.max(0, pkg.effectivePackageValue - minAcceptableFee * 0.72) * 0.35;
+  const stepSize = rawCounter >= 5000000 ? 250000 : rawCounter >= 1000000 ? 100000 : 50000;
+  const counterFee = Math.max(minAcceptableFee, Math.round(rawCounter / stepSize) * stepSize);
   const msg = isRival
-    ? `「€${(counterFee / 1000000).toFixed(1)}M であれば宿敵への移籍であっても承認せざるを得ません。」`
-    : `「${player.name}の価値を踏まえ、€${(counterFee / 1000000).toFixed(1)}M であればクラブ間合意が可能です。」`;
+    ? `「総額 €${(counterFee / 1000000).toFixed(2)}M 相当（一括比率増または出来高付加）であれば宿敵への移籍であっても承認せざるを得ません。」`
+    : `「${player.name}の役割（${stance}）を踏まえ、実質総額 €${(counterFee / 1000000).toFixed(2)}M 相当の条件（ボーナスや転売条項の調整可）であれば合意可能です。」`;
 
   updated.clubMessages.push({ sender: 'ai', text: msg, date: dateLabel });
   return { updatedNegotiation: updated, responseMessage: msg, isAgreed: false, isCollapsed: false };
@@ -1334,16 +1428,30 @@ export function calculatePlayerInterestInUserClub(
   const targetLeaguePrestige = getLeaguePrestigeScore(userClub.league);
   const currentClub = context?.clubs?.[player.clubId];
   const currentLeaguePrestige = currentClub ? getLeaguePrestigeScore(currentClub.league) : 65;
+  const isSecondDiv = [
+    'championship',
+    'segunda-division',
+    '2-bundesliga',
+    'serie-b',
+    'ligue-2',
+    'j2-league',
+    'j3-league'
+  ].includes(userClub.league);
   if (player.clubId === 'free_agent' || !player.clubId) {
-    score += 14;
-    reasons.push('フリーエージェントのため新天地を歓迎');
+    if (isSecondDiv && player.ovr >= 82 && player.age < 34) {
+      score -= 10;
+      reasons.push('1部トップリーグでのプレーを優先');
+    } else {
+      score += 14;
+      reasons.push('フリーエージェントのため新天地を歓迎');
+    }
   } else {
     const prestigeDiff = targetLeaguePrestige - currentLeaguePrestige;
     if (prestigeDiff >= 10) {
       score += 12;
       reasons.push('より競争レベルの高いリーグへのステップアップ');
     } else if (prestigeDiff <= -12 && player.ovr >= 78) {
-      score -= 14;
+      score -= 16;
       reasons.push('現在の所属リーグ水準との格差');
     }
   }
@@ -1416,7 +1524,10 @@ export function calculatePlayerInterestInUserClub(
   }
 
   // Age & OVR vs Club Gap
-  if (player.ovr - userRep >= 14 && userClub.tier !== 'Elite') {
+  if (player.ovr - userRep >= 18 && player.age < 35) {
+    score -= 20;
+    reasons.push('選手の格と現在クラブ評価の大きなギャップ');
+  } else if (player.ovr - userRep >= 14 && userClub.tier !== 'Elite') {
     score -= 14;
     reasons.push('選手の格と現在クラブ評価のギャップ');
   }
@@ -1444,6 +1555,9 @@ export function calculatePlayerInterestInUserClub(
   }
   score += (Math.abs(seedHash) % 7) - 3; // -3 to +3
 
+  if (isSecondDiv && player.ovr >= 85 && player.age < 35) {
+    score = Math.min(score, 22);
+  }
   score = Math.max(5, Math.min(98, score));
 
   let level: PlayerInterestTier = '普通';
@@ -2103,49 +2217,83 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
         : sortedCandidates[Math.floor(Math.random() * sortedCandidates.length)];
 
       const targetGroup = getBroadGroup(targetFA.position);
-      const eligibleClubs = Object.values(updatedState.clubs).filter(c =>
-        c.id !== updatedState.userClubId &&
-        c.id !== 'free_agent' &&
-        !c.isTournamentOnly &&
-        (c.league as string) !== 'uefa-tournament' &&
-        (c.playerIds?.length || 0) < 32 &&
-        (targetFA.ovr >= 80 ? (c.tier === 'Elite' || c.tier === 'Upper') : true)
-      );
+      const isSecondOrThirdDiv = (league: LeagueKey | string) =>
+        ['championship', '2-bundesliga', 'segunda-division', 'serie-b', 'ligue-2', 'j2-league', 'j3-league'].includes(league);
+      const isTop5League = (league: LeagueKey | string) =>
+        ['premier-league', 'laliga', 'bundesliga', 'serie-a', 'ligue-1'].includes(league);
+
+      const eligibleClubs = Object.values(updatedState.clubs).filter(c => {
+        if (
+          c.id === updatedState.userClubId ||
+          c.id === 'free_agent' ||
+          c.isTournamentOnly ||
+          (c.league as string) === 'uefa-tournament' ||
+          (c.playerIds?.length || 0) >= 32
+        ) {
+          return false;
+        }
+        const leaguePrestige = getLeaguePrestigeScore(c.league);
+        const wageHeadroom = Math.max(0, (c.wageBudget || 0) - (c.currentWageSpend || 0));
+        const maxWeeklyOfferCap = Math.max(wageHeadroom * 1.15, (c.wageBudget || 0) * 0.14);
+
+        // Strict prestige, division, and wage floor gating:
+        // World-class stars (OVR 85+) never sign for 2nd division or underfunded clubs
+        if (targetFA.ovr >= 85) {
+          if (isSecondOrThirdDiv(c.league)) return false;
+          if (!isTop5League(c.league) && c.tier !== 'Elite') return false;
+          if (c.tier !== 'Elite' && !(c.tier === 'Upper' && (c.reputation || 0) >= 82)) return false;
+          if (maxWeeklyOfferCap < Math.max(45000, (targetFA.wage || 60000) * 0.45)) return false;
+        } else if (targetFA.ovr >= 80) {
+          if (isSecondOrThirdDiv(c.league)) return false;
+          if (c.tier !== 'Elite' && c.tier !== 'Upper') return false;
+          if (leaguePrestige < 74) return false;
+          if (maxWeeklyOfferCap < Math.max(20000, (targetFA.wage || 30000) * 0.40)) return false;
+        } else if (targetFA.ovr >= 75) {
+          if (c.league === 'j3-league') return false;
+          if (isSecondOrThirdDiv(c.league) && c.tier === 'Lower') return false;
+          if (maxWeeklyOfferCap < Math.max(8000, (targetFA.wage || 15000) * 0.35)) return false;
+        }
+        return true;
+      });
 
       if (eligibleClubs.length > 0) {
         const needMatchClubs = eligibleClubs.filter(c => getClubNeeds(c).neededGroups.includes(targetGroup));
-      const pool = needMatchClubs.length > 0 ? needMatchClubs : eligibleClubs;
-      const tierMatched = targetFA.ovr >= 82
-        ? pool.filter(c => c.tier === 'Elite' || c.tier === 'Upper')
-        : targetFA.ovr >= 74
-        ? pool.filter(c => c.tier === 'Upper' || c.tier === 'Mid')
-        : pool;
-      const finalPool = tierMatched.length > 0 ? tierMatched : pool;
-      const buyerClub = finalPool[Math.floor(Math.random() * finalPool.length)];
+        const pool = needMatchClubs.length > 0 ? needMatchClubs : eligibleClubs;
+        const tierMatched = targetFA.ovr >= 82
+          ? pool.filter(c => c.tier === 'Elite' || (c.tier === 'Upper' && !isSecondOrThirdDiv(c.league)))
+          : targetFA.ovr >= 74
+            ? pool.filter(c => c.tier === 'Elite' || c.tier === 'Upper' || c.tier === 'Mid')
+            : pool;
 
-      const affordableWage = Math.max(2000, Math.min(targetFA.wage, Math.max(5000, Math.round((buyerClub.wageBudget || 500000) * 0.25))));
-      const freeAgentNegotiation: TransferNegotiation = {
-        id: `ai_fa_neg_${Date.now()}_${targetFA.id}`,
-        playerId: targetFA.id,
-        sellerClubId: 'free_agent',
-        buyerClubId: buyerClub.id,
-        status: 'completed',
-        isLoan: false,
-        negotiationType: 'permanent',
-        initialAskingPrice: 0,
-        currentBidFee: 0,
-        clubPatience: 3,
-        clubMessages: [],
-        wageOffered: affordableWage,
-        wageDemanded: affordableWage,
-        contractYearsOffered: targetFA.age >= 35 ? 1 : 2,
-        squadRoleOffered: targetFA.ovr >= 83 ? '絶対的主力' : '重要選手',
-        signingBonusOffered: Math.min(1500000, Math.max(0, Math.round(buyerClub.transferBudget * 0.05))),
-        playerPatience: 3,
-        playerMessages: []
-      };
+        if (tierMatched.length > 0) {
+          const buyerClub = tierMatched[Math.floor(Math.random() * tierMatched.length)];
+          const affordableWage = Math.max(
+            2000,
+            Math.min(targetFA.wage || 15000, Math.max(5000, Math.round((buyerClub.wageBudget || 500000) * 0.20)))
+          );
+          const freeAgentNegotiation: TransferNegotiation = {
+            id: `ai_fa_neg_${Date.now()}_${targetFA.id}`,
+            playerId: targetFA.id,
+            sellerClubId: 'free_agent',
+            buyerClubId: buyerClub.id,
+            status: 'completed',
+            isLoan: false,
+            negotiationType: 'permanent',
+            initialAskingPrice: 0,
+            currentBidFee: 0,
+            clubPatience: 3,
+            clubMessages: [],
+            wageOffered: affordableWage,
+            wageDemanded: affordableWage,
+            contractYearsOffered: targetFA.age >= 35 ? 1 : 2,
+            squadRoleOffered: targetFA.ovr >= 83 ? '絶対的主力' : '重要選手',
+            signingBonusOffered: Math.min(1500000, Math.max(0, Math.round(buyerClub.transferBudget * 0.05))),
+            playerPatience: 3,
+            playerMessages: []
+          };
 
-      updatedState = executeTransferCompletion(updatedState, freeAgentNegotiation);
+          updatedState = executeTransferCompletion(updatedState, freeAgentNegotiation);
+        }
       }
     }
   }

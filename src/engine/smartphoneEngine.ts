@@ -6,14 +6,16 @@ import {
   ManagerJobOffer,
   MatchFixture,
   Player,
+  PlayerPromiseRecord,
   SmartphoneEmail,
   SmartphoneNewsComment,
   SmartphoneNewsPost,
   SmartphoneNotification,
   SmartphoneState
 } from '../types/game';
-import { getDefaultTacticsForClub } from '../data/tacticsHelper';
+import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '../data/tacticsHelper';
 import { generateDiverseSnsComments } from './socialRumorEngine';
+import { upsertActivePlayerPromise } from './promiseEngine';
 
 const LEAGUE_LABELS: Record<string, string> = {
   'j1-league': '明治安田J1リーグ',
@@ -1066,6 +1068,7 @@ export function respondToPlayerEmail(
   const option = email.replyOptions?.find(o => o.id === replyOptionId);
   if (!option) return withSp;
 
+  let nextPromises = withSp.playerPromises;
   const updatedPlayers = { ...withSp.players };
   if (email.relatedPlayerId && updatedPlayers[email.relatedPlayerId]) {
     const p = { ...updatedPlayers[email.relatedPlayerId] };
@@ -1080,6 +1083,23 @@ export function respondToPlayerEmail(
       case 'promise_minutes':
         trust = Math.min(100, trust + 8);
         sat = Math.min(100, sat + 12);
+        if (withSp.userClubId && p.clubId === withSp.userClubId) {
+          nextPromises = upsertActivePlayerPromise(nextPromises, {
+            id: `prom_min_${p.id}_${withSp.currentDate}`,
+            playerId: p.id,
+            playerName: p.name,
+            clubId: withSp.userClubId,
+            promiseType: 'playing_time_minutes',
+            sourceEmailId: email.id,
+            createdDate: withSp.currentDate,
+            deadlineDate: addIsoDays(withSp.currentDate, 28),
+            targetMatches: 3,
+            targetMinutes: 90,
+            matchesChecked: 0,
+            accumulatedMinutes: 0,
+            status: 'active'
+          });
+        }
         break;
       case 'wage_talk': {
         trust = Math.min(100, trust + 5);
@@ -1222,6 +1242,7 @@ export function respondToPlayerEmail(
   return {
     ...withSp,
     players: updatedPlayers,
+    playerPromises: nextPromises,
     smartphone: {
       ...sp,
       emails: updatedEmails,
@@ -1370,7 +1391,7 @@ export function respondToManagerJobOffer(
     transferBudget: offer.transferBudget
   };
 
-  const newTactics = getDefaultTacticsForClub(updatedClubs[targetClub.id], withSp.players);
+  const newTactics = getPhilosophyAlignedTacticsForClub(updatedClubs[targetClub.id], withSp.players, withSp.manager);
   const updatedFixtures = withSp.fixtures.map(f => ({
     ...f,
     isUserMatch: (f.homeClubId === targetClub.id || f.awayClubId === targetClub.id) && f.status === 'upcoming'

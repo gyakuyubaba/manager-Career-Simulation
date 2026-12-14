@@ -1136,6 +1136,41 @@ export const PlayerDetailModal: React.FC<Props> = ({
               )}
             </div>
 
+            {/* Calibrated OVR Growth Progress & History */}
+            {(player.ovrGrowthProgress !== undefined || (player.growthHistory && player.growthHistory.length > 0)) && (
+              <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <TrendingUp className="w-4 h-4 text-sky-400" />
+                    <span>{tx('成長・衰えゲージ & 履歴', 'OVR Growth Progress & History', 'Progreso de Media')}</span>
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-sky-300 tabular-nums">
+                    {Math.round(player.ovrGrowthProgress ?? 0)} / 100
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
+                  <div
+                    className={`h-full transition-all ${
+                      (player.ovrGrowthProgress ?? 0) < 0 ? 'bg-rose-500' : 'bg-sky-400'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.abs(player.ovrGrowthProgress ?? 0))}%` }}
+                  />
+                </div>
+                {player.growthHistory && player.growthHistory.length > 0 && (
+                  <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                    {player.growthHistory.slice(-4).reverse().map((gh, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800/80 gap-2">
+                        <span className="text-slate-400 truncate">{gh.date} · {tr(gh.reason)}</span>
+                        <span className={`font-mono font-bold tabular-nums shrink-0 ${gh.delta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {gh.fromOvr} → {gh.toOvr} ({gh.delta >= 0 ? `+${gh.delta}` : gh.delta})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Personality & Playstyle */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">

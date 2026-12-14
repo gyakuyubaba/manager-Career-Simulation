@@ -23,6 +23,7 @@ import {
   declineNationalTeamOffer,
   answerNationalInterview
 } from '../engine/nationalTeamEngine';
+import { getCanonicalBoardConfidence } from '../engine/boardConfidenceEngine';
 import { formatDateJP } from '../engine/dateEngine';
 import {
   ArrowLeft,
@@ -376,7 +377,7 @@ export const SmartphoneModal: React.FC<Props> = ({
               <div className="p-3.5 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 border border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
                   <span>{safeState.manager.name} {tx('監督', 'Manager', 'Mánager')}</span>
-                  <span className="font-mono text-emerald-400 font-bold tabular-nums">{t.boardConfidence} {safeState.boardConfidence}%</span>
+                  <span className="font-mono text-emerald-400 font-bold tabular-nums">{t.boardConfidence} {getCanonicalBoardConfidence(safeState)}%</span>
                 </div>
                 <div className="text-sm font-bold text-white">{userClub?.name || tx('クラブ未所属', 'Unattached', 'Sin club')}</div>
                 <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 tabular-nums">

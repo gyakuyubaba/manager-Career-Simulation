@@ -254,6 +254,15 @@ export function buildMatchRatingReason(
   return `${rating.toFixed(1)}：求められるタスクを堅実にこなし、チーム戦術の中で役割を果たした。`;
 }
 
+function hashStringToUnit(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 10000) / 10000;
+}
+
 export function computeLiveMatchRatings(params: {
   minute: number;
   homeClubId: string;
@@ -283,6 +292,7 @@ export function computeLiveMatchRatings(params: {
 
   const liveRatings: Record<string, number> = {};
   const participantIds = new Set<string>([...starterIds, ...Object.keys(playedMinutesMap), ...activePlayerIds]);
+  const phaseBucket = Math.floor(Math.max(0, minute) / 5);
 
   for (const pid of participantIds) {
     const p = players[pid];
@@ -290,7 +300,7 @@ export function computeLiveMatchRatings(params: {
     const mins = playedMinutesMap[pid] ?? (starterIds.has(pid) ? Math.max(1, minute) : 0);
     if (mins <= 0) continue;
 
-    const isHome = p.clubId === homeClubId || (!p.clubId && homeClubId === p.clubId);
+    const isHome = p.clubId === homeClubId || (p.clubId !== awayClubId && homeClubId === p.clubId);
     const teamGoals = isHome ? homeScore : awayScore;
     const oppGoals = isHome ? awayScore : homeScore;
 
@@ -303,7 +313,7 @@ export function computeLiveMatchRatings(params: {
 
     for (const ev of events) {
       if (ev.minute > minute) continue;
-      if (ev.type === 'goal') {
+      if (ev.type === 'goal' || ev.type === 'penalty') {
         if (ev.playerId === pid) goals++;
         if (ev.assistPlayerId === pid) assists++;
       } else if (ev.type === 'save' && ev.playerId === pid) {
@@ -319,40 +329,71 @@ export function computeLiveMatchRatings(params: {
 
     const pos = playedPositionMap[pid] || p.position;
     const role = getRoleCategory(pos);
-    const estPassAcc = clamp(68 + (p.passing - 60) * 0.45, 58, 95);
-    const estPassAttempts = Math.max(4, Math.round(mins * (role === 'MF' ? 0.68 : role === 'DF' ? 0.56 : role === 'GK' ? 0.28 : 0.36)));
+    const phaseUnit = hashStringToUnit(`${pid}_${phaseBucket}`);
+    const playerBaseUnit = hashStringToUnit(`${pid}_base`);
+    const estPassAcc = clamp(69 + (p.passing - 62) * 0.45 + (phaseUnit - 0.5) * 6, 56, 96);
+    const estPassAttempts = Math.max(3, Math.round(mins * (role === 'MF' ? 0.72 : role === 'DF' ? 0.58 : role === 'GK' ? 0.30 : 0.38)));
     const estPassesCompleted = Math.round(estPassAttempts * (estPassAcc / 100));
 
-    const rating = computePlayerMatchRating({
+    const minFraction = mins / 90;
+    const estShots = goals + bigChances + (role === 'FW' ? Math.round(minFraction * (1.2 + (p.shooting - 65) * 0.04 + phaseUnit * 1.1)) : 0);
+    const estDribbles = (role === 'FW' || role === 'MF')
+      ? Math.round(minFraction * (1.4 + (p.dribbling - 68) * 0.05 + phaseUnit * 1.3))
+      : 0;
+    const estRecoveries = (role === 'MF' || role === 'DF')
+      ? Math.round(minFraction * (2.6 + (p.defending - 66) * 0.06 + phaseUnit * 1.8))
+      : Math.round(minFraction * 0.8);
+    const estTackles = (role === 'DF' || role === 'MF')
+      ? Math.round(minFraction * (2.0 + (p.defending - 66) * 0.05 + phaseUnit * 1.4))
+      : 0;
+    const estInterceptions = (role === 'DF' || role === 'MF')
+      ? Math.round(minFraction * (1.7 + (p.defending - 66) * 0.045 + phaseUnit * 1.2))
+      : 0;
+    const estClearances = role === 'DF'
+      ? Math.round(minFraction * (2.4 + (p.physical - 66) * 0.05 + phaseUnit * 1.5))
+      : 0;
+    const estKeyPasses = assists + bigChances + (role === 'MF' || role === 'FW'
+      ? Math.round(minFraction * ((p.passing - 68) * 0.055 + phaseUnit * 1.2))
+      : 0);
+
+    const baseRating = computePlayerMatchRating({
       player: p,
       position: pos,
       minutesPlayed: mins,
       isStarter: starterIds.has(pid),
       goals,
       assists,
-      shots: goals + bigChances + (role === 'FW' ? Math.floor(mins / 35) : 0),
+      shots: estShots,
       shotsOnTarget: goals + Math.min(2, bigChances),
       passesCompleted: estPassesCompleted,
       passAttempts: estPassAttempts,
-      keyPasses: assists + bigChances + (role === 'MF' && p.passing >= 78 && mins >= 45 ? 1 : 0),
+      keyPasses: Math.max(0, estKeyPasses),
       bigChancesCreated: assists + (bigChances > 0 && role === 'MF' ? 1 : 0),
-      dribblesCompleted: role === 'FW' || role === 'MF' ? Math.floor((mins / 40) * (p.dribbling / 75)) : 0,
-      ballRecoveries: role === 'MF' || role === 'DF' ? Math.floor((mins / 22) * (p.defending / 75)) : 0,
-      tackles: role === 'DF' || role === 'MF' ? Math.floor((mins / 30) * (p.defending / 72)) : 0,
-      interceptions: role === 'DF' || role === 'MF' ? Math.floor((mins / 35) * (p.defending / 74)) : 0,
-      clearances: role === 'DF' ? Math.floor((mins / 28) * (p.physical / 72)) : 0,
+      dribblesCompleted: Math.max(0, estDribbles),
+      ballRecoveries: Math.max(0, estRecoveries),
+      tackles: Math.max(0, estTackles),
+      interceptions: Math.max(0, estInterceptions),
+      clearances: Math.max(0, estClearances),
       saves,
       goalsConceded: role === 'GK' || role === 'DF' ? oppGoals : 0,
       errorsLeadingToGoal: 0,
       yellowCards: yellows,
       redCards: reds,
-      cleanSheet: oppGoals === 0 && mins >= 50,
+      cleanSheet: oppGoals === 0 && mins >= 55,
       teamGoals,
       opponentGoals: oppGoals,
     });
 
-    if (rating !== null) {
-      liveRatings[pid] = rating;
+    if (baseRating !== null) {
+      // Smooth gradual clean-sheet progression (15-55 mins) + subtle attribute/momentum oscillation
+      const partialCleanSheetAdj =
+        oppGoals === 0 && mins >= 12 && mins < 55 && (role === 'GK' || role === 'DF' || role === 'MF')
+          ? ((mins - 12) / 43) * (role === 'MF' ? 0.14 : 0.34)
+          : 0;
+      const ovrFormDelta = ((p.ovr - 72) * 0.012) + ((playerBaseUnit - 0.5) * 0.24) + ((phaseUnit - 0.5) * 0.32);
+      const timeProgression = mins < 10 ? 0 : Math.min(0.18, (mins / 90) * 0.18) * (teamGoals >= oppGoals ? 1 : -0.4);
+      const adjusted = round1(clamp(baseRating + partialCleanSheetAdj + ovrFormDelta + timeProgression, 3.0, 10.0));
+      liveRatings[pid] = adjusted;
     }
   }
 

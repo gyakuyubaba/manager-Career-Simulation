@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { GameWorldState, MatchFixture, TransferInterviewRequest } from '../../types/game';
 import { formatDateJP, addDays } from '../../engine/dateEngine';
 import { generatePreSeasonInvitations } from '../../engine/preSeasonEngine';
+import { loadActiveLiveMatchSync, isLiveMatchClearedSync } from '../../engine/gameState';
 import { 
   Trophy, 
   Calendar, 
@@ -27,6 +28,7 @@ import {
 import { generateClubVisionRoadmap } from '../../engine/clubVisionEngine';
 import { getUnreadSmartphoneCount } from '../../engine/smartphoneEngine';
 import { ensureTransferPolicyInterview, getPendingTransferInterviews } from '../../engine/interviewEngine';
+import { getBoardConfidenceBreakdown } from '../../engine/boardConfidenceEngine';
 import { useI18n } from '../../i18n/LanguageContext';
 import { PositionPictogram, extractPositionFromText, extractScoreFromText, getContrastInkColor } from '../common/FootballVisuals';
 
@@ -83,11 +85,14 @@ export const HomeDashboardTab: React.FC<Props> = ({
         .sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0]
     : undefined;
 
+  const homeClub = nextFixture ? state.clubs[nextFixture.homeClubId] : null;
+  const awayClub = nextFixture ? state.clubs[nextFixture.awayClubId] : null;
   const opponentClub = nextFixture && state.userClubId
     ? state.clubs[nextFixture.homeClubId === state.userClubId ? nextFixture.awayClubId : nextFixture.homeClubId]
     : null;
 
   const isHomeMatch = nextFixture?.homeClubId === state.userClubId;
+  const boardBreakdown = getBoardConfidenceBreakdown(state);
 
   // Dynamic multi-year Pre-Season Summer Tour check (works in 2026, 2027, 2028...)
   const currentYearNum = parseInt((state.currentDate || '2026-07-01').slice(0, 4), 10) || 2026;
@@ -205,13 +210,13 @@ export const HomeDashboardTab: React.FC<Props> = ({
             <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between sm:block">
               <span className="text-slate-400 text-xs block">{i18n.boardConfidence}</span>
               <span className="font-black text-emerald-400 font-mono tabular-nums text-sm sm:text-base sm:mt-0.5 block">
-                {state.boardConfidence}%
+                {boardBreakdown.confidence}%
               </span>
             </div>
             <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between sm:block">
               <span className="text-slate-400 text-xs block">{i18n.fanApproval}</span>
               <span className="font-black text-sky-400 font-mono tabular-nums text-sm sm:text-base sm:mt-0.5 block">
-                {state.fanApproval}%
+                {boardBreakdown.fanApproval}%
               </span>
             </div>
           </div>
@@ -523,7 +528,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
       )}
 
       {/* Next Match Card */}
-      {nextFixture && opponentClub ? (
+      {nextFixture && homeClub && awayClub ? (
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
           <div className="flex items-center justify-between text-xs text-slate-400 mb-4 pb-3 border-b border-slate-800">
             <span className="font-semibold text-emerald-400 uppercase tracking-wider font-mono">
@@ -533,45 +538,60 @@ export const HomeDashboardTab: React.FC<Props> = ({
           </div>
 
           <div className="grid grid-cols-3 items-center py-2 sm:py-4">
-            {/* Home Team */}
+            {/* Home Team (Always Left) */}
             <div className="flex flex-col items-center text-center">
               <div 
                 className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center font-bold text-base sm:text-xl shadow-lg mb-2 border border-white/15"
                 style={{
-                  backgroundColor: isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor,
-                  color: getContrastInkColor(isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor)
+                  backgroundColor: homeClub.primaryColor,
+                  color: getContrastInkColor(homeClub.primaryColor)
                 }}
               >
-                {tr((isHomeMatch ? userClub?.shortName : opponentClub.shortName) || '')}
+                {tr(homeClub.shortName || '')}
               </div>
               <div className="text-xs sm:text-sm font-bold text-white">
-                {tr((isHomeMatch ? userClub?.name : opponentClub.name) || '')}
+                {tr(homeClub.name || '')}
               </div>
               <span className="text-xs text-slate-400 mt-0.5">
-                {isHomeMatch ? 'HOME' : 'AWAY'}
+                HOME{homeClub.id === state.userClubId ? ` (${tx('自クラブ', 'YOU', 'TÚ')})` : ''}
               </span>
             </div>
 
             {/* Match VS / Time */}
             <div className="flex flex-col items-center text-center">
-              {state.activeLiveMatch &&
-              state.activeLiveMatch.fixtureId === nextFixture.id &&
-              !(state.processedMatchIds || []).includes(nextFixture.id) ? (
-                <div className="flex flex-col items-center">
-                  <span className="px-2.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold mb-1">
-                    {tx(`試合中断 ${state.activeLiveMatch.minute}分`, `IN PROGRESS ${state.activeLiveMatch.minute}'`, `EN CURSO ${state.activeLiveMatch.minute}'`)}
+              {(() => {
+                const syncSnap = loadActiveLiveMatchSync();
+                const liveSnap =
+                  (state.activeLiveMatch &&
+                  state.activeLiveMatch.fixtureId === nextFixture.id &&
+                  !isLiveMatchClearedSync(nextFixture.id, state.activeLiveMatch.savedAt)
+                    ? state.activeLiveMatch
+                    : null) ||
+                  (syncSnap &&
+                  syncSnap.fixtureId === nextFixture.id &&
+                  (syncSnap.matchPhase as string) !== 'pre' &&
+                  (syncSnap.matchPhase as string) !== 'finished' &&
+                  !isLiveMatchClearedSync(nextFixture.id, syncSnap.savedAt)
+                    ? syncSnap
+                    : null);
+                const hasLive = Boolean(liveSnap && !(state.processedMatchIds || []).includes(nextFixture.id));
+                return hasLive && liveSnap ? (
+                  <div className="flex flex-col items-center">
+                    <span className="px-2.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold mb-1">
+                      {tx(`試合中断 ${liveSnap.minute}分`, `IN PROGRESS ${liveSnap.minute}'`, `EN CURSO ${liveSnap.minute}'`)}
+                    </span>
+                    <span className="text-xl sm:text-2xl font-black text-white font-mono tabular-nums">
+                      {liveSnap.score[0]} - {liveSnap.score[1]}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-xl sm:text-2xl font-black text-slate-400 tracking-wider font-display">
+                    VS
                   </span>
-                  <span className="text-xl sm:text-2xl font-black text-white font-mono tabular-nums">
-                    {state.activeLiveMatch.score[0]} - {state.activeLiveMatch.score[1]}
-                  </span>
-                </div>
-              ) : (
-                <span className="text-xl sm:text-2xl font-black text-slate-400 tracking-wider font-display">
-                  VS
-                </span>
-              )}
+                );
+              })()}
               <span className="text-xs text-slate-400 mt-1">
-                {tx('会場', 'Stadium', 'Estadio')}: {tr((isHomeMatch ? userClub?.stadiumName : opponentClub.stadiumName) || '')}
+                {tx('会場', 'Stadium', 'Estadio')}: {tr(homeClub.stadiumName || '')}
               </span>
               {nextFixture.date === state.currentDate && (
                 <span className="mt-2 px-2.5 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-bold">
@@ -580,22 +600,22 @@ export const HomeDashboardTab: React.FC<Props> = ({
               )}
             </div>
 
-            {/* Away Team */}
+            {/* Away Team (Always Right) */}
             <div className="flex flex-col items-center text-center">
               <div 
                 className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center font-bold text-base sm:text-xl shadow-lg mb-2 border border-white/15"
                 style={{
-                  backgroundColor: !isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor,
-                  color: getContrastInkColor(!isHomeMatch ? userClub?.primaryColor : opponentClub.primaryColor)
+                  backgroundColor: awayClub.primaryColor,
+                  color: getContrastInkColor(awayClub.primaryColor)
                 }}
               >
-                {tr((!isHomeMatch ? userClub?.shortName : opponentClub.shortName) || '')}
+                {tr(awayClub.shortName || '')}
               </div>
               <div className="text-xs sm:text-sm font-bold text-white">
-                {tr((!isHomeMatch ? userClub?.name : opponentClub.name) || '')}
+                {tr(awayClub.name || '')}
               </div>
               <span className="text-xs text-slate-400 mt-0.5">
-                {!isHomeMatch ? 'HOME' : 'AWAY'}
+                AWAY{awayClub.id === state.userClubId ? ` (${tx('自クラブ', 'YOU', 'TÚ')})` : ''}
               </span>
             </div>
           </div>
@@ -611,13 +631,27 @@ export const HomeDashboardTab: React.FC<Props> = ({
               className="w-full sm:w-auto px-6 py-2.5 min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-bold text-xs sm:text-sm transition-all shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>
-                {state.activeLiveMatch &&
-                state.activeLiveMatch.fixtureId === nextFixture.id &&
-                !(state.processedMatchIds || []).includes(nextFixture.id)
-                  ? tx(`試合を再開する (${state.activeLiveMatch.minute}分)`, `Resume Match (${state.activeLiveMatch.minute}')`, `Reanudar Partido (${state.activeLiveMatch.minute}')`)
-                  : nextFixture.date === state.currentDate
-                    ? tx('試合を開始する (Kickoff)', 'Go to Matchday (Kickoff)', 'Ir al Partido (Inicio)')
-                    : tx('試合プレビュー・出場確認', 'Match Preview & Lineup', 'Previa del Partido')}
+                {(() => {
+                  const syncSnap = loadActiveLiveMatchSync();
+                  const liveSnap =
+                    (state.activeLiveMatch &&
+                    state.activeLiveMatch.fixtureId === nextFixture.id &&
+                    !isLiveMatchClearedSync(nextFixture.id, state.activeLiveMatch.savedAt)
+                      ? state.activeLiveMatch
+                      : null) ||
+                    (syncSnap &&
+                    syncSnap.fixtureId === nextFixture.id &&
+                    (syncSnap.matchPhase as string) !== 'pre' &&
+                    (syncSnap.matchPhase as string) !== 'finished' &&
+                    !isLiveMatchClearedSync(nextFixture.id, syncSnap.savedAt)
+                      ? syncSnap
+                      : null);
+                  return liveSnap && !(state.processedMatchIds || []).includes(nextFixture.id)
+                    ? tx(`試合を再開する (${liveSnap.minute}分)`, `Resume Match (${liveSnap.minute}')`, `Reanudar Partido (${liveSnap.minute}')`)
+                    : nextFixture.date === state.currentDate
+                      ? tx('試合を開始する (Kickoff)', 'Go to Matchday (Kickoff)', 'Ir al Partido (Inicio)')
+                      : tx('試合プレビュー・出場確認', 'Match Preview & Lineup', 'Previa del Partido');
+                })()}
               </span>
               <ArrowRight className="w-4 h-4" />
             </button>
@@ -739,9 +773,9 @@ export const HomeDashboardTab: React.FC<Props> = ({
               <span>{i18n.boardConfidence}</span>
             </div>
             <div className="text-lg sm:text-xl font-bold text-emerald-400 font-mono tabular-nums">
-              {state.boardConfidence}%
+              {boardBreakdown.confidence}%
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">{tx('解任リスク', 'Sack Risk', 'Riesgo de Cese')}: {state.boardConfidence >= 50 ? tx('低い', 'Low', 'Bajo') : tx('注意', 'High', 'Alto')}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">{tx('解任リスク', 'Sack Risk', 'Riesgo de Cese')}: {boardBreakdown.confidence >= 50 ? tx('低い', 'Low', 'Bajo') : tx('注意', 'High', 'Alto')}</div>
           </div>
 
           {/* Transfer Window Status */}
@@ -851,12 +885,12 @@ export const HomeDashboardTab: React.FC<Props> = ({
 
               <div className="flex items-center gap-2 text-xs">
                 <span className="text-slate-400">{i18n.boardConfidence}:</span>
-                <span className={`px-2.5 py-1 rounded-lg font-bold text-xs ${
-                  state.boardConfidence >= 70 ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' :
-                  state.boardConfidence >= 40 ? 'bg-amber-950 text-amber-300 border border-amber-800' :
+                <span className={`px-2.5 py-1 rounded-lg font-bold text-xs tabular-nums ${
+                  boardBreakdown.confidence >= 70 ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' :
+                  boardBreakdown.confidence >= 40 ? 'bg-amber-950 text-amber-300 border border-amber-800' :
                   'bg-rose-950 text-rose-300 border border-rose-800'
                 }`}>
-                  {state.boardConfidence}% {state.boardConfidence < 20 ? tx('(解任危機)', '(Sack Threat)', '(En Peligro)') : ''}
+                  {boardBreakdown.confidence}% ({tr(boardBreakdown.stage)})
                 </span>
               </div>
             </div>

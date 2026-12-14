@@ -549,7 +549,7 @@ export function autoReplaceIneligiblePlayers(
   const usedIds = new Set<string>();
   currentStarterIds.forEach((pId, idx) => {
     const p = players[pId];
-    if (p && isEligible(p) && p.squadStatus !== 'OUT_OF_SQUAD') {
+    if (p && isEligible(p)) {
       usedIds.add(pId);
     } else {
       currentStarterIds[idx] = '';
@@ -1508,5 +1508,236 @@ export function REPAIR_SAVE_DATA_INTEGRITY(
     repairLogs
   };
 }
+
+/**
+ * Reconstruct canonical official season player statistics from finished non-preseason,
+ * non-national-team fixtures in the active season so appearances === starts + subAppearances
+ * and competitionStats / totals always match actual match logs.
+ */
+export function reconcilePlayerStatsFromMatchLogs(
+  state: GameWorldState
+): { state: GameWorldState; reconciledCount: number } {
+  if (!state || !state.players || !state.fixtures) {
+    return { state, reconciledCount: 0 };
+  }
+
+  const seasonId = state.season;
+  const officialFixtures = (state.fixtures || []).filter(f =>
+    f.status === 'finished' &&
+    f.competition !== 'pre-season' &&
+    f.competition !== 'preseason' &&
+    !f.isNationalTeamMatch &&
+    f.competitionType !== 'international' &&
+    (!f.seasonId || f.seasonId === seasonId)
+  );
+
+  if (officialFixtures.length === 0) {
+    return { state, reconciledCount: 0 };
+  }
+
+  type AggBucket = {
+    appearances: number;
+    starts: number;
+    subAppearances: number;
+    minutes: number;
+    goals: number;
+    assists: number;
+    cleanSheets: number;
+    yellowCards: number;
+    redCards: number;
+    saves: number;
+    goalsConceded: number;
+    ratingSum: number;
+    ratingCount: number;
+    highestRating?: number;
+    lowestRating?: number;
+    motmAwards: number;
+  };
+
+  const makeEmpty = (): AggBucket => ({
+    appearances: 0,
+    starts: 0,
+    subAppearances: 0,
+    minutes: 0,
+    goals: 0,
+    assists: 0,
+    cleanSheets: 0,
+    yellowCards: 0,
+    redCards: 0,
+    saves: 0,
+    goalsConceded: 0,
+    ratingSum: 0,
+    ratingCount: 0,
+    motmAwards: 0,
+  });
+
+  const playerTotals = new Map<string, AggBucket>();
+  const playerCompBuckets = new Map<string, Record<string, AggBucket>>();
+  const ensurePlayer = (pid: string) => {
+    let b = playerTotals.get(pid);
+    if (!b) {
+      b = makeEmpty();
+      playerTotals.set(pid, b);
+    }
+    return b;
+  };
+  const ensureComp = (pid: string, comp: string) => {
+    let map = playerCompBuckets.get(pid);
+    if (!map) {
+      map = {};
+      playerCompBuckets.set(pid, map);
+    }
+    if (!map[comp]) map[comp] = makeEmpty();
+    return map[comp];
+  };
+
+  for (const fix of officialFixtures) {
+    const pStats = fix.stats?.playerMatchStats;
+    const comp = fix.competition;
+    if (pStats && Object.keys(pStats).length > 0) {
+      for (const [pid, ps] of Object.entries(pStats)) {
+        if (!state.players[pid]) continue;
+        if (!ps || ps.minutesPlayed <= 0) continue;
+        const tot = ensurePlayer(pid);
+        const cb = ensureComp(pid, comp);
+        const isStarter = Boolean(ps.isStarter);
+        const mins = Math.max(1, ps.minutesPlayed);
+        const isHome = ps.clubId === fix.homeClubId;
+        const conceded = isHome ? (fix.awayScore ?? 0) : (fix.homeScore ?? 0);
+        const cleanSheet = Boolean(ps.cleanSheet || (conceded === 0 && mins >= 45));
+
+        [tot, cb].forEach(b => {
+          b.appearances += 1;
+          if (isStarter) b.starts += 1;
+          else b.subAppearances += 1;
+          b.minutes += mins;
+          b.goals += ps.goals || 0;
+          b.assists += ps.assists || 0;
+          if (cleanSheet) b.cleanSheets += 1;
+          b.yellowCards += ps.yellowCards || 0;
+          b.redCards += ps.redCards || 0;
+          b.saves += ps.saves || 0;
+          b.goalsConceded += conceded;
+          if (typeof ps.rating === 'number' && ps.rating > 0) {
+            b.ratingSum += ps.rating;
+            b.ratingCount += 1;
+            b.highestRating = b.highestRating !== undefined ? Math.max(b.highestRating, ps.rating) : ps.rating;
+            b.lowestRating = b.lowestRating !== undefined ? Math.min(b.lowestRating, ps.rating) : ps.rating;
+          }
+          if (fix.motmPlayerId === pid) {
+            b.motmAwards += 1;
+          }
+        });
+      }
+    } else if (fix.events && fix.events.length > 0) {
+      // Fallback reconstruction when compact fixture lacks playerMatchStats
+      const matchParticipants = new Set<string>();
+      for (const ev of fix.events) {
+        if (ev.playerId && state.players[ev.playerId]) {
+          matchParticipants.add(ev.playerId);
+          const tot = ensurePlayer(ev.playerId);
+          const cb = ensureComp(ev.playerId, comp);
+          if (ev.type === 'goal' || ev.type === 'penalty') {
+            tot.goals += 1; cb.goals += 1;
+          } else if (ev.type === 'yellow_card') {
+            tot.yellowCards += 1; cb.yellowCards += 1;
+          } else if (ev.type === 'red_card' || ev.type === 'second_yellow') {
+            tot.redCards += 1; cb.redCards += 1;
+          } else if (ev.type === 'save') {
+            tot.saves += 1; cb.saves += 1;
+          }
+        }
+        if (ev.assistPlayerId && state.players[ev.assistPlayerId] && (ev.type === 'goal' || ev.type === 'penalty')) {
+          matchParticipants.add(ev.assistPlayerId);
+          const tot = ensurePlayer(ev.assistPlayerId);
+          const cb = ensureComp(ev.assistPlayerId, comp);
+          tot.assists += 1; cb.assists += 1;
+        }
+      }
+      for (const pid of matchParticipants) {
+        const tot = ensurePlayer(pid);
+        const cb = ensureComp(pid, comp);
+        tot.appearances += 1; tot.starts += 1; tot.minutes += 90;
+        cb.appearances += 1; cb.starts += 1; cb.minutes += 90;
+      }
+    }
+  }
+
+  let reconciledCount = 0;
+  const nextPlayers: Record<string, Player> = { ...state.players };
+
+  for (const [pid, tot] of playerTotals.entries()) {
+    const p = nextPlayers[pid];
+    if (!p) continue;
+    const avgRating = tot.ratingCount > 0 ? Math.round((tot.ratingSum / tot.ratingCount) * 100) / 100 : (p.stats?.avgRating || 0);
+    const prev = p.stats || {
+      appearances: 0, starts: 0, subAppearances: 0, minutes: 0, goals: 0, assists: 0,
+      cleanSheets: 0, yellowCards: 0, redCards: 0, avgRating: 0
+    };
+
+    const nextCompStats: Record<string, any> = { ...(p.competitionStats || {}) };
+    const compMap = playerCompBuckets.get(pid) || {};
+    for (const [compKey, cb] of Object.entries(compMap)) {
+      nextCompStats[compKey] = {
+        appearances: cb.appearances,
+        starts: cb.starts,
+        subAppearances: cb.subAppearances,
+        minutes: cb.minutes,
+        goals: cb.goals,
+        assists: cb.assists,
+        cleanSheets: cb.cleanSheets,
+        yellowCards: cb.yellowCards,
+        redCards: cb.redCards,
+        avgRating: cb.ratingCount > 0 ? Math.round((cb.ratingSum / cb.ratingCount) * 100) / 100 : avgRating,
+        saves: cb.saves,
+        goalsConceded: cb.goalsConceded,
+        motmAwards: cb.motmAwards,
+      };
+    }
+
+    const changed =
+      prev.appearances !== tot.appearances ||
+      prev.starts !== tot.starts ||
+      (prev.subAppearances ?? 0) !== tot.subAppearances ||
+      prev.goals !== tot.goals ||
+      prev.assists !== tot.assists ||
+      prev.yellowCards !== tot.yellowCards ||
+      prev.redCards !== tot.redCards;
+
+    if (changed) reconciledCount++;
+
+    nextPlayers[pid] = {
+      ...p,
+      stats: {
+        ...prev,
+        appearances: tot.appearances,
+        starts: tot.starts,
+        subAppearances: tot.subAppearances,
+        minutes: tot.minutes,
+        goals: tot.goals,
+        assists: tot.assists,
+        cleanSheets: tot.cleanSheets,
+        yellowCards: tot.yellowCards,
+        redCards: tot.redCards,
+        avgRating,
+        saves: tot.saves,
+        goalsConceded: tot.goalsConceded,
+        highestRating: tot.highestRating ?? prev.highestRating,
+        lowestRating: tot.lowestRating ?? prev.lowestRating,
+        motmAwards: tot.motmAwards,
+      },
+      competitionStats: nextCompStats,
+    };
+  }
+
+  return {
+    state: {
+      ...state,
+      players: nextPlayers,
+    },
+    reconciledCount,
+  };
+}
+
 
 

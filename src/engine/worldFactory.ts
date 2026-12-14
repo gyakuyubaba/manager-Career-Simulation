@@ -28,7 +28,7 @@ import { FREE_AGENT_CLUB, FREE_AGENT_SUPERSTARS } from '../data/freeAgentsData';
 import { generateRandomYouthAcademy } from '../data/youthGenerator';
 import { deriveRealisticAltPositions, calculatePlayerPositionProficiency } from '../data/playerPositionsHelper';
 import { buildCompletePlayersRegistry, populateClubsWithDefaultSquads } from '../data/squadPopulator';
-import { getDefaultTacticsForClub } from '../data/tacticsHelper';
+import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '../data/tacticsHelper';
 import { GROUP_B_TOURNAMENT_CLUBS, resolveEuropeanParticipantIds } from '../data/europeanCompetitionClubs2026';
 import { injectGroupBRostersIntoRegistry } from '../data/europeanGroupBRosters2026';
 import { ensurePlayerStaminaProfile, normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
@@ -47,7 +47,7 @@ import {
 } from './smartphoneEngine';
 import { initializeTournamentCompetitions } from './cupEngine';
 import { ensureNationalWorldState } from './nationalTeamEngine';
-import { extractNameMatchTokens } from './dataValidator';
+import { extractNameMatchTokens, reconcilePlayerStatsFromMatchLogs } from './dataValidator';
 import {
   CURRENT_ROSTER_DATA_VERSION,
   CURRENT_SCHEMA_VERSION,
@@ -721,7 +721,7 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
     updatedPlayers[id] = enriched;
   });
 
-  const userTactics = getDefaultTacticsForClub(chosenClub, updatedPlayers);
+  const userTactics = getPhilosophyAlignedTacticsForClub(chosenClub, updatedPlayers, state.manager);
   const isMidSeason = state.isMidSeasonAppointment || state.currentDate > '2026-07-25';
   let fixtures: MatchFixture[];
   let psNews: NewsItem | null = null;
@@ -1075,14 +1075,16 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
 
   migrated.smartphone = ensureSmartphoneState(migrated).smartphone;
 
-  if ((oldVersion < 11 || !migrated.marketValueNormalized2026) && migrated.players) {
+  if ((oldVersion < 11 || !migrated.marketValueNormalized2026 || !(migrated as any).jLeagueMarketValueCalibrated2026) && migrated.players) {
     const norm = normalizeAllPlayerMarketValues(
       migrated.players,
       migrated.currentDate || '2026-07-01',
-      '市場価値評価システム均衡化'
+      '市場価値評価システム均衡化',
+      migrated.clubs
     );
     migrated.players = norm.players;
     migrated.marketValueNormalized2026 = true;
+    (migrated as any).jLeagueMarketValueCalibrated2026 = true;
   }
 
   if ((oldVersion < 9 || !migrated.budgetRebalanced2026) && migrated.clubs) {
@@ -1186,6 +1188,23 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
         }
       });
     });
+  }
+
+  if (!Array.isArray(migrated.playerPromises)) {
+    migrated.playerPromises = [];
+  }
+  if (!Array.isArray(migrated.sponsorContracts)) {
+    migrated.sponsorContracts = [];
+  }
+  if (!migrated.seasonSummaries || typeof migrated.seasonSummaries !== 'object') {
+    migrated.seasonSummaries = {};
+  }
+  if (!migrated.matchViewMode) {
+    migrated.matchViewMode = 'normal';
+  }
+  if (!(migrated as any).statsReconciledPhase2) {
+    migrated = reconcilePlayerStatsFromMatchLogs(migrated).state;
+    (migrated as any).statsReconciledPhase2 = true;
   }
 
   migrated = ensureNationalWorldState(migrated);

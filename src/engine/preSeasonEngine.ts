@@ -10,6 +10,7 @@ import {
   NewsItem,
   ManagerProfile
 } from '../types/game';
+import { applyDiminishingTrustDelta } from './boardConfidenceEngine';
 
 /**
  * Pre-Season Summer Tour Engine (2026/27 Multi-Year Tournament Format)
@@ -161,6 +162,7 @@ export function generatePreSeasonInvitations(
 
   if (isJapan) {
     const lowTier = growth < 65;
+    const jScaleMult = Math.max(0.75, Math.min(1.45, scaleMult * 0.72));
     const templates = lowTier
       ? [
           {
@@ -168,7 +170,7 @@ export function generatePreSeasonInvitations(
             name: `国内サマー・チャレンジカップ ${yStr}`,
             region: '国内',
             hostCountry: '日本（静岡・宮崎）',
-            baseChamp: 1200000,
+            baseChamp: 400000,
             reason: `国内リーグでの戦術成熟と新戦力テストを目的とした伝統のプレシーズン大会へ正式招待`,
             condition: '参加8クラブ（2グループ×4チーム・各3試合＋優勝決定決勝）'
           },
@@ -177,7 +179,7 @@ export function generatePreSeasonInvitations(
             name: `パシフィック・サマーツアー ${yStr}`,
             region: 'アジア・環太平洋',
             hostCountry: '日本・韓国',
-            baseChamp: 2400000,
+            baseChamp: 750000,
             reason: `クラブの成長実績が評価され、日韓・環太平洋の有力クラブが集う招待大会へ選出`,
             condition: '参加8クラブ（グループ首位のみ決勝進出）'
           },
@@ -186,7 +188,7 @@ export function generatePreSeasonInvitations(
             name: `Jリーグ・インターナショナル・ワールドチャレンジ ${yStr}`,
             region: '国際',
             hostCountry: '日本（東京・横浜）',
-            baseChamp: 4000000,
+            baseChamp: 1100000,
             reason: `欧州・国際強豪との実戦機会を提供する特別招待枠として組織委員会からオファー`,
             condition: '参加8クラブ（7月15日締切・優勝賞金大型ボーナス）'
           }
@@ -197,7 +199,7 @@ export function generatePreSeasonInvitations(
             name: `Jリーグ・ワールドチャレンジ ${yStr}`,
             region: '日本・国際',
             hostCountry: '日本（東京・大阪）',
-            baseChamp: 4800000,
+            baseChamp: 850000,
             reason: `Jリーグを代表する有力クラブとして国際招待シリーズのメインクラブに選出`,
             condition: '参加8クラブ（グループ3試合制＋一発決勝）'
           },
@@ -206,7 +208,7 @@ export function generatePreSeasonInvitations(
             name: `アジア・チャンピオンズ・サマーカップ ${yStr}`,
             region: 'アジア',
             hostCountry: 'シンガポール・東京',
-            baseChamp: 6200000,
+            baseChamp: 1200000,
             reason: `昨季の成績とクラブブランド力を高く評価され、アジア王者決定プレ大会へ招待`,
             condition: '参加8クラブ（各グループ1位のみ決勝進出）'
           },
@@ -215,16 +217,17 @@ export function generatePreSeasonInvitations(
             name: `グローバル・サマー・チャンピオンズツアー ${yStr}`,
             region: '欧州・北米遠征',
             hostCountry: 'ドイツ・アメリカ合衆国',
-            baseChamp: 8500000,
+            baseChamp: 1600000,
             reason: `世界トップクラブが参戦するプレミアム夏期ツアーへの特別参戦権を獲得`,
             condition: '参加8クラブ（7月15日締切・最高額賞金ツアー）'
           }
         ];
 
     return templates.map(tpl => {
-      const champPrize = Math.round((tpl.baseChamp * scaleMult) / 100000) * 100000;
-      const runnerPrize = Math.round((champPrize * 0.45) / 100000) * 100000;
-      const partReward = Math.round((champPrize * 0.2) / 100000) * 100000;
+      const rawChampPrize = Math.round((tpl.baseChamp * jScaleMult) / 50000) * 50000;
+      const champPrize = Math.max(400000, Math.min(2200000, rawChampPrize));
+      const runnerPrize = Math.round((champPrize * 0.45) / 50000) * 50000;
+      const partReward = Math.round((champPrize * 0.22) / 50000) * 50000;
       return {
         id: tpl.id,
         invitationKey: `ps_inv_${yStr}_${tpl.id}`,
@@ -966,8 +969,8 @@ export function processPreSeasonMatchRewards(
           transferBudget: userClub.transferBudget + earnings
         }
       },
-      boardConfidence: Math.min(100, state.boardConfidence + boardDelta),
-      fanApproval: Math.min(100, state.fanApproval + fanDelta),
+      boardConfidence: applyDiminishingTrustDelta(state.boardConfidence, boardDelta, 0, 100),
+      fanApproval: applyDiminishingTrustDelta(state.fanApproval ?? 75, fanDelta, 0, 100),
       manager: {
         ...state.manager,
         reputation: won ? Math.min(100, state.manager.reputation + 1) : state.manager.reputation

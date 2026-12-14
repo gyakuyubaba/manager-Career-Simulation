@@ -4,6 +4,7 @@ import { formatDateJP, FastForwardTargetType, computeSkipPreviewInfo } from '../
 import { useI18n } from '../i18n/LanguageContext';
 import { Calendar, FastForward, Play, ChevronDown, DollarSign, Activity, Globe, CheckSquare, Square } from 'lucide-react';
 import { getContrastInkColor } from './common/FootballVisuals';
+import { getBoardConfidenceBreakdown } from '../engine/boardConfidenceEngine';
 
 interface Props {
   state: GameWorldState;
@@ -44,15 +45,8 @@ export const HeaderNav: React.FC<Props> = ({
     ? state.fifaRankings?.find(r => r.nationCode === activeNt.activeNationCode)?.rank
     : undefined;
 
-  const localizedBoardStage = state.boardConfidenceStage
-    ? tr(state.boardConfidenceStage)
-    : (state.boardConfidence >= 60
-        ? tx('通常', 'Normal', 'Normal')
-        : state.boardConfidence >= 40
-          ? tx('警告', 'Warning', 'Alerta')
-          : state.boardConfidence >= 20
-            ? tx('解任危機', 'At Risk', 'En Riesgo')
-            : tx('解任', 'Sacked', 'Despedido'));
+  const boardBreakdown = getBoardConfidenceBreakdown(state);
+  const localizedBoardStage = tr(boardBreakdown.stage);
 
   const skipPreviews = useMemo(
     () => (showSkipMenu ? computeSkipPreviewInfo(state, language) : null),
@@ -127,12 +121,12 @@ export const HeaderNav: React.FC<Props> = ({
                 <Activity className="w-3.5 h-3.5 text-blue-400" />
                 <span>{t.boardConfidence}:</span>
                 <span className="font-bold text-emerald-400 font-mono tabular-nums">
-                  {state.boardConfidence}%
+                  {boardBreakdown.confidence}%
                 </span>
                 <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
-                  state.boardConfidence >= 60 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
-                  state.boardConfidence >= 40 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
-                  state.boardConfidence >= 20 ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' :
+                  boardBreakdown.confidence >= 60 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+                  boardBreakdown.confidence >= 40 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
+                  boardBreakdown.confidence >= 20 ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' :
                   'bg-red-600 text-white font-black'
                 }`}>
                   {localizedBoardStage}

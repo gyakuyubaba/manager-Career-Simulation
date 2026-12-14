@@ -1274,9 +1274,9 @@ export function evaluatePressConferenceImpact(params: {
   else if (s.isLoss && s.isBigLoss) fanSum -= 1;
 
   return {
-    playerTrustDelta: Math.max(-5, Math.min(8, Math.round(trustSum))),
-    boardConfidenceDelta: Math.max(-5, Math.min(8, Math.round(boardSum))),
-    fanApprovalDelta: Math.max(-4, Math.min(6, Math.round(fanSum))),
+    playerTrustDelta: Math.max(-3, Math.min(4, Math.round(trustSum))),
+    boardConfidenceDelta: Math.max(-2, Math.min(2, Math.round(boardSum))),
+    fanApprovalDelta: Math.max(-2, Math.min(2, Math.round(fanSum))),
     customQuoteTone
   };
 }

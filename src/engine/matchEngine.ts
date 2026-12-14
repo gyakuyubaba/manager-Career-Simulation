@@ -640,13 +640,44 @@ export function generateGoalDetail(
   isFoulPenalty: boolean,
   isOwnGoal: boolean,
   rng: () => number,
-  minute: number
+  minute: number,
+  context?: {
+    prevHomeScore?: number;
+    prevAwayScore?: number;
+    scoringSide?: 'home' | 'away';
+    goalNumberByScorer?: number;
+  }
 ): GoalDetail {
+  const prevHome = context?.prevHomeScore;
+  const prevAway = context?.prevAwayScore;
+  const side = context?.scoringSide;
+  let leadContextPhrase = '';
+  if (typeof prevHome === 'number' && typeof prevAway === 'number' && side) {
+    const newHome = side === 'home' ? prevHome + 1 : prevHome;
+    const newAway = side === 'away' ? prevAway + 1 : prevAway;
+    const prevTeam = side === 'home' ? prevHome : prevAway;
+    const prevOpp = side === 'home' ? prevAway : prevHome;
+    const newTeam = side === 'home' ? newHome : newAway;
+    const newOpp = side === 'home' ? newAway : newHome;
+    if (prevHome === 0 && prevAway === 0) {
+      leadContextPhrase = '均衡を破る先制ゴール！';
+    } else if (newTeam === newOpp) {
+      leadContextPhrase = '試合を振り出しに戻す値千金の同点ゴール！';
+    } else if (prevTeam <= prevOpp && newTeam > newOpp) {
+      leadContextPhrase = prevTeam < prevOpp ? '試合をひっくり返す逆転ゴール！' : '待望の勝ち越しゴール！';
+    } else if (newTeam > newOpp) {
+      leadContextPhrase = 'リードを広げる貴重な追加点！';
+    } else {
+      leadContextPhrase = '反撃の狼煙を上げるゴール！';
+    }
+  }
+
   if (isFoulPenalty) {
     const shotFoot = scorer.preferredFoot === '左' ? '左足' : '右足';
     const corners = ['ゴール右隅', 'ゴール左隅', 'ゴールネット中央', 'ゴール右上', 'ゴール左上'];
     const chosenCorner = corners[Math.floor(rng() * corners.length)];
-    const narrative = `【PK成功】${minute}分、ペナルティエリア内でのファウルにより獲得したPK。重圧がかかる場面でキッカーの${scorer.name}がGKの逆を突いて${shotFoot}で冷静に${chosenCorner}へ流し込んだ！`;
+    const ctxTag = leadContextPhrase ? `${leadContextPhrase}` : '';
+    const narrative = `【PK成功】${minute}分、ペナルティエリア内でのファウルにより獲得したPK。重圧がかかる場面でキッカーの${scorer.name}がGKの逆を突いて${shotFoot}で冷静に${chosenCorner}へ流し込んだ！${ctxTag}`;
     return {
       minute,
       scorerId: scorer.id,
@@ -662,7 +693,8 @@ export function generateGoalDetail(
   }
 
   if (isOwnGoal) {
-    const narrative = `【オウンゴール】${minute}分、ゴール前への鋭いクロスが相手DFに当たってディフレクション。不運にもそのままゴールマウスへ吸い込まれた！`;
+    const ctxTag = leadContextPhrase ? `${leadContextPhrase}` : '';
+    const narrative = `【オウンゴール】${minute}分、ゴール前への鋭いクロスが相手DFに当たってディフレクション。不運にもそのままゴールマウスへ吸い込まれた！${ctxTag}`;
     return {
       minute,
       scorerId: scorer.id,
@@ -689,6 +721,7 @@ export function generateGoalDetail(
   let shotLocation: GoalDetail['shotLocation'] = 'penalty_area_central';
   let shotFoot: GoalDetail['shotFoot'] = foot;
   let narrative = '';
+  const suffixPhrase = leadContextPhrase || `${scorer.name}のゴール！`;
 
   if (isCB || roll < 0.18) {
     // Set piece / Corner kick / Free kick
@@ -699,7 +732,7 @@ export function generateGoalDetail(
     shotFoot = '頭';
     const cornerSide = rng() < 0.5 ? 'ニアサイド' : 'ファーサイド';
     const assistText = assister ? `${assister.name}の高精度なCK` : 'CKからの正確なクロス';
-    narrative = `${minute}分、${assistText}が${cornerSide}へ供給される。マークを外してフリーになった${scorer.name}が打点の高いヘディングで合わせ、豪快にゴールネットを揺らした！${scorer.name}のゴール！`;
+    narrative = `${minute}分、${assistText}が${cornerSide}へ供給される。マークを外してフリーになった${scorer.name}が打点の高いヘディングで合わせ、豪快にゴールネットを揺らした！${suffixPhrase}`;
   } else if (roll < 0.40) {
     // Counter Attack & Through ball
     attackOrigin = 'counter';
@@ -711,7 +744,7 @@ export function generateGoalDetail(
       ? `飛び出してきたGKの頭上をふわりと越す鮮やかなループシュートを決めた！` 
       : `GKとの1対1を制して冷静にゴール隅へ流し込んだ！`;
     const assistText = assister ? `${assister.name}のディフェンスラインを切り裂く絶妙なスルーパス` : '素早いカウンターからのスルーパス';
-    narrative = `${minute}分、中盤でボールを奪取したチームが電光石火のカウンターを開始。${assistText}に完璧なタイミングで抜け出した${scorer.name}が、${finishDesc}${scorer.name}のゴール！`;
+    narrative = `${minute}分、中盤でボールを奪取したチームが電光石火のカウンターを開始。${assistText}に完璧なタイミングで抜け出した${scorer.name}が、${finishDesc}${suffixPhrase}`;
   } else if (roll < 0.65) {
     // Flank break & Cross / Cutback
     attackOrigin = 'flank_break';
@@ -723,13 +756,13 @@ export function generateGoalDetail(
       shotFoot = shotType === 'header' ? '頭' : foot;
       const shotAction = shotType === 'header' ? '頭で強烈に叩き込み' : `${shotFoot}の鮮烈なダイレクトボレーで捉え`;
       const assistText = assister ? `${flank}を単独突破した${assister.name}がゴール前へピンポイントクロス。` : `${flank}を鮮やかに崩してゴール前へクロス。`;
-      narrative = `${minute}分、${assistText}中央に猛スピードで走り込んだ${scorer.name}が${shotAction}、GKの伸ばした手を弾いてネットを揺らした！${scorer.name}のゴール！`;
+      narrative = `${minute}分、${assistText}中央に猛スピードで走り込んだ${scorer.name}が${shotAction}、GKの伸ばした手を弾いてネットを揺らした！${suffixPhrase}`;
     } else {
       shotLocation = 'penalty_area_central';
       shotType = 'placed_shot';
       shotFoot = foot;
       const assistText = assister ? `${flank}深くえぐった${assister.name}からの鋭いマイナスの折り返し。` : `${flank}深く切り込んだマイナスの折り返し。`;
-      narrative = `${minute}分、${assistText}ペナルティエリア内に走り込んだ${scorer.name}がダイレクトで${shotFoot}を合わせ、冷静にゴール右隅へ沈めた！${scorer.name}のゴール！`;
+      narrative = `${minute}分、${assistText}ペナルティエリア内に走り込んだ${scorer.name}がダイレクトで${shotFoot}を合わせ、冷静にゴール右隅へ沈めた！${suffixPhrase}`;
     }
   } else if (roll < 0.85) {
     // Cut inside / Solo dribble / Vital area drive
@@ -741,7 +774,7 @@ export function generateGoalDetail(
     shotFoot = foot;
     const shotDesc = shotType === 'curler' ? '美しい弧を描くコントロールカーブ' : '強烈なミドルシュート';
     const assistText = assister ? `${assister.name}から横パスを受けた` : '';
-    narrative = `${minute}分、${assistText}${scorer.name}がバイタルエリアで前を向き、鋭いフェイントで相手DFを剥がして${shotFoot}を一閃。放たれた${shotDesc}がゴール枠右上隅へ突き刺さるゴラッソ！${scorer.name}のスーパーゴール！`;
+    narrative = `${minute}分、${assistText}${scorer.name}がバイタルエリアで前を向き、鋭いフェイントで相手DFを剥がして${shotFoot}を一閃。放たれた${shotDesc}がゴール枠右上隅へ突き刺さるゴラッソ！${leadContextPhrase || `${scorer.name}のスーパーゴール！`}`;
   } else {
     // High press turnover / Quick tap in
     attackOrigin = 'high_press';
@@ -751,7 +784,7 @@ export function generateGoalDetail(
     shotType = 'tap_in';
     shotFoot = foot;
     const assistText = assister ? `${assister.name}が相手GKとDFの連携ミスを見逃さず奪い、ラストパス。フリーの` : '相手陣内深くでの激しいハイプレスからボールを奪取。';
-    narrative = `${minute}分、${assistText}${scorer.name}がこぼれ球に電光石火の反応を見せて${shotFoot}で確実に押し込んだ！貴重な追加点！${scorer.name}のゴール！`;
+    narrative = `${minute}分、${assistText}${scorer.name}がこぼれ球に電光石火の反応を見せて${shotFoot}で確実に押し込んだ！${leadContextPhrase || '電光石火のゴール！'}${scorer.name}の得点！`;
   }
 
   return {
@@ -2610,17 +2643,17 @@ export function simulateFullMatch(
     // --- HOME ATTACK ATTEMPT ---
     const homeCounterMult = awayRatings.defense < homeRatings.defense ? homeRatings.counterDangerBonus : 1.0;
     const homeAttackRatio = Math.max(0.7, Math.min(1.42, (homeRatings.attack * homeCounterMult) / Math.max(40, awayRatings.defense)));
-    const homeChanceThreshold = 0.42 * homeAttackRatio * homeRatings.tempoPaceMult * phaseChanceMultiplier * homeTrailingBonus;
+    const homeChanceThreshold = 0.44 * homeAttackRatio * homeRatings.tempoPaceMult * phaseChanceMultiplier * homeTrailingBonus;
 
     if (rng() < homeChanceThreshold && currentHomePitch.length > 0) {
       homeShots++;
-      const onTargetChance = 0.48 + (homeRatings.fwPower - awayRatings.gkPower) * 0.005;
-      const onTarget = rng() < Math.max(0.32, Math.min(0.68, onTargetChance));
+      const onTargetChance = 0.47 + (homeRatings.fwPower - awayRatings.gkPower) * 0.005;
+      const onTarget = rng() < Math.max(0.32, Math.min(0.66, onTargetChance));
 
       if (onTarget) {
         homeShotsOnTarget++;
-        const conversionChance = 0.38 + (homeRatings.fwPower - awayRatings.gkPower) * 0.006;
-        const isGoal = rng() < Math.max(0.24, Math.min(0.55, conversionChance));
+        const conversionChance = 0.36 + (homeRatings.fwPower - awayRatings.gkPower) * 0.0055;
+        const isGoal = rng() < Math.max(0.22, Math.min(0.52, conversionChance));
 
         if (isGoal) {
           homeScore++;
@@ -2632,7 +2665,12 @@ export function simulateFullMatch(
           playerShotsOnTarget[scorer.id] = (playerShotsOnTarget[scorer.id] || 0) + 1;
 
           const isFoulPenalty = rng() < 0.04;
-          const goalDetail = generateGoalDetail(scorer, isFoulPenalty ? undefined : assister, isFoulPenalty, false, rng, eventMin);
+          const goalDetail = generateGoalDetail(scorer, isFoulPenalty ? undefined : assister, isFoulPenalty, false, rng, eventMin, {
+            prevHomeScore: homeScore - 1,
+            prevAwayScore: awayScore,
+            scoringSide: 'home',
+            goalNumberByScorer: playerGoals[scorer.id]
+          });
           events.push({
             minute: eventMin,
             type: isFoulPenalty ? 'penalty' : 'goal',
@@ -2684,17 +2722,17 @@ export function simulateFullMatch(
     // --- AWAY ATTACK ATTEMPT ---
     const awayCounterMult = homeRatings.defense < awayRatings.defense ? awayRatings.counterDangerBonus : 1.0;
     const awayAttackRatio = Math.max(0.7, Math.min(1.42, (awayRatings.attack * awayCounterMult) / Math.max(40, homeRatings.defense)));
-    const awayChanceThreshold = 0.38 * awayAttackRatio * awayRatings.tempoPaceMult * phaseChanceMultiplier * awayTrailingBonus;
+    const awayChanceThreshold = 0.41 * awayAttackRatio * awayRatings.tempoPaceMult * phaseChanceMultiplier * awayTrailingBonus;
 
     if (rng() < awayChanceThreshold && currentAwayPitch.length > 0) {
       awayShots++;
-      const onTargetChance = 0.48 + (awayRatings.fwPower - homeRatings.gkPower) * 0.005;
-      const onTarget = rng() < Math.max(0.32, Math.min(0.68, onTargetChance));
+      const onTargetChance = 0.47 + (awayRatings.fwPower - homeRatings.gkPower) * 0.005;
+      const onTarget = rng() < Math.max(0.32, Math.min(0.66, onTargetChance));
 
       if (onTarget) {
         awayShotsOnTarget++;
-        const conversionChance = 0.36 + (awayRatings.fwPower - homeRatings.gkPower) * 0.006;
-        const isGoal = rng() < Math.max(0.22, Math.min(0.52, conversionChance));
+        const conversionChance = 0.34 + (awayRatings.fwPower - homeRatings.gkPower) * 0.0055;
+        const isGoal = rng() < Math.max(0.20, Math.min(0.50, conversionChance));
 
         if (isGoal) {
           awayScore++;
@@ -2706,7 +2744,12 @@ export function simulateFullMatch(
           playerShotsOnTarget[scorer.id] = (playerShotsOnTarget[scorer.id] || 0) + 1;
 
           const isFoulPenalty = rng() < 0.04;
-          const goalDetail = generateGoalDetail(scorer, isFoulPenalty ? undefined : assister, isFoulPenalty, false, rng, eventMin);
+          const goalDetail = generateGoalDetail(scorer, isFoulPenalty ? undefined : assister, isFoulPenalty, false, rng, eventMin, {
+            prevHomeScore: homeScore,
+            prevAwayScore: awayScore - 1,
+            scoringSide: 'away',
+            goalNumberByScorer: playerGoals[scorer.id]
+          });
           events.push({
             minute: eventMin,
             type: isFoulPenalty ? 'penalty' : 'goal',
@@ -3024,7 +3067,11 @@ export function simulateFullMatch(
     if (etHomeGoals1 > 0 && etHomePitch.length > 0) {
       const p = selectScorer(etHomePitch, homeTactics, rng);
       const a = selectAssister(etHomePitch, p.id, rng);
-      const etDetail = generateGoalDetail(p, a, false, false, rng, 98);
+      const etDetail = generateGoalDetail(p, a, false, false, rng, 98, {
+        prevHomeScore: homeScore - etHomeGoals1,
+        prevAwayScore: awayScore - etAwayGoals1,
+        scoringSide: 'home'
+      });
       events.push({
         minute: 98,
         type: 'goal',
@@ -3040,7 +3087,11 @@ export function simulateFullMatch(
     if (etAwayGoals1 > 0 && etAwayPitch.length > 0) {
       const p = selectScorer(etAwayPitch, awayTactics, rng);
       const a = selectAssister(etAwayPitch, p.id, rng);
-      const etDetail = generateGoalDetail(p, a, false, false, rng, 103);
+      const etDetail = generateGoalDetail(p, a, false, false, rng, 103, {
+        prevHomeScore: homeScore,
+        prevAwayScore: awayScore - etAwayGoals1,
+        scoringSide: 'away'
+      });
       events.push({
         minute: 103,
         type: 'goal',
@@ -3061,7 +3112,11 @@ export function simulateFullMatch(
     if (etHomeGoals2 > 0 && etHomePitch.length > 0) {
       const p = selectScorer(etHomePitch, homeTactics, rng);
       const a = selectAssister(etHomePitch, p.id, rng);
-      const etDetail = generateGoalDetail(p, a, false, false, rng, 112);
+      const etDetail = generateGoalDetail(p, a, false, false, rng, 112, {
+        prevHomeScore: homeScore - etHomeGoals2,
+        prevAwayScore: awayScore - etAwayGoals2,
+        scoringSide: 'home'
+      });
       events.push({
         minute: 112,
         type: 'goal',
@@ -3077,7 +3132,11 @@ export function simulateFullMatch(
     if (etAwayGoals2 > 0 && etAwayPitch.length > 0) {
       const p = selectScorer(etAwayPitch, awayTactics, rng);
       const a = selectAssister(etAwayPitch, p.id, rng);
-      const etDetail = generateGoalDetail(p, a, false, false, rng, 118);
+      const etDetail = generateGoalDetail(p, a, false, false, rng, 118, {
+        prevHomeScore: homeScore,
+        prevAwayScore: awayScore - etAwayGoals2,
+        scoringSide: 'away'
+      });
       events.push({
         minute: 118,
         type: 'goal',

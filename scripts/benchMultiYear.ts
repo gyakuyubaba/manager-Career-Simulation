@@ -51,6 +51,8 @@ async function main() {
         { minute: 20, type: 'big_chance', clubId: a, playerId: 'y', playerName: 'Test2', description: 'Miss' }
       ],
       stats: {
+        homeScore: 2,
+        awayScore: 1,
         possession: 55,
         shots: [10, 8],
         shotsOnTarget: [5, 3],

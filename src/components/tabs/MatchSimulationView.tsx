@@ -10,13 +10,16 @@ import {
   Position,
   PlayerMatchStatSummary,
   MatchAwardsSummary,
-  LiveMatchSnapshot
+  LiveMatchSnapshot,
+  MatchViewingMode
 } from '../../types/game';
+import { getActivePromisesForClub } from '../../engine/promiseEngine';
 import {
   saveActiveLiveMatchSync,
   loadActiveLiveMatchSync,
   markLiveMatchClearedSync
 } from '../../engine/gameState';
+import { recordMatchDiagnostic } from '../../engine/matchDiagnostics';
 import {
   simulateFullMatch,
   generateAssistantCoachAdvice,
@@ -86,6 +89,7 @@ interface Props {
   onPersistLiveMatch?: (snapshot: LiveMatchSnapshot | null, immediateDb?: boolean) => void;
   onFinishMatch: (updatedFixture: MatchFixture, updatedPlayers: Record<string, Player>) => void;
   onOpenPressConference: (fixture: MatchFixture) => void;
+  onChangeMatchViewMode?: (mode: MatchViewingMode) => void;
   onClose: () => void;
 }
 
@@ -96,6 +100,7 @@ export const MatchSimulationView: React.FC<Props> = ({
   onPersistLiveMatch,
   onFinishMatch, 
   onOpenPressConference,
+  onChangeMatchViewMode,
   onClose 
 }) => {
   const { t, tx, tr, localizeComp, localizeStyle, localizeInjury, localizeTactic, language } = useI18n();
@@ -106,29 +111,69 @@ export const MatchSimulationView: React.FC<Props> = ({
   const isNationalMatch = Boolean(fixture.isNationalTeamMatch || fixture.competitionType === 'international');
   const ntEntities = useMemo(
     () => (isNationalMatch ? buildMatchEntitiesForNationalFixture(state, fixture) : null),
-    [isNationalMatch, state, fixture]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isNationalMatch, fixture.id, state.currentDate, state.nationalManager?.activeNationCode, state.nationalManager?.tactics, state.nationalManager?.calledUpPlayerIds]
   );
 
-  const homeClub = ntEntities ? ntEntities.homeClub : state.clubs[fixture.homeClubId];
-  const awayClub = ntEntities ? ntEntities.awayClub : state.clubs[fixture.awayClubId];
+  const homeClub = ntEntities ? ntEntities.homeClub : state.clubs?.[fixture.homeClubId];
+  const awayClub = ntEntities ? ntEntities.awayClub : state.clubs?.[fixture.awayClubId];
   const effectiveUserClubId = isNationalMatch
     ? (state.nationalManager?.activeNationCode ? `nt_${state.nationalManager.activeNationCode}` : (state.userClubId || ''))
     : (state.userClubId || '');
   const isUserHome = fixture.homeClubId === effectiveUserClubId;
-  const simPlayers: Record<string, Player> = ntEntities ? ntEntities.mergedPlayers : state.players;
+  const fallbackMatchClub = homeClub || awayClub || Object.values(state.clubs || {})[0];
+  const baseUserTactics: TeamTactics =
+    isNationalMatch && state.nationalManager?.tactics
+      ? state.nationalManager.tactics
+      : (state.tactics || (fallbackMatchClub ? getDefaultTacticsForClub(fallbackMatchClub, state.players) : {
+          formation: '4-3-3',
+          mentality: 'バランス',
+          instructions: { attackingStyle: 'バランス', defensiveStyle: 'ミドルブロック', passingStyle: 'ミックス', pressIntensity: '標準的', defensiveLine: '標準' },
+          lineup: { starters: [], bench: [], reserves: [] }
+        }));
+
+  // Scoped participant player pool (~45-60 players) so match simulations/snapshots never clone all ~9,631 world players
+  const simPlayers: Record<string, Player> = useMemo(() => {
+    if (ntEntities) return ntEntities.mergedPlayers;
+    const pool: Record<string, Player> = {};
+    const addId = (pid?: string | null) => {
+      if (!pid || pool[pid]) return;
+      const p = state.players?.[pid];
+      if (p) pool[pid] = p;
+    };
+    (homeClub?.playerIds || []).forEach(addId);
+    (awayClub?.playerIds || []).forEach(addId);
+    (baseUserTactics?.lineup?.starters || []).forEach(s => addId(s.playerId));
+    (baseUserTactics?.lineup?.bench || []).forEach(addId);
+    (baseUserTactics?.lineup?.reserves || []).forEach(addId);
+    (homeClub?.tactics?.lineup?.starters || []).forEach(s => addId(s.playerId));
+    (homeClub?.tactics?.lineup?.bench || []).forEach(addId);
+    (awayClub?.tactics?.lineup?.starters || []).forEach(s => addId(s.playerId));
+    (awayClub?.tactics?.lineup?.bench || []).forEach(addId);
+    (fixture.events || []).forEach(ev => {
+      addId(ev.playerId);
+      addId(ev.assistPlayerId);
+      addId(ev.subInPlayerId);
+      addId(ev.subOutPlayerId);
+    });
+    return pool;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ntEntities, homeClub?.id, awayClub?.id, fixture.id, state.players, baseUserTactics]);
+
   const userNationCalledUpIds = useMemo(
     () => (ntEntities ? Array.from(ntEntities.calledUpUserIds) : []),
     [ntEntities]
   );
   const calledUpNationalIdsSet = useMemo(() => {
     const set = new Set<string>();
-    Object.keys(state.players).forEach(pid => {
+    Object.keys(simPlayers).forEach(pid => {
       if (isPlayerUnavailableDueToNationalDuty(state, pid, state.currentDate, isNationalMatch)) {
         set.add(pid);
       }
     });
     return set;
-  }, [state, isNationalMatch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [simPlayers, state.currentDate, isNationalMatch, state.internationalWindows, state.nationalTeams]);
   const eligibilityOptions = useMemo(
     () => ({
       isNationalMatch,
@@ -137,21 +182,23 @@ export const MatchSimulationView: React.FC<Props> = ({
     }),
     [isNationalMatch, calledUpNationalIdsSet]
   );
-  const fallbackMatchClub = homeClub || awayClub || Object.values(state.clubs)[0];
-  const baseUserTactics: TeamTactics =
-    isNationalMatch && state.nationalManager?.tactics
-      ? state.nationalManager.tactics
-      : (state.tactics || (fallbackMatchClub ? getDefaultTacticsForClub(fallbackMatchClub, simPlayers) : {
-          formation: '4-3-3',
-          mentality: 'バランス',
-          instructions: { attackingStyle: 'バランス', defensiveStyle: 'ミドルブロック', passingStyle: 'ミックス', pressIntensity: '標準的', defensiveLine: '標準' },
-          lineup: { starters: [], bench: [], reserves: [] }
-        }));
 
   const opponentAnalysis = useMemo(
     () => generateOpponentAnalysis(state, fixture, language),
-    [state, fixture, language]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fixture.id, state.currentDate, state.userClubId, language]
   );
+
+  const [matchRuntimeError, setMatchRuntimeError] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Manual player replacement modal target (Requirement 1, 2, 3)
   const [manualReplaceTarget, setManualReplaceTarget] = useState<Player | null>(null);
@@ -218,6 +265,11 @@ export const MatchSimulationView: React.FC<Props> = ({
   const minuteRef = useRef<number>(minute);
   const hasCompletedMatchRef = useRef<boolean>(isFixtureAlreadyFinished);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [matchViewMode, setMatchViewMode] = useState<MatchViewingMode>(state.matchViewMode || 'normal');
+  const handleSelectMatchViewMode = (mode: MatchViewingMode) => {
+    setMatchViewMode(mode);
+    onChangeMatchViewMode?.(mode);
+  };
   const [simSpeed, setSimSpeed] = useState<number>(() => {
     const def = state.settings?.match?.defaultMatchSpeed as unknown;
     return def === 4 || def === '4x' ? 4 : def === 2 || def === '2x' ? 2 : 1;
@@ -488,13 +540,13 @@ export const MatchSimulationView: React.FC<Props> = ({
     let userSubEventsAdded = 0;
 
     eventsToApply.forEach(ev => {
-      if (ev.clubId === homeClub.id) {
+      if (homeClub && ev.clubId === homeClub.id) {
         const updated = applyMatchEventToTactics(nextHomeTac, homeClub.id, ev);
         if (updated !== nextHomeTac) {
           nextHomeTac = updated;
           homeChanged = true;
         }
-      } else if (ev.clubId === awayClub.id) {
+      } else if (awayClub && ev.clubId === awayClub.id) {
         const updated = applyMatchEventToTactics(nextAwayTac, awayClub.id, ev);
         if (updated !== nextAwayTac) {
           nextAwayTac = updated;
@@ -537,27 +589,42 @@ export const MatchSimulationView: React.FC<Props> = ({
     lockedEvts: MatchEvent[],
     currScore: [number, number]
   ) => {
-    if (!homeClub || !awayClub || matchPhase === 'finished' || atMinute >= 90) return;
-    const resim = resimulateRemainingMatchFromMinute(
-      atMinute,
-      lockedEvts,
-      currScore,
-      fixture,
-      homeClub,
-      awayClub,
-      homeLiveTacticsRef.current,
-      awayLiveTacticsRef.current,
-      simPlayers,
-      {
-        skipAutoSubsForClubId: getSkipAutoSubsClubId(),
-        subbedOutPlayerIds: subbedOutPlayerIdsRef.current,
-        initialHomeStarterIds: initialHomeStarterIdsRef.current,
-        initialAwayStarterIds: initialAwayStarterIdsRef.current,
-        fatigueRateMultiplier
-      }
-    );
-    simulatedResultRef.current = resim;
-    setSimulatedResult(resim);
+    if (!homeClub || !awayClub || matchPhaseRef.current === 'finished' || atMinute >= 90) return;
+    try {
+      const resim = resimulateRemainingMatchFromMinute(
+        atMinute,
+        lockedEvts,
+        currScore,
+        fixture,
+        homeClub,
+        awayClub,
+        homeLiveTacticsRef.current,
+        awayLiveTacticsRef.current,
+        simPlayers,
+        {
+          skipAutoSubsForClubId: getSkipAutoSubsClubId(),
+          subbedOutPlayerIds: subbedOutPlayerIdsRef.current,
+          initialHomeStarterIds: initialHomeStarterIdsRef.current,
+          initialAwayStarterIds: initialAwayStarterIdsRef.current,
+          fatigueRateMultiplier
+        }
+      );
+      simulatedResultRef.current = resim;
+      setSimulatedResult(resim);
+    } catch (err) {
+      console.error('triggerRemainingResim failed:', err);
+      recordMatchDiagnostic({
+        level: 'error',
+        stage: 'resim',
+        fixtureId: fixture.id,
+        minute: atMinute,
+        phase: matchPhaseRef.current,
+        message: 'triggerRemainingResim failed',
+        error: err
+      });
+      setIsPlaying(false);
+      setMatchRuntimeError(tx('試合の再計算中にエラーが発生しました。進行状況は保持されています。', 'Match recalculation encountered an error. Progress is preserved.', 'Error al recalcular el partido.'));
+    }
   };
 
   // Pause modals (Requirements 1 & 2) — Halftime pauses inline cleanly without a blocking overlay
@@ -654,11 +721,21 @@ export const MatchSimulationView: React.FC<Props> = ({
             marketValueHistory: _mh,
             skillHistory: _skh,
             negotiationHistory: _nh,
+            competitionStats: _cs,
+            preseasonStats: _ps,
+            recentMatchDates: _rmd,
+            gkAttributes: _gka,
+            positionProficiency: _pp,
             ...compactPlayer
           } = p as any;
           trimmedPlayers[pid] = compactPlayer as Player;
         }
       });
+    }
+    let compactSimFixture = sim?.fixture;
+    if (compactSimFixture?.stats?.liveRatingsByMinute) {
+      const { liveRatingsByMinute: _ignoredLiveRatings, ...restStats } = compactSimFixture.stats;
+      compactSimFixture = { ...compactSimFixture, stats: restStats };
     }
     return {
       fixtureId: fixture.id,
@@ -670,7 +747,7 @@ export const MatchSimulationView: React.FC<Props> = ({
       revealedEvents: overrides?.revealedEvents ?? [...revealedEventsRef.current],
       simulatedResult: sim
         ? {
-            fixture: sim.fixture,
+            fixture: compactSimFixture,
             updatedPlayers: trimmedPlayers
           }
         : null,
@@ -690,11 +767,26 @@ export const MatchSimulationView: React.FC<Props> = ({
   };
 
   const persistLiveSnapshot = (overrides?: Partial<LiveMatchSnapshot>, immediateDb = false) => {
-    const snap = buildLiveSnapshot(overrides);
-    if (!snap) return;
-    saveActiveLiveMatchSync(snap);
-    if (onPersistLiveMatch && (immediateDb || (snap.minute ?? 0) % 5 === 0)) {
-      onPersistLiveMatch(snap, immediateDb);
+    try {
+      const currentMin = overrides?.minute ?? minuteRef.current;
+      const shouldPersist = immediateDb || currentMin % 5 === 0;
+      if (!shouldPersist) return;
+      const snap = buildLiveSnapshot(overrides);
+      if (!snap) return;
+      saveActiveLiveMatchSync(snap);
+      if (onPersistLiveMatch && immediateDb) {
+        onPersistLiveMatch(snap, true);
+      }
+    } catch (err) {
+      recordMatchDiagnostic({
+        level: 'warn',
+        stage: 'live_save',
+        fixtureId: fixture.id,
+        minute: minuteRef.current,
+        phase: matchPhaseRef.current,
+        message: 'persistLiveSnapshot failed cleanly',
+        error: err
+      });
     }
   };
 
@@ -730,6 +822,12 @@ export const MatchSimulationView: React.FC<Props> = ({
   ) => {
     if (hasCompletedMatchRef.current) return;
     hasCompletedMatchRef.current = true;
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = null;
+    }
+    setActiveHighlightEvent(null);
+    isHighlightPausedRef.current = false;
     markLiveMatchClearedSync(fixture.id);
     saveActiveLiveMatchSync(null);
     if (onPersistLiveMatch) {
@@ -748,114 +846,143 @@ export const MatchSimulationView: React.FC<Props> = ({
     setCurrentScore(finalScore);
     setRevealedEvents(finalEvents);
 
-    const activeSim = simulatedResultRef.current || simulatedResult;
-    if (activeSim && homeClub && awayClub) {
-      const isQuarterOrSemi = Boolean(
-        (fixture.round && (
-          fixture.round.includes('準') || 
-          fixture.round.includes('Quarter') || 
-          fixture.round.includes('Semi') || 
-          fixture.round.includes('Play-off') ||
-          fixture.round.includes('1/4') ||
-          fixture.round.includes('1/2')
-        ))
-      );
-      const isFinal = !isQuarterOrSemi && Boolean(
-        fixture.isFinal ||
-        fixture.round === '決勝' ||
-        fixture.round === 'Final' ||
-        (fixture.round && fixture.round.endsWith('決勝') && !fixture.round.includes('準'))
-      );
-      // Only attach penalty shootout data if an actual PK shootout took place and finished
-      const finalPk = customPenaltyShootout;
+    try {
+      const activeSim = simulatedResultRef.current || simulatedResult;
+      if (activeSim && homeClub && awayClub) {
+        const isQuarterOrSemi = Boolean(
+          (fixture.round && (
+            fixture.round.includes('準') || 
+            fixture.round.includes('Quarter') || 
+            fixture.round.includes('Semi') || 
+            fixture.round.includes('Play-off') ||
+            fixture.round.includes('1/4') ||
+            fixture.round.includes('1/2')
+          ))
+        );
+        const isFinal = !isQuarterOrSemi && Boolean(
+          fixture.isFinal ||
+          fixture.round === '決勝' ||
+          fixture.round === 'Final' ||
+          (fixture.round && fixture.round.endsWith('決勝') && !fixture.round.includes('準'))
+        );
+        const finalPk = customPenaltyShootout;
 
-      const outcome = determineMatchOutcome({
-        homeClubId: homeClub.id,
-        awayClubId: awayClub.id,
-        homeScore: finalScore[0],
-        awayScore: finalScore[1],
-        penaltyShootout: finalPk
-      });
+        const outcome = determineMatchOutcome({
+          homeClubId: homeClub.id,
+          awayClubId: awayClub.id,
+          homeScore: finalScore[0],
+          awayScore: finalScore[1],
+          penaltyShootout: finalPk
+        });
 
-      const effectiveSeed =
-        activeSim.fixture.matchSeed ??
-        fixture.matchSeed ??
-        hashStringToNumber(`${fixture.id}_${homeClub.id}_${awayClub.id}_${fixture.date || '2026-08-01'}`);
+        const effectiveSeed =
+          activeSim.fixture.matchSeed ??
+          fixture.matchSeed ??
+          hashStringToNumber(`${fixture.id}_${homeClub.id}_${awayClub.id}_${fixture.date || '2026-08-01'}`);
 
-      // Prepare clean base players preserving any explicit in-match medical injury diagnosis recorded live
-      const registryForFinal: Record<string, Player> = { ...simPlayers };
-      Object.entries(activeSim.updatedPlayers || {}).forEach(([pId, up]: [string, any]) => {
-        if (up?.injury?.isInjured && registryForFinal[pId] && !registryForFinal[pId].injury?.isInjured) {
-          registryForFinal[pId] = {
-            ...registryForFinal[pId],
-            injuryStatus: up.injuryStatus,
-            injuryStartDate: up.injuryStartDate,
-            injuryReturnDate: up.injuryReturnDate,
-            injuryType: up.injuryType,
-            injuryDaysRemaining: up.injuryDaysRemaining,
-            injury: up.injury,
-            squadStatus: up.squadStatus
-          };
+        // Prepare clean scoped registry preserving any explicit in-match medical injury diagnosis recorded live
+        const registryForFinal: Record<string, Player> = { ...simPlayers };
+        Object.entries(activeSim.updatedPlayers || {}).forEach(([pId, up]: [string, any]) => {
+          if (up?.injury?.isInjured && registryForFinal[pId] && !registryForFinal[pId].injury?.isInjured) {
+            registryForFinal[pId] = {
+              ...registryForFinal[pId],
+              injuryStatus: up.injuryStatus,
+              injuryStartDate: up.injuryStartDate,
+              injuryReturnDate: up.injuryReturnDate,
+              injuryType: up.injuryType,
+              injuryDaysRemaining: up.injuryDaysRemaining,
+              injury: up.injury,
+              squadStatus: up.squadStatus
+            };
+          }
+        });
+
+        const finalized = finalizeMatchResultAndPlayerStats({
+          fixture: activeSim.fixture,
+          homeClub,
+          awayClub,
+          initialHomeStarterIds: initialHomeStarterIdsRef.current,
+          initialAwayStarterIds: initialAwayStarterIdsRef.current,
+          homeTactics: homeLiveTacticsRef.current,
+          awayTactics: awayLiveTacticsRef.current,
+          events: finalEvents,
+          homeScore: finalScore[0],
+          awayScore: finalScore[1],
+          extraTimePlayed: minuteRef.current > 90 || activeSim.fixture.extraTimePlayed,
+          penaltyShootout: finalPk as any,
+          playersRegistry: registryForFinal,
+          rng: createPRNG(effectiveSeed),
+          homePossession: activeSim.fixture.stats?.possession,
+          homeShots: activeSim.fixture.stats?.shots?.[0],
+          awayShots: activeSim.fixture.stats?.shots?.[1],
+          homeShotsOnTarget: activeSim.fixture.stats?.shotsOnTarget?.[0],
+          awayShotsOnTarget: activeSim.fixture.stats?.shotsOnTarget?.[1],
+          homeCorners: activeSim.fixture.stats?.corners?.[0],
+          awayCorners: activeSim.fixture.stats?.corners?.[1],
+          homeFouls: activeSim.fixture.stats?.fouls?.[0],
+          awayFouls: activeSim.fixture.stats?.fouls?.[1],
+          fatigueRateMultiplier,
+          returnDeltaPlayersOnly: true
+        });
+
+        const finalFixture: MatchFixture = {
+          ...finalized.fixture,
+          status: 'finished',
+          homeScore: finalScore[0],
+          awayScore: finalScore[1],
+          winnerClubId: outcome.winnerClubId,
+          resultType: outcome.resultType,
+          extraTimePlayed: minuteRef.current > 90 || activeSim.fixture.extraTimePlayed,
+          penaltyShootout: finalPk,
+          events: finalEvents,
+          isResultApplied: false
+        };
+
+        completedFinalFixtureRef.current = finalFixture;
+        completedUpdatedPlayersRef.current = finalized.updatedPlayers;
+        simulatedResultRef.current = { fixture: finalFixture, updatedPlayers: finalized.updatedPlayers };
+        setSimulatedResult({ fixture: finalFixture, updatedPlayers: finalized.updatedPlayers });
+        recordMatchDiagnostic({
+          level: 'info',
+          stage: 'complete',
+          fixtureId: fixture.id,
+          minute: minuteRef.current,
+          phase: 'finished',
+          playerCount: Object.keys(finalized.updatedPlayers || {}).length,
+          message: `Completed match ${finalScore[0]}-${finalScore[1]}`
+        });
+        try {
+          onFinishMatch(finalFixture, finalized.updatedPlayers);
+        } catch (err) {
+          console.error('Failed to persist completed match state:', err);
+          recordMatchDiagnostic({
+            level: 'error',
+            stage: 'complete',
+            fixtureId: fixture.id,
+            message: 'onFinishMatch threw',
+            error: err
+          });
         }
-      });
 
-      const finalized = finalizeMatchResultAndPlayerStats({
-        fixture: activeSim.fixture,
-        homeClub,
-        awayClub,
-        initialHomeStarterIds: initialHomeStarterIdsRef.current,
-        initialAwayStarterIds: initialAwayStarterIdsRef.current,
-        homeTactics: homeLiveTacticsRef.current,
-        awayTactics: awayLiveTacticsRef.current,
-        events: finalEvents,
-        homeScore: finalScore[0],
-        awayScore: finalScore[1],
-        extraTimePlayed: minuteRef.current > 90 || activeSim.fixture.extraTimePlayed,
-        penaltyShootout: finalPk as any,
-        playersRegistry: registryForFinal,
-        rng: createPRNG(effectiveSeed),
-        homePossession: activeSim.fixture.stats?.possession,
-        homeShots: activeSim.fixture.stats?.shots?.[0],
-        awayShots: activeSim.fixture.stats?.shots?.[1],
-        homeShotsOnTarget: activeSim.fixture.stats?.shotsOnTarget?.[0],
-        awayShotsOnTarget: activeSim.fixture.stats?.shotsOnTarget?.[1],
-        homeCorners: activeSim.fixture.stats?.corners?.[0],
-        awayCorners: activeSim.fixture.stats?.corners?.[1],
-        homeFouls: activeSim.fixture.stats?.fouls?.[0],
-        awayFouls: activeSim.fixture.stats?.fouls?.[1],
-        fatigueRateMultiplier
-      });
-
-      const finalFixture: MatchFixture = {
-        ...finalized.fixture,
-        status: 'finished',
-        homeScore: finalScore[0],
-        awayScore: finalScore[1],
-        winnerClubId: outcome.winnerClubId,
-        resultType: outcome.resultType,
-        extraTimePlayed: minuteRef.current > 90 || activeSim.fixture.extraTimePlayed,
-        penaltyShootout: finalPk,
-        events: finalEvents,
-        isResultApplied: false
-      };
-
-      completedFinalFixtureRef.current = finalFixture;
-      completedUpdatedPlayersRef.current = finalized.updatedPlayers;
-      simulatedResultRef.current = { fixture: finalFixture, updatedPlayers: finalized.updatedPlayers };
-      setSimulatedResult({ fixture: finalFixture, updatedPlayers: finalized.updatedPlayers });
-      try {
-        onFinishMatch(finalFixture, finalized.updatedPlayers);
-      } catch (err) {
-        console.error('Failed to persist completed match state:', err);
-      }
-
-      if (isFinal) {
-        if (outcome.winnerClubId === effectiveUserClubId) {
-          setShowChampionshipCelebration(true);
-        } else if (outcome.winnerClubId) {
-          setShowRunnerUpModal(true);
+        if (isFinal) {
+          if (outcome.winnerClubId === effectiveUserClubId) {
+            setShowChampionshipCelebration(true);
+          } else if (outcome.winnerClubId) {
+            setShowRunnerUpModal(true);
+          }
         }
       }
+    } catch (err) {
+      console.error('handleCompleteMatch unexpected error:', err);
+      recordMatchDiagnostic({
+        level: 'error',
+        stage: 'complete',
+        fixtureId: fixture.id,
+        minute: minuteRef.current,
+        message: 'handleCompleteMatch unexpected error',
+        error: err
+      });
+      setMatchRuntimeError(tx('試合結果の確定処理中にエラーが発生しました。セーブデータは保護されています。', 'An error occurred while finalizing match stats. Your save is safe.', 'Ocurrió un error al finalizar el partido. Tu partida está segura.'));
     }
   };
 
@@ -866,23 +993,61 @@ export const MatchSimulationView: React.FC<Props> = ({
       return;
     }
     if (restoredFixtureIdRef.current === fixture.id && simulatedResultRef.current) {
+      recordMatchDiagnostic({
+        level: 'info',
+        stage: 'restore',
+        fixtureId: fixture.id,
+        minute: minuteRef.current,
+        phase: matchPhaseRef.current,
+        playerCount: Object.keys(simPlayers).length,
+        message: `Restored mid-match snapshot at ${minuteRef.current}' (${matchPhaseRef.current})`
+      });
       return;
     }
     restoredFixtureIdRef.current = null;
     hasCompletedMatchRef.current = false;
     minuteRef.current = 0;
-    if (!homeClub || !awayClub) return;
-    const homeTac = homeLiveTacticsRef.current;
-    const awayTac = awayLiveTacticsRef.current;
+    if (!homeClub || !awayClub) {
+      recordMatchDiagnostic({
+        level: 'error',
+        stage: 'view_mount',
+        fixtureId: fixture.id,
+        message: `Missing club entity on match mount: home=${fixture.homeClubId} away=${fixture.awayClubId}`
+      });
+      return;
+    }
+    try {
+      const homeTac = homeLiveTacticsRef.current;
+      const awayTac = awayLiveTacticsRef.current;
 
-    const result = simulateFullMatch(fixture, homeClub, awayClub, homeTac, awayTac, simPlayers, undefined, {
-      skipAutoSubsForClubId: getSkipAutoSubsClubId(),
-      initialHomeStarterIds: initialHomeStarterIdsRef.current,
-      initialAwayStarterIds: initialAwayStarterIdsRef.current,
-      fatigueRateMultiplier
-    });
-    simulatedResultRef.current = result;
-    setSimulatedResult(result);
+      const result = simulateFullMatch(fixture, homeClub, awayClub, homeTac, awayTac, simPlayers, undefined, {
+        skipAutoSubsForClubId: getSkipAutoSubsClubId(),
+        initialHomeStarterIds: initialHomeStarterIdsRef.current,
+        initialAwayStarterIds: initialAwayStarterIdsRef.current,
+        fatigueRateMultiplier,
+        returnDeltaPlayersOnly: true
+      });
+      simulatedResultRef.current = result;
+      setSimulatedResult(result);
+      recordMatchDiagnostic({
+        level: 'info',
+        stage: 'view_mount',
+        fixtureId: fixture.id,
+        playerCount: Object.keys(simPlayers).length,
+        message: `Initialized match sim (${homeClub.id} vs ${awayClub.id})`
+      });
+    } catch (err) {
+      console.error('Initial match simulation failed:', err);
+      recordMatchDiagnostic({
+        level: 'error',
+        stage: 'view_mount',
+        fixtureId: fixture.id,
+        playerCount: Object.keys(simPlayers).length,
+        message: 'Initial simulateFullMatch failed',
+        error: err
+      });
+      setMatchRuntimeError(tx('試合の初期化中に問題が発生しました。', 'Failed to initialize match simulation.', 'Error al inicializar la simulación del partido.'));
+    }
   }, [fixture.id]);
 
   const isHighlightPausedRef = useRef<boolean>(false);
@@ -897,7 +1062,7 @@ export const MatchSimulationView: React.FC<Props> = ({
     setIsPlaying(false);
 
     const isUserTeam = e.clubId === effectiveUserClubId;
-    const targetClub = (e.clubId === homeClub.id ? homeClub : e.clubId === awayClub.id ? awayClub : state.clubs[e.clubId]);
+    const targetClub = (homeClub && e.clubId === homeClub.id ? homeClub : awayClub && e.clubId === awayClub.id ? awayClub : state.clubs?.[e.clubId]);
     const p = simPlayers[e.playerId || ''] || simulatedResult?.updatedPlayers?.[e.playerId || ''] || {
       id: e.playerId || 'unknown',
       name: e.playerName || tx('選手', 'Player', 'Jugador'),
@@ -959,144 +1124,184 @@ export const MatchSimulationView: React.FC<Props> = ({
   useEffect(() => {
     if (!isPlaying || !homeClub || !awayClub) return;
 
-    const intervalTime = simSpeed === 4 ? 180 : simSpeed === 2 ? 500 : 1200;
+    const intervalTime =
+      matchViewMode === 'highlights_only'
+        ? 45
+        : simSpeed === 4
+        ? 180
+        : simSpeed === 2
+        ? 500
+        : 1200;
 
     const interval = setInterval(() => {
-      if (isHighlightPausedRef.current) return;
+      try {
+        if (isHighlightPausedRef.current || hasCompletedMatchRef.current) return;
+        const activePhase = matchPhaseRef.current;
+        if (activePhase === 'pre' || activePhase === 'finished') return;
 
-      const nextMin = minuteRef.current + 1;
-      minuteRef.current = nextMin;
-      setMinute(nextMin);
+        const nextMin = minuteRef.current + 1;
+        minuteRef.current = nextMin;
+        setMinute(nextMin);
 
-      // Check for events in this minute
-      const activeSimEvents = simulatedResultRef.current?.fixture?.events;
-      let hadMajorEvent = false;
-      if (activeSimEvents) {
-        const newEvents = activeSimEvents.filter((e: MatchEvent) => e.minute === nextMin);
-        if (newEvents.length > 0) {
-          const incident = newEvents.find((e: MatchEvent) =>
-            (e.type === 'injury' || e.type === 'red_card' || e.type === 'second_yellow') &&
-            !handledIncidentsRef.current.has(`${e.minute}_${e.type}_${e.playerId || 'unknown'}`)
-          );
+        // Check for events in this minute
+        const activeSimEvents = simulatedResultRef.current?.fixture?.events;
+        let hadMajorEvent = false;
+        if (activeSimEvents) {
+          const newEvents = activeSimEvents.filter((e: MatchEvent) => e.minute === nextMin);
+          if (newEvents.length > 0) {
+            const incident = newEvents.find((e: MatchEvent) =>
+              (e.type === 'injury' || e.type === 'red_card' || e.type === 'second_yellow') &&
+              !handledIncidentsRef.current.has(`${e.minute}_${e.type}_${e.playerId || 'unknown'}`)
+            );
 
-          revealedEventsRef.current = [...revealedEventsRef.current, ...newEvents];
-          setRevealedEvents(revealedEventsRef.current);
-          applyEventsToLiveTactics(newEvents);
-          newEvents.forEach((e: MatchEvent) => {
-            if (isRegularGoal(e)) {
-              hadMajorEvent = true;
-              if (e.clubId === homeClub.id) {
-                scoreRef.current = [scoreRef.current[0] + 1, scoreRef.current[1]];
-              } else {
-                scoreRef.current = [scoreRef.current[0], scoreRef.current[1] + 1];
+            revealedEventsRef.current = [...revealedEventsRef.current, ...newEvents];
+            setRevealedEvents(revealedEventsRef.current);
+            applyEventsToLiveTactics(newEvents);
+            newEvents.forEach((e: MatchEvent) => {
+              if (isRegularGoal(e)) {
+                hadMajorEvent = true;
+                if (e.clubId === homeClub.id) {
+                  scoreRef.current = [scoreRef.current[0] + 1, scoreRef.current[1]];
+                } else {
+                  scoreRef.current = [scoreRef.current[0], scoreRef.current[1] + 1];
+                }
+                setCurrentScore(scoreRef.current);
+
+                isHighlightPausedRef.current = true;
+                setActiveHighlightEvent(e);
+                if (highlightTimerRef.current !== null) {
+                  window.clearTimeout(highlightTimerRef.current);
+                }
+                const pauseDuration = simSpeed === 4 ? 1800 : simSpeed === 2 ? 2600 : 3600;
+                highlightTimerRef.current = window.setTimeout(() => {
+                  highlightTimerRef.current = null;
+                  setActiveHighlightEvent(null);
+                  isHighlightPausedRef.current = false;
+                }, pauseDuration);
+              } else if (
+                e.type === 'yellow_card' ||
+                e.type === 'red_card' ||
+                e.type === 'second_yellow' ||
+                e.type === 'injury' ||
+                e.type === 'sub' ||
+                e.type === 'save' ||
+                e.type === 'woodwork' ||
+                e.type === 'big_chance' ||
+                e.type === 'penalty'
+              ) {
+                hadMajorEvent = true;
               }
-              setCurrentScore(scoreRef.current);
+            });
 
-              isHighlightPausedRef.current = true;
-              setActiveHighlightEvent(e);
-              const pauseDuration = simSpeed === 4 ? 1800 : simSpeed === 2 ? 2600 : 3600;
-              setTimeout(() => {
-                setActiveHighlightEvent(null);
-                isHighlightPausedRef.current = false;
-              }, pauseDuration);
-            } else if (e.type === 'yellow_card' || e.type === 'red_card' || e.type === 'second_yellow' || e.type === 'injury' || e.type === 'sub') {
-              hadMajorEvent = true;
+            if (incident) {
+              triggerIncidentPause(incident, nextMin);
+              persistLiveSnapshotRef.current({ minute: nextMin }, true);
+              return;
             }
-          });
-
-          if (incident) {
-            triggerIncidentPause(incident, nextMin);
-            persistLiveSnapshotRef.current({ minute: nextMin }, true);
-            return;
           }
         }
-      }
 
-      // Halftime at 45' (inline non-blocking pause)
-      if (nextMin === 45 && matchPhase === 'first_half') {
-        minuteRef.current = 45;
-        setMinute(45);
-        setIsPlaying(false);
-        setMatchPhase('halftime');
-        matchPhaseRef.current = 'halftime';
-        persistLiveSnapshotRef.current({ matchPhase: 'halftime', minute: 45 }, true);
-        return;
-      }
+        // Halftime at 45' (inline non-blocking pause)
+        if (nextMin === 45 && activePhase === 'first_half') {
+          minuteRef.current = 45;
+          setMinute(45);
+          setIsPlaying(false);
+          setMatchPhase('halftime');
+          matchPhaseRef.current = 'halftime';
+          persistLiveSnapshotRef.current({ matchPhase: 'halftime', minute: 45 }, true);
+          return;
+        }
 
-      // Pause Point ①: Full time at 90'
-      if (nextMin === 90 && matchPhase === 'second_half') {
-        minuteRef.current = 90;
-        setMinute(90);
-        setIsPlaying(false);
-        const { requiresDecider, isTwoLeggedSecondLeg } = isMatchRequiringDecider(fixture);
-        let isTiedAt90 = false;
-        if (requiresDecider) {
-          if (isTwoLeggedSecondLeg && fixture.leg1Score) {
-            const aggHome = (fixture.leg1Score.awayScore ?? fixture.leg1Score.away ?? 0) + scoreRef.current[0];
-            const aggAway = (fixture.leg1Score.homeScore ?? fixture.leg1Score.home ?? 0) + scoreRef.current[1];
-            isTiedAt90 = (aggHome === aggAway);
+        // Pause Point ①: Full time at 90'
+        if (nextMin === 90 && activePhase === 'second_half') {
+          minuteRef.current = 90;
+          setMinute(90);
+          setIsPlaying(false);
+          const { requiresDecider, isTwoLeggedSecondLeg } = isMatchRequiringDecider(fixture);
+          let isTiedAt90 = false;
+          if (requiresDecider) {
+            if (isTwoLeggedSecondLeg && fixture.leg1Score) {
+              const aggHome = (fixture.leg1Score.awayScore ?? fixture.leg1Score.away ?? 0) + scoreRef.current[0];
+              const aggAway = (fixture.leg1Score.homeScore ?? fixture.leg1Score.home ?? 0) + scoreRef.current[1];
+              isTiedAt90 = (aggHome === aggAway);
+            } else {
+              isTiedAt90 = (scoreRef.current[0] === scoreRef.current[1]);
+            }
+          }
+
+          if (isTiedAt90) {
+            setMatchPhase('fulltime_pause');
+            matchPhaseRef.current = 'fulltime_pause';
+            setShowFulltimeModal(true);
+            persistLiveSnapshotRef.current({ matchPhase: 'fulltime_pause', minute: 90 }, true);
           } else {
-            isTiedAt90 = (scoreRef.current[0] === scoreRef.current[1]);
+            handleCompleteMatch(scoreRef.current, revealedEventsRef.current);
           }
+          return;
         }
 
-        if (isTiedAt90) {
-          setMatchPhase('fulltime_pause');
-          matchPhaseRef.current = 'fulltime_pause';
-          setShowFulltimeModal(true);
-          persistLiveSnapshotRef.current({ matchPhase: 'fulltime_pause', minute: 90 }, true);
-        } else {
-          handleCompleteMatch(scoreRef.current, revealedEventsRef.current);
+        // Pause Point ②: Extra time halftime at 105'
+        if (nextMin === 105 && activePhase === 'extra_first') {
+          minuteRef.current = 105;
+          setMinute(105);
+          setIsPlaying(false);
+          setMatchPhase('et_halftime');
+          matchPhaseRef.current = 'et_halftime';
+          setShowEtHalftimeModal(true);
+          persistLiveSnapshotRef.current({ matchPhase: 'et_halftime', minute: 105 }, true);
+          return;
         }
-        return;
-      }
 
-      // Pause Point ②: Extra time halftime at 105'
-      if (nextMin === 105 && matchPhase === 'extra_first') {
-        minuteRef.current = 105;
-        setMinute(105);
-        setIsPlaying(false);
-        setMatchPhase('et_halftime');
-        matchPhaseRef.current = 'et_halftime';
-        setShowEtHalftimeModal(true);
-        persistLiveSnapshotRef.current({ matchPhase: 'et_halftime', minute: 105 }, true);
-        return;
-      }
+        // Pause Point ③: Extra time full time at 120'
+        if (nextMin >= 120 && activePhase === 'extra_second') {
+          minuteRef.current = 120;
+          setMinute(120);
+          setIsPlaying(false);
+          const { requiresDecider, isTwoLeggedSecondLeg } = isMatchRequiringDecider(fixture);
+          let stillTiedAfterET = false;
+          if (requiresDecider) {
+            if (isTwoLeggedSecondLeg && fixture.leg1Score) {
+              const aggHome = (fixture.leg1Score.awayScore ?? fixture.leg1Score.away ?? 0) + scoreRef.current[0];
+              const aggAway = (fixture.leg1Score.homeScore ?? fixture.leg1Score.home ?? 0) + scoreRef.current[1];
+              stillTiedAfterET = (aggHome === aggAway);
+            } else {
+              stillTiedAfterET = (scoreRef.current[0] === scoreRef.current[1]);
+            }
+          }
 
-      // Pause Point ③: Extra time full time at 120'
-      if (nextMin >= 120 && matchPhase === 'extra_second') {
-        minuteRef.current = 120;
-        setMinute(120);
-        setIsPlaying(false);
-        const { requiresDecider, isTwoLeggedSecondLeg } = isMatchRequiringDecider(fixture);
-        let stillTiedAfterET = false;
-        if (requiresDecider) {
-          if (isTwoLeggedSecondLeg && fixture.leg1Score) {
-            const aggHome = (fixture.leg1Score.awayScore ?? fixture.leg1Score.away ?? 0) + scoreRef.current[0];
-            const aggAway = (fixture.leg1Score.homeScore ?? fixture.leg1Score.home ?? 0) + scoreRef.current[1];
-            stillTiedAfterET = (aggHome === aggAway);
+          if (stillTiedAfterET) {
+            setMatchPhase('et_fulltime');
+            matchPhaseRef.current = 'et_fulltime';
+            setShowEtFulltimeModal(true);
+            persistLiveSnapshotRef.current({ matchPhase: 'et_fulltime', minute: 120 }, true);
           } else {
-            stillTiedAfterET = (scoreRef.current[0] === scoreRef.current[1]);
+            handleCompleteMatch(scoreRef.current, revealedEventsRef.current);
           }
+          return;
         }
 
-        if (stillTiedAfterET) {
-          setMatchPhase('et_fulltime');
-          matchPhaseRef.current = 'et_fulltime';
-          setShowEtFulltimeModal(true);
-          persistLiveSnapshotRef.current({ matchPhase: 'et_fulltime', minute: 120 }, true);
-        } else {
-          handleCompleteMatch(scoreRef.current, revealedEventsRef.current);
+        // Persist strictly at key milestones or every 5 match minutes (never every 180ms tick)
+        if (hadMajorEvent || nextMin % 5 === 0) {
+          persistLiveSnapshotRef.current({ minute: nextMin }, hadMajorEvent);
         }
-        return;
+      } catch (err) {
+        console.error('Match tick error handled safely:', err);
+        setIsPlaying(false);
+        recordMatchDiagnostic({
+          level: 'error',
+          stage: 'tick',
+          fixtureId: fixture.id,
+          minute: minuteRef.current,
+          phase: matchPhaseRef.current,
+          message: 'Match simulation tick error',
+          error: err
+        });
+        setMatchRuntimeError(tx('試合進行中にエラーが発生したため一時停止しました。', 'Match simulation paused due to an error. Your progress is preserved.', 'La simulación se pausó por un error.'));
       }
-
-      // Synchronous micro-persistence on every tick + DB save on goals/cards/every 10 mins
-      persistLiveSnapshotRef.current({ minute: nextMin }, hadMajorEvent || nextMin % 10 === 0);
     }, intervalTime);
 
     return () => clearInterval(interval);
-  }, [isPlaying, simSpeed, matchPhase, homeClub?.id, awayClub?.id]);
+  }, [isPlaying, simSpeed, matchViewMode, matchPhase, homeClub?.id, awayClub?.id]);
 
   // Auto scroll commentary
   useEffect(() => {
@@ -1179,40 +1384,180 @@ export const MatchSimulationView: React.FC<Props> = ({
   };
 
   const handleStartKickoff = () => {
-    // 1. Match date check (Requirement 12)
-    if (fixture.date > state.currentDate) {
-      setDateAlert(
-        tx(
-          `この試合はまだ開始できません。(試合予定日: ${fixture.date} / 現在ゲーム日: ${state.currentDate})`,
-          `This match cannot start yet. (Scheduled: ${fixture.date} / Current Date: ${state.currentDate})`,
-          `Este partido aún no puede comenzar. (Fecha programada: ${fixture.date} / Fecha actual: ${state.currentDate})`
-        )
+    try {
+      if (!homeClub || !awayClub) {
+        setMatchRuntimeError(tx('対戦クラブのデータが見つかりませんでした。', 'Match club data could not be loaded.', 'No se encontraron los datos de los clubes.'));
+        return;
+      }
+      // 1. Match date check (Requirement 12)
+      if (fixture.date > state.currentDate) {
+        setDateAlert(
+          tx(
+            `この試合はまだ開始できません。(試合予定日: ${fixture.date} / 現在ゲーム日: ${state.currentDate})`,
+            `This match cannot start yet. (Scheduled: ${fixture.date} / Current Date: ${state.currentDate})`,
+            `Este partido aún no puede comenzar. (Fecha programada: ${fixture.date} / Fecha actual: ${state.currentDate})`
+          )
+        );
+        return;
+      }
+      setDateAlert(null);
+
+      // 2. FINAL_MATCH_ELIGIBILITY_CHECK (Requirement 1, 9, 10)
+      const check = finalMatchEligibilityCheck(
+        tactics.lineup.starters.map(s => s.playerId),
+        tactics.lineup.bench,
+        effectiveUserClubId,
+        simPlayers,
+        state.currentDate,
+        fixture.competition,
+        eligibilityOptions
       );
-      return;
+
+      if (!check.isEligible) {
+        setEligibilityResult(check);
+        return;
+      }
+
+      // Ensure simulation pool exists before kickoff
+      if (!simulatedResultRef.current) {
+        const result = simulateFullMatch(fixture, homeClub, awayClub, homeLiveTacticsRef.current, awayLiveTacticsRef.current, simPlayers, undefined, {
+          skipAutoSubsForClubId: getSkipAutoSubsClubId(),
+          initialHomeStarterIds: initialHomeStarterIdsRef.current,
+          initialAwayStarterIds: initialAwayStarterIdsRef.current,
+          fatigueRateMultiplier,
+          returnDeltaPlayersOnly: true
+        });
+        simulatedResultRef.current = result;
+        setSimulatedResult(result);
+      }
+
+      setEligibilityResult(null);
+      setMatchRuntimeError(null);
+      setMatchPhase('first_half');
+      matchPhaseRef.current = 'first_half';
+      setIsPlaying(true);
+      recordMatchDiagnostic({
+        level: 'info',
+        stage: 'kickoff',
+        fixtureId: fixture.id,
+        minute: 0,
+        phase: 'first_half',
+        playerCount: Object.keys(simPlayers).length,
+        message: 'Kickoff started'
+      });
+      persistLiveSnapshotRef.current({ matchPhase: 'first_half', minute: 0 }, true);
+    } catch (err) {
+      console.error('handleStartKickoff error:', err);
+      recordMatchDiagnostic({
+        level: 'error',
+        stage: 'kickoff',
+        fixtureId: fixture.id,
+        message: 'handleStartKickoff failed',
+        error: err
+      });
+      setMatchRuntimeError(tx('キックオフ開始処理でエラーが発生しました。', 'An error occurred at kickoff.', 'Error al iniciar el partido.'));
     }
-    setDateAlert(null);
+  };
 
-    // 2. FINAL_MATCH_ELIGIBILITY_CHECK (Requirement 1, 9, 10)
-    const check = finalMatchEligibilityCheck(
-      tactics.lineup.starters.map(s => s.playerId),
-      tactics.lineup.bench,
-      effectiveUserClubId,
-      simPlayers,
-      state.currentDate,
-      fixture.competition,
-      eligibilityOptions
-    );
+  // Mode C: Instant Result — runs full simulation engine and jumps straight to final result (or ET prompt if tied in knockout)
+  const handleInstantResultMatch = () => {
+    try {
+      if (!homeClub || !awayClub) return;
+      if (fixture.date > state.currentDate) {
+        setDateAlert(
+          tx(
+            `この試合はまだ開始できません。(試合予定日: ${fixture.date} / 現在ゲーム日: ${state.currentDate})`,
+            `This match cannot start yet. (Scheduled: ${fixture.date} / Current Date: ${state.currentDate})`,
+            `Este partido aún no puede comenzar. (Fecha programada: ${fixture.date} / Fecha actual: ${state.currentDate})`
+          )
+        );
+        return;
+      }
+      const check = finalMatchEligibilityCheck(
+        tactics.lineup.starters.map(s => s.playerId),
+        tactics.lineup.bench,
+        effectiveUserClubId,
+        simPlayers,
+        state.currentDate,
+        fixture.competition,
+        eligibilityOptions
+      );
+      if (!check.isEligible) {
+        setEligibilityResult(check);
+        return;
+      }
+      setEligibilityResult(null);
+      setDateAlert(null);
+      setMatchRuntimeError(null);
 
-    if (!check.isEligible) {
-      setEligibilityResult(check);
-      return;
+      const fullRes =
+        simulatedResultRef.current ||
+        simulateFullMatch(
+          fixture,
+          homeClub,
+          awayClub,
+          homeLiveTacticsRef.current,
+          awayLiveTacticsRef.current,
+          simPlayers,
+          undefined,
+          {
+            skipAutoSubsForClubId: getSkipAutoSubsClubId(),
+            initialHomeStarterIds: initialHomeStarterIdsRef.current,
+            initialAwayStarterIds: initialAwayStarterIdsRef.current,
+            fatigueRateMultiplier,
+            returnDeltaPlayersOnly: false
+          }
+        );
+      simulatedResultRef.current = fullRes;
+      setSimulatedResult(fullRes);
+
+      const isNonPkMatchEvent = (e: MatchEvent) =>
+        !(e.type === 'penalty' && e.description && e.description.includes('PK戦決着'));
+      const events90 = (fullRes.fixture.events || []).filter(
+        (e: MatchEvent) => e.minute <= 90 && isNonPkMatchEvent(e)
+      );
+      applyEventsToLiveTactics(events90);
+      let hScore = 0;
+      let aScore = 0;
+      events90.forEach((e: MatchEvent) => {
+        if (isRegularGoal(e)) {
+          if (e.clubId === homeClub.id) hScore++;
+          else aScore++;
+        }
+      });
+
+      scoreRef.current = [hScore, aScore];
+      revealedEventsRef.current = events90;
+      setCurrentScore([hScore, aScore]);
+      setRevealedEvents(events90);
+      minuteRef.current = 90;
+      setMinute(90);
+      setIsPlaying(false);
+
+      const { requiresDecider, isTwoLeggedSecondLeg } = isMatchRequiringDecider(fixture);
+      let isTiedAt90 = false;
+      if (requiresDecider) {
+        if (isTwoLeggedSecondLeg && fixture.leg1Score) {
+          const aggHome = (fixture.leg1Score.awayScore ?? fixture.leg1Score.away ?? 0) + hScore;
+          const aggAway = (fixture.leg1Score.homeScore ?? fixture.leg1Score.home ?? 0) + aScore;
+          isTiedAt90 = aggHome === aggAway;
+        } else {
+          isTiedAt90 = hScore === aScore;
+        }
+      }
+
+      if (isTiedAt90) {
+        setMatchPhase('fulltime_pause');
+        matchPhaseRef.current = 'fulltime_pause';
+        setShowFulltimeModal(true);
+        persistLiveSnapshotRef.current({ matchPhase: 'fulltime_pause', minute: 90 }, true);
+      } else {
+        handleCompleteMatch([hScore, aScore], events90);
+      }
+    } catch (err) {
+      console.error('handleInstantResultMatch failed:', err);
+      setMatchRuntimeError(tx('試合結果処理中にエラーが発生しました。', 'Failed to compute instant match result.'));
     }
-
-    setEligibilityResult(null);
-    setMatchPhase('first_half');
-    matchPhaseRef.current = 'first_half';
-    setIsPlaying(true);
-    persistLiveSnapshotRef.current({ matchPhase: 'first_half', minute: 0 }, true);
   };
 
   const handleResumeSecondHalf = (resumeSkipIfActive: boolean = true) => {
@@ -1274,101 +1619,123 @@ export const MatchSimulationView: React.FC<Props> = ({
   };
 
   const handleInstantPkShootout = () => {
-    let pHome = 0;
-    let pAway = 0;
-    const hKicks: boolean[] = [];
-    const aKicks: boolean[] = [];
-    const homeKickersPool = homeLiveTacticsRef.current.lineup.starters
-      .map(s => simPlayers[s.playerId])
-      .filter(p => p && p.position !== 'GK');
-    const awayKickersPool = awayLiveTacticsRef.current.lineup.starters
-      .map(s => simPlayers[s.playerId])
-      .filter(p => p && p.position !== 'GK');
-    const kickers: Array<{ clubId: string; playerId: string; playerName: string; scored: boolean }> = [];
+    if (!homeClub || !awayClub) return;
+    try {
+      let pHome = 0;
+      let pAway = 0;
+      const hKicks: boolean[] = [];
+      const aKicks: boolean[] = [];
+      const homeKickersPool = homeLiveTacticsRef.current.lineup.starters
+        .map(s => simPlayers[s.playerId])
+        .filter(p => p && p.position !== 'GK');
+      const awayKickersPool = awayLiveTacticsRef.current.lineup.starters
+        .map(s => simPlayers[s.playerId])
+        .filter(p => p && p.position !== 'GK');
+      const kickers: Array<{ clubId: string; playerId: string; playerName: string; scored: boolean }> = [];
 
-    const recordKick = (isHome: boolean, idx: number, scored: boolean) => {
-      const pool = isHome ? homeKickersPool : awayKickersPool;
-      const fallbackNames = isHome ? pkState.homeKickers : pkState.awayKickers;
-      const p = pool[idx % Math.max(1, pool.length)];
-      kickers.push({
-        clubId: isHome ? homeClub.id : awayClub.id,
-        playerId: p?.id || `${isHome ? 'h' : 'a'}_pk_${idx}`,
-        playerName: p?.name || fallbackNames[idx] || tx(`キッカー ${idx + 1}`, `Taker ${idx + 1}`, `Lanzador ${idx + 1}`),
-        scored
+      const recordKick = (isHome: boolean, idx: number, scored: boolean) => {
+        const pool = isHome ? homeKickersPool : awayKickersPool;
+        const fallbackNames = isHome ? pkState.homeKickers : pkState.awayKickers;
+        const p = pool[idx % Math.max(1, pool.length)];
+        kickers.push({
+          clubId: isHome ? homeClub.id : awayClub.id,
+          playerId: p?.id || `${isHome ? 'h' : 'a'}_pk_${idx}`,
+          playerName: p?.name || fallbackNames[idx] || tx(`キッカー ${idx + 1}`, `Taker ${idx + 1}`, `Lanzador ${idx + 1}`),
+          scored
+        });
+      };
+
+      for (let k = 0; k < 5; k++) {
+        const hSucc = Math.random() < 0.76;
+        if (hSucc) pHome++;
+        hKicks.push(hSucc);
+        recordKick(true, k, hSucc);
+
+        const remainingH = 4 - k;
+        const remainingA = 5 - k;
+        if (pAway > pHome + remainingH || pHome > pAway + remainingA) {
+          break;
+        }
+
+        const aSucc = Math.random() < 0.76;
+        if (aSucc) pAway++;
+        aKicks.push(aSucc);
+        recordKick(false, k, aSucc);
+
+        if (pHome > pAway + (4 - k) || pAway > pHome + (4 - k)) {
+          break;
+        }
+      }
+      let sdRound = 5;
+      while (pHome === pAway) {
+        const hSucc = Math.random() < 0.70;
+        const aSucc = sdRound > 20 && hSucc ? false : Math.random() < 0.70;
+        if (hSucc) pHome++;
+        if (aSucc) pAway++;
+        hKicks.push(hSucc);
+        aKicks.push(aSucc);
+        recordKick(true, sdRound, hSucc);
+        recordKick(false, sdRound, aSucc);
+        sdRound++;
+        if (pHome !== pAway) break;
+      }
+
+      const pkWinnerClubId = pHome > pAway ? homeClub.id : awayClub.id;
+      const pkWinnerClub = pHome > pAway ? homeClub : awayClub;
+      const pkSummaryEvent: MatchEvent = {
+        minute: 120,
+        type: 'penalty',
+        clubId: pkWinnerClubId,
+        playerId: '',
+        playerName: pkWinnerClub.name,
+        description: `【PK戦決着】PK戦 (${pHome} - ${pAway}) により${pkWinnerClub.name}の勝利が決定！`
+      };
+      const finalEventsWithPk = [...revealedEventsRef.current, pkSummaryEvent];
+
+      setPkState({
+        homeKicks: hKicks,
+        awayKicks: aKicks,
+        homeKickers: pkState.homeKickers,
+        awayKickers: pkState.awayKickers,
+        stepIndex: hKicks.length * 2,
+        homeScore: pHome,
+        awayScore: pAway,
+        isFinished: true
       });
-    };
-
-    for (let k = 0; k < 5; k++) {
-      const hSucc = Math.random() < 0.76;
-      if (hSucc) pHome++;
-      hKicks.push(hSucc);
-      recordKick(true, k, hSucc);
-
-      const remainingH = 4 - k;
-      const remainingA = 5 - k;
-      if (pAway > pHome + remainingH || pHome > pAway + remainingA) {
-        break;
-      }
-
-      const aSucc = Math.random() < 0.76;
-      if (aSucc) pAway++;
-      aKicks.push(aSucc);
-      recordKick(false, k, aSucc);
-
-      if (pHome > pAway + (4 - k) || pAway > pHome + (4 - k)) {
-        break;
-      }
+      handleCompleteMatch(scoreRef.current, finalEventsWithPk, {
+        homeScore: pHome,
+        awayScore: pAway,
+        winnerClubId: pkWinnerClubId,
+        kickers
+      });
+    } catch (err) {
+      console.error('handleInstantPkShootout failed:', err);
+      recordMatchDiagnostic({
+        level: 'error',
+        stage: 'complete',
+        fixtureId: fixture.id,
+        minute: 120,
+        phase: 'penalty_shootout',
+        message: 'handleInstantPkShootout failed',
+        error: err
+      });
+      setMatchRuntimeError(tx('PK戦の処理中にエラーが発生しました。', 'An error occurred during the penalty shootout.', 'Error en la tanda de penaltis.'));
     }
-    let sdRound = 5;
-    while (pHome === pAway) {
-      const hSucc = Math.random() < 0.70;
-      const aSucc = sdRound > 20 && hSucc ? false : Math.random() < 0.70;
-      if (hSucc) pHome++;
-      if (aSucc) pAway++;
-      hKicks.push(hSucc);
-      aKicks.push(aSucc);
-      recordKick(true, sdRound, hSucc);
-      recordKick(false, sdRound, aSucc);
-      sdRound++;
-      if (pHome !== pAway) break;
-    }
-
-    const pkWinnerClubId = pHome > pAway ? homeClub.id : awayClub.id;
-    const pkWinnerClub = pHome > pAway ? homeClub : awayClub;
-    const pkSummaryEvent: MatchEvent = {
-      minute: 120,
-      type: 'penalty',
-      clubId: pkWinnerClubId,
-      playerId: '',
-      playerName: pkWinnerClub.name,
-      description: `【PK戦決着】PK戦 (${pHome} - ${pAway}) により${pkWinnerClub.name}の勝利が決定！`
-    };
-    const finalEventsWithPk = [...revealedEventsRef.current, pkSummaryEvent];
-
-    setPkState({
-      homeKicks: hKicks,
-      awayKicks: aKicks,
-      homeKickers: pkState.homeKickers,
-      awayKickers: pkState.awayKickers,
-      stepIndex: hKicks.length * 2,
-      homeScore: pHome,
-      awayScore: pAway,
-      isFinished: true
-    });
-    handleCompleteMatch(scoreRef.current, finalEventsWithPk, {
-      homeScore: pHome,
-      awayScore: pAway,
-      winnerClubId: pkWinnerClubId,
-      kickers
-    });
   };
 
   // Skip simulation to end of current phase (respects instantSkipStopAtHalftime & auto-sub setting)
   const handleInstantSkip = (skipOpts?: { overrideMinute?: number; resumeFromHalftime?: boolean }) => {
     if (!homeClub || !awayClub) return;
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = null;
+    }
+    setActiveHighlightEvent(null);
+    isHighlightPausedRef.current = false;
+    try {
     const effectiveMin = skipOpts?.overrideMinute ?? minute;
 
-    if (matchPhase === 'pre' && !skipOpts?.resumeFromHalftime) {
+    if (matchPhaseRef.current === 'pre' && !skipOpts?.resumeFromHalftime) {
       if (fixture.date > state.currentDate) {
         setDateAlert(
           tx(
@@ -1395,6 +1762,7 @@ export const MatchSimulationView: React.FC<Props> = ({
       setEligibilityResult(null);
       setDateAlert(null);
       setMatchPhase('first_half');
+      matchPhaseRef.current = 'first_half';
     }
 
     const stopAtHalftime = state.settings?.match?.instantSkipStopAtHalftime ?? true;
@@ -1619,150 +1987,190 @@ export const MatchSimulationView: React.FC<Props> = ({
         handleCompleteMatch([hScore, aScore], events120);
       }
     }
+    } catch (err) {
+      console.error('handleInstantSkip error:', err);
+      recordMatchDiagnostic({
+        level: 'error',
+        stage: 'resim',
+        fixtureId: fixture.id,
+        minute: minuteRef.current,
+        phase: matchPhaseRef.current,
+        message: 'handleInstantSkip failed',
+        error: err
+      });
+      setIsPlaying(false);
+      setMatchRuntimeError(tx('試合スキップ処理中にエラーが発生しました。進行状況は保持されています。', 'An error occurred during match skip. Progress is preserved.', 'Error al saltar el partido.'));
+    }
   };
 
   // Perform substitution
   const handleExecuteSub = () => {
     if (!subPlayerOffId || !subPlayerOnId || subCount >= 5) return;
     if (subbedOutPlayerIdsRef.current.includes(subPlayerOnId)) return; // Strictly forbid re-entry of subbed off player
+    try {
+      const offPlayer = simPlayers[subPlayerOffId] || state.players[subPlayerOffId];
+      const onPlayer = simPlayers[subPlayerOnId] || state.players[subPlayerOnId];
+      const subEvent: MatchEvent = {
+        minute,
+        type: 'sub',
+        clubId: effectiveUserClubId,
+        playerId: offPlayer?.id || subPlayerOffId,
+        playerName: offPlayer?.name || '',
+        subOutPlayerId: offPlayer?.id || subPlayerOffId,
+        subOutPlayerName: offPlayer?.name || '',
+        subInPlayerId: onPlayer?.id || subPlayerOnId,
+        subInPlayerName: onPlayer?.name || '',
+        description: `🔄 選手交代: OUT: ${offPlayer?.name || ''} (${offPlayer?.position || ''}) ➔ IN: ${onPlayer?.name || ''} (${onPlayer?.position || ''})`
+      };
 
-    const offPlayer = simPlayers[subPlayerOffId];
-    const onPlayer = simPlayers[subPlayerOnId];
-    const subEvent: MatchEvent = {
-      minute,
-      type: 'sub',
-      clubId: effectiveUserClubId,
-      playerId: offPlayer?.id || subPlayerOffId,
-      playerName: offPlayer?.name || '',
-      subOutPlayerId: offPlayer?.id || subPlayerOffId,
-      subOutPlayerName: offPlayer?.name || '',
-      subInPlayerId: onPlayer?.id || subPlayerOnId,
-      subInPlayerName: onPlayer?.name || '',
-      description: `🔄 選手交代: OUT: ${offPlayer?.name} (${offPlayer?.position}) ➔ IN: ${onPlayer?.name} (${onPlayer?.position})`
-    };
+      const nextRevealed = [...revealedEventsRef.current, subEvent];
+      revealedEventsRef.current = nextRevealed;
+      setRevealedEvents(nextRevealed);
+      const nextSubCount = subCount + 1;
+      setSubCount(nextSubCount);
 
-    const nextRevealed = [...revealedEventsRef.current, subEvent];
-    revealedEventsRef.current = nextRevealed;
-    setRevealedEvents(nextRevealed);
-    const nextSubCount = subCount + 1;
-    setSubCount(nextSubCount);
+      const nextSubbedOut = [...subbedOutPlayerIdsRef.current, subPlayerOffId];
+      subbedOutPlayerIdsRef.current = nextSubbedOut;
+      setSubbedOutPlayerIds(nextSubbedOut);
 
-    const nextSubbedOut = [...subbedOutPlayerIdsRef.current, subPlayerOffId];
-    subbedOutPlayerIdsRef.current = nextSubbedOut;
-    setSubbedOutPlayerIds(nextSubbedOut);
+      const nextUserTactics = applySubstitutionToTactics(tactics, subPlayerOffId, subPlayerOnId);
+      syncUserAndLiveTactics(nextUserTactics, false);
+      triggerRemainingResim(minute, nextRevealed, scoreRef.current);
 
-    const nextUserTactics = applySubstitutionToTactics(tactics, subPlayerOffId, subPlayerOnId);
-    syncUserAndLiveTactics(nextUserTactics, false);
-    triggerRemainingResim(minute, nextRevealed, scoreRef.current);
-
-    setSubPlayerOffId(null);
-    setSubPlayerOnId(null);
-    persistLiveSnapshotRef.current({ subCount: nextSubCount }, true);
+      setSubPlayerOffId(null);
+      setSubPlayerOnId(null);
+      persistLiveSnapshotRef.current({ subCount: nextSubCount }, true);
+    } catch (err) {
+      console.error('handleExecuteSub failed:', err);
+      recordMatchDiagnostic({
+        level: 'error',
+        stage: 'resim',
+        fixtureId: fixture.id,
+        minute: minuteRef.current,
+        message: 'handleExecuteSub failed',
+        error: err
+      });
+      setMatchRuntimeError(tx('選手交代処理でエラーが発生しました。', 'An error occurred executing substitution.', 'Error al realizar el cambio.'));
+    }
   };
 
   // Confirm Incident (Injury or Red Card) and resume (Requirement 1: 負傷・レッドカード共通の停止と再開)
   const handleConfirmIncident = (resumeMatch = true) => {
     if (!activeIncidentNotice) return;
-    const inc = activeIncidentNotice;
-    let needsRemainingResim = false;
-    let nextRevealed = revealedEventsRef.current;
+    try {
+      const inc = activeIncidentNotice;
+      let needsRemainingResim = false;
+      let nextRevealed = revealedEventsRef.current;
 
-    if (inc.type === 'injury') {
-      const injuredPlayer = inc.player as Player;
-      const injuryType = inc.injuryDetails?.type || '足首捻挫';
-      const recoveryDays = inc.injuryDetails?.recoveryDays || 14;
-      const returnDate = inc.injuryDetails?.returnDate || '未定';
+      if (inc.type === 'injury') {
+        const injuredPlayer = inc.player as Player;
+        const injuryType = inc.injuryDetails?.type || '足首捻挫';
+        const recoveryDays = inc.injuryDetails?.recoveryDays || 14;
+        const returnDate = inc.injuryDetails?.returnDate || '未定';
 
-      if (inc.isUserClub) {
-        needsRemainingResim = true;
-        if (!subbedOutPlayerIdsRef.current.includes(injuredPlayer.id)) {
-          const nextOut = [...subbedOutPlayerIdsRef.current, injuredPlayer.id];
-          subbedOutPlayerIdsRef.current = nextOut;
-          setSubbedOutPlayerIds(nextOut);
+        if (inc.isUserClub) {
+          needsRemainingResim = true;
+          if (!subbedOutPlayerIdsRef.current.includes(injuredPlayer.id)) {
+            const nextOut = [...subbedOutPlayerIdsRef.current, injuredPlayer.id];
+            subbedOutPlayerIdsRef.current = nextOut;
+            setSubbedOutPlayerIds(nextOut);
+          }
+
+          if (injurySubChoiceId && subCount < 5) {
+            const subInPlayer = simPlayers[injurySubChoiceId] || state.players[injurySubChoiceId];
+            const subEvent: MatchEvent = {
+              minute: inc.minute,
+              type: 'sub',
+              clubId: effectiveUserClubId,
+              playerId: injuredPlayer.id,
+              playerName: injuredPlayer.name,
+              subOutPlayerId: injuredPlayer.id,
+              subOutPlayerName: injuredPlayer.name,
+              subInPlayerId: subInPlayer?.id || injurySubChoiceId,
+              subInPlayerName: subInPlayer?.name,
+              description: `🔄 負傷交代 (${inc.minute}分): OUT: ${injuredPlayer.name} (負傷退場・全治${recoveryDays}日) ➔ IN: ${subInPlayer?.name || ''} (${subInPlayer?.position || ''})`
+            };
+
+            nextRevealed = [...revealedEventsRef.current, subEvent];
+            revealedEventsRef.current = nextRevealed;
+            setRevealedEvents(nextRevealed);
+            setSubCount(c => c + 1);
+
+            const nextUserTactics = applySubstitutionToTactics(tactics, injuredPlayer.id, injurySubChoiceId);
+            syncUserAndLiveTactics(nextUserTactics, false);
+          } else {
+            const tenManEvent: MatchEvent = {
+              minute: inc.minute,
+              type: 'sub',
+              clubId: effectiveUserClubId,
+              playerId: injuredPlayer.id,
+              playerName: injuredPlayer.name,
+              subOutPlayerId: injuredPlayer.id,
+              subOutPlayerName: injuredPlayer.name,
+              description: `🚑 負傷退場 (${inc.minute}分): ${injuredPlayer.name}が負傷によりピッチを去りました（交代枠なし・10名で試合続行）`
+            };
+            nextRevealed = [...revealedEventsRef.current, tenManEvent];
+            revealedEventsRef.current = nextRevealed;
+            setRevealedEvents(nextRevealed);
+
+            const nextUserTactics = removePlayerFromTacticsPitch(tactics, injuredPlayer.id);
+            syncUserAndLiveTactics(nextUserTactics, false);
+          }
         }
 
-        if (injurySubChoiceId && subCount < 5) {
-          const subInPlayer = simPlayers[injurySubChoiceId];
-          const subEvent: MatchEvent = {
-            minute: inc.minute,
-            type: 'sub',
-            clubId: effectiveUserClubId,
-            playerId: injuredPlayer.id,
-            playerName: injuredPlayer.name,
-            subOutPlayerId: injuredPlayer.id,
-            subOutPlayerName: injuredPlayer.name,
-            subInPlayerId: subInPlayer?.id || injurySubChoiceId,
-            subInPlayerName: subInPlayer?.name,
-            description: `🔄 負傷交代 (${inc.minute}分): OUT: ${injuredPlayer.name} (負傷退場・全治${recoveryDays}日) ➔ IN: ${subInPlayer?.name} (${subInPlayer?.position})`
+        const activeSim = simulatedResultRef.current || simulatedResult;
+        if (activeSim?.updatedPlayers?.[injuredPlayer.id]) {
+          activeSim.updatedPlayers[injuredPlayer.id].injury = {
+            isInjured: true,
+            type: injuryType,
+            recoveryDays,
+            returnDate
           };
-
-          nextRevealed = [...revealedEventsRef.current, subEvent];
-          revealedEventsRef.current = nextRevealed;
-          setRevealedEvents(nextRevealed);
-          setSubCount(c => c + 1);
-
-          const nextUserTactics = applySubstitutionToTactics(tactics, injuredPlayer.id, injurySubChoiceId);
-          syncUserAndLiveTactics(nextUserTactics, false);
-        } else {
-          const tenManEvent: MatchEvent = {
-            minute: inc.minute,
-            type: 'sub',
-            clubId: effectiveUserClubId,
-            playerId: injuredPlayer.id,
-            playerName: injuredPlayer.name,
-            subOutPlayerId: injuredPlayer.id,
-            subOutPlayerName: injuredPlayer.name,
-            description: `🚑 負傷退場 (${inc.minute}分): ${injuredPlayer.name}が負傷によりピッチを去りました（交代枠なし・10名で試合続行）`
-          };
-          nextRevealed = [...revealedEventsRef.current, tenManEvent];
-          revealedEventsRef.current = nextRevealed;
-          setRevealedEvents(nextRevealed);
-
-          const nextUserTactics = removePlayerFromTacticsPitch(tactics, injuredPlayer.id);
+          activeSim.updatedPlayers[injuredPlayer.id].injuryStatus = 'INJURED';
+          activeSim.updatedPlayers[injuredPlayer.id].injuryReturnDate = returnDate;
+          activeSim.updatedPlayers[injuredPlayer.id].squadStatus = 'OUT_OF_SQUAD';
+        }
+      } else if (inc.type === 'red_card' || inc.type === 'second_yellow') {
+        if (inc.isUserClub) {
+          needsRemainingResim = true;
+          if (!subbedOutPlayerIdsRef.current.includes(inc.player.id)) {
+            const nextOut = [...subbedOutPlayerIdsRef.current, inc.player.id];
+            subbedOutPlayerIdsRef.current = nextOut;
+            setSubbedOutPlayerIds(nextOut);
+          }
+          const nextUserTactics = removePlayerFromTacticsPitch(tactics, inc.player.id);
           syncUserAndLiveTactics(nextUserTactics, false);
         }
       }
 
-      const activeSim = simulatedResultRef.current || simulatedResult;
-      if (activeSim?.updatedPlayers?.[injuredPlayer.id]) {
-        activeSim.updatedPlayers[injuredPlayer.id].injury = {
-          isInjured: true,
-          type: injuryType,
-          recoveryDays,
-          returnDate
-        };
-        activeSim.updatedPlayers[injuredPlayer.id].injuryStatus = 'INJURED';
-        activeSim.updatedPlayers[injuredPlayer.id].injuryReturnDate = returnDate;
-        activeSim.updatedPlayers[injuredPlayer.id].squadStatus = 'OUT_OF_SQUAD';
+      if (needsRemainingResim) {
+        triggerRemainingResim(inc.minute, nextRevealed, scoreRef.current);
       }
-    } else if (inc.type === 'red_card' || inc.type === 'second_yellow') {
-      if (inc.isUserClub) {
-        needsRemainingResim = true;
-        if (!subbedOutPlayerIdsRef.current.includes(inc.player.id)) {
-          const nextOut = [...subbedOutPlayerIdsRef.current, inc.player.id];
-          subbedOutPlayerIdsRef.current = nextOut;
-          setSubbedOutPlayerIds(nextOut);
-        }
-        const nextUserTactics = removePlayerFromTacticsPitch(tactics, inc.player.id);
-        syncUserAndLiveTactics(nextUserTactics, false);
+
+      setActiveIncidentNotice(null);
+      setInjurySubChoiceId(null);
+      persistLiveSnapshotRef.current(undefined, true);
+      if (resumeMatch) {
+        setIsPlaying(true);
       }
-    }
-
-    if (needsRemainingResim) {
-      triggerRemainingResim(inc.minute, nextRevealed, scoreRef.current);
-    }
-
-    setActiveIncidentNotice(null);
-    setInjurySubChoiceId(null);
-    persistLiveSnapshotRef.current(undefined, true);
-    if (resumeMatch) {
-      setIsPlaying(true);
+    } catch (err) {
+      console.error('handleConfirmIncident failed:', err);
+      recordMatchDiagnostic({
+        level: 'error',
+        stage: 'resim',
+        fixtureId: fixture.id,
+        minute: minuteRef.current,
+        message: 'handleConfirmIncident failed',
+        error: err
+      });
+      setActiveIncidentNotice(null);
+      setIsPlaying(false);
     }
   };
 
   // Extract all goals scored so far for header display
-  const homeGoals = revealedEvents.filter(e => isRegularGoal(e) && e.clubId === homeClub.id);
-  const awayGoals = revealedEvents.filter(e => isRegularGoal(e) && e.clubId === awayClub.id);
+  const homeGoals = revealedEvents.filter(e => isRegularGoal(e) && e.clubId === homeClub?.id);
+  const awayGoals = revealedEvents.filter(e => isRegularGoal(e) && e.clubId === awayClub?.id);
 
   const displayPlayers = useMemo(() => {
     if (matchPhase === 'finished' && completedUpdatedPlayersRef.current) {
@@ -1823,7 +2231,7 @@ export const MatchSimulationView: React.FC<Props> = ({
       const baseP = simPlayers[pid];
       if (!baseP) return;
       const inHome = homeActive.has(pid) || initialHomeStarterIdsRef.current.includes(pid) ||
-        revealedEvents.some(e => e.clubId === homeClub.id && (e.playerId === pid || e.subInPlayerId === pid));
+        revealedEvents.some(e => e.clubId === homeClub?.id && (e.playerId === pid || e.subInPlayerId === pid));
       const teamCid = inHome ? homeClub.id : awayClub.id;
       ratingPlayersMap[pid] = baseP.clubId === teamCid ? baseP : { ...baseP, clubId: teamCid };
 
@@ -1853,8 +2261,55 @@ export const MatchSimulationView: React.FC<Props> = ({
     });
   }, [matchPhase, minute, currentScore, revealedEvents, homeClub, awayClub, homeTactics, awayTactics, simPlayers]);
 
+  if (!homeClub || !awayClub) {
+    return (
+      <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 text-slate-100">
+        <div className="max-w-md w-full bg-slate-900 border border-rose-500/40 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+          <AlertTriangle className="w-10 h-10 text-rose-400 mx-auto" />
+          <h3 className="text-base font-bold text-white">
+            {tx('試合データの読み込みに問題が発生しました', 'Match data unavailable', 'Datos de partido no disponibles')}
+          </h3>
+          <p className="text-xs text-slate-400">
+            {tx('クラブ情報が見つからないため試合画面を開けません。セーブデータは安全に保持されています。', 'Club entities for this fixture could not be resolved. Your career save is safe.', 'No se pudieron cargar los clubes del partido.')}
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer"
+          >
+            {tx('ホームへ戻る', 'Return Home', 'Volver al inicio')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/90 backdrop-blur-md flex flex-col text-slate-100">
+      {matchRuntimeError && (
+        <div className="bg-rose-950/90 border-b border-rose-500/40 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-rose-200 z-50">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{matchRuntimeError}</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMatchRuntimeError(null)}
+              className="px-2.5 py-1 rounded-lg bg-rose-900 hover:bg-rose-800 text-white font-bold cursor-pointer"
+            >
+              {tx('閉じる', 'Dismiss', 'Cerrar')}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
+            >
+              {tx('ホームへ', 'Exit', 'Salir')}
+            </button>
+          </div>
+        </div>
+      )}
       
       {/* MATCH HEADER SCOREBOARD */}
       <div className="sticky top-0 z-40 bg-slate-900/95 border-b border-slate-800 shadow-2xl backdrop-blur-md px-4 py-3">
@@ -2203,6 +2658,102 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
               </div>
             )}
+
+            {/* Pre-Match Active Promise Reminder Banner with 1-Click Starter Swap */}
+            {!isNationalMatch && (() => {
+              const activePromises = getActivePromisesForClub(state, effectiveUserClubId);
+              if (activePromises.length === 0) return null;
+              const starterSet = new Set(tactics.lineup.starters.map(s => s.playerId));
+              const actionablePromises = activePromises.filter(prom => {
+                const p = simPlayers[prom.playerId];
+                return p && p.clubId === effectiveUserClubId && p.injuryStatus !== 'INJURED' && !p.injury?.isInjured;
+              });
+              if (actionablePromises.length === 0) return null;
+
+              const handleQuickStartPromisedPlayer = (promisedPlayerId: string) => {
+                const promisedP = simPlayers[promisedPlayerId];
+                if (!promisedP || starterSet.has(promisedPlayerId)) return;
+                const isGk = promisedP.position === 'GK';
+                const candidateStarters = tactics.lineup.starters
+                  .map(s => ({ slot: s, player: simPlayers[s.playerId] }))
+                  .filter(item => item.player && (isGk ? item.slot.position === 'GK' || item.player.position === 'GK' : item.slot.position !== 'GK'));
+                candidateStarters.sort((a, b) => {
+                  const aScore = (a.player?.ovr ?? 70) + (actionablePromises.some(pr => pr.playerId === a.player?.id) ? 50 : 0);
+                  const bScore = (b.player?.ovr ?? 70) + (actionablePromises.some(pr => pr.playerId === b.player?.id) ? 50 : 0);
+                  return aScore - bScore;
+                });
+                const swapOut = candidateStarters[0]?.player;
+                if (!swapOut) return;
+                const rep = executePlayerReplacement(
+                  tactics,
+                  simPlayers,
+                  effectiveUserClubId,
+                  swapOut.id,
+                  promisedPlayerId,
+                  fixture.competition
+                );
+                if (rep.success) {
+                  applyPreMatchTacticsUpdate(
+                    rep.newTactics,
+                    tx(
+                      `約束選手 ${promisedP.name} を先発に起用しました（${swapOut.name} と入替）`,
+                      `Moved promised player ${promisedP.name} into Starting XI (replaced ${swapOut.name})`
+                    )
+                  );
+                }
+              };
+
+              return (
+                <div className="bg-amber-950/50 border border-amber-500/45 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>{tx('出場機会の約束（契約・DM）', 'Active Playing Time Promises')}</span>
+                    </span>
+                    <span className="text-[11px] font-mono text-amber-200/80 tabular-nums">
+                      {actionablePromises.length} {tx('件', 'active')}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {actionablePromises.map(prom => {
+                      const p = simPlayers[prom.playerId];
+                      if (!p) return null;
+                      const isStarting = starterSet.has(prom.playerId);
+                      return (
+                        <div key={prom.id} className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                          <div className="min-w-0">
+                            <span className="font-bold text-white">{p.name}</span>
+                            <span className="text-slate-400 ml-2 font-mono">{p.position} · OVR {p.ovr}</span>
+                            <div className="text-[11px] text-amber-200/80 truncate">
+                              {prom.resolutionNote ||
+                                (prom.promiseType === 'next_match_starter'
+                                  ? tx('次戦の先発出場を約束', 'Promised to start next match')
+                                  : tx(
+                                      `出場機会の約束（目標 ${prom.targetMinutes || 90}分）`,
+                                      `Playing time promise (${prom.targetMinutes || 90}' target)`
+                                    ))}
+                            </div>
+                          </div>
+                          {isStarting ? (
+                            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold whitespace-nowrap shrink-0">
+                              ✓ {tx('先発メンバー入り済', 'In Starting XI')}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleQuickStartPromisedPlayer(prom.playerId)}
+                              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              {tx('先発に起用する', 'Move to Starting XI')}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </>
         )}
 
@@ -2259,20 +2810,24 @@ export const MatchSimulationView: React.FC<Props> = ({
             {matchPhase === 'pre' && (
               <button
                 type="button"
-                onClick={handleStartKickoff}
+                onClick={matchViewMode === 'instant_result' ? handleInstantResultMatch : handleStartKickoff}
                 disabled={fixture.date > state.currentDate || (eligibilityResult !== null && !eligibilityResult.isEligible)}
                 className={`min-h-[40px] px-5 py-2 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   fixture.date > state.currentDate || (eligibilityResult !== null && !eligibilityResult.isEligible)
                     ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
+                    : matchViewMode === 'instant_result'
+                    ? 'bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 shadow-sky-500/20'
                     : 'bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 shadow-emerald-500/20'
                 }`}
               >
-                <Play className="w-4 h-4 fill-current shrink-0" />
+                {matchViewMode === 'instant_result' ? <Zap className="w-4 h-4 fill-current shrink-0" /> : <Play className="w-4 h-4 fill-current shrink-0" />}
                 <span>
                   {fixture.date > state.currentDate 
                     ? tx(`開始不可 (${fixture.date})`, `Unavailable (${fixture.date})`, `No disponible (${fixture.date})`)
                     : (eligibilityResult && !eligibilityResult.isEligible)
                     ? tx('出場資格エラー（選手を変更）', 'Ineligible Squad (Replace Players)', 'Plantilla no elegible')
+                    : matchViewMode === 'instant_result'
+                    ? tx('試合結果へ即進 (Instant)', 'Simulate Instant Result', 'Resultado Instantáneo')
                     : t.kickoff}
                 </span>
               </button>
@@ -2416,27 +2971,56 @@ export const MatchSimulationView: React.FC<Props> = ({
             )}
           </div>
 
-          {/* Simulation Speed Toggles: 1x (Normal), 2x (Fast), 4x (Very Fast) */}
-          <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full">
-            <span className="text-[10px] text-slate-500 font-semibold px-2 whitespace-nowrap shrink-0">{t.speed}:</span>
-            {[
-              { val: 1, label: t.speedNormal },
-              { val: 2, label: t.speedFast },
-              { val: 4, label: t.speedVeryFast }
-            ].map(s => (
-              <button
-                key={s.val}
-                type="button"
-                onClick={() => setSimSpeed(s.val)}
-                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  simSpeed === s.val
-                    ? 'bg-emerald-500 text-slate-950'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
+          {/* Simulation Speed & Viewing Mode Controls */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Match Viewing Mode (Normal / Highlights Only / Instant Result) */}
+            {matchPhase !== 'finished' && (
+              <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full">
+                {(
+                  [
+                    { id: 'normal', label: tx('通常', 'Full Live') },
+                    { id: 'highlights_only', label: tx('ハイライト', 'Highlights') },
+                    ...(matchPhase === 'pre' ? [{ id: 'instant_result', label: tx('結果のみ', 'Instant') }] : [])
+                  ] as { id: MatchViewingMode; label: string }[]
+                ).map(modeOpt => (
+                  <button
+                    key={modeOpt.id}
+                    type="button"
+                    onClick={() => handleSelectMatchViewMode(modeOpt.id)}
+                    className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      matchViewMode === modeOpt.id
+                        ? 'bg-sky-500 text-slate-950 shadow-sm'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {modeOpt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Simulation Speed Toggles: 1x (Normal), 2x (Fast), 4x (Very Fast) */}
+            <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full">
+              <span className="text-[10px] text-slate-500 font-semibold px-2 whitespace-nowrap shrink-0">{t.speed}:</span>
+              {[
+                { val: 1, label: t.speedNormal },
+                { val: 2, label: t.speedFast },
+                { val: 4, label: t.speedVeryFast }
+              ].map(s => (
+                <button
+                  key={s.val}
+                  type="button"
+                  onClick={() => setSimSpeed(s.val)}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    simSpeed === s.val
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -4741,56 +5325,124 @@ export const MatchSimulationView: React.FC<Props> = ({
         )}
 
         {/* TAB 3: LIVE MATCH STATS */}
-        {activeTab === 'stats' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
-            <h3 className="text-sm font-bold text-white pb-2 border-b border-slate-800">
-              📊 {tx('試合統計 (Match Statistics)', 'Match Statistics', 'Estadísticas del Partido')}
-            </h3>
+        {activeTab === 'stats' && (() => {
+          const finalStats =
+            (matchPhase === 'finished' ? (completedFinalFixtureRef.current?.stats || fixture.stats) : undefined) ||
+            (minute >= 90 ? simulatedResult?.fixture?.stats : undefined);
 
-            <div className="space-y-4 max-w-lg mx-auto py-2 text-xs">
-              {/* Possession */}
-              <div>
-                <div className="flex justify-between font-mono font-bold mb-1">
-                  <span>{homeClub?.shortName} 52%</span>
-                  <span className="text-slate-400 font-sans">{t.possession}</span>
-                  <span>48% {awayClub?.shortName}</span>
+          const progress = Math.max(0.05, Math.min(1, (minute || 0) / 90));
+          const fullStats = simulatedResult?.fixture?.stats;
+
+          const countEvents = (cid: string | undefined, types: MatchEvent['type'][]) =>
+            cid ? revealedEvents.filter(e => e.clubId === cid && types.includes(e.type)).length : 0;
+
+          const homeGoalCnt = currentScore[0];
+          const awayGoalCnt = currentScore[1];
+          const homeSaves = countEvents(awayClub?.id, ['save']);
+          const awaySaves = countEvents(homeClub?.id, ['save']);
+          const homeBig = countEvents(homeClub?.id, ['big_chance', 'woodwork']);
+          const awayBig = countEvents(awayClub?.id, ['big_chance', 'woodwork']);
+          const homeCards = countEvents(homeClub?.id, ['yellow_card', 'second_yellow', 'red_card']);
+          const awayCards = countEvents(awayClub?.id, ['yellow_card', 'second_yellow', 'red_card']);
+
+          const tacPossDelta =
+            (homeLiveTactics.instructions.tempo === 'じっくりビルドアップ' ? 4 : homeLiveTactics.instructions.tempo === '高速テンポ' || homeLiveTactics.instructions.tempo === '電光石火・超ハイテンポ' ? -2 : 0) -
+            (awayLiveTactics.instructions.tempo === 'じっくりビルドアップ' ? 4 : awayLiveTactics.instructions.tempo === '高速テンポ' || awayLiveTactics.instructions.tempo === '電光石火・超ハイテンポ' ? -2 : 0) +
+            (homeLiveTactics.instructions.attackingStyle === 'ポゼッション・パス' || homeLiveTactics.instructions.attackingStyle === 'ティキタカ・超近距離パス回し' ? 3 : homeLiveTactics.instructions.attackingStyle === 'ダイレクト・カウンター' ? -3 : 0) -
+            (awayLiveTactics.instructions.attackingStyle === 'ポゼッション・パス' || awayLiveTactics.instructions.attackingStyle === 'ティキタカ・超近距離パス回し' ? 3 : awayLiveTactics.instructions.attackingStyle === 'ダイレクト・カウンター' ? -3 : 0);
+
+          const rawPoss = finalStats?.possession ??
+            (fullStats?.possession
+              ? Math.round(50 + (fullStats.possession - 50) * progress + tacPossDelta * 0.4)
+              : Math.max(32, Math.min(68, Math.round(50 + tacPossDelta + (homeBig - awayBig) * 1.5))));
+          const homePoss = Math.max(28, Math.min(72, Math.round(rawPoss)));
+          const awayPoss = 100 - homePoss;
+
+          const liveHomeOnTarget = finalStats?.shotsOnTarget?.[0] ?? Math.max(
+            homeGoalCnt + awaySaves,
+            fullStats?.shotsOnTarget?.[0] !== undefined ? Math.round(fullStats.shotsOnTarget[0] * progress) : homeGoalCnt + awaySaves
+          );
+          const liveAwayOnTarget = finalStats?.shotsOnTarget?.[1] ?? Math.max(
+            awayGoalCnt + homeSaves,
+            fullStats?.shotsOnTarget?.[1] !== undefined ? Math.round(fullStats.shotsOnTarget[1] * progress) : awayGoalCnt + homeSaves
+          );
+
+          const liveHomeShots = finalStats?.shots?.[0] ?? Math.max(
+            liveHomeOnTarget + homeBig,
+            fullStats?.shots?.[0] !== undefined ? Math.round(fullStats.shots[0] * progress) : liveHomeOnTarget + homeBig + Math.floor((homePoss / 20) * progress)
+          );
+          const liveAwayShots = finalStats?.shots?.[1] ?? Math.max(
+            liveAwayOnTarget + awayBig,
+            fullStats?.shots?.[1] !== undefined ? Math.round(fullStats.shots[1] * progress) : liveAwayOnTarget + awayBig + Math.floor((awayPoss / 20) * progress)
+          );
+
+          const liveHomeXg = finalStats?.xG?.[0] ?? Number((liveHomeOnTarget * 0.32 + Math.max(0, liveHomeShots - liveHomeOnTarget) * 0.06 + homeBig * 0.14).toFixed(2));
+          const liveAwayXg = finalStats?.xG?.[1] ?? Number((liveAwayOnTarget * 0.30 + Math.max(0, liveAwayShots - liveAwayOnTarget) * 0.06 + awayBig * 0.14).toFixed(2));
+
+          const liveHomeCorners = finalStats?.corners?.[0] ?? Math.max(0, fullStats?.corners?.[0] !== undefined ? Math.round(fullStats.corners[0] * progress) : Math.round(liveHomeShots * 0.38));
+          const liveAwayCorners = finalStats?.corners?.[1] ?? Math.max(0, fullStats?.corners?.[1] !== undefined ? Math.round(fullStats.corners[1] * progress) : Math.round(liveAwayShots * 0.38));
+
+          const liveHomeFouls = finalStats?.fouls?.[0] ?? Math.max(homeCards * 2, fullStats?.fouls?.[0] !== undefined ? Math.round(fullStats.fouls[0] * progress) : Math.round(progress * 7) + homeCards);
+          const liveAwayFouls = finalStats?.fouls?.[1] ?? Math.max(awayCards * 2, fullStats?.fouls?.[1] !== undefined ? Math.round(fullStats.fouls[1] * progress) : Math.round(progress * 7) + awayCards);
+
+          return (
+            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
+              <h3 className="text-sm font-bold text-white pb-2 border-b border-slate-800">
+                📊 {tx('試合統計 (Match Statistics)', 'Match Statistics', 'Estadísticas del Partido')}
+              </h3>
+
+              <div className="space-y-4 max-w-lg mx-auto py-2 text-xs">
+                {/* Possession */}
+                <div>
+                  <div className="flex justify-between font-mono font-bold mb-1 tabular-nums">
+                    <span>{homeClub?.shortName} {homePoss}%</span>
+                    <span className="text-slate-400 font-sans">{t.possession}</span>
+                    <span>{awayPoss}% {awayClub?.shortName}</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-800 flex overflow-hidden">
+                    <div className="h-full bg-blue-500 transition-all duration-300" style={{ width: `${homePoss}%` }} />
+                    <div className="h-full bg-red-500 transition-all duration-300" style={{ width: `${awayPoss}%` }} />
+                  </div>
                 </div>
-                <div className="w-full h-2 rounded-full bg-slate-800 flex overflow-hidden">
-                  <div className="h-full bg-blue-500" style={{ width: '52%' }} />
-                  <div className="h-full bg-red-500" style={{ width: '48%' }} />
+
+                {/* Shots on Target */}
+                <div className="flex justify-between items-center py-2 border-b border-slate-800/80 tabular-nums">
+                  <span className="font-mono font-bold text-white text-sm">{liveHomeOnTarget}</span>
+                  <span className="text-slate-400">{t.shotsOnTarget}</span>
+                  <span className="font-mono font-bold text-white text-sm">{liveAwayOnTarget}</span>
                 </div>
-              </div>
 
-              {/* Shots on Target */}
-              <div className="flex justify-between items-center py-2 border-b border-slate-800/80">
-                <span className="font-mono font-bold text-white text-sm">{currentScore[0] * 3 + 2}</span>
-                <span className="text-slate-400">{t.shotsOnTarget}</span>
-                <span className="font-mono font-bold text-white text-sm">{currentScore[1] * 3 + 1}</span>
-              </div>
+                {/* Total Shots */}
+                <div className="flex justify-between items-center py-2 border-b border-slate-800/80 tabular-nums">
+                  <span className="font-mono font-bold text-white text-sm">{liveHomeShots}</span>
+                  <span className="text-slate-400">{t.shots}</span>
+                  <span className="font-mono font-bold text-white text-sm">{liveAwayShots}</span>
+                </div>
 
-              {/* Total Shots */}
-              <div className="flex justify-between items-center py-2 border-b border-slate-800/80">
-                <span className="font-mono font-bold text-white text-sm">{currentScore[0] * 4 + 5}</span>
-                <span className="text-slate-400">{t.shots}</span>
-                <span className="font-mono font-bold text-white text-sm">{currentScore[1] * 4 + 4}</span>
-              </div>
+                {/* Expected Goals (xG) */}
+                <div className="flex justify-between items-center py-2 border-b border-slate-800/80 tabular-nums">
+                  <span className="font-mono font-bold text-emerald-400 text-sm">{liveHomeXg.toFixed(2)}</span>
+                  <span className="text-slate-400">{t.expectedGoals}</span>
+                  <span className="font-mono font-bold text-emerald-400 text-sm">{liveAwayXg.toFixed(2)}</span>
+                </div>
 
-              {/* Expected Goals (xG) */}
-              <div className="flex justify-between items-center py-2 border-b border-slate-800/80">
-                <span className="font-mono font-bold text-emerald-400 text-sm">{(currentScore[0] * 0.65 + 0.4).toFixed(2)}</span>
-                <span className="text-slate-400">{t.expectedGoals}</span>
-                <span className="font-mono font-bold text-emerald-400 text-sm">{(currentScore[1] * 0.65 + 0.3).toFixed(2)}</span>
-              </div>
+                {/* Corners */}
+                <div className="flex justify-between items-center py-2 border-b border-slate-800/80 tabular-nums">
+                  <span className="font-mono font-bold text-white text-sm">{liveHomeCorners}</span>
+                  <span className="text-slate-400">{t.corners}</span>
+                  <span className="font-mono font-bold text-white text-sm">{liveAwayCorners}</span>
+                </div>
 
-              {/* Corners */}
-              <div className="flex justify-between items-center py-2">
-                <span className="font-mono font-bold text-white text-sm">5</span>
-                <span className="text-slate-400">{t.corners}</span>
-                <span className="font-mono font-bold text-white text-sm">4</span>
+                {/* Fouls */}
+                <div className="flex justify-between items-center py-2 tabular-nums">
+                  <span className="font-mono font-bold text-white text-sm">{liveHomeFouls}</span>
+                  <span className="text-slate-400">{tx('ファウル', 'Fouls', 'Faltas')}</span>
+                  <span className="font-mono font-bold text-white text-sm">{liveAwayFouls}</span>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* TAB 4: IN-MATCH SUBSTITUTIONS */}
         {activeTab === 'subs' && matchPhase !== 'finished' && (

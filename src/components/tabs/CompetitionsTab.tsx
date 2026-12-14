@@ -11,6 +11,7 @@ import { useI18n } from '../../i18n/LanguageContext';
 interface Props {
   state: GameWorldState;
   onOpenMatch: (fixture: MatchFixture) => void;
+  onOpenSeasonSummary?: (seasonId: string) => void;
 }
 
 const ALL_LEAGUE_NAMES: Record<LeagueKey, string> = {
@@ -35,7 +36,7 @@ const ALL_LEAGUE_NAMES: Record<LeagueKey, string> = {
 
 const LEAGUE_NAMES: Partial<Record<LeagueKey, string>> = ALL_LEAGUE_NAMES;
 
-export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
+export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSeasonSummary }) => {
   const { t, tx, tr, localizeComp, language } = useI18n();
   const fmtDate = (d: string) => (language === 'ja' ? formatDateJP(d) : d);
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
@@ -45,6 +46,10 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
   const [selectedCup, setSelectedCup] = useState<CupKey>('ucl');
   const [viewMode, setViewMode] = useState<'standings' | 'player_stats' | 'cups' | 'preseason' | 'fixtures'>('standings');
   const [euroSubMode, setEuroSubMode] = useState<'league_phase' | 'bracket'>('league_phase');
+  const archivedSeasonIds = useMemo(
+    () => Object.keys(state.seasonSummaries || {}).sort((a, b) => b.localeCompare(a)),
+    [state.seasonSummaries]
+  );
 
   const standings = state.standings[selectedLeague] || [];
 
@@ -175,6 +180,23 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
           >
             {t.fixtures}
           </button>
+          {onOpenSeasonSummary && archivedSeasonIds.length > 0 && (
+            <select
+              aria-label={tx('過去のシーズン総括', 'Season Summaries', 'Resúmenes de Temporada')}
+              value=""
+              onChange={(e) => {
+                if (e.target.value) onOpenSeasonSummary(e.target.value);
+              }}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/15 border border-amber-500/40 text-amber-300 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <option value="">{tx('🏆 シーズン総括', '🏆 Season Summary', '🏆 Resumen')}</option>
+              {archivedSeasonIds.map(sid => (
+                <option key={sid} value={sid}>
+                  {sid} {tx('シーズン総括', 'Summary', 'Resumen')}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       </div>
 
@@ -190,7 +212,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                 key={lKey}
                 type="button"
                 onClick={() => setSelectedLeague(lKey)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   selectedLeague === lKey
                     ? 'bg-slate-800 text-emerald-400 border border-emerald-500/40 shadow-sm'
                     : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
@@ -241,7 +263,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                     const isTopDivision = ['premier-league', 'laliga', 'serie-a', 'bundesliga', 'ligue-1', 'j1-league'].includes(selectedLeague);
                     const isDiv2 = ['championship', 'segunda-division', '2-bundesliga', 'serie-b', 'ligue-2', 'j2-league', 'j3-league'].includes(selectedLeague);
 
-                    if (isTopDivision) {
+                    if (row.played > 0 && isTopDivision) {
                       if (['premier-league', 'laliga', 'serie-a', 'bundesliga'].includes(selectedLeague)) {
                         if (idx < 4) {
                           zoneBg = 'border-l-4 border-l-blue-500 bg-blue-950/10';
@@ -279,7 +301,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                           zoneBadge = '降格圏';
                         }
                       }
-                    } else if (isDiv2) {
+                    } else if (row.played > 0 && isDiv2) {
                       if (selectedLeague === 'championship') {
                         if (idx < 2) {
                           zoneBg = 'border-l-4 border-l-emerald-500 bg-emerald-950/20';
@@ -495,7 +517,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch }) => {
                 key={c.id}
                 type="button"
                 onClick={() => setSelectedCup(c.id)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5 cursor-pointer ${
                   selectedCup === c.id
                     ? 'bg-amber-400 text-slate-950 font-bold shadow-md'
                     : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'

@@ -568,7 +568,7 @@ export function processMatchSkillProgression(
       ...initialized,
       skills: skills.slice(0, 7),
       rareSkills: rareSkills.slice(0, 2),
-      skillHistory: skillHistory.slice(0, 25)
+      skillHistory: skillHistory.slice(0, 6)
     },
     events,
     growthNoticeTitle,
@@ -656,7 +656,7 @@ export function processSkillDeclineCheck(
     player: {
       ...initialized,
       skills,
-      skillHistory: skillHistory.slice(0, 25)
+      skillHistory: skillHistory.slice(0, 6)
     },
     events,
     declineNoticeMessage

@@ -327,6 +327,19 @@ export interface Player {
   salaryPromise?: SalaryPromiseRecord;
   negotiationHistory?: ContractNegotiationEntry[];
   transferHistory?: PlayerTransferHistoryEntry[];
+  growthHistory?: GrowthHistoryEntry[];
+}
+
+export interface GrowthHistoryEntry {
+  id: string;
+  date: string;
+  age: number;
+  fromOvr: number;
+  toOvr: number;
+  delta: number;
+  reason: string;
+  minutesSnapshot?: number;
+  avgRatingSnapshot?: number;
 }
 
 export interface PlayerTransferHistoryEntry {
@@ -942,6 +955,9 @@ export interface TeamTactics {
     freeKickTakerId?: string;
     cornerTakerId?: string;
   };
+  philosophyAligned?: boolean;
+  isCustomTactics?: boolean;
+  philosophyTag?: string;
 }
 
 export interface MatchEvent {
@@ -1023,14 +1039,14 @@ export interface MatchAwardsSummary {
 export interface MatchStats {
   homeScore: number;
   awayScore: number;
-  possession: number; // e.g. 54 for 54%
-  shots: [number, number]; // [home, away]
-  shotsOnTarget: [number, number];
-  xG: [number, number];
-  corners: [number, number];
-  fouls: [number, number];
-  passesCompleted: [number, number];
-  passAccuracy: [number, number];
+  possession?: number; // e.g. 54 for 54%
+  shots?: [number, number]; // [home, away]
+  shotsOnTarget?: [number, number];
+  xG?: [number, number];
+  corners?: [number, number];
+  fouls?: [number, number];
+  passesCompleted?: [number, number];
+  passAccuracy?: [number, number];
   playerRatings: Record<string, number>; // playerId -> rating 1.0 - 10.0
   liveRatingsByMinute?: Record<number, Record<string, number>>;
   matchAwards?: MatchAwardsSummary;
@@ -1215,6 +1231,13 @@ export interface TransferNegotiation {
   playerPatience: number;
   playerMessages: { sender: 'agent' | 'user'; text: string; date: string }[];
   joinTiming?: 'immediate' | 'next_window' | 'next_season';
+  // Multi-clause transfer negotiation fields
+  installmentsCount?: number;
+  performanceBonusFee?: number;
+  performanceBonusCondition?: string;
+  sellOnPercentage?: number;
+  clubStance?: '堅硬' | '標準' | '売却容認' | '宿敵警戒';
+  effectivePackageValue?: number;
 }
 
 export interface IncomingAIOffer {
@@ -1769,6 +1792,96 @@ export interface GameWorldState {
     }>;
   };
   activeLiveMatch?: LiveMatchSnapshot | null;
+  playerPromises?: PlayerPromiseRecord[];
+  sponsorContracts?: SponsorContract[];
+  seasonSummaries?: Record<string, SeasonSummaryData>;
+  pendingSeasonSummarySeasonId?: string | null;
+  matchViewMode?: MatchViewingMode;
+}
+
+export type MatchViewingMode = 'normal' | 'highlights_only' | 'instant_result';
+
+export interface PlayerPromiseRecord {
+  id: string;
+  playerId: string;
+  playerName: string;
+  clubId: string;
+  promiseType: 'next_match_starter' | 'playing_time_minutes';
+  createdDate: string;
+  deadlineDate?: string;
+  targetMinutes?: number;
+  accumulatedMinutes?: number;
+  targetMatches?: number;
+  matchesChecked?: number;
+  sourceEventId?: string;
+  sourceEmailId?: string;
+  status: 'active' | 'fulfilled' | 'broken' | 'excused';
+  resolvedDate?: string;
+  resolutionNote?: string;
+}
+
+export interface SponsorContract {
+  id: string;
+  sponsorName: string;
+  clubId: string;
+  seasonSigned: string;
+  signedDate: string;
+  durationYears: number;
+  yearsRemaining: number;
+  annualPayout: number;
+  totalValue: number;
+  nextPayoutDate: string;
+  objectiveLabel: string;
+  objectiveBonus: number;
+  paidDates: string[];
+  status: 'active' | 'completed';
+}
+
+export interface SeasonSummaryAwardPlayer {
+  playerId: string;
+  playerName: string;
+  clubId: string;
+  clubName: string;
+  position: Position;
+  ovr: number;
+  appearances: number;
+  goals: number;
+  assists: number;
+  cleanSheets: number;
+  avgRating: number;
+}
+
+export interface SeasonSummaryData {
+  season: string;
+  userClubId: string;
+  userClubName: string;
+  leagueKey: LeagueKey;
+  leagueName: string;
+  userLeagueFinish: number;
+  userLeaguePoints: number;
+  userLeagueRecord: { played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number };
+  leagueChampions: Record<string, { leagueName: string; clubId: string; clubName: string; points: number }>;
+  cupChampions: Record<string, { competitionId: string; competitionName: string; championClubId: string; championClubName: string; runnerUpClubId?: string; runnerUpClubName?: string }>;
+  emperorsCupChampion?: { clubId: string; clubName: string; runnerUpClubName?: string; finalScore?: string };
+  emperorsCupMvp?: SeasonSummaryAwardPlayer;
+  emperorsCupBestXi?: SeasonSummaryAwardPlayer[];
+  leagueMvp?: SeasonSummaryAwardPlayer;
+  leagueTopScorer?: SeasonSummaryAwardPlayer;
+  leagueTopAssister?: SeasonSummaryAwardPlayer;
+  leagueYoungPlayer?: SeasonSummaryAwardPlayer;
+  leagueBestXi?: SeasonSummaryAwardPlayer[];
+  finalStandingsTop10?: StandingsRow[];
+  financialSummary: {
+    startingBudget: number;
+    endingBudget: number;
+    transferInSpend: number;
+    transferOutIncome: number;
+    prizeAndSponsorIncome: number;
+    weeklyWageBill: number;
+  };
+  managerGrade: 'S' | 'A+' | 'A' | 'B+' | 'B' | 'C' | 'D';
+  managerComment: string;
+  generatedAt: string;
 }
 
 export interface ManagerJobOffer {

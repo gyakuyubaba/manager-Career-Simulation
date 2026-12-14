@@ -1,6 +1,6 @@
-import { GameWorldState, UnexpectedEvent, UnexpectedEventChoice, UnexpectedEventCategory, Player, NewsItem, Club } from '../types/game';
-
+import { GameWorldState, UnexpectedEvent, UnexpectedEventChoice, UnexpectedEventCategory, Player, NewsItem, Club, PlayerPromiseRecord, SponsorContract } from '../types/game';
 import { calculateCalibratedClubTransferBudget } from './clubBudgetEngine';
+import { applyDiminishingTrustDelta } from './boardConfidenceEngine';
 
 export interface FinancialHealthSnapshot {
   baselineBudget: number;
@@ -706,7 +706,10 @@ export function resolveUnexpectedEvent(
   let headline = choice.effects.newsHeadline || activeEvent.title;
   let outcomeSummary = choice.description;
 
-  // Risky Sponsor Negotiation (Choice C on financial_support)
+  let createdSponsorContract: SponsorContract | null = null;
+  let createdPromise: PlayerPromiseRecord | null = null;
+
+  // Risky Sponsor Negotiation (Choice C on financial_support) -> Multi-Year Structured Sponsor Contract
   if (choice.id === 'negotiate_additional_sponsor' && userClub) {
     const financialHealth = evaluateClubFinancialHealth(state, userClub);
     const rep = userClub.reputation || 72;
@@ -719,16 +722,40 @@ export function resolveUnexpectedEvent(
     );
     const roll = outcomeRollOverride !== undefined ? outcomeRollOverride : Math.random();
     const succeeded = roll < successProb;
-    const offerAmt = financialHealth.sponsorOfferAmount;
-    const offerM = (offerAmt / 1_000_000).toFixed(1);
+    const totalContractValue = Math.max(1_000_000, Math.round(financialHealth.sponsorOfferAmount * 1.35 / 100_000) * 100_000);
+    const durationYears = rep >= 80 ? 3 : 2;
+    const annualPayout = Math.round((totalContractValue / durationYears) / 50_000) * 50_000;
+    const objectiveBonus = Math.round((annualPayout * 0.25) / 50_000) * 50_000;
+    const annualM = (annualPayout / 1_000_000).toFixed(2);
+    const totalM = ((annualPayout * durationYears) / 1_000_000).toFixed(2);
 
     if (succeeded) {
-      appliedBudgetDelta = offerAmt;
-      appliedBoardDelta = 3;
+      // Pay Year-1 annual installment immediately; remaining years pay on contract anniversary
+      appliedBudgetDelta = annualPayout;
+      appliedBoardDelta = 2;
       appliedFanDelta = 2;
       appliedTargetBoost = false;
-      headline = `【スポンサー交渉成功】${userClub.name}、+€${offerM}Mの追加協賛契約を締結！`;
-      outcomeSummary = `追加スポンサー交渉が見事に成立し、クラブ規模に応じた +€${offerM}M の補強資金と理事会・サポーターの厚い評価（理事会+3% / 支持+2%）を獲得しました。`;
+      const curYear = parseInt((state.currentDate || '2026-07-01').slice(0, 4), 10) || 2026;
+      const nextPayoutDate = `${curYear + 1}-${(state.currentDate || '2026-07-01').slice(5, 10)}`;
+      const sponsorPrefix = userClub.tier === 'Elite' ? 'Global Horizon' : userClub.country === '日本' ? '地域産業コンソーシアム' : 'Continental Partners';
+      createdSponsorContract = {
+        id: `sp_contract_${Date.now()}_${userClub.id}`,
+        sponsorName: `${sponsorPrefix} (${durationYears}年契約)`,
+        clubId: userClub.id,
+        seasonSigned: state.season || '2026/27',
+        signedDate: state.currentDate,
+        durationYears,
+        yearsRemaining: durationYears - 1,
+        annualPayout,
+        totalValue: annualPayout * durationYears,
+        nextPayoutDate,
+        objectiveLabel: `目標順位（${userClub.target}）達成ボーナス`,
+        objectiveBonus,
+        paidDates: [state.currentDate],
+        status: durationYears > 1 ? 'active' : 'completed'
+      };
+      headline = `【複数年スポンサー契約締結】${userClub.name}、${durationYears}年総額€${totalM}M（年額€${annualM}M）で合意！`;
+      outcomeSummary = `追加スポンサー交渉が成立し、${durationYears}年総額€${totalM}Mの契約を締結しました（初年度分 +€${annualM}M を即時計上、残額は毎年契約更新日に自動入金・目標達成ボーナス付帯）。`;
     } else {
       appliedBudgetDelta = 0;
       appliedBoardDelta = -5;
@@ -739,13 +766,30 @@ export function resolveUnexpectedEvent(
     }
   }
 
-  // Apply computed effects
+  // Persist Playing-Time Promise (next_match_starter)
+  if (choice.id === 'promise_start' && userClub && activeEvent.relatedPlayerId && updatedPlayers[activeEvent.relatedPlayerId]) {
+    const promisedPlayer = updatedPlayers[activeEvent.relatedPlayerId];
+    createdPromise = {
+      id: `prom_start_${activeEvent.id}_${promisedPlayer.id}`,
+      playerId: promisedPlayer.id,
+      playerName: promisedPlayer.name,
+      clubId: userClub.id,
+      promiseType: 'next_match_starter',
+      createdDate: state.currentDate,
+      targetMatches: 1,
+      matchesChecked: 0,
+      sourceEventId: activeEvent.id,
+      status: 'active'
+    };
+  }
+
+  // Apply computed effects with diminishing returns on positive board/fan gains
   if (appliedBoardDelta) {
-    updatedBoardConfidence = Math.max(10, Math.min(100, updatedBoardConfidence + appliedBoardDelta));
+    updatedBoardConfidence = applyDiminishingTrustDelta(updatedBoardConfidence, appliedBoardDelta, 10, 100);
   }
 
   if (appliedFanDelta) {
-    updatedFanApproval = Math.max(10, Math.min(100, updatedFanApproval + appliedFanDelta));
+    updatedFanApproval = applyDiminishingTrustDelta(updatedFanApproval, appliedFanDelta, 10, 100);
   }
 
   if (userClub && (appliedBudgetDelta !== 0 || appliedTargetBoost)) {
@@ -811,6 +855,14 @@ export function resolveUnexpectedEvent(
   const updatedHistory = [...(state.unexpectedEventsHistory || []), resolvedEvent];
   const updatedProcessedEventIds = [...(state.processedEventIds || []), eventId];
 
+  const nextPromises = createdPromise
+    ? [...(state.playerPromises || []).filter(p => !(p.playerId === createdPromise!.playerId && p.status === 'active')), createdPromise]
+    : state.playerPromises;
+
+  const nextSponsors = createdSponsorContract
+    ? [...(state.sponsorContracts || []), createdSponsorContract]
+    : state.sponsorContracts;
+
   return {
     ...state,
     boardConfidence: updatedBoardConfidence,
@@ -821,7 +873,67 @@ export function resolveUnexpectedEvent(
     activeUnexpectedEvent: null,
     unexpectedEventsHistory: updatedHistory,
     lastUnexpectedEventDate: state.currentDate,
-    processedEventIds: updatedProcessedEventIds
+    processedEventIds: updatedProcessedEventIds,
+    ...(nextPromises ? { playerPromises: nextPromises } : {}),
+    ...(nextSponsors ? { sponsorContracts: nextSponsors } : {})
+  };
+}
+
+export function processSponsorContractsDaily(state: GameWorldState, currentDate: string): GameWorldState {
+  const contracts = state.sponsorContracts;
+  if (!contracts || contracts.length === 0 || !state.userClubId) return state;
+  const userClub = state.clubs[state.userClubId];
+  if (!userClub) return state;
+
+  let changed = false;
+  let budgetAdded = 0;
+  const addedNews: NewsItem[] = [];
+
+  const nextContracts = contracts.map(contract => {
+    if (contract.status !== 'active' || contract.yearsRemaining <= 0) return contract;
+    if (contract.clubId !== userClub.id) return contract;
+    if (currentDate < contract.nextPayoutDate) return contract;
+    if ((contract.paidDates || []).includes(contract.nextPayoutDate)) return contract;
+
+    changed = true;
+    const payout = contract.annualPayout;
+    budgetAdded += payout;
+    const remaining = Math.max(0, contract.yearsRemaining - 1);
+    const nextY = (parseInt(contract.nextPayoutDate.slice(0, 4), 10) || 2027) + 1;
+    const nextDateStr = `${nextY}-${contract.nextPayoutDate.slice(5, 10)}`;
+
+    addedNews.push({
+      id: `news_sponsor_payout_${contract.id}_${currentDate}`,
+      date: currentDate,
+      headline: `【複数年スポンサー入金】${contract.sponsorName} 年次協賛金 +€${(payout / 1_000_000).toFixed(2)}M を計上`,
+      body: `${contract.sponsorName}との複数年契約に基づき、今年度分の協賛金 +€${(payout / 1_000_000).toFixed(2)}M がクラブ補強・運営予算に入金されました（残契約年数: ${remaining}年）。`,
+      category: 'board',
+      relatedClubId: userClub.id,
+      importance: 'medium'
+    });
+
+    return {
+      ...contract,
+      yearsRemaining: remaining,
+      nextPayoutDate: nextDateStr,
+      paidDates: [...(contract.paidDates || []), contract.nextPayoutDate],
+      status: remaining === 0 ? ('completed' as const) : ('active' as const)
+    };
+  });
+
+  if (!changed) return state;
+
+  return {
+    ...state,
+    clubs: {
+      ...state.clubs,
+      [userClub.id]: {
+        ...userClub,
+        transferBudget: Math.max(0, userClub.transferBudget + budgetAdded)
+      }
+    },
+    sponsorContracts: nextContracts,
+    news: [...addedNews, ...(state.news || [])].slice(0, 150)
   };
 }
 

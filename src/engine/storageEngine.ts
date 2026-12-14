@@ -15,13 +15,15 @@ import {
   DifficultySettings,
   GameSettings,
   DEFAULT_GAME_SETTINGS,
-  LiveMatchSnapshot
+  LiveMatchSnapshot,
+  Player
 } from '../types/game';
 import { REPAIR_SAVE_DATA_INTEGRITY } from './dataValidator';
 import { ensureSmartphoneState } from './smartphoneEngine';
 import { ensureNationalWorldState } from './nationalTeamEngine';
 import { getSavedLanguage } from '../i18n/translations';
-import { validateAndRepairSeasonSchedule } from './dateEngine';
+import { compactFinishedFixture, validateAndRepairSeasonSchedule } from './dateEngine';
+import { recordMatchDiagnostic } from './matchDiagnostics';
 
 export const CURRENT_SCHEMA_VERSION = 13;
 export const CURRENT_ROSTER_DATA_VERSION = '2026_27_V11_VERIFIED_2026_12';
@@ -114,7 +116,8 @@ interface LiveMatchIDBRecord {
   updatedAt: string;
 }
 
-// In-memory fallback for environments without IndexedDB (e.g., node test runner)
+// In-memory fallback ONLY for environments without IndexedDB (e.g., node test runner)
+const HAS_INDEXED_DB = typeof indexedDB !== 'undefined';
 const inMemoryStore: Record<string, any> = {};
 
 /**
@@ -253,7 +256,9 @@ function openIDB(): Promise<IDBDatabase> {
  * Low-level write to IndexedDB (always mirrors into inMemoryStore first)
  */
 async function writeRecordToIDB(record: { id: string; [key: string]: any }): Promise<void> {
-  inMemoryStore[record.id] = record;
+  if (!HAS_INDEXED_DB || record.id === BACKUP_MANIFEST_ID) {
+    inMemoryStore[record.id] = record;
+  }
   try {
     const db = await openIDB();
     return await new Promise((resolve, reject) => {
@@ -294,7 +299,7 @@ async function writeRecordToIDB(record: { id: string; [key: string]: any }): Pro
       };
     });
   } catch {
-    // Already written to inMemoryStore fallback
+    inMemoryStore[record.id] = record;
   }
 }
 
@@ -450,8 +455,19 @@ class StorageSaveManager {
   private isProcessing = false;
   private pendingState: GameWorldState | null = null;
   private pendingResolvers: Array<(res: { success: boolean; error?: string }) => void> = [];
+  private lastSavedRef: WeakRef<GameWorldState> | null = null;
+  private lastSavedRefDirect: GameWorldState | null = null;
 
   public async requestSave(state: GameWorldState): Promise<{ success: boolean; error?: string }> {
+    const prevRef = this.lastSavedRef ? this.lastSavedRef.deref() : this.lastSavedRefDirect;
+    if (!this.isProcessing && !this.pendingState && prevRef === state) {
+      return { success: true };
+    }
+    if (this.pendingState === state) {
+      return new Promise((resolve) => {
+        this.pendingResolvers.push(resolve);
+      });
+    }
     return new Promise((resolve) => {
       this.pendingState = state;
       this.pendingResolvers.push(resolve);
@@ -472,6 +488,13 @@ class StorageSaveManager {
     let result: { success: boolean; error?: string } = { success: false };
     try {
       result = await executePhysicalSave(currentStateToSave);
+      if (result.success) {
+        if (typeof WeakRef === 'function') {
+          this.lastSavedRef = new WeakRef(currentStateToSave);
+        } else {
+          this.lastSavedRefDirect = currentStateToSave;
+        }
+      }
     } catch (err: any) {
       result = { success: false, error: err?.message || 'セーブ処理中に例外が発生しました' };
     } finally {
@@ -643,6 +666,7 @@ async function executePhysicalSave(state: GameWorldState): Promise<{ success: bo
 
     const normalizedState: GameWorldState = {
       ...state,
+      activeLiveMatch: null,
       season: state.season || '2026/27',
       rosterDataVersion: CURRENT_ROSTER_DATA_VERSION
     };
@@ -662,22 +686,26 @@ async function executePhysicalSave(state: GameWorldState): Promise<{ success: bo
 
     // 4. Structured Daily Auto Backup (strictly 1 slot per in-game date)
     const dailySlotId = `backup_auto_${gameDate}`;
-    const dailyLabel = `自動バックアップ (${gameDate})`;
-    const dailyEnvelope: SaveEnvelope = {
-      ...envelope,
-      id: dailySlotId,
-      backupType: 'daily_auto',
-      backupLabel: dailyLabel
-    };
-    await writeEnvelopeToIDB(dailyEnvelope);
-
     const existingEntries = await readManifestEntries();
-    const dailyEntry = buildBackupEntry(dailySlotId, 'daily_auto', dailyLabel, metadata, checksum, now);
-    const mergedEntries = [dailyEntry, ...existingEntries.filter(e => e.id !== dailySlotId)];
-    const { kept, removedIds } = pruneBackupManifestEntries(mergedEntries);
-    await writeManifestEntries(kept);
-    for (const removedId of removedIds) {
-      await deleteEnvelopeFromIDB(removedId);
+    const existingDaily = existingEntries.find(e => e.id === dailySlotId);
+    const shouldWriteDailyBackup = !existingDaily || existingDaily.checksum !== checksum;
+    if (shouldWriteDailyBackup) {
+      const dailyLabel = `自動バックアップ (${gameDate})`;
+      const dailyEnvelope: SaveEnvelope = {
+        ...envelope,
+        id: dailySlotId,
+        backupType: 'daily_auto',
+        backupLabel: dailyLabel
+      };
+      await writeEnvelopeToIDB(dailyEnvelope);
+
+      const dailyEntry = buildBackupEntry(dailySlotId, 'daily_auto', dailyLabel, metadata, checksum, now);
+      const mergedEntries = [dailyEntry, ...existingEntries.filter(e => e.id !== dailySlotId)];
+      const { kept, removedIds } = pruneBackupManifestEntries(mergedEntries);
+      await writeManifestEntries(kept);
+      for (const removedId of removedIds) {
+        await deleteEnvelopeFromIDB(removedId);
+      }
     }
 
     // 5. Update compact metadata in localStorage
@@ -698,6 +726,12 @@ async function executePhysicalSave(state: GameWorldState): Promise<{ success: bo
     return { success: true };
   } catch (err: any) {
     console.error('executePhysicalSave failed:', err);
+    recordMatchDiagnostic({
+      level: 'error',
+      stage: 'live_save',
+      message: 'executePhysicalSave failed',
+      error: err
+    });
     return { success: false, error: err?.message || 'セーブデータの書き込みに失敗しました' };
   }
 }
@@ -834,12 +868,19 @@ export function recordMilestoneBackupSync(
   const validation = validateStateIntegrity(state);
   if (!validation.isValid) return null;
 
-  const now = new Date().toISOString();
-  const cloned = safeCloneWorldState(state);
-  const metadata = extractMetadata(cloned);
-  const checksum = computeStateChecksum(cloned);
+  const metadata = extractMetadata(state);
+  const checksum = computeStateChecksum(state);
   const safeDedupe = dedupeKey ? dedupeKey.replace(/[^a-zA-Z0-9_-]/g, '_') : `${metadata.currentDate}_${Date.now()}`;
   const slotId = `backup_ms_${backupType}_${safeDedupe}`;
+
+  // Skip duplicate milestone write if identical slot+checksum already exists in manifest
+  const manifestRec = inMemoryStore[BACKUP_MANIFEST_ID] as BackupManifestRecord | undefined;
+  const existingEntry = manifestRec?.entries?.find(e => e.id === slotId);
+  if (existingEntry && existingEntry.checksum === checksum) {
+    return existingEntry;
+  }
+
+  const now = new Date().toISOString();
   const defaultLabels: Record<Exclude<BackupCategory, 'daily_auto' | 'manual'>, string> = {
     season_start: `${metadata.season} シーズン開始`,
     season_end: `${metadata.season} シーズン終了`,
@@ -848,38 +889,48 @@ export function recordMilestoneBackupSync(
   };
   const resolvedLabel = label || defaultLabels[backupType];
 
-  const envelope: SaveEnvelope = {
-    id: slotId,
-    schemaVersion: CURRENT_SCHEMA_VERSION,
-    rosterDataVersion: CURRENT_ROSTER_DATA_VERSION,
-    appVersion: APP_CODE_VERSION,
-    savedAt: now,
-    checksum,
-    state: {
-      ...cloned,
-      season: cloned.season || '2026/27',
-      rosterDataVersion: CURRENT_ROSTER_DATA_VERSION
-    },
-    metadata,
-    backupType,
-    backupLabel: resolvedLabel
-  };
-
-  inMemoryStore[slotId] = envelope;
   const entry = buildBackupEntry(slotId, backupType, resolvedLabel, metadata, checksum, now);
   const { kept, removedIds } = updateManifestInMemorySync(entry);
 
-  void writeEnvelopeToIDB(envelope).then(async () => {
-    const idbEntries = await readManifestEntries();
-    const merged = [entry, ...idbEntries.filter(e => e.id !== slotId)];
-    const pruned = pruneBackupManifestEntries(merged);
-    await writeManifestEntries(pruned.kept.length >= kept.length ? pruned.kept : kept);
-    for (const rId of new Set([...removedIds, ...pruned.removedIds])) {
-      await deleteEnvelopeFromIDB(rId);
+  const persistEnvelope = () => {
+    const envelope: SaveEnvelope = {
+      id: slotId,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      rosterDataVersion: CURRENT_ROSTER_DATA_VERSION,
+      appVersion: APP_CODE_VERSION,
+      savedAt: now,
+      checksum,
+      state: {
+        ...state,
+        activeLiveMatch: null,
+        season: state.season || '2026/27',
+        rosterDataVersion: CURRENT_ROSTER_DATA_VERSION
+      },
+      metadata,
+      backupType,
+      backupLabel: resolvedLabel
+    };
+
+    if (!HAS_INDEXED_DB) {
+      inMemoryStore[slotId] = envelope;
     }
-  }).catch(() => {
-    // In-memory store already updated
-  });
+
+    void writeEnvelopeToIDB(envelope).then(async () => {
+      const idbEntries = await readManifestEntries();
+      const merged = [entry, ...idbEntries.filter(e => e.id !== slotId)];
+      const pruned = pruneBackupManifestEntries(merged);
+      await writeManifestEntries(pruned.kept.length >= kept.length ? pruned.kept : kept);
+      for (const rId of new Set([...removedIds, ...pruned.removedIds])) {
+        await deleteEnvelopeFromIDB(rId);
+      }
+    }).catch(() => {});
+  };
+
+  if (HAS_INDEXED_DB && typeof setTimeout === 'function') {
+    setTimeout(persistEnvelope, 0);
+  } else {
+    persistEnvelope();
+  }
 
   return entry;
 }
@@ -979,16 +1030,28 @@ export async function deleteStructuredBackup(backupId: string): Promise<boolean>
 }
 
 export async function writeLiveMatchSnapshotToIDB(snapshot: LiveMatchSnapshot | null): Promise<void> {
-  if (!snapshot) {
-    await deleteEnvelopeFromIDB(LIVE_MATCH_SNAPSHOT_ID);
-    return;
+  try {
+    if (!snapshot) {
+      await deleteEnvelopeFromIDB(LIVE_MATCH_SNAPSHOT_ID);
+      return;
+    }
+    const record: LiveMatchIDBRecord = {
+      id: LIVE_MATCH_SNAPSHOT_ID,
+      snapshot,
+      updatedAt: new Date().toISOString()
+    };
+    await writeRecordToIDB(record);
+  } catch (err) {
+    recordMatchDiagnostic({
+      level: 'warn',
+      stage: 'live_save',
+      fixtureId: snapshot?.fixtureId,
+      minute: snapshot?.minute,
+      phase: snapshot?.matchPhase,
+      message: 'writeLiveMatchSnapshotToIDB failed',
+      error: err
+    });
   }
-  const record: LiveMatchIDBRecord = {
-    id: LIVE_MATCH_SNAPSHOT_ID,
-    snapshot,
-    updatedAt: new Date().toISOString()
-  };
-  await writeRecordToIDB(record);
 }
 
 export async function readLiveMatchSnapshotFromIDB(fixtureId?: string): Promise<LiveMatchSnapshot | null> {
@@ -1045,7 +1108,123 @@ export function normalizeLoadedStateFields(state: GameWorldState): GameWorldStat
   }
   if (!Array.isArray(next.news)) {
     next.news = [];
+  } else if (next.news.length > 150) {
+    next.news = next.news.slice(0, 150);
   }
+  if (Array.isArray(next.processedMatchIds) && next.processedMatchIds.length > 2500) {
+    next.processedMatchIds = next.processedMatchIds.slice(-2000);
+  }
+
+  // Non-destructive compaction for legacy bloated saves:
+  // Preserves all scores, playerRatings, user match details, stats, trophies, transfers, and season history.
+  const uClubId = next.userClubId;
+  if (Array.isArray(next.fixtures) && next.fixtures.length > 0) {
+    let anyFixtureCompacted = false;
+    const compactedFixtures = next.fixtures.map(f => {
+      if (!f || f.status !== 'finished') return f;
+      const isUser = Boolean(f.isUserMatch || (uClubId && (f.homeClubId === uClubId || f.awayClubId === uClubId)));
+      if (isUser) {
+        if (f.stats?.liveRatingsByMinute) {
+          anyFixtureCompacted = true;
+          return compactFinishedFixture(f, true, false);
+        }
+        return f;
+      }
+      const needsCompact = Boolean(
+        (f.stats && (f.stats.shots !== undefined || f.stats.possession !== undefined || f.stats.liveRatingsByMinute !== undefined)) ||
+        (Array.isArray(f.events) && f.events.length > 12)
+      );
+      if (needsCompact) {
+        anyFixtureCompacted = true;
+        return compactFinishedFixture(f, false, false);
+      }
+      return f;
+    });
+    if (anyFixtureCompacted) {
+      next.fixtures = compactedFixtures;
+    }
+  }
+
+  if (Array.isArray(next.archivedFixtures) && next.archivedFixtures.length > 0) {
+    let anyArchiveChanged = false;
+    const keptArchived: typeof next.archivedFixtures = [];
+    for (let i = 0; i < next.archivedFixtures.length; i++) {
+      const f = next.archivedFixtures[i];
+      if (!f) {
+        anyArchiveChanged = true;
+        continue;
+      }
+      const isUser = Boolean(f.isUserMatch || (uClubId && (f.homeClubId === uClubId || f.awayClubId === uClubId)));
+      const isMajorFinal = Boolean(
+        f.isFinal ||
+        f.round === 'Final' ||
+        f.round === '決勝' ||
+        (f.competition && (f.competition.includes('playoff') || f.competition.includes('barrage')))
+      );
+      if (!isUser && !isMajorFinal) {
+        anyArchiveChanged = true;
+        continue;
+      }
+      const needsCompact = Boolean(
+        f.stats !== undefined ||
+        (Array.isArray(f.events) && f.events.some(e => e.type === 'yellow_card' || (e.description && e.description.length > 0)))
+      );
+      if (needsCompact) {
+        anyArchiveChanged = true;
+        keptArchived.push(compactFinishedFixture(f, isUser, true));
+      } else {
+        keptArchived.push(f);
+      }
+    }
+    if (anyArchiveChanged) {
+      next.archivedFixtures = keptArchived;
+    }
+  }
+
+  if (next.players) {
+    let anyPlayerCompacted = false;
+    const compactedPlayers: Record<string, Player> = { ...next.players };
+    for (const pid in compactedPlayers) {
+      const p = compactedPlayers[pid];
+      if (!p) continue;
+      const isUserPlayer = Boolean(uClubId && p.clubId === uClubId);
+      const mvLimit = isUserPlayer ? 6 : 2;
+      const skLimit = isUserPlayer ? 6 : 2;
+      const hasBloatedSeasonHist =
+        !isUserPlayer &&
+        Array.isArray(p.seasonHistory) &&
+        (
+          p.seasonHistory.length > 4 ||
+          p.seasonHistory.some(h => h.competitionStats !== undefined || (Array.isArray(h.awards) && h.awards.length === 0))
+        );
+      const hasLongMv = Array.isArray(p.marketValueHistory) && p.marketValueHistory.length > mvLimit;
+      const hasLongSk = Array.isArray(p.skillHistory) && p.skillHistory.length > skLimit;
+      const hasLongDates = Array.isArray(p.recentMatchDates) && p.recentMatchDates.length > 6;
+      if (hasBloatedSeasonHist || hasLongMv || hasLongSk || hasLongDates) {
+        anyPlayerCompacted = true;
+        compactedPlayers[pid] = {
+          ...p,
+          ...(hasBloatedSeasonHist
+            ? {
+                seasonHistory: p.seasonHistory!.slice(-4).map(h => {
+                  const copy = { ...h };
+                  delete copy.competitionStats;
+                  if (Array.isArray(copy.awards) && copy.awards.length === 0) delete copy.awards;
+                  return copy;
+                })
+              }
+            : {}),
+          ...(hasLongMv ? { marketValueHistory: p.marketValueHistory!.slice(0, mvLimit) } : {}),
+          ...(hasLongSk ? { skillHistory: p.skillHistory!.slice(0, skLimit) } : {}),
+          ...(hasLongDates ? { recentMatchDates: p.recentMatchDates!.slice(-6) } : {})
+        };
+      }
+    }
+    if (anyPlayerCompacted) {
+      next.players = compactedPlayers;
+    }
+  }
+
   next = ensureSmartphoneState(next);
   next = ensureNationalWorldState(next);
   return next;

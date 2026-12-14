@@ -17,6 +17,7 @@ import {
   TransferRumor,
   TransferRumorScenario
 } from '../types/game';
+import { applyDiminishingTrustDelta } from './boardConfidenceEngine';
 
 export type FanArchetypeCategory =
   | 'enthusiastic'
@@ -2776,8 +2777,8 @@ export function resolveTransferInterview(
     reactionHeadline
   };
 
-  const nextBoard = Math.max(10, Math.min(100, (state.boardConfidence ?? 75) + choice.boardDelta));
-  const nextFan = Math.max(10, Math.min(100, (state.fanApproval ?? 75) + choice.fanApprovalDelta));
+  const nextBoard = applyDiminishingTrustDelta(state.boardConfidence ?? 75, choice.boardDelta, 10, 100);
+  const nextFan = applyDiminishingTrustDelta(state.fanApproval ?? 75, choice.fanApprovalDelta, 10, 100);
 
   const pressNewsItem: NewsItem = {
     id: `news_tr_int_${Date.now()}_${req.id}`,
