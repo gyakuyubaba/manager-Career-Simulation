@@ -9,7 +9,7 @@ import {
   advancePreSeasonTournamentState,
   generatePreSeasonInvitations
 } from './preSeasonEngine';
-import { evaluateMatchBoardConfidence, getBoardConfidenceStage } from './boardConfidenceEngine';
+import { evaluateMatchBoardConfidence, getBoardConfidenceStage, recordClubDismissalForSeason } from './boardConfidenceEngine';
 import { updateClubVisionAfterSeason } from './clubVisionEngine';
 import { checkAndAdvanceBallonDor } from './ballonDorEngine';
 import { isType2PlayerUnavailableOnDate } from './scoutEngine';
@@ -156,11 +156,16 @@ export function calculateDailyFatigueRecovery(
     return Math.max(1, Math.min(5, Math.round(matchdayRec)));
   }
 
-  let baseRecovery = trainingFocus === 'コンディション回復'
-    ? 12.5
-    : trainingFocus === '守備戦術・プレス'
-      ? 5.2
-      : 6.5;
+  let baseRecovery =
+    trainingFocus === '休養指示'
+      ? 19.0
+      : trainingFocus === 'コンディション回復'
+        ? 15.5
+        : trainingFocus === '軽めの練習'
+          ? 12.5
+          : trainingFocus === '守備戦術・プレス'
+            ? 8.0
+            : 9.2;
 
   // Individual stamina & physical contribution
   baseRecovery += (stamina - 75) * 0.14;
@@ -170,17 +175,15 @@ export function calculateDailyFatigueRecovery(
   if (age <= 22) baseRecovery += 1.6;
   else if (age <= 28) baseRecovery += 0.6;
   else if (age <= 32) baseRecovery -= 0.7;
-  else baseRecovery -= 1.8;
+  else baseRecovery -= 1.6;
 
   // Rest-day progression & fixture congestion awareness
   if (player.lastMatchDate) {
     const restDays = daysBetweenDates(player.lastMatchDate, currentDate);
     if (restDays === 1) {
-      // Immediate day-after muscle soreness slows initial bounce back slightly
-      baseRecovery *= 0.85;
-    } else if (restDays >= 3) {
-      // Accumulated full rest accelerates supercompensation
-      baseRecovery *= 1.12;
+      baseRecovery *= 0.88;
+    } else if (restDays >= 2) {
+      baseRecovery *= 1.15;
     }
   }
 
@@ -189,12 +192,12 @@ export function calculateDailyFatigueRecovery(
     return diff >= 0 && diff <= 6;
   }).length;
   if (recentMatches6d >= 2) {
-    baseRecovery *= 0.84;
+    baseRecovery *= 0.90;
   }
 
   baseRecovery *= settingMult;
 
-  return Math.max(2, Math.min(26, Math.round(baseRecovery)));
+  return Math.max(3, Math.min(30, Math.round(baseRecovery)));
 }
 
 // Accurate age calculation based on birth date string and current game date (Requirement 9)
@@ -426,6 +429,10 @@ interface MatchApplyBatchContext {
   auditLog: NonNullable<GameWorldState['boardConfidenceAuditLog']>;
   processedBcIds: string[];
   processedBcSet: Set<string>;
+  rollingLog: Array<{ date: string; delta: number }>;
+  warningMatches: number;
+  warningIssued: boolean;
+  dismissedClubsBySeason: Record<string, string[]>;
   isSacked: boolean;
   touchedLeague: boolean;
   touchedLeagues: Set<LeagueKey>;
@@ -484,6 +491,10 @@ function createMatchApplyBatchContext(state: GameWorldState): MatchApplyBatchCon
     auditLog: [...(state.boardConfidenceAuditLog || [])],
     processedBcIds,
     processedBcSet: new Set(processedBcIds),
+    rollingLog: [...(state.boardConfidenceRollingLog || [])],
+    warningMatches: state.boardWarningMatchCount || 0,
+    warningIssued: Boolean(state.boardWarningIssued),
+    dismissedClubsBySeason: { ...(state.dismissedClubsBySeason || {}) },
     isSacked: state.isSacked,
     touchedLeague: false,
     touchedLeagues: new Set<LeagueKey>(),
@@ -916,6 +927,10 @@ function applyMatchResultWithContext(
         consecutiveLosses: ctx.consecutiveLosses,
         consecutiveWinless: ctx.consecutiveWinless,
         boardConfidenceStage: ctx.boardConfidenceStage,
+        boardConfidenceRollingLog: ctx.rollingLog,
+        boardWarningMatchCount: ctx.warningMatches,
+        boardWarningIssued: ctx.warningIssued,
+        dismissedClubsBySeason: ctx.dismissedClubsBySeason,
         isSacked: ctx.isSacked,
         manager: ctx.manager
       };
@@ -925,6 +940,9 @@ function applyMatchResultWithContext(
       ctx.consecutiveLosses = evalResult.newConsecutiveLosses;
       ctx.consecutiveWinless = evalResult.newConsecutiveWinless;
       ctx.boardConfidenceStage = evalResult.stage;
+      if (evalResult.updatedRollingLog !== undefined) ctx.rollingLog = evalResult.updatedRollingLog;
+      if (evalResult.newBoardWarningMatchCount !== undefined) ctx.warningMatches = evalResult.newBoardWarningMatchCount;
+      if (evalResult.newBoardWarningIssued !== undefined) ctx.warningIssued = evalResult.newBoardWarningIssued;
 
       if (evalResult.auditEntry) {
         ctx.auditLog.unshift(evalResult.auditEntry);
@@ -933,17 +951,37 @@ function applyMatchResultWithContext(
       ctx.processedBcSet.add(finalFixture.id);
       ctx.processedBcIds.push(finalFixture.id);
 
-      if (evalResult.sackTriggered) ctx.isSacked = true;
+      if (evalResult.sackTriggered) {
+        ctx.isSacked = true;
+        ctx.dismissedClubsBySeason = recordClubDismissalForSeason(
+          ctx.dismissedClubsBySeason,
+          ctx.state.season,
+          ctx.state.userClubId,
+          finalFixture.date || ctx.state.currentDate
+        );
+      }
       if (evalResult.newsItem) ctx.news.unshift(evalResult.newsItem);
 
+      const isPreseasonFixture = finalFixture.competition === 'pre-season' || finalFixture.competitionType === 'preseason';
       ctx.manager.matchesManaged += 1;
       if (userScore > oppScore) {
         ctx.manager.wins += 1;
-        ctx.manager.reputation = Math.min(99, ctx.manager.reputation + 1);
+        if (!isPreseasonFixture) {
+          const oppClub = ctx.state.clubs[isUserHome ? finalFixture.awayClubId : finalFixture.homeClubId];
+          const userClubObj = ctx.state.userClubId ? ctx.state.clubs[ctx.state.userClubId] : undefined;
+          const isUpset = Boolean(oppClub && userClubObj && (oppClub.reputation || 60) >= (userClubObj.reputation || 60) + 7);
+          const isMilestoneWin = ctx.manager.wins % 7 === 0;
+          if ((isUpset || isMilestoneWin) && ctx.manager.reputation < 82) {
+            ctx.manager.reputation = Math.min(82, ctx.manager.reputation + 1);
+          }
+        }
       } else if (userScore === oppScore) {
         ctx.manager.draws += 1;
       } else {
         ctx.manager.losses += 1;
+        if (!isPreseasonFixture && ctx.manager.losses % 6 === 0 && ctx.manager.reputation > 45) {
+          ctx.manager.reputation = Math.max(45, ctx.manager.reputation - 1);
+        }
       }
     }
   }
@@ -976,6 +1014,10 @@ function commitMatchApplyBatchContext(ctx: MatchApplyBatchContext): {
     boardConfidenceStage: ctx.boardConfidenceStage,
     boardConfidenceAuditLog: ctx.auditLog,
     processedBoardConfidenceMatchIds: ctx.processedBcIds,
+    boardConfidenceRollingLog: ctx.rollingLog,
+    boardWarningMatchCount: ctx.warningMatches,
+    boardWarningIssued: ctx.warningIssued,
+    dismissedClubsBySeason: ctx.dismissedClubsBySeason,
     isSacked: ctx.isSacked,
     manager: ctx.manager
   };
@@ -1041,6 +1083,8 @@ function runBatchFixtures(
       skipAutoSubsForClubId: isUserSide && options?.userAutoSub === false ? (ctx.state.userClubId || undefined) : undefined
     });
     applyMatchResultWithContext(ctx, simRes.fixture, simRes.updatedPlayers);
+    defaultTacticsCache.delete(homeClub.id);
+    defaultTacticsCache.delete(awayClub.id);
     if (isUserSide) {
       simulatedUserFixtures.push(simRes.fixture);
     }
@@ -1716,6 +1760,10 @@ export function applyMatchResultToWorld(
   let auditLog = [...(state.boardConfidenceAuditLog || [])];
   let processedMatchIds = [...(state.processedBoardConfidenceMatchIds || [])];
   let boardConfidenceStage = state.boardConfidenceStage || getBoardConfidenceStage(state.boardConfidence, state.isSacked);
+  let rollingLog = [...(state.boardConfidenceRollingLog || [])];
+  let warningMatches = state.boardWarningMatchCount || 0;
+  let warningIssued = Boolean(state.boardWarningIssued);
+  let dismissedClubsBySeason = { ...(state.dismissedClubsBySeason || {}) };
 
   if (isUserMatch && finalFixture.homeScore !== undefined && finalFixture.awayScore !== undefined) {
     const isUserHome = finalFixture.homeClubId === state.userClubId;
@@ -1730,6 +1778,9 @@ export function applyMatchResultToWorld(
       consecutiveLosses = evalResult.newConsecutiveLosses;
       consecutiveWinless = evalResult.newConsecutiveWinless;
       boardConfidenceStage = evalResult.stage;
+      if (evalResult.updatedRollingLog !== undefined) rollingLog = evalResult.updatedRollingLog;
+      if (evalResult.newBoardWarningMatchCount !== undefined) warningMatches = evalResult.newBoardWarningMatchCount;
+      if (evalResult.newBoardWarningIssued !== undefined) warningIssued = evalResult.newBoardWarningIssued;
 
       if (evalResult.auditEntry) {
         auditLog.unshift(evalResult.auditEntry);
@@ -1739,19 +1790,37 @@ export function applyMatchResultToWorld(
 
       if (evalResult.sackTriggered) {
         isSacked = true;
+        dismissedClubsBySeason = recordClubDismissalForSeason(
+          dismissedClubsBySeason,
+          state.season,
+          state.userClubId,
+          finalFixture.date || state.currentDate
+        );
       }
       if (evalResult.newsItem) {
         updatedNews.unshift(evalResult.newsItem);
       }
 
+      const isPreseasonFixture = finalFixture.competition === 'pre-season' || finalFixture.competitionType === 'preseason';
       managerStats.matchesManaged += 1;
       if (userScore > oppScore) {
         managerStats.wins += 1;
-        managerStats.reputation = Math.min(99, managerStats.reputation + 1);
+        if (!isPreseasonFixture) {
+          const oppClub = state.clubs[isUserHome ? finalFixture.awayClubId : finalFixture.homeClubId];
+          const userClubObj = state.userClubId ? state.clubs[state.userClubId] : undefined;
+          const isUpset = Boolean(oppClub && userClubObj && (oppClub.reputation || 60) >= (userClubObj.reputation || 60) + 7);
+          const isMilestoneWin = managerStats.wins % 7 === 0;
+          if ((isUpset || isMilestoneWin) && managerStats.reputation < 82) {
+            managerStats.reputation = Math.min(82, managerStats.reputation + 1);
+          }
+        }
       } else if (userScore === oppScore) {
         managerStats.draws += 1;
       } else {
         managerStats.losses += 1;
+        if (!isPreseasonFixture && managerStats.losses % 6 === 0 && managerStats.reputation > 45) {
+          managerStats.reputation = Math.max(45, managerStats.reputation - 1);
+        }
       }
     }
   }
@@ -1772,6 +1841,10 @@ export function applyMatchResultToWorld(
     boardConfidenceStage,
     boardConfidenceAuditLog: auditLog,
     processedBoardConfidenceMatchIds: processedMatchIds,
+    boardConfidenceRollingLog: rollingLog,
+    boardWarningMatchCount: warningMatches,
+    boardWarningIssued: warningIssued,
+    dismissedClubsBySeason,
     isSacked,
     manager: managerStats
   };
@@ -2039,109 +2112,136 @@ export function advanceOneDay(
 
     let ovrChanged = false;
     let physicalDropped = false;
+    const startExactOvr = p.seasonStartExactOvr ?? p.seasonStartOvr ?? p.exactOvr ?? p.ovr;
+    const curExactOvr = p.exactOvr ?? p.ovr;
+    const potHeadroom = (p.potential || p.ovr) - startExactOvr;
+    const isBreakoutYouth = p.age <= 21 && potHeadroom >= 6;
+    const seasonMaxGain = isBreakoutYouth ? 2.5 : 1.5;
+    const seasonExactCeiling = Math.min(Math.min(99, p.potential || p.ovr), startExactOvr + seasonMaxGain);
+
     if (p.age <= 30) {
       const ceiling = Math.min(99, p.potential || p.ovr);
-      if (p.ovr < ceiling) {
+      if (curExactOvr < seasonExactCeiling && p.ovr < ceiling) {
         const recentMinutes = p.stats?.minutes || 0;
         const recentApps = p.stats?.appearances || 0;
         const recentAvgRating = p.stats?.avgRating || 0;
-        const hasMatchTime = recentMinutes > 0 || recentApps > 0;
+        const hasMatchTime = recentMinutes >= 15 || recentApps > 0;
         const isInjuredNow = p.injuryStatus === 'INJURED' || Boolean(p.injury?.isInjured);
 
         if (!isInjuredNow) {
-          // Calibrated progress points toward +1 OVR (100 points = +1 OVR)
-          // Unused players (0 minutes) get 0 match growth and at most minimal youth academy conditioning under age 20.
-          const ageGrowthFactor = p.age <= 20 ? 1.35 : p.age <= 23 ? 1.15 : p.age <= 26 ? 0.8 : 0.4;
-          const headroomFactor = Math.max(0.25, Math.min(1.6, (ceiling - p.ovr) * 0.14));
+          // Calibrated daily training progress (~0.1-0.25/day => ~+0.3..+0.7 OVR/year) complementing match performance
+          const ageGrowthFactor = p.age <= 20 ? 1.25 : p.age <= 23 ? 1.05 : p.age <= 26 ? 0.72 : 0.35;
+          const headroomFactor = Math.max(0.25, Math.min(1.4, (ceiling - curExactOvr) * 0.12));
           const minutesPerDaySignal = hasMatchTime
-            ? Math.min(1.8, (recentMinutes / Math.max(90, recentApps * 90)) * (recentApps >= 5 ? 1.25 : 0.75))
+            ? Math.min(1.3, (recentMinutes / Math.max(90, recentApps * 90)) * (recentApps >= 5 ? 1.15 : 0.7))
             : 0;
           const ratingFactor = recentAvgRating > 0
-            ? Math.max(0.55, Math.min(1.45, 1 + (recentAvgRating - 6.6) * 0.45))
-            : 0.7;
-          const focusBoost = state.trainingFocus === '若手重点育成' && p.age <= 22 ? 1.3 : state.trainingFocus === '攻撃・連係強化' || state.trainingFocus === '守備戦術・プレス' ? 1.08 : 1.0;
+            ? Math.max(0.6, Math.min(1.3, 1 + (recentAvgRating - 6.7) * 0.35))
+            : 0.75;
 
-          // Match-driven daily progress + minimal base training ONLY for U20 academy prospects
-          const matchProgress = hasMatchTime
-            ? 0.65 * ageGrowthFactor * headroomFactor * minutesPerDaySignal * ratingFactor * focusBoost * (growthRateMod / 0.004)
+          const focusBoost =
+            state.trainingFocus === '休養指示'
+              ? 0.15
+              : state.trainingFocus === '軽めの練習'
+                ? 0.50
+                : state.trainingFocus === 'コンディション回復'
+                  ? 0.65
+                  : state.trainingFocus === '若手重点育成' && p.age <= 22
+                    ? 1.25
+                    : state.trainingFocus === '攻撃・連係強化' || state.trainingFocus === '守備戦術・プレス'
+                      ? 1.05
+                      : 1.0;
+
+          const matchTrainingProgress = hasMatchTime
+            ? 0.11 * ageGrowthFactor * headroomFactor * minutesPerDaySignal * ratingFactor * focusBoost * (growthRateMod / 0.004)
             : 0;
           const passiveYouthTraining = !hasMatchTime && p.age <= 20 && p.clubId === userClubId
-            ? 0.08 * focusBoost
+            ? 0.04 * focusBoost
             : 0;
-          const dailyProgress = matchProgress + passiveYouthTraining;
+          const dailyProgress = matchTrainingProgress + passiveYouthTraining;
 
           if (dailyProgress > 0) {
             const nextProgress = (p.ovrGrowthProgress || 0) + dailyProgress;
-            if (nextProgress >= 100) {
-              const prevOvr = p.ovr;
-              p.ovr += 1;
-              p.exactOvr = Math.min(99, (p.exactOvr || prevOvr) + 1);
-              p.ovrGrowthProgress = Number((nextProgress - 100).toFixed(2));
-              p.pace = Math.min(99, p.pace + (p.position === 'GK' ? 0 : 1));
-              p.passing = Math.min(99, p.passing + 1);
-              p.shooting = Math.min(99, p.shooting + (['ST', 'CF', 'LW', 'RW', 'CAM'].includes(p.position) ? 1 : 0));
-              p.dribbling = Math.min(99, p.dribbling + (['LW', 'RW', 'CAM', 'CM', 'ST'].includes(p.position) ? 1 : 0));
-              p.defending = Math.min(99, p.defending + (['CB', 'LB', 'RB', 'CDM', 'LWB', 'RWB'].includes(p.position) ? 1 : 0));
-              p.physical = Math.min(99, p.physical + (p.age <= 23 ? 1 : 0));
-              if (p.position === 'GK') {
-                p.gk = Math.min(99, (p.gk || prevOvr) + 1);
+            if (nextProgress >= 25 && curExactOvr + 0.25 <= seasonExactCeiling) {
+              const prevIntOvr = p.ovr;
+              const nextExact = Math.min(seasonExactCeiling, Math.round((curExactOvr + 0.25) * 10) / 10);
+              const nextIntOvr = Math.round(nextExact);
+              p.exactOvr = nextExact;
+              p.ovr = nextIntOvr;
+              p.ovrGrowthProgress = Number((nextProgress - 25).toFixed(2));
+              if (nextIntOvr > prevIntOvr) {
+                p.pace = Math.min(99, p.pace + (p.position === 'GK' ? 0 : 1));
+                p.passing = Math.min(99, p.passing + 1);
+                p.shooting = Math.min(99, p.shooting + (['ST', 'CF', 'LW', 'RW', 'CAM'].includes(p.position) ? 1 : 0));
+                p.dribbling = Math.min(99, p.dribbling + (['LW', 'RW', 'CAM', 'CM', 'ST'].includes(p.position) ? 1 : 0));
+                p.defending = Math.min(99, p.defending + (['CB', 'LB', 'RB', 'CDM', 'LWB', 'RWB'].includes(p.position) ? 1 : 0));
+                p.physical = Math.min(99, p.physical + (p.age <= 23 ? 1 : 0));
+                if (p.position === 'GK') {
+                  p.gk = Math.min(99, (p.gk || prevIntOvr) + 1);
+                }
+                const entryReason = hasMatchTime
+                  ? `試合出場(${recentMinutes}分・平均評価${recentAvgRating ? recentAvgRating.toFixed(1) : '-'})とトレーニング成果`
+                  : '若手トレーニングによる成長';
+                p.growthHistory = [
+                  {
+                    id: `gr_${p.id}_${nextDate}_${p.ovr}`,
+                    date: nextDate,
+                    age: p.age,
+                    fromOvr: prevIntOvr,
+                    toOvr: p.ovr,
+                    delta: 1,
+                    reason: entryReason,
+                    minutesSnapshot: recentMinutes,
+                    avgRatingSnapshot: recentAvgRating || undefined
+                  },
+                  ...(p.growthHistory || [])
+                ].slice(0, 20);
+                ovrChanged = true;
               }
-              const entryReason = hasMatchTime
-                ? `試合出場(${recentMinutes}分・平均評価${recentAvgRating ? recentAvgRating.toFixed(1) : '-'})とトレーニング成果`
-                : '若手トレーニングによる成長';
-              p.growthHistory = [
-                {
-                  id: `gr_${p.id}_${nextDate}_${p.ovr}`,
-                  date: nextDate,
-                  age: p.age,
-                  fromOvr: prevOvr,
-                  toOvr: p.ovr,
-                  delta: 1,
-                  reason: entryReason,
-                  minutesSnapshot: recentMinutes,
-                  avgRatingSnapshot: recentAvgRating || undefined
-                },
-                ...(p.growthHistory || [])
-              ].slice(0, 20);
-              ovrChanged = true;
             } else {
-              p.ovrGrowthProgress = Number(nextProgress.toFixed(2));
+              p.ovrGrowthProgress = Number(Math.min(24.9, nextProgress).toFixed(2));
             }
           }
         }
       }
-    } else if (p.age >= 33) {
+    } else if (p.age >= 31) {
       const recentMinutes = p.stats?.minutes || 0;
       const isActiveStarter = p.squadStatus === 'STARTING' || recentMinutes >= 600;
-      const declineChance = (p.age >= 37 ? 0.024 : p.age >= 35 ? 0.014 : 0.006) * (isActiveStarter ? 0.6 : 1.15);
-      if (Math.random() < declineChance && p.ovr > 58) {
+      const baseDeclineChance = p.age >= 37 ? 0.022 : p.age >= 35 ? 0.014 : p.age >= 33 ? 0.008 : 0.004;
+      const declineChance = baseDeclineChance * (isActiveStarter ? 0.65 : 1.15);
+      const seasonMinFloor = Math.max(55, startExactOvr - (p.age >= 36 ? 2.5 : p.age >= 33 ? 1.5 : 0.8));
+      if (curExactOvr > seasonMinFloor && Math.random() < declineChance && p.ovr > 56) {
         const prevOvr = p.ovr;
-        p.ovr = Math.max(55, p.ovr - 1);
-        p.exactOvr = Math.max(55, (p.exactOvr || prevOvr) - 1);
-        p.pace = Math.max(40, p.pace - 1);
-        p.physical = Math.max(45, p.physical - 1);
-        p.growthHistory = [
-          {
-            id: `gr_dec_${p.id}_${nextDate}_${p.ovr}`,
-            date: nextDate,
-            age: p.age,
-            fromOvr: prevOvr,
-            toOvr: p.ovr,
-            delta: -1,
-            reason: '加齢に伴うフィジカル・能力の自然低下',
-            minutesSnapshot: recentMinutes,
-            avgRatingSnapshot: p.stats?.avgRating || undefined
-          },
-          ...(p.growthHistory || [])
-        ].slice(0, 20);
-        ovrChanged = true;
-        physicalDropped = true;
+        const nextExact = Math.max(seasonMinFloor, Math.round((curExactOvr - 0.3) * 10) / 10);
+        const nextIntOvr = Math.round(nextExact);
+        p.exactOvr = nextExact;
+        p.ovr = nextIntOvr;
+        if (nextIntOvr < prevOvr) {
+          p.pace = Math.max(40, p.pace - 1);
+          p.physical = Math.max(45, p.physical - 1);
+          p.growthHistory = [
+            {
+              id: `gr_dec_${p.id}_${nextDate}_${p.ovr}`,
+              date: nextDate,
+              age: p.age,
+              fromOvr: prevOvr,
+              toOvr: p.ovr,
+              delta: -1,
+              reason: '加齢に伴うフィジカル・能力の自然低下',
+              minutesSnapshot: recentMinutes,
+              avgRatingSnapshot: p.stats?.avgRating || undefined
+            },
+            ...(p.growthHistory || [])
+          ].slice(0, 20);
+          ovrChanged = true;
+          physicalDropped = true;
 
-        const skillDec = processSkillDeclineCheck(p, nextDate, true);
-        p.skills = skillDec.player.skills;
-        p.skillHistory = skillDec.player.skillHistory;
-        if (skillDec.declineNoticeMessage && p.clubId === userClubId) {
-          skillDeclineNotices.push(skillDec.declineNoticeMessage);
+          const skillDec = processSkillDeclineCheck(p, nextDate, true);
+          p.skills = skillDec.player.skills;
+          p.skillHistory = skillDec.player.skillHistory;
+          if (skillDec.declineNoticeMessage && p.clubId === userClubId) {
+            skillDeclineNotices.push(skillDec.declineNoticeMessage);
+          }
         }
       }
 
@@ -4156,6 +4256,11 @@ export function processSeasonEndPromotionsAndRelegations(
       contractYearsRemaining: finalContractYears,
       squadStatus: finalSquadStatus,
       age: p.age + 1,
+      ovr: Math.round(p.exactOvr ?? p.ovr),
+      exactOvr: p.exactOvr ?? p.ovr,
+      seasonStartOvr: Math.round(p.exactOvr ?? p.ovr),
+      seasonStartExactOvr: p.exactOvr ?? p.ovr,
+      ovrGrowthProgress: 0,
       recentMatchDates: undefined,
       lastFatigueAppliedFixtureId: undefined,
       matchRatingsHistory: isUserPlayer ? p.matchRatingsHistory : undefined,
@@ -4264,10 +4369,27 @@ export function processSeasonEndPromotionsAndRelegations(
   const mergedNextFixtures = [...nextFixtures, ...preservedFutureFixtures]
     .sort((a, b) => a.date.localeCompare(b.date));
 
+  const gradeRepDeltaMap: Record<SeasonSummaryData['managerGrade'], number> = {
+    S: 4,
+    'A+': 3,
+    A: 2,
+    'B+': 1,
+    B: 0,
+    C: -2,
+    D: -4
+  };
+  const seasonRepDelta = gradeRepDeltaMap[endingSeasonSummary.managerGrade] ?? 0;
+  const maxRepByTrophies = (state.manager.careerTrophies || 0) >= 3 ? 98 : (state.manager.careerTrophies || 0) >= 1 ? 92 : 84;
+  const updatedManagerForNextSeason = {
+    ...state.manager,
+    reputation: Math.max(35, Math.min(maxRepByTrophies, (state.manager.reputation ?? 55) + seasonRepDelta))
+  };
+
   let rolledState: GameWorldState = {
     ...state,
     season: nextSeason,
     currentDate: nextDate,
+    manager: updatedManagerForNextSeason,
     tactics: updatedSeasonTactics,
     clubs,
     players: updatedPlayers,
@@ -4281,6 +4403,8 @@ export function processSeasonEndPromotionsAndRelegations(
     preSeasonInvitations: nextYearInvitations,
     preSeasonHistory: state.preSeasonHistory || [],
     clubVision: updatedVision,
+    boardWarningIssued: false,
+    boardWarningMatchCount: 0,
     seasonSummaries: {
       ...(state.seasonSummaries || {}),
       [endingSeason]: endingSeasonSummary
@@ -4643,25 +4767,48 @@ export function buildSeasonSummaryData(
   const startingBudget = Math.max(0, endingBudget + transferInSpend - transferOutIncome - sponsorPaid);
 
   const finishPos = userRankIdx >= 0 ? userRankIdx + 1 : 0;
+  const leagueTeamCount = Math.max(12, userRows.length || 20);
+  const playedGames = userRow?.played || 0;
+  const ppg = playedGames > 0 ? (userRow?.points || 0) / playedGames : 0;
   const wonUserCupCount = Object.values(cupChampions).filter(c => c.championClubId === state.userClubId).length;
   const conf = state.boardConfidence ?? 75;
+
+  let expectedRankMax = 10;
+  if (userClub?.target === 'リーグ優勝') expectedRankMax = 2;
+  else if (userClub?.target === 'チャンピオンズリーグ出場圏') expectedRankMax = 4;
+  else if (userClub?.target === '欧州大会圏内' || userClub?.target === '1部昇格') expectedRankMax = 6;
+  else if (userClub?.target === '上位進出' || userClub?.target === '昇格プレーオフ進出') expectedRankMax = 8;
+  else if (userClub?.target === '中位安定') expectedRankMax = 12;
+  else expectedRankMax = 16;
+
+  const overachieveSteps = finishPos > 0 ? expectedRankMax - finishPos : 0;
   let managerGrade: SeasonSummaryData['managerGrade'] = 'B';
-  if ((finishPos === 1 && wonUserCupCount >= 1) || (finishPos === 1 && conf >= 88)) managerGrade = 'S';
-  else if (finishPos === 1 || (finishPos <= 3 && wonUserCupCount >= 1) || conf >= 84) managerGrade = 'A+';
-  else if (finishPos <= 4 || wonUserCupCount >= 1 || conf >= 76) managerGrade = 'A';
-  else if (finishPos <= 8 || conf >= 66) managerGrade = 'B+';
-  else if (finishPos <= 14 || conf >= 52) managerGrade = 'B';
-  else if (conf >= 40) managerGrade = 'C';
-  else managerGrade = 'D';
+  if (finishPos <= 0) {
+    managerGrade = 'B';
+  } else if ((finishPos === 1 && (wonUserCupCount >= 1 || ppg >= 2.15)) || (finishPos <= 2 && wonUserCupCount >= 2)) {
+    managerGrade = 'S';
+  } else if (finishPos === 1 || (finishPos <= 3 && wonUserCupCount >= 1) || (finishPos <= 3 && overachieveSteps >= 3 && ppg >= 1.85)) {
+    managerGrade = 'A+';
+  } else if ((finishPos <= 4 && finishPos <= expectedRankMax + 1) || (wonUserCupCount >= 1 && finishPos <= Math.max(8, expectedRankMax + 2)) || (finishPos <= 6 && overachieveSteps >= 4)) {
+    managerGrade = 'A';
+  } else if ((finishPos <= expectedRankMax && finishPos <= 10) || (wonUserCupCount >= 1 && finishPos <= 12) || (finishPos <= 8 && ppg >= 1.45)) {
+    managerGrade = 'B+';
+  } else if ((finishPos <= expectedRankMax + 1 && finishPos <= 15 && ppg >= 1.05) || (finishPos <= 10 && ppg >= 1.25)) {
+    managerGrade = 'B';
+  } else if (finishPos <= Math.max(expectedRankMax + 4, leagueTeamCount - 3) && ppg >= 0.8) {
+    managerGrade = 'C';
+  } else {
+    managerGrade = 'D';
+  }
 
   const managerComment =
     finishPos === 1
       ? `${userClub?.name || 'クラブ'}を見事リーグ制覇へと導き、クラブの歴史に新たな黄金時代を刻みました。`
       : wonUserCupCount > 0
       ? `カップ戦タイトルを獲得し、勝負強さと確かなチームマネジメントを示した実りあるシーズンとなりました。`
-      : conf >= 70
-      ? `安定した戦術と選手起用で理事会・サポーターの期待に応える堅実なシーズンを締めくくりました。`
-      : `課題も残る一年となりましたが、積み上げた経験を糧に来季の巻き返しが期待されます。`;
+      : managerGrade === 'A+' || managerGrade === 'A' || managerGrade === 'B+'
+      ? `目標ラインを上回る安定した戦術と選手起用で、手応えのあるシーズンを締めくくりました。`
+      : `課題の残る結果（${finishPos > 0 ? `${finishPos}位` : 'シーズン終了'}）となりましたが、改善ポイントを整理し来季の巻き返しが期待されます。`;
 
   return {
     season: endingSeason,

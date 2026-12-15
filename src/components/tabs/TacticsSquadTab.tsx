@@ -10,7 +10,9 @@ import {
   syncCustomPositionsFromStarters,
   applyFreePlacementMove,
   resetFreePlacementToFormation,
-  autoArrangeTacticsLineup
+  autoArrangeTacticsLineup,
+  evaluateAllFormationsForSquad,
+  type FormationRecommendation
 } from '../../engine/tacticsEngine';
 import { getPhilosophyAlignedTacticsForClub } from '../../data/tacticsHelper';
 import { FatigueGauge, getPlayerStaminaPercent, getStaminaTier } from '../common/FatigueGauge';
@@ -590,6 +592,23 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
     }
   ];
 
+  const formationRecommendations = useMemo(() => {
+    if (!userClub) return [] as FormationRecommendation[];
+    const clubPlayers = (userClub.playerIds || []).map(id => state.players[id]).filter(Boolean);
+    return evaluateAllFormationsForSquad(clubPlayers);
+  }, [userClub, state.players]);
+
+  const formationRecMap = useMemo(() => {
+    const map = new Map<FormationName, FormationRecommendation>();
+    formationRecommendations.forEach(r => map.set(r.formation, r));
+    return map;
+  }, [formationRecommendations]);
+
+  const topRecommendedFormations = useMemo(
+    () => formationRecommendations.filter(r => r.isRecommended).slice(0, 3),
+    [formationRecommendations]
+  );
+
   const renderConditionDot = (condition: Player['condition']) => {
     switch (condition) {
       case 'pink':
@@ -739,20 +758,56 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
             >
               {FORMATION_GROUPS.map(grp => (
                 <optgroup key={grp.group} label={grp.group} className="bg-slate-900 text-slate-300 font-bold">
-                  {grp.items.map(f => (
-                    <option key={f} value={f} className="text-white bg-slate-800 py-1 font-sans">{tr(f)}</option>
-                  ))}
+                  {grp.items.map(f => {
+                    const rec = formationRecMap.get(f);
+                    return (
+                      <option key={f} value={f} className="text-white bg-slate-800 py-1 font-sans">
+                        {rec?.isRecommended ? `★ ${tr(f)} (${tx('おすすめ', 'Rec', 'Rec')})` : tr(f)}
+                      </option>
+                    );
+                  })}
                 </optgroup>
               ))}
             </select>
           </div>
         </div>
 
+        {/* Squad-fit Recommended Formations & Quick Preset Buttons */}
+        {topRecommendedFormations.length > 0 && (
+          <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-[11px] text-amber-300 shrink-0 font-bold mr-1">
+              {tx('おすすめ戦術:', 'Recommended:', 'Recomendadas:')}
+            </span>
+            {topRecommendedFormations.map(rec => {
+              const isCurrent = tactics.formation === rec.formation;
+              return (
+                <button
+                  key={rec.formation}
+                  type="button"
+                  onClick={() => handleFormationChange(rec.formation)}
+                  title={`${rec.reason} (OVR ${rec.xiAvgEffectiveOvr} · ${rec.naturalMatchCount}/11)`}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
+                    isCurrent
+                      ? 'bg-amber-400 text-slate-950 shadow-sm ring-1 ring-amber-300'
+                      : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/35'
+                  }`}
+                >
+                  ★ {tr(rec.formation)} · {rec.xiAvgEffectiveOvr.toFixed(1)}
+                </button>
+              );
+            })}
+            <span className="text-[11px] text-slate-400 truncate">
+              — {tr(formationRecMap.get(tactics.formation)?.reason || topRecommendedFormations[0].reason)}
+            </span>
+          </div>
+        )}
+
         {/* Quick Preset Buttons */}
         <div className="pt-2 border-t border-slate-800/80 flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
           <span className="text-[11px] text-slate-400 shrink-0 font-semibold mr-1">{tx('クイック選択:', 'Presets:', 'Rápidos:')}</span>
           {POPULAR_PRESETS.map(preset => {
             const isCurrent = tactics.formation === preset;
+            const isRec = formationRecMap.get(preset)?.isRecommended;
             return (
               <button
                 key={preset}
@@ -764,7 +819,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                     : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/60 hover:text-white'
                 }`}
               >
-                {tr(preset)}
+                {isRec ? `★ ${tr(preset)}` : tr(preset)}
               </button>
             );
           })}
@@ -1216,6 +1271,12 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                         <FatigueGauge fatigue={p.fatigue ?? 0} size="xs" showLabel={false} />
                       </div>
 
+                      {!isUnavailable && getPlayerStaminaPercent(p) < 60 && (
+                        <span className="text-[9px] bg-amber-500/95 text-slate-950 font-black px-1.5 py-0.2 rounded mt-0.5 shadow whitespace-nowrap">
+                          {tx('体力低下', 'Low STA', 'Fatiga')}
+                        </span>
+                      )}
+
                       {isUnavailable && (
                         <span className="text-[9px] bg-red-600 text-white font-bold px-1.5 py-0.2 rounded mt-0.5 shadow whitespace-nowrap">
                           {tx('出場不可', 'Unavailable', 'No disp.')}
@@ -1428,6 +1489,10 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                               <span className="px-1.5 py-0.5 rounded bg-amber-950 text-amber-400 text-[10px] font-bold border border-amber-800 whitespace-nowrap">
                                 {tx('停止', 'Susp.', 'Sanc.')}
                               </span>
+                            ) : getPlayerStaminaPercent(p) < 60 ? (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold border border-amber-500/50 whitespace-nowrap">
+                                {tx('要休養', 'Low STA', 'Fatiga')}
+                              </span>
                             ) : (
                               <span className="text-[10px] text-emerald-400 font-semibold whitespace-nowrap">{tx('良好', 'Fit', 'Apto')}</span>
                             )}
@@ -1565,6 +1630,11 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             <span className={`font-bold whitespace-nowrap ${tier.textColor}`}>
                               {tx('残', 'Rem ', 'Rest. ')}{remSta}%
                             </span>
+                            {remSta < 60 && (
+                              <span className="px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-sans font-bold whitespace-nowrap">
+                                {tx('要休養', 'Low STA', 'Fatiga')}
+                              </span>
+                            )}
                             <span className="text-slate-400 font-sans whitespace-nowrap">
                               {localizeRecoveryState(p.recoveryState, language)}
                             </span>

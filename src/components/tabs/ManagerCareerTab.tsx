@@ -20,7 +20,7 @@ import { useI18n } from '../../i18n/LanguageContext';
 import { saveGameToStorage } from '../../engine/storageEngine';
 import { generateRandomYouthAcademy } from '../../data/youthGenerator';
 import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '../../data/tacticsHelper';
-import { getBoardConfidenceBreakdown } from '../../engine/boardConfidenceEngine';
+import { getBoardConfidenceBreakdown, calculateAppointmentInitialConfidence, isClubDismissedInSeason } from '../../engine/boardConfidenceEngine';
 import { SettingsPanel } from '../SettingsPanel';
 import {
   AbstractPlayerAvatar,
@@ -156,7 +156,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
       id: 'コンディション回復',
       label: tx('コンディション回復', 'Condition Recovery', 'Recuperación Física'),
       shortTag: 'REC · STAMINA',
-      desc: tx('疲労蓄積を大幅に解消（リカバリー重視）', 'Active recovery sessions to clear accumulated match fatigue', 'Sesiones regenerativas para eliminar fatiga'),
+      desc: tx('疲労蓄積を大幅に解消（リカバリー重視・成長速度やや抑えめ）', 'Active recovery sessions to clear accumulated match fatigue', 'Sesiones regenerativas para eliminar fatiga'),
       boostedAttrs: [
         { name: 'STA', level: 3 },
         { name: 'REC', level: 3 },
@@ -165,6 +165,33 @@ export const ManagerCareerTab: React.FC<Props> = ({
       fatigueLevel: 1,
       injuryRisk: 1,
       targetGroup: tx('連戦疲労の主力中心', 'High-Minutes Starters', 'Titulares Cargados')
+    },
+    {
+      id: '軽めの練習',
+      label: tx('軽めの練習', 'Light Training', 'Entrenamiento Ligero'),
+      shortTag: 'LIGHT · RECOVERY',
+      desc: tx('負荷を抑えて疲労回復を早める（成長速度は標準の半分）', 'Reduced workload for faster stamina recovery with slower attribute growth', 'Carga reducida para recuperar antes con menor crecimiento'),
+      boostedAttrs: [
+        { name: 'REC', level: 2 },
+        { name: 'CON', level: 2 },
+        { name: 'PAS', level: 1 }
+      ],
+      fatigueLevel: 1,
+      injuryRisk: 1,
+      targetGroup: tx('連戦合間の調整', 'Between Congested Fixtures', 'Entre Partidos Seguidos')
+    },
+    {
+      id: '休養指示',
+      label: tx('休養指示', 'Rest Day', 'Día de Descanso'),
+      shortTag: 'FULL REST · PEAK REC',
+      desc: tx('トレーニングをオフにし疲労を最速回復（練習成長は最小限）', 'Full rest directive for maximum stamina recovery (minimal training growth)', 'Descanso total para máxima recuperación (crecimiento mínimo)'),
+      boostedAttrs: [
+        { name: 'REC', level: 3 },
+        { name: 'STA', level: 3 }
+      ],
+      fatigueLevel: 1,
+      injuryRisk: 1,
+      targetGroup: tx('体力60%未満の主力保護', 'Fatigued Squad Recovery', 'Recuperación Total')
     },
     {
       id: '若手重点育成',
@@ -909,7 +936,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                       setConfirmResign(false);
                       // Generate realistic offers from other clubs
                       const otherClubs = Object.values(state.clubs).filter(
-                        c => c.id !== state.userClubId && c.id !== 'free_agent' && !c.isTournamentOnly && (c.league as string) !== 'uefa-tournament'
+                        c => c.id !== state.userClubId && c.id !== 'free_agent' && !c.isTournamentOnly && (c.league as string) !== 'uefa-tournament' && !isClubDismissedInSeason(state, c.id)
                       );
                       const shuffled = [...otherClubs].sort(() => 0.5 - Math.random()).slice(0, 3);
                       const generatedOffers = shuffled.map(c => {
@@ -1019,45 +1046,63 @@ export const ManagerCareerTab: React.FC<Props> = ({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const targetClubObj = state.clubs[offer.clubId];
-                          const nextClubs = { ...state.clubs };
-                          if (state.userClubId && nextClubs[state.userClubId]) {
-                            nextClubs[state.userClubId] = { ...nextClubs[state.userClubId], isUserClub: false };
-                          }
-                          if (targetClubObj) {
-                            nextClubs[offer.clubId] = { ...targetClubObj, isUserClub: true };
-                          }
-                          const nextTactics = targetClubObj
-                            ? getPhilosophyAlignedTacticsForClub(targetClubObj, state.players, state.manager)
-                            : state.tactics;
-                          const appointmentNews: NewsItem = {
-                            id: `news_app_${Date.now()}`,
-                            headline: `【新監督就任】${offer.clubName}が新指揮官に${state.manager.name}氏の就任を発表！`,
-                            body: `${offer.clubName}は本日、新指揮官として${state.manager.name}監督と正式契約を結んだことを発表しました。目標である「${offer.seasonTarget || offer.target || '上位進出'}」に向けて手腕が期待されます。`,
-                            date: state.currentDate,
-                            category: 'press',
-                            importance: 'high'
-                          };
+                      {(() => {
+                        const isDismissedSameSeason = isClubDismissedInSeason(state, offer.clubId);
+                        return (
+                          <button
+                            type="button"
+                            disabled={isDismissedSameSeason}
+                            onClick={() => {
+                              if (isDismissedSameSeason) return;
+                              const targetClubObj = state.clubs[offer.clubId];
+                              const nextClubs = { ...state.clubs };
+                              if (state.userClubId && nextClubs[state.userClubId]) {
+                                nextClubs[state.userClubId] = { ...nextClubs[state.userClubId], isUserClub: false };
+                              }
+                              if (targetClubObj) {
+                                nextClubs[offer.clubId] = { ...targetClubObj, isUserClub: true };
+                              }
+                              const nextTactics = targetClubObj
+                                ? getPhilosophyAlignedTacticsForClub(targetClubObj, state.players, state.manager)
+                                : state.tactics;
+                              const appointmentNews: NewsItem = {
+                                id: `news_app_${Date.now()}`,
+                                headline: `【新監督就任】${offer.clubName}が新指揮官に${state.manager.name}氏の就任を発表！`,
+                                body: `${offer.clubName}は本日、新指揮官として${state.manager.name}監督と正式契約を結んだことを発表しました。目標である「${offer.seasonTarget || offer.target || '上位進出'}」に向けて手腕が期待されます。`,
+                                date: state.currentDate,
+                                category: 'press',
+                                importance: 'high'
+                              };
 
-                          onUpdateState({
-                            ...state,
-                            userClubId: offer.clubId,
-                            clubs: nextClubs,
-                            tactics: nextTactics,
-                            isManagerFreeAgent: false,
-                            managerJobOffers: [],
-                            boardConfidence: 80,
-                            consecutiveLosses: 0,
-                            news: [appointmentNews, ...state.news]
-                          });
-                        }}
-                        className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-all shadow-md cursor-pointer whitespace-nowrap"
-                      >
-                        {tx('このクラブの監督に就任する (受諾)', 'Accept Offer & Join Club', 'Aceptar y Unirse al Club')}
-                      </button>
+                              onUpdateState({
+                                ...state,
+                                userClubId: offer.clubId,
+                                clubs: nextClubs,
+                                tactics: nextTactics,
+                                isManagerFreeAgent: false,
+                                managerJobOffers: [],
+                                boardConfidence: calculateAppointmentInitialConfidence(state.manager, targetClubObj),
+                                fanApproval: Math.max(54, Math.min(70, 56 + Math.round(((state.manager.reputation || 50) - 50) * 0.25))),
+                                consecutiveLosses: 0,
+                                consecutiveWinless: 0,
+                                boardWarningIssued: false,
+                                boardWarningMatchCount: 0,
+                                boardConfidenceRollingLog: [],
+                                news: [appointmentNews, ...state.news]
+                              });
+                            }}
+                            className={`w-full py-2.5 rounded-xl font-black text-xs transition-all shadow-md whitespace-nowrap ${
+                              isDismissedSameSeason
+                                ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                                : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
+                            }`}
+                          >
+                            {isDismissedSameSeason
+                              ? tx('同一シーズン内は再就任不可', 'Cannot Rejoin Same Season', 'No disponible esta temporada')
+                              : tx('このクラブの監督に就任する (受諾)', 'Accept Offer & Join Club', 'Aceptar y Unirse al Club')}
+                          </button>
+                        );
+                      })()}
                     </div>
                   );
                 })}

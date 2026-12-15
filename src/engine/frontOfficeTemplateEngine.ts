@@ -12,6 +12,7 @@ import {
   applyFrontOfficeProposedAction,
   ensureSmartphoneState
 } from './smartphoneEngine';
+import { applyRollingMonthlyBoardDelta } from './boardConfidenceEngine';
 
 export const FRONT_OFFICE_CATEGORY_META: Array<{
   id: FrontOfficeTemplateCategory;
@@ -697,13 +698,21 @@ export function sendFrontOfficeTemplateMessage(
     proposedAction: replyData.proposedAction
   };
 
-  const nextConfidence = replyData.boardConfidenceDelta
-    ? Math.max(0, Math.min(100, (withSp.boardConfidence ?? 75) + replyData.boardConfidenceDelta))
-    : withSp.boardConfidence;
+  const boardRoll = replyData.boardConfidenceDelta
+    ? applyRollingMonthlyBoardDelta(
+        withSp.boardConfidence ?? 75,
+        Math.max(-3, Math.min(3, replyData.boardConfidenceDelta)),
+        withSp.currentDate,
+        withSp.boardConfidenceRollingLog || [],
+        { singleStepMin: -3, singleStepMax: 3, monthlyCap: 10 }
+      )
+    : null;
+  const nextConfidence = boardRoll ? boardRoll.newConfidence : withSp.boardConfidence;
 
   const updatedState: GameWorldState = {
     ...withSp,
     boardConfidence: nextConfidence,
+    boardConfidenceRollingLog: boardRoll ? boardRoll.updatedRollingLog : withSp.boardConfidenceRollingLog,
     smartphone: {
       ...sp,
       frontOfficeThread: [...sp.frontOfficeThread, userMsg, foMsg].slice(-50)

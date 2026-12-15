@@ -10,7 +10,7 @@ import {
   NewsItem,
   ManagerProfile
 } from '../types/game';
-import { applyDiminishingTrustDelta } from './boardConfidenceEngine';
+import { applyDiminishingTrustDelta, applyRollingMonthlyBoardDelta } from './boardConfidenceEngine';
 
 /**
  * Pre-Season Summer Tour Engine (2026/27 Multi-Year Tournament Format)
@@ -108,7 +108,9 @@ export function drawPreSeasonOpponents(
 
   for (let slot = 0; slot < count; slot++) {
     let ok = false;
-    if (tourKey.includes('domestic') || (isJapan && growth < 60 && slot < 2)) {
+    if (tourKey.includes('domestic')) {
+      ok = tryPickFrom(domesticSameCountry);
+    } else if (isJapan && growth < 60 && slot < 2) {
       ok = tryPickFrom(domesticSameCountry) || tryPickFrom(jClubs) || tryPickFrom(overseasLowerMid);
     } else if (tourKey.includes('elite') || tourKey.includes('usa') || tourKey.includes('global') || growth >= 80) {
       if (slot % 3 === 0) ok = tryPickFrom(overseasElite) || tryPickFrom(overseasUpper);
@@ -123,7 +125,7 @@ export function drawPreSeasonOpponents(
           ? tryPickFrom(domesticSameCountry) || tryPickFrom(overseasLowerMid)
           : tryPickFrom(overseasUpper) || tryPickFrom(overseasLowerMid) || tryPickFrom(overseasElite);
     }
-    if (!ok) fallbackPick();
+    if (!ok && !tourKey.includes('domestic')) fallbackPick();
   }
 
   while (picked.length < count && picked.length < clubList.length) {
@@ -513,6 +515,10 @@ export function initializePreSeasonTournament(
   const fixtures: MatchFixture[] = [];
   const groupFixtureIds: string[] = [];
 
+  const tournamentVenueLabel = invitation.hostCountry
+    ? `${invitation.hostCountry}（中立地会場）`
+    : `${invitation.region || '特設会場'}（中立地会場）`;
+
   const createGroupFixtures = (groupId: 'A' | 'B', clubIds: string[]) => {
     if (clubIds.length < 4) return;
     roundPairings.forEach((pairs, mdIdx) => {
@@ -536,6 +542,7 @@ export function initializePreSeasonTournament(
           status: 'upcoming',
           isUserMatch: homeId === userClubId || awayId === userClubId,
           isNeutralVenue: true,
+          venueName: tournamentVenueLabel,
           preSeasonMeta: {
             tournamentId: invitation.id,
             seasonYear,
@@ -568,6 +575,7 @@ export function initializePreSeasonTournament(
     isFinal: true,
     needsDecider: true,
     isNeutralVenue: true,
+    venueName: `${invitation.hostCountry || invitation.region || '特設会場'}（決勝会場）`,
     preSeasonMeta: {
       tournamentId: invitation.id,
       seasonYear,
@@ -948,17 +956,25 @@ export function processPreSeasonMatchRewards(
     const fanDelta = won ? 2 : draw ? 1 : 0;
     const boardDelta = won ? 1 : 0;
 
-    matchNews = {
+    matchNews = validatePreSeasonNewsItem({
       id: `news_ps_result_${Date.now()}_${fixture.id}`,
       date: fixture.date || state.currentDate,
       headline: won
         ? `【サマーツアー勝利】${userClub.name}、${oppClub?.name || ''}に${userScore}-${oppScore}で勝利！`
         : `【サマーツアー結果】${userClub.name}、${oppClub?.name || ''}と${userScore}-${oppScore}`,
-      body: `${fixture.competitionName}（${fixture.round || '親善戦'}）で${userClub.name}は${oppClub?.name || '対戦相手'}と対戦。興行収入€${(earnings / 1000).toFixed(0)}kを獲得しました。`,
+      body: `${fixture.competitionName}（${fixture.round || '親善戦'}${fixture.venueName ? `・${fixture.venueName}` : ''}）で${userClub.name}は${oppClub?.name || '対戦相手'}と対戦。興行収入€${(earnings / 1000).toFixed(0)}kを獲得しました。`,
       category: 'tournament',
       relatedClubId: userClub.id,
       importance: won ? 'high' : 'medium'
-    };
+    }, state.preSeasonTournament?.tournamentId);
+
+    const monthlyRoll = applyRollingMonthlyBoardDelta(
+      state.boardConfidence,
+      boardDelta,
+      fixture.date || state.currentDate,
+      state.boardConfidenceRollingLog || [],
+      { singleStepMin: -3, singleStepMax: 3, monthlyCap: 10 }
+    );
 
     workingState = {
       ...state,
@@ -969,16 +985,31 @@ export function processPreSeasonMatchRewards(
           transferBudget: userClub.transferBudget + earnings
         }
       },
-      boardConfidence: applyDiminishingTrustDelta(state.boardConfidence, boardDelta, 0, 100),
+      boardConfidence: monthlyRoll.newConfidence,
+      boardConfidenceRollingLog: monthlyRoll.updatedRollingLog,
       fanApproval: applyDiminishingTrustDelta(state.fanApproval ?? 75, fanDelta, 0, 100),
-      manager: {
-        ...state.manager,
-        reputation: won ? Math.min(100, state.manager.reputation + 1) : state.manager.reputation
-      },
       news: [matchNews, ...state.news]
     };
   }
 
   workingState = advancePreSeasonTournamentState(workingState);
   return { updatedState: workingState, news: matchNews };
+}
+
+/**
+ * Ensures pre-season / window news never contains contradictory venue or deadline dates.
+ */
+export function validatePreSeasonNewsItem(item: NewsItem, tournamentId?: string): NewsItem {
+  let headline = item.headline;
+  let body = item.body;
+  const monthNum = Number((item.date || '').slice(5, 7)) || 0;
+  if (monthNum === 1 || monthNum === 2) {
+    headline = headline.replace(/8月31日/g, '1月31日');
+    body = body.replace(/8月31日/g, '1月31日');
+  }
+  if (tournamentId && tournamentId.toLowerCase().includes('domestic')) {
+    headline = headline.replace(/海外遠征|海外ツアー/g, '国内キャンプ大会');
+    body = body.replace(/海外遠征|海外ツアー/g, '国内キャンプ大会');
+  }
+  return { ...item, headline, body };
 }

@@ -207,6 +207,8 @@ export interface Player {
   preferredFoot: '右' | '左' | '両足';
   ovr: number;
   initialOvr?: number; // Starting OVR to track season net growth (+1, +2, etc.)
+  seasonStartOvr?: number; // OVR at start of current season to cap annual growth
+  seasonStartExactOvr?: number; // Continuous fractional OVR at start of current season
   exactOvr?: number; // Continuous fractional OVR (e.g. 78.2) for long-term growth
   ovrGrowthProgress?: number;
   matchRatingsHistory?: number[];
@@ -1655,7 +1657,7 @@ export interface GameWorldState {
   preSeasonInvitations?: PreSeasonTournament[];
   preSeasonTournament?: PreSeasonTournamentState;
   preSeasonHistory?: PreSeasonHistoryRecord[];
-  trainingFocus: 'バランス総合' | '攻撃・連係強化' | '守備戦術・プレス' | 'コンディション回復' | '若手重点育成';
+  trainingFocus: 'バランス総合' | '攻撃・連係強化' | '守備戦術・プレス' | 'コンディション回復' | '若手重点育成' | '軽めの練習' | '休養指示';
   incomingOffers?: IncomingAIOffer[];
   transferHistory?: CompletedTransferRecord[];
   showDeadlineSummary?: boolean;
@@ -1683,6 +1685,10 @@ export interface GameWorldState {
     reason: string;
     stage: '通常' | '警告' | '解任危機' | '解任';
   }[];
+  boardConfidenceRollingLog?: Array<{ date: string; delta: number }>;
+  boardWarningMatchCount?: number;
+  boardWarningIssued?: boolean;
+  dismissedClubsBySeason?: Record<string, string[]>;
   processedBoardConfidenceMatchIds?: string[];
 
   // Monthly Scout System (1/month)

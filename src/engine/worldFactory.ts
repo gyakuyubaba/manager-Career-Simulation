@@ -40,6 +40,7 @@ import { generateClubVisionRoadmap } from './clubVisionEngine';
 import { initializePlayerSkills } from './skillEngine';
 import { normalizeAllPlayerMarketValues, syncPlayerGkAttributes } from './valuationEngine';
 import { calculateCalibratedClubTransferBudget, rebalanceExistingSaveClubBudgets } from './clubBudgetEngine';
+import { calculateAppointmentInitialConfidence } from './boardConfidenceEngine';
 import {
   cleanupOldClubNotificationsForClubChange,
   ensureSmartphoneState,
@@ -322,9 +323,13 @@ export function createNewGameWorld(
     managerAppointmentDate: initialDate,
     isMidSeasonAppointment: isMidSeason,
     userClubId: null,
-    boardConfidence: 80,
-    fanApproval: 75,
+    boardConfidence: calculateAppointmentInitialConfidence(updatedManagerProfile, null),
+    fanApproval: 62,
     consecutiveLosses: 0,
+    boardConfidenceRollingLog: [],
+    boardWarningIssued: false,
+    boardWarningMatchCount: 0,
+    dismissedClubsBySeason: {},
     isSacked: false,
     autoSubstitutionEnabled: true,
     difficultySettings: difficultySettings || { ...DEFAULT_DIFFICULTY_SETTINGS },
@@ -339,6 +344,8 @@ export function createNewGameWorld(
         p.playstyle = normalizeCompatiblePlaystyle(p.position, p.playstyle);
         if (!p.initialOvr) p.initialOvr = p.ovr;
         if (!p.exactOvr) p.exactOvr = p.ovr;
+        if (p.seasonStartOvr === undefined) p.seasonStartOvr = p.ovr;
+        if (p.seasonStartExactOvr === undefined) p.seasonStartExactOvr = p.exactOvr ?? p.ovr;
         if (!p.altPositions || p.altPositions.length === 0) {
           p.altPositions = deriveRealisticAltPositions(p.position, p.preferredFoot, p.playstyle, p.name);
         }
@@ -797,9 +804,13 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
     preSeasonHistory: state.preSeasonHistory || [],
     news: [appointNews, ...(psNews ? [psNews] : []), ...state.news],
     youthAcademy: customYouth,
-    boardConfidence: 85,
-    fanApproval: 80,
+    boardConfidence: calculateAppointmentInitialConfidence(updatedManagerProfile, chosenClub),
+    fanApproval: Math.max(54, Math.min(70, 56 + Math.round(((updatedManagerProfile.reputation || 50) - 50) * 0.25))),
+    consecutiveLosses: 0,
     consecutiveWinless: 0,
+    boardWarningIssued: false,
+    boardWarningMatchCount: 0,
+    boardConfidenceRollingLog: [],
     clubVision
   };
 
@@ -1069,6 +1080,12 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
           }
         ];
       }
+      if (nextP.seasonStartOvr === undefined) {
+        nextP.seasonStartOvr = nextP.ovr;
+      }
+      if (nextP.seasonStartExactOvr === undefined) {
+        nextP.seasonStartExactOvr = nextP.exactOvr ?? nextP.ovr;
+      }
       migrated.players[pId] = nextP;
     });
   }
@@ -1207,6 +1224,12 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
     (migrated as any).statsReconciledPhase2 = true;
   }
 
+  if (!migrated.dismissedClubsBySeason || typeof migrated.dismissedClubsBySeason !== 'object') {
+    migrated.dismissedClubsBySeason = {};
+  }
+  if (!Array.isArray(migrated.boardConfidenceRollingLog)) {
+    migrated.boardConfidenceRollingLog = [];
+  }
   migrated = ensureNationalWorldState(migrated);
   migrated.settings = normalizeGameSettings(migrated.settings, migrated.difficultySettings, migrated.autoSubstitutionEnabled);
   migrated.schemaVersion = CURRENT_SCHEMA_VERSION;

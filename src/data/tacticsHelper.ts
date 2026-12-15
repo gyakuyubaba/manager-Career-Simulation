@@ -41,8 +41,11 @@ function getAvailabilityScoreDelta(p: Player): number {
   if (p.suspension?.isSuspended) delta -= 48;
   const fatigue = p.fatigue ?? 0;
   const matchStart = p.matchStartStamina ?? (100 - fatigue);
+  if (matchStart < 72) {
+    delta -= (72 - matchStart) * 0.45;
+  }
   if (matchStart < 60) {
-    delta -= (60 - matchStart) * 0.15;
+    delta -= 12 + (60 - matchStart) * 0.65;
   }
   return delta;
 }

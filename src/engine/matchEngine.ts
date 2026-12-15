@@ -504,6 +504,13 @@ export function createPRNG(seed: number) {
  * - ポジション別評価（GK/DF/MF/FW）
  * - 若手(<=22歳)は成長しやすく、ベテラン(>=33歳)は緩やかな減退（活躍時は維持向上）
  */
+export function getPlayerSeasonMaxGrowthCap(player: Player): number {
+  const startExact = player.seasonStartExactOvr ?? player.seasonStartOvr ?? player.exactOvr ?? player.ovr;
+  const potHeadroom = (player.potential || player.ovr) - startExact;
+  const isBreakoutYouth = player.age <= 21 && potHeadroom >= 6;
+  return isBreakoutYouth ? 2.5 : 1.5;
+}
+
 export function processPlayerPerformanceGrowth(
   player: Player,
   performance: {
@@ -522,17 +529,25 @@ export function processPlayerPerformanceGrowth(
   const history = [...(player.matchRatingsHistory || []), performance.rating].slice(-10);
   const avgRating = history.reduce((a, b) => a + b, 0) / history.length;
 
+  const isInjured = player.injuryStatus === 'INJURED' || Boolean(player.injury?.isInjured);
+  if (isInjured || (performance.minutes ?? 90) < 15) {
+    return {
+      ...player,
+      matchRatingsHistory: history
+    };
+  }
+
   let delta = 0;
 
-  // 1. Single-match rating contribution
+  // 1. Single-match rating contribution (calibrated for realistic +0.5~+1.5/season, max +2.5 young breakout)
   if (performance.rating >= 8.5) {
-    delta += 0.08;
+    delta += 0.015;
   } else if (performance.rating >= 7.5) {
-    delta += 0.04;
+    delta += 0.008;
   } else if (performance.rating >= 6.8) {
-    delta += 0.02;
+    delta += 0.004;
   } else if (performance.rating <= 5.5) {
-    delta -= 0.04;
+    delta -= 0.006;
   }
 
   // 2. Position-specific performance evaluations
@@ -543,54 +558,61 @@ export function processPlayerPerformanceGrowth(
   const isFW = ['ST', 'CF', 'LW', 'RW'].includes(pos);
 
   if (isGK) {
-    if (performance.cleanSheet) delta += 0.05;
-    if (performance.saves && performance.saves >= 4) delta += 0.04;
+    if (performance.cleanSheet) delta += 0.007;
+    if (performance.saves && performance.saves >= 4) delta += 0.005;
   } else if (isDF) {
-    if (performance.cleanSheet) delta += 0.04;
-    if (performance.tackles && performance.tackles >= 3) delta += 0.03;
-    if (performance.goals && performance.goals > 0) delta += 0.05; // Set piece goal
+    if (performance.cleanSheet) delta += 0.006;
+    if (performance.tackles && performance.tackles >= 3) delta += 0.004;
+    if (performance.goals && performance.goals > 0) delta += 0.006;
   } else if (isMF) {
-    if (performance.assists && performance.assists > 0) delta += Math.min(0.06, performance.assists * 0.03);
-    if (performance.goals && performance.goals > 0) delta += Math.min(0.06, performance.goals * 0.03);
-    if (performance.passesCompleted && performance.passesCompleted >= 40) delta += 0.03;
+    if (performance.assists && performance.assists > 0) delta += Math.min(0.008, performance.assists * 0.004);
+    if (performance.goals && performance.goals > 0) delta += Math.min(0.008, performance.goals * 0.004);
+    if (performance.passesCompleted && performance.passesCompleted >= 40) delta += 0.004;
   } else if (isFW) {
-    if (performance.goals && performance.goals > 0) delta += Math.min(0.08, performance.goals * 0.04);
-    if (performance.assists && performance.assists > 0) delta += Math.min(0.04, performance.assists * 0.02);
+    if (performance.goals && performance.goals > 0) delta += Math.min(0.01, performance.goals * 0.005);
+    if (performance.assists && performance.assists > 0) delta += Math.min(0.006, performance.assists * 0.003);
   }
 
   if (performance.isMotm) {
-    delta += 0.05;
+    delta += 0.007;
   }
 
   // 3. Multi-match streak & slump evaluation
   if (history.length >= 3) {
     if (avgRating >= 7.8) {
-      // Consistent standout form bonus
-      delta += 0.12;
+      delta += 0.014;
     } else if (avgRating >= 7.2) {
-      delta += 0.05;
+      delta += 0.006;
     } else if (avgRating <= 5.8) {
-      // Prolonged slump penalty (causes gradual OVR decline)
-      delta -= 0.12;
+      delta -= 0.014;
     }
   }
 
-  // 4. Age factor (young players develop faster, veterans decline unless in top form)
+  // 4. Age & potential headroom scaling
+  const startExact = player.seasonStartExactOvr ?? player.seasonStartOvr ?? currentExact;
+  const potHeadroom = Math.max(0, (player.potential || player.ovr) - currentExact);
   if (player.age <= 22) {
-    if (delta > 0) delta *= 1.4;
-  } else if (player.age >= 33) {
+    if (delta > 0) delta *= potHeadroom >= 5 ? 1.35 : 1.05;
+  } else if (player.age <= 26) {
+    if (delta > 0) delta *= 0.85;
+  } else if (player.age <= 29) {
+    if (delta > 0) delta *= 0.45;
+  } else if (player.age >= 30) {
     if (delta > 0) {
-      delta *= 0.75; // Veterans can still improve if performing well
+      delta *= player.age >= 33 ? 0.15 : 0.25;
     } else {
-      delta *= 1.35; // Natural age-related slump tendency
+      delta *= player.age >= 33 ? 1.3 : 1.05;
     }
   }
 
-  const potentialCap = Math.min(99, player.potential || (player.ovr + 5));
-  const floorCap = Math.max(50, player.ovr - 5);
+  const maxSeasonGain = getPlayerSeasonMaxGrowthCap(player);
+  const seasonMaxExact = startExact + maxSeasonGain;
+  const potentialCap = Math.min(99, player.potential || (player.ovr + 3));
+  const upperCap = Math.max(currentExact, Math.min(potentialCap, seasonMaxExact));
+  const floorCap = Math.max(50, Math.min(currentExact, startExact - 2.0));
 
   let newExact = currentExact + delta;
-  newExact = Math.max(floorCap, Math.min(potentialCap, newExact));
+  newExact = Math.max(floorCap, Math.min(upperCap, newExact));
   const roundedExact = Math.round(newExact * 10) / 10;
   const newIntOvr = Math.round(roundedExact);
 
@@ -1724,16 +1746,18 @@ export function finalizeMatchResultAndPlayerStats(params: {
     updated = profRes.player;
 
     const effectiveRating = ps.rating ?? 6.5;
-    const growthResult = processPlayerPerformanceGrowth(updated, {
-      rating: effectiveRating,
-      minutes: ps.minutesPlayed,
-      goals: ps.goals,
-      assists: ps.assists,
-      cleanSheet: ps.cleanSheet,
-      isMotm,
-      saves: ps.saves,
-      passesCompleted: ps.passesCompleted,
-    });
+    const growthResult = (!isPreseason && !isNationalMatch)
+      ? processPlayerPerformanceGrowth(updated, {
+          rating: effectiveRating,
+          minutes: ps.minutesPlayed,
+          goals: ps.goals,
+          assists: ps.assists,
+          cleanSheet: ps.cleanSheet,
+          isMotm,
+          saves: ps.saves,
+          passesCompleted: ps.passesCompleted,
+        })
+      : updated;
     let progressed: Player = {
       ...updated,
       pace: growthResult.pace,
@@ -2029,12 +2053,17 @@ export function simulateFullMatch(
     const profile = getFormationProfile(tactics, pitchList);
     const freshMult = 1 + Math.min(0.06, freshBoostCount * 0.015);
 
-    let attack = (fwPower * 0.55 + mfPower * 0.45) * (isHomeTeam ? 1.06 : 1.0) * profile.pushUpFactor * freshMult;
-    if (profile.isWingOriented || profile.fwCount >= 3) attack *= 1.05;
-    if (profile.isMidfieldDominant) attack *= 1.03;
+    const isEuroCupComp = ['ucl', 'uel', 'uecl'].includes(fixture.competition);
+    const euroPedigreeMult = isEuroCupComp && clubObj
+      ? Math.max(0.90, Math.min(1.11, 1 + ((clubObj.reputation || 72) - 74) * 0.0045))
+      : 1.0;
 
-    let defense = (dfPower * 0.65 + gkPower * 0.35) * (isHomeTeam ? 1.03 : 1.0) * profile.freeDefenseFactor * freshMult;
-    if (profile.isSolidDefense) defense *= 1.14;
+    let attack = (fwPower * 0.55 + mfPower * 0.45) * (isHomeTeam ? 1.055 : 1.0) * profile.pushUpFactor * freshMult * euroPedigreeMult;
+    if (profile.isWingOriented || profile.fwCount >= 3) attack *= 1.045;
+    if (profile.isMidfieldDominant) attack *= 1.025;
+
+    let defense = (dfPower * 0.65 + gkPower * 0.35) * (isHomeTeam ? 1.03 : 1.0) * profile.freeDefenseFactor * freshMult * euroPedigreeMult;
+    if (profile.isSolidDefense) defense *= 1.12;
 
     // Synchronize all 6 tactical instruction axes with match engine simulation
     const instr = tactics.instructions || ({} as TeamTactics['instructions']);
@@ -2354,24 +2383,24 @@ export function simulateFullMatch(
 
     const evaluated = candidates.map(evaluateCandidate).sort((a, b) => b.score - a.score);
 
-    // Filter eligible out-candidates in priority order
+    // Filter eligible out-candidates in priority order (proactive fatigue rotation before dipping <60%)
     const eligibleCandidates = evaluated.filter(cand => {
-      const isForcedMin = Boolean(options?.forcedSubMinutes?.includes(minute) && cand.liveFatigue >= 30);
+      const isForcedMin = Boolean(options?.forcedSubMinutes?.includes(minute) && cand.liveFatigue >= 26);
       const tacticalSubTrigger =
-        (minute >= 60 && scoreDiff < 0 && (cand.isIneffectiveAttacker || (cand.liveFatigue >= 26 && ['CDM', 'LB', 'RB'].includes(cand.slotPos)))) ||
-        (minute >= 72 && scoreDiff >= 1 && cand.liveFatigue >= 24) ||
-        (minute >= 64 && managerBias === 0 && cand.liveFatigue >= 30);
+        (minute >= 58 && scoreDiff < 0 && (cand.isIneffectiveAttacker || (cand.liveFatigue >= 24 && ['CDM', 'LB', 'RB'].includes(cand.slotPos)))) ||
+        (minute >= 68 && scoreDiff >= 1 && cand.liveFatigue >= 20) ||
+        (minute >= 60 && managerBias === 0 && cand.liveFatigue >= 25);
       return (
         isForcedMin ||
-        cand.liveFatigue >= 44 ||
+        cand.liveFatigue >= 36 ||
         Boolean(cand.hasYellow && minute >= 45) ||
         tacticalSubTrigger ||
-        (minute === 45 && (cand.liveFatigue >= 38 || cand.baseFatigue >= 25)) ||
-        (minute >= 56 && cand.liveFatigue >= 33) ||
-        (minute >= 65 && cand.liveFatigue >= 27) ||
-        (minute >= 74 && (cand.liveFatigue >= 22 || scoreDiff !== 0)) ||
-        (minute >= 81 && cand.liveFatigue >= 17) ||
-        (minute >= 96 && cand.liveFatigue >= 20)
+        (minute === 45 && (cand.liveFatigue >= 30 || cand.baseFatigue >= 20)) ||
+        (minute >= 52 && cand.liveFatigue >= 28) ||
+        (minute >= 62 && cand.liveFatigue >= 22) ||
+        (minute >= 72 && (cand.liveFatigue >= 18 || scoreDiff !== 0)) ||
+        (minute >= 80 && cand.liveFatigue >= 14) ||
+        (minute >= 96 && cand.liveFatigue >= 16)
       );
     });
 
@@ -2641,19 +2670,23 @@ export function simulateFullMatch(
     }
 
     // --- HOME ATTACK ATTEMPT ---
+    const isEuroComp = ['ucl', 'uel', 'uecl'].includes(fixture.competition);
+    const leagueGoalMult = fixture.competition === 'j1-league' ? 1.09 : 1.0;
+    const ratioMin = isEuroComp ? 0.56 : 0.70;
+    const ratioMax = isEuroComp ? 1.65 : 1.40;
     const homeCounterMult = awayRatings.defense < homeRatings.defense ? homeRatings.counterDangerBonus : 1.0;
-    const homeAttackRatio = Math.max(0.7, Math.min(1.42, (homeRatings.attack * homeCounterMult) / Math.max(40, awayRatings.defense)));
-    const homeChanceThreshold = 0.44 * homeAttackRatio * homeRatings.tempoPaceMult * phaseChanceMultiplier * homeTrailingBonus;
+    const homeAttackRatio = Math.max(ratioMin, Math.min(ratioMax, (homeRatings.attack * homeCounterMult) / Math.max(40, awayRatings.defense)));
+    const homeChanceThreshold = 0.36 * leagueGoalMult * homeAttackRatio * homeRatings.tempoPaceMult * phaseChanceMultiplier * homeTrailingBonus;
 
     if (rng() < homeChanceThreshold && currentHomePitch.length > 0) {
       homeShots++;
-      const onTargetChance = 0.47 + (homeRatings.fwPower - awayRatings.gkPower) * 0.005;
-      const onTarget = rng() < Math.max(0.32, Math.min(0.66, onTargetChance));
+      const onTargetChance = 0.45 + (homeRatings.fwPower - awayRatings.gkPower) * 0.005;
+      const onTarget = rng() < Math.max(0.30, Math.min(0.64, onTargetChance));
 
       if (onTarget) {
         homeShotsOnTarget++;
-        const conversionChance = 0.36 + (homeRatings.fwPower - awayRatings.gkPower) * 0.0055;
-        const isGoal = rng() < Math.max(0.22, Math.min(0.52, conversionChance));
+        const conversionChance = 0.295 + (homeRatings.fwPower - awayRatings.gkPower) * 0.005;
+        const isGoal = rng() < Math.max(0.17, Math.min(0.45, conversionChance));
 
         if (isGoal) {
           homeScore++;
@@ -2721,18 +2754,18 @@ export function simulateFullMatch(
 
     // --- AWAY ATTACK ATTEMPT ---
     const awayCounterMult = homeRatings.defense < awayRatings.defense ? awayRatings.counterDangerBonus : 1.0;
-    const awayAttackRatio = Math.max(0.7, Math.min(1.42, (awayRatings.attack * awayCounterMult) / Math.max(40, homeRatings.defense)));
-    const awayChanceThreshold = 0.41 * awayAttackRatio * awayRatings.tempoPaceMult * phaseChanceMultiplier * awayTrailingBonus;
+    const awayAttackRatio = Math.max(ratioMin, Math.min(ratioMax, (awayRatings.attack * awayCounterMult) / Math.max(40, homeRatings.defense)));
+    const awayChanceThreshold = 0.34 * leagueGoalMult * awayAttackRatio * awayRatings.tempoPaceMult * phaseChanceMultiplier * awayTrailingBonus;
 
     if (rng() < awayChanceThreshold && currentAwayPitch.length > 0) {
       awayShots++;
-      const onTargetChance = 0.47 + (awayRatings.fwPower - homeRatings.gkPower) * 0.005;
-      const onTarget = rng() < Math.max(0.32, Math.min(0.66, onTargetChance));
+      const onTargetChance = 0.45 + (awayRatings.fwPower - homeRatings.gkPower) * 0.005;
+      const onTarget = rng() < Math.max(0.30, Math.min(0.64, onTargetChance));
 
       if (onTarget) {
         awayShotsOnTarget++;
-        const conversionChance = 0.34 + (awayRatings.fwPower - homeRatings.gkPower) * 0.0055;
-        const isGoal = rng() < Math.max(0.20, Math.min(0.50, conversionChance));
+        const conversionChance = 0.28 + (awayRatings.fwPower - homeRatings.gkPower) * 0.005;
+        const isGoal = rng() < Math.max(0.16, Math.min(0.43, conversionChance));
 
         if (isGoal) {
           awayScore++;
@@ -3259,38 +3292,38 @@ function selectScorer(pitchPlayers: Player[], tactics?: TeamTactics, rng: () => 
   const weights = pitchPlayers.map(p => {
     let w = 1.0;
     if (['ST', 'CF'].includes(p.position)) {
-      w = 48.0;
+      w = 38.0;
     } else if (['RW', 'LW'].includes(p.position)) {
-      w = 26.0;
+      w = 24.5;
     } else if (['CAM', 'RM', 'LM'].includes(p.position)) {
       w = 18.0;
     } else if (['CM', 'CDM'].includes(p.position)) {
-      w = 9.0;
+      w = 10.5;
     } else if (['CB', 'RB', 'LB', 'LWB', 'RWB'].includes(p.position)) {
-      w = 4.5;
+      w = 5.5;
     } else if (p.position === 'GK') {
       w = 0.05;
     }
 
     if (attStyle.includes('サイド攻撃') && ['ST', 'CF', 'RW', 'LW'].includes(p.position)) {
-      w *= 1.18;
+      w *= 1.15;
     } else if ((attStyle.includes('中央突破') || attStyle.includes('ティキタカ')) && ['CAM', 'CM', 'ST', 'CF'].includes(p.position)) {
-      w *= 1.25;
+      w *= 1.2;
     } else if (attStyle.includes('偽9番') && ['CAM', 'LW', 'RW', 'CF'].includes(p.position)) {
-      w *= 1.32;
+      w *= 1.25;
     } else if (attStyle.includes('ロングボール') && ['ST', 'CF'].includes(p.position)) {
-      w *= 1.28;
-    } else if (attStyle.includes('ハーフスペース') && ['CAM', 'LW', 'RW'].includes(p.position)) {
       w *= 1.22;
+    } else if (attStyle.includes('ハーフスペース') && ['CAM', 'LW', 'RW'].includes(p.position)) {
+      w *= 1.18;
     }
     if ((attStyle.includes('カウンター') || counterUrg.includes('最優先')) && (p.pace || 70) >= 80 && p.position !== 'GK') {
-      w *= 1.18;
+      w *= 1.14;
     }
 
     const mods = getPlayerSkillMatchModifiers(p);
-    w *= (p.shooting / 70) * ((mods.finishingMult + mods.longShotMult) * 0.5) * (1 + mods.setPieceBonus * 0.5);
+    w *= Math.pow(Math.max(40, p.shooting) / 75, 0.65) * ((mods.finishingMult + mods.longShotMult) * 0.5) * (1 + mods.setPieceBonus * 0.45);
     if (tactics?.roles?.penaltyTakerId === p.id) {
-      w *= 1.15;
+      w *= 1.10;
     }
 
     return Math.max(0.1, w);
@@ -3501,10 +3534,10 @@ export function calculateMatchFatigueDelta(
   const idHash = (player.id || 'p').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const microVariance = 0.95 + (idHash % 11) * 0.01; // 0.95 .. 1.05
 
-  const congestionMult = 1 + Math.min(0.24, (context?.congestionMatches || 0) * 0.10);
-  const timeFactor = Math.min(1.4, Math.max(0, minutesPlayed) / 90);
-  const subFreshMult = isSubbedIn && minutesPlayed <= 45 ? 0.94 : 1.0;
-  const preMatchPenaltyMult = (player.fatigue || 0) >= 50 ? 1.07 : 1.0;
+  const congestionMult = 1 + Math.min(0.12, (context?.congestionMatches || 0) * 0.06);
+  const timeFactor = Math.min(1.35, Math.max(0, minutesPlayed) / 90);
+  const subFreshMult = isSubbedIn && minutesPlayed <= 45 ? 0.92 : 1.0;
+  const preMatchPenaltyMult = (player.fatigue || 0) >= 50 ? 1.04 : 1.0;
   const rateMult = context?.fatigueRateMultiplier ?? 1.0;
 
   const skillMods = getPlayerSkillMatchModifiers(player, {
@@ -3513,7 +3546,7 @@ export function calculateMatchFatigueDelta(
   });
 
   const rawDelta =
-    (30 *
+    (21 *
       staminaFactor *
       ageFactor *
       positionWorkrate *
@@ -3528,7 +3561,7 @@ export function calculateMatchFatigueDelta(
       timeFactor) /
     Math.max(1.0, skillMods.staminaRetentionMult);
 
-  return Math.max(1, Math.min(82, Math.round(rawDelta)));
+  return Math.max(1, Math.min(56, Math.round(rawDelta)));
 }
 
 export interface PreMatchTacticalAnalysisOption {

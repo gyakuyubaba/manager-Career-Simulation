@@ -567,6 +567,23 @@ export const TrainingFocusDiagram: React.FC<{
       </svg>
     );
   }
+  if (focus === '軽めの練習') {
+    return (
+      <svg viewBox="0 0 64 48" fill="none" className={className} aria-hidden="true">
+        <path d="M12 31C20 21, 28 21, 36 28C42 33, 48 28, 52 21" stroke="#38bdf8" strokeWidth="2.2" strokeLinecap="round" />
+        <circle cx="32" cy="18" r="5" fill="#38bdf8" fillOpacity="0.18" stroke="#38bdf8" strokeWidth="1.6" />
+        <path d="M12 38H52" stroke={stroke} strokeOpacity="0.35" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (focus === '休養指示') {
+    return (
+      <svg viewBox="0 0 64 48" fill="none" className={className} aria-hidden="true">
+        <path d="M36 11A13 13 0 1 0 49 27A10 10 0 1 1 36 11Z" fill="#34d399" fillOpacity="0.2" stroke="#34d399" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M16 33H24L16 40H24" stroke="#38bdf8" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
   // 若手育成
   return (
     <svg viewBox="0 0 64 48" fill="none" className={className} aria-hidden="true">

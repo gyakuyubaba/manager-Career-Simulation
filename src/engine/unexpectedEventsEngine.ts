@@ -1,6 +1,6 @@
 import { GameWorldState, UnexpectedEvent, UnexpectedEventChoice, UnexpectedEventCategory, Player, NewsItem, Club, PlayerPromiseRecord, SponsorContract } from '../types/game';
 import { calculateCalibratedClubTransferBudget } from './clubBudgetEngine';
-import { applyDiminishingTrustDelta } from './boardConfidenceEngine';
+import { applyDiminishingTrustDelta, applyRollingMonthlyBoardDelta } from './boardConfidenceEngine';
 
 export interface FinancialHealthSnapshot {
   baselineBudget: number;
@@ -783,9 +783,18 @@ export function resolveUnexpectedEvent(
     };
   }
 
-  // Apply computed effects with diminishing returns on positive board/fan gains
+  // Apply computed effects with rolling monthly +/-10 & +/-3 step bounds
+  let updatedRollingLog = state.boardConfidenceRollingLog || [];
   if (appliedBoardDelta) {
-    updatedBoardConfidence = applyDiminishingTrustDelta(updatedBoardConfidence, appliedBoardDelta, 10, 100);
+    const roll = applyRollingMonthlyBoardDelta(
+      updatedBoardConfidence,
+      Math.max(-3, Math.min(3, appliedBoardDelta)),
+      state.currentDate,
+      updatedRollingLog,
+      { singleStepMin: -3, singleStepMax: 3, monthlyCap: 10 }
+    );
+    updatedBoardConfidence = roll.newConfidence;
+    updatedRollingLog = roll.updatedRollingLog;
   }
 
   if (appliedFanDelta) {
@@ -866,6 +875,7 @@ export function resolveUnexpectedEvent(
   return {
     ...state,
     boardConfidence: updatedBoardConfidence,
+    boardConfidenceRollingLog: updatedRollingLog,
     fanApproval: updatedFanApproval,
     clubs: updatedClubs,
     players: updatedPlayers,

@@ -591,7 +591,12 @@ export const HomeDashboardTab: React.FC<Props> = ({
                 );
               })()}
               <span className="text-xs text-slate-400 mt-1">
-                {tx('会場', 'Stadium', 'Estadio')}: {tr(homeClub.stadiumName || '')}
+                {tx('会場', 'Stadium', 'Estadio')}:{' '}
+                {nextFixture.venueName
+                  ? tr(nextFixture.venueName)
+                  : nextFixture.isNeutralVenue
+                    ? tx('中立地スタジアム', 'Neutral Venue', 'Estadio Neutral')
+                    : tr(homeClub.stadiumName || '')}
               </span>
               {nextFixture.date === state.currentDate && (
                 <span className="mt-2 px-2.5 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-bold">
@@ -792,7 +797,15 @@ export const HomeDashboardTab: React.FC<Props> = ({
                 ? tx(`開口中 (残${state.transferWindowClosingDays}日)`, `Open (${state.transferWindowClosingDays}d left)`, `Abierto (${state.transferWindowClosingDays}d)`)
                 : tx('閉塞中', 'Closed', 'Cerrado')}
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">{tx('8月31日デッドライン', 'Aug 31 Deadline', 'Cierre: 31 Ago')}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              {(() => {
+                const m = Number((state.currentDate || '2026-07-01').slice(5, 7)) || 7;
+                if (m === 1) return tx('1月31日デッドライン', 'Jan 31 Deadline', 'Cierre: 31 Ene');
+                if (m === 7 || m === 8) return tx('8月31日デッドライン', 'Aug 31 Deadline', 'Cierre: 31 Ago');
+                if (m >= 2 && m <= 6) return tx('次回：7月1日 夏市場開幕', 'Next: Jul 1 Summer Window', 'Próx: 1 Jul (Verano)');
+                return tx('次回：1月1日 冬市場開幕', 'Next: Jan 1 Winter Window', 'Próx: 1 Ene (Invierno)');
+              })()}
+            </div>
           </div>
         </div>
       ) : activeNt ? (

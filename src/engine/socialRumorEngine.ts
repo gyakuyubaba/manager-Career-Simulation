@@ -17,7 +17,7 @@ import {
   TransferRumor,
   TransferRumorScenario
 } from '../types/game';
-import { applyDiminishingTrustDelta } from './boardConfidenceEngine';
+import { applyDiminishingTrustDelta, applyRollingMonthlyBoardDelta } from './boardConfidenceEngine';
 
 export type FanArchetypeCategory =
   | 'enthusiastic'
@@ -2777,7 +2777,14 @@ export function resolveTransferInterview(
     reactionHeadline
   };
 
-  const nextBoard = applyDiminishingTrustDelta(state.boardConfidence ?? 75, choice.boardDelta, 10, 100);
+  const boardRoll = applyRollingMonthlyBoardDelta(
+    state.boardConfidence ?? 75,
+    Math.max(-3, Math.min(3, choice.boardDelta || 0)),
+    state.currentDate,
+    state.boardConfidenceRollingLog || [],
+    { singleStepMin: -3, singleStepMax: 3, monthlyCap: 10 }
+  );
+  const nextBoard = boardRoll.newConfidence;
   const nextFan = applyDiminishingTrustDelta(state.fanApproval ?? 75, choice.fanApprovalDelta, 10, 100);
 
   const pressNewsItem: NewsItem = {
@@ -2795,6 +2802,7 @@ export function resolveTransferInterview(
     updatedState: {
       ...state,
       boardConfidence: nextBoard,
+      boardConfidenceRollingLog: boardRoll.updatedRollingLog,
       fanApproval: nextFan,
       players: updatedPlayers,
       negotiations: updatedNegotiations,

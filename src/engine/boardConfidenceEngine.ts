@@ -17,7 +17,7 @@
  *    - Weighted by expectations, winless streak, and club stature.
  */
 
-import { GameWorldState, MatchFixture, Club, NewsItem } from '../types/game';
+import { GameWorldState, MatchFixture, Club, NewsItem, ManagerProfile } from '../types/game';
 
 export type BoardConfidenceStage = '通常' | '警告' | '解任危機' | '解任';
 
@@ -103,11 +103,132 @@ export function getBoardConfidenceBreakdown(state: GameWorldState): {
   return { confidence, fanApproval, stage, rank, expectedRankMax, statusSummary };
 }
 
+export function getSeasonKeyFromDate(dateStr?: string, fallbackSeason?: string): string {
+  if (fallbackSeason && /^\d{4}\/\d{2}$/.test(fallbackSeason)) return fallbackSeason;
+  const iso = dateStr || '2026-07-01';
+  const y = parseInt(iso.slice(0, 4), 10) || 2026;
+  const m = parseInt(iso.slice(5, 7), 10) || 7;
+  const startYear = m >= 7 ? y : y - 1;
+  return `${startYear}/${String(startYear + 1).slice(2)}`;
+}
+
+export function isClubDismissedInSeason(state: Pick<GameWorldState, 'dismissedClubsBySeason' | 'season' | 'currentDate'>, clubId?: string | null): boolean {
+  if (!clubId) return false;
+  const seasonKey = getSeasonKeyFromDate(state.currentDate, state.season);
+  const list = state.dismissedClubsBySeason?.[seasonKey] || [];
+  return list.includes(clubId);
+}
+
+export function recordClubDismissalForSeason(
+  existing: Record<string, string[]> | undefined,
+  season: string | undefined,
+  clubId?: string | null,
+  currentDate?: string
+): Record<string, string[]> {
+  const map: Record<string, string[]> = { ...(existing || {}) };
+  if (!clubId) return map;
+  const key = getSeasonKeyFromDate(currentDate, season);
+  const currentList = Array.isArray(map[key]) ? map[key] : [];
+  if (!currentList.includes(clubId)) {
+    map[key] = [...currentList, clubId];
+  }
+  return map;
+}
+
+/**
+ * Computes initial board confidence (strictly 50-65%) when appointing to a new club
+ * based on manager reputation, historical win rate, and trophies.
+ */
+export function calculateAppointmentInitialConfidence(
+  manager?: Partial<ManagerProfile>,
+  club?: Partial<Club> | null
+): number {
+  const rep = manager?.reputation ?? 50;
+  const matches = manager?.matchesManaged ?? 0;
+  const wins = manager?.wins ?? 0;
+  const winRate = matches >= 5 ? wins / matches : 0.45;
+  const trophies = manager?.careerTrophies ?? 0;
+
+  let base = 52;
+  // Reputation contribution: 50 -> +0, 70 -> +4, 90+ -> +7
+  base += Math.max(0, Math.min(7, Math.round((rep - 50) * 0.18)));
+  // Win rate contribution: 0..+4
+  if (matches >= 5) {
+    base += Math.max(0, Math.min(4, Math.round((winRate - 0.35) * 14)));
+  } else {
+    base += 1;
+  }
+  // Trophies contribution: 0..+4
+  base += Math.min(4, trophies);
+  // Elite clubs scrutinize new hires slightly more strictly (-2)
+  if (club?.tier === 'Elite') {
+    base -= 2;
+  }
+
+  return Math.max(50, Math.min(65, Math.round(base)));
+}
+
+function isoDaysDiff(fromIso: string, toIso: string): number {
+  const a = Date.parse(`${fromIso.slice(0, 10)}T00:00:00Z`);
+  const b = Date.parse(`${toIso.slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 999;
+  return Math.round((b - a) / 86400000);
+}
+
+/**
+ * Clamps a requested board confidence delta to both single-step bounds and the
+ * rolling 30-day cumulative +/-10 cap.
+ */
+export function applyRollingMonthlyBoardDelta(
+  currentConfidence: number,
+  requestedDelta: number,
+  currentDate: string,
+  rollingLog: Array<{ date: string; delta: number }> = [],
+  options?: { singleStepMin?: number; singleStepMax?: number; monthlyCap?: number }
+): {
+  newConfidence: number;
+  appliedDelta: number;
+  updatedRollingLog: Array<{ date: string; delta: number }>;
+} {
+  const safeCurrent = Math.max(0, Math.min(100, Math.round(Number.isFinite(currentConfidence) ? currentConfidence : 65)));
+  const stepMin = options?.singleStepMin ?? -3;
+  const stepMax = options?.singleStepMax ?? 3;
+  const monthlyCap = options?.monthlyCap ?? 10;
+
+  const recentLog = (rollingLog || []).filter(entry => {
+    if (!entry || !entry.date) return false;
+    const diff = isoDaysDiff(entry.date, currentDate);
+    return diff >= 0 && diff <= 30;
+  });
+
+  const rollingNet30d = recentLog.reduce((sum, entry) => sum + (Number.isFinite(entry.delta) ? entry.delta : 0), 0);
+  const clampedStep = Math.max(stepMin, Math.min(stepMax, Math.round(requestedDelta)));
+
+  // Enforce rolling 30-day window [-monthlyCap, +monthlyCap]
+  const minAllowedDelta = -monthlyCap - rollingNet30d;
+  const maxAllowedDelta = monthlyCap - rollingNet30d;
+  let boundedDelta = clampedStep;
+  if (boundedDelta > maxAllowedDelta) boundedDelta = Math.max(0, maxAllowedDelta);
+  if (boundedDelta < minAllowedDelta) boundedDelta = Math.min(0, minAllowedDelta);
+
+  const nextConfidence = Math.max(0, Math.min(100, safeCurrent + boundedDelta));
+  const actualDelta = nextConfidence - safeCurrent;
+  const updatedRollingLog =
+    actualDelta !== 0
+      ? [...recentLog, { date: currentDate, delta: actualDelta }].slice(-60)
+      : recentLog.slice(-60);
+
+  return {
+    newConfidence: nextConfidence,
+    appliedDelta: actualDelta,
+    updatedRollingLog
+  };
+}
+
 export function getBoardConfidenceStage(confidence: number, isSacked: boolean = false): BoardConfidenceStage {
   if (isSacked) return '解任';
-  if (confidence < 20) return '解任危機';
-  if (confidence < 40) return '解任危機';
-  if (confidence < 60) return '警告';
+  if (confidence < 35) return '解任危機';
+  if (confidence < 52) return '警告';
   return '通常';
 }
 
@@ -123,6 +244,9 @@ export interface BoardEvaluationResult {
   stage: BoardConfidenceStage;
   auditEntry?: BoardConfidenceAuditEntry;
   newsItem?: NewsItem;
+  updatedRollingLog?: Array<{ date: string; delta: number }>;
+  newBoardWarningMatchCount?: number;
+  newBoardWarningIssued?: boolean;
 }
 
 export function calculateClubStature(club: Club): number {
@@ -235,24 +359,20 @@ export function evaluateMatchBoardConfidence(
 
     if (isGiantKillingLoss) {
       if (isOfficial) {
-        rawBoardDelta = -18;
-        rawFanDelta = -14;
-        reason = `【格下に手痛い敗戦】圧倒的優位と目された${oppClub.name}戦での敗北。理事会は深い失望を表明。`;
+        rawBoardDelta = -3;
+        rawFanDelta = -6;
+        reason = `【格下に手痛い敗戦】圧倒的優位と目された${oppClub.name}戦での敗北。理事会は懸念を表明。`;
       } else {
-        rawBoardDelta = -6;
-        rawFanDelta = -4;
-        reason = `【プレシーズン番狂わせ敗戦】${oppClub.name}に不覚。新シーズンに向けた仕上がりに理事会から懸念の声。`;
+        rawBoardDelta = -2;
+        rawFanDelta = -3;
+        reason = `【プレシーズン番狂わせ敗戦】${oppClub.name}に不覚。新シーズンに向けた仕上がりに懸念の声。`;
       }
     } else if (statureDiff <= -15) {
-      // Lost to a superior club (expected tough match, lighter evaluation)
       rawBoardDelta = isOfficial ? -1 : 0;
       rawFanDelta = isOfficial ? (userScore >= 2 ? 0 : -1) : 0;
-      reason = `強豪${oppClub.name}相手の善戦及ばず敗戦。理事会は戦術的善戦を評価し想定内と判断。`;
+      reason = `強豪${oppClub.name}相手の善戦及ばず敗戦。理事会は内容も踏まえ冷静に評価。`;
     } else {
-      // Normal match loss bounded around -2..-3 (-4 for 3+ goal collapse or rank slump)
-      rawBoardDelta = isOfficial ? (goalDiff >= 3 ? -3 : -2) : -1;
-      if (isOfficial && isUnderperformingRank) rawBoardDelta -= 1;
-      // Fans punish home/high-conceding defeats harder than board
+      rawBoardDelta = isOfficial ? (goalDiff >= 3 || isUnderperformingRank ? -3 : -2) : -1;
       rawFanDelta = isOfficial ? (isUserHome && goalDiff >= 2 ? -4 : -2) : -1;
       reason = `${oppClub.name}に競り負け（${userScore}-${oppScore}）。`;
     }
@@ -261,24 +381,24 @@ export function evaluateMatchBoardConfidence(
   // Case B: User Drew
   // -------------------------------------------------------------
   else if (userScore === oppScore) {
-    newConsecutiveLosses = 0; // Draw resets consecutive losses
-    newConsecutiveWinless += 1; // Draw still increments winless streak
+    newConsecutiveLosses = 0;
+    newConsecutiveWinless += 1;
 
     const isMinnowDraw = isEuropeanTopLeague && (
       statureDiff >= 18 || (userStature >= 75 && (oppClub.league === 'j1-league' || oppClub.league === 'j2-league'))
     );
 
     if (isMinnowDraw && isOfficial) {
-      rawBoardDelta = -3;
+      rawBoardDelta = -2;
       rawFanDelta = -2;
-      reason = `格下${oppClub.name}相手に勝ち点2を取りこぼし。攻撃の決定力不足が指摘される。`;
+      reason = `格下${oppClub.name}相手に勝ち点2を取りこぼし。決定力不足が指摘される。`;
     } else if (statureDiff <= -18 && isOfficial) {
-      rawBoardDelta = +2;
-      rawFanDelta = userScore >= 2 ? +3 : +2;
-      reason = `強豪${oppClub.name}から貴重な勝ち点1を獲得。戦術的な規律が高く評価される。`;
+      rawBoardDelta = +1;
+      rawFanDelta = userScore >= 2 ? +2 : +1;
+      reason = `強豪${oppClub.name}から貴重な勝ち点1を獲得。戦術的な規律が評価される。`;
     } else {
       rawBoardDelta = isOfficial && isUnderperformingRank && isUserHome ? -1 : 0;
-      rawFanDelta = userScore >= 2 ? 1 : 0; // Entertaining high-scoring draw satisfies fans slightly
+      rawFanDelta = userScore >= 2 ? 1 : 0;
       reason = `${oppClub.name}と痛み分けのドロー。`;
     }
   }
@@ -287,7 +407,7 @@ export function evaluateMatchBoardConfidence(
   // -------------------------------------------------------------
   else {
     newConsecutiveLosses = 0;
-    newConsecutiveWinless = 0; // Win resets BOTH consecutive losses and winless streak!
+    newConsecutiveWinless = 0;
     const winMargin = userScore - oppScore;
 
     const isExpectedWin = isEuropeanTopLeague && (
@@ -296,156 +416,133 @@ export function evaluateMatchBoardConfidence(
 
     if (isExpectedWin) {
       rawBoardDelta = isOfficial ? 1 : 0;
-      // Fans still enjoy 3+ goal attacking displays even vs weaker opponents
       rawFanDelta = winMargin >= 3 ? 2 : 1;
       reason = `${oppClub.name}に順当な勝利。理事会の期待通りの結果。`;
     } else if (statureDiff <= -20) {
-      rawBoardDelta = isOfficial ? 7 : 3;
-      rawFanDelta = isOfficial ? 8 : 4;
-      reason = `強豪${oppClub.name}を見事撃破！戦術的勝利に理事会とサポーターから絶賛の嵐。`;
+      rawBoardDelta = isOfficial ? 3 : 2;
+      rawFanDelta = isOfficial ? 5 : 3;
+      reason = `強豪${oppClub.name}を見事撃破！戦術的勝利に理事会とサポーターから称賛の声。`;
     } else {
-      // Standard league/cup win bounded to +1..+3 (+4 only for major final win)
       let winBoost = isOfficial ? 2 : 1;
-      if (isOfficial && isOverachievingRank && winBoost < 3) winBoost += 1;
-      if (isOfficial && !isUserHome && winMargin >= 2) winBoost = Math.min(3, winBoost + 1);
-      if (isOfficial && isFinal) winBoost += 2;
-      rawBoardDelta = Math.min(isFinal ? 5 : 3, winBoost);
+      if (isOfficial && (isOverachievingRank || (!isUserHome && winMargin >= 2) || isFinal)) {
+        winBoost = 3;
+      }
+      rawBoardDelta = Math.min(3, winBoost);
 
-      // Separate Fan Approval formula: rewards goals scored, margin, clean sheets, and home atmosphere
       rawFanDelta = isOfficial ? 2 : 1;
       if (userScore >= 3) rawFanDelta += 1;
       if (isCleanSheet) rawFanDelta += 1;
-      if (isFinal) rawFanDelta += 2;
-      rawFanDelta = Math.min(isFinal ? 6 : 4, rawFanDelta);
+      if (isFinal) rawFanDelta += 1;
+      rawFanDelta = Math.min(5, rawFanDelta);
 
       reason = `${oppClub.name}に勝利し勝ち点を積み上げる。`;
     }
   }
 
   // -------------------------------------------------------------
-  // Consecutive Losses & Winless streak compounding penalties
+  // Consecutive Winless Nudge (kept within strict +/-3 match bound)
   // -------------------------------------------------------------
   const isTopClub = userClub.tier === 'Elite' || userClub.reputation >= 80;
-
-  if (isOfficial) {
-    if (newConsecutiveLosses >= 6) {
-      rawBoardDelta -= 10;
-      rawFanDelta -= 10;
-      reason += `（連敗の深刻な不振により特別ペナルティ）`;
-    }
-
-    if (isTopClub) {
-      if (newConsecutiveWinless === 3) {
-        rawBoardDelta -= 14;
-        rawFanDelta -= 12;
-        reason += `（ビッグクラブ3戦未勝利による信頼度大幅急落）`;
-      } else if (newConsecutiveWinless === 4) {
-        rawBoardDelta -= 18;
-        rawFanDelta -= 15;
-        specialNews = {
-          id: `news_winless_warning_${Date.now()}`,
-          date: fixture.date || state.currentDate,
-          headline: `【警告】泥沼の4戦未勝利：${userClub.name}理事会、${state.manager.name}監督へ早期改善を要求`,
-          body: `名門${userClub.name}が4戦連続で白星を逃し、順位が後退。サポーターの怒りが沸点に達する中、取締役会は監督へ公式な警告を通告しました。`,
-          category: 'board',
-          relatedClubId: userClub.id,
-          importance: 'high'
-        };
-      } else if (newConsecutiveWinless === 5) {
-        rawBoardDelta -= 22;
-        rawFanDelta -= 20;
-        specialNews = {
-          id: `news_winless_crisis_${Date.now()}`,
-          date: fixture.date || state.currentDate,
-          headline: `【解任危機】5試合未勝利：${userClub.name}、${state.manager.name}監督の進退審議に着手`,
-          body: `5戦未勝利というクラブ史上類を見ない大不振に直面する${userClub.name}。理事会は緊急会議を招集し、監督の進退協議を開始したと有力メディアが一斉に報じています。`,
-          category: 'board',
-          relatedClubId: userClub.id,
-          importance: 'high'
-        };
-      } else if (newConsecutiveWinless >= 6) {
-        rawBoardDelta -= 28;
-        rawFanDelta -= 24;
-        reason += `（6戦未勝利・解任決定レベルの危機）`;
-      }
-    } else {
-      if (newConsecutiveWinless === 4) {
-        rawBoardDelta -= 6;
-        rawFanDelta -= 5;
-      } else if (newConsecutiveWinless === 5) {
-        rawBoardDelta -= 10;
-        rawFanDelta -= 8;
-        specialNews = {
-          id: `news_winless_5_${Date.now()}`,
-          date: fixture.date || state.currentDate,
-          headline: `【危機】公式戦5試合未勝利：${userClub.name}理事会、${state.manager.name}監督へ奮起を促す`,
-          body: `公式戦5試合にわたって勝利から見放されている${userClub.name}。残留に向けてこれ以上の勝ち点取りこぼしは許されない情勢となっています。`,
-          category: 'board',
-          relatedClubId: userClub.id,
-          importance: 'high'
-        };
-      } else if (newConsecutiveWinless === 6) {
-        rawBoardDelta -= 14;
-        rawFanDelta -= 12;
-      } else if (newConsecutiveWinless >= 7) {
-        rawBoardDelta -= 18;
-        rawFanDelta -= 15;
-      }
+  if (isOfficial && userScore <= oppScore) {
+    if (isTopClub && newConsecutiveWinless >= 4) {
+      rawBoardDelta = -3;
+      rawFanDelta = Math.min(rawFanDelta, -3);
+      reason += `（未勝利継続により改善圧力が高まる）`;
+    } else if (!isTopClub && newConsecutiveWinless >= 5) {
+      rawBoardDelta = -3;
+      rawFanDelta = Math.min(rawFanDelta, -3);
+      reason += `（未勝利が続き理事会が危機感を強める）`;
     }
   }
 
-  // Smooth diminishing-returns progression prevents inflating straight to 100 after a couple of wins
-  let calculatedConfidence = applyDiminishingTrustDelta(state.boardConfidence, rawBoardDelta, 0, 100);
-  const newFanApproval = applyDiminishingTrustDelta(state.fanApproval ?? 75, rawFanDelta, 0, 100);
+  // Diminishing upward step + strict per-match +/-3 & rolling 30-day +/-10 caps
+  const matchDate = fixture.date || state.currentDate;
+  const diminishedCandidate = rawBoardDelta > 0
+    ? applyDiminishingTrustDelta(state.boardConfidence, rawBoardDelta, 0, 100) - Math.round(state.boardConfidence ?? 65)
+    : rawBoardDelta;
 
-  // HARD CONFIDENCE CAPS based on winless streak (Ensures confidence strictly matches reality)
-  if (isOfficial) {
-    if (isTopClub) {
-      if (newConsecutiveWinless >= 6) calculatedConfidence = Math.min(calculatedConfidence, 12);
-      else if (newConsecutiveWinless >= 5) calculatedConfidence = Math.min(calculatedConfidence, 25);
-      else if (newConsecutiveWinless >= 4) calculatedConfidence = Math.min(calculatedConfidence, 40);
-      else if (newConsecutiveWinless >= 3) calculatedConfidence = Math.min(calculatedConfidence, 55);
-    } else {
-      if (newConsecutiveWinless >= 8) calculatedConfidence = Math.min(calculatedConfidence, 15);
-      else if (newConsecutiveWinless >= 7) calculatedConfidence = Math.min(calculatedConfidence, 25);
-      else if (newConsecutiveWinless >= 6) calculatedConfidence = Math.min(calculatedConfidence, 40);
-      else if (newConsecutiveWinless >= 5) calculatedConfidence = Math.min(calculatedConfidence, 50);
-    }
-  }
+  const monthlyRoll = applyRollingMonthlyBoardDelta(
+    state.boardConfidence,
+    Math.max(-3, Math.min(3, diminishedCandidate)),
+    matchDate,
+    state.boardConfidenceRollingLog || [],
+    { singleStepMin: -3, singleStepMax: 3, monthlyCap: 10 }
+  );
+  const newConfidence = monthlyRoll.newConfidence;
+  const appliedDelta = monthlyRoll.appliedDelta;
 
-  const newConfidence = calculatedConfidence;
-  const appliedDelta = newConfidence - Math.round(state.boardConfidence ?? 75);
-  const appliedFanDelta = newFanApproval - Math.round(state.fanApproval ?? 75);
+  const newFanApproval = applyDiminishingTrustDelta(state.fanApproval ?? 65, Math.max(-5, Math.min(5, rawFanDelta)), 0, 100);
+  const appliedFanDelta = newFanApproval - Math.round(state.fanApproval ?? 65);
 
   // -------------------------------------------------------------
-  // Sacking Risk Evaluation (4 Stages: 通常 / 警告 / 解任危機 / 解任)
+  // Sacking Evaluation:
+  // Warning MUST precede dismissal, and sacking ONLY occurs after prolonged low confidence
+  // without recovery across subsequent matches.
   // -------------------------------------------------------------
+  let warningIssued = Boolean(state.boardWarningIssued);
+  let warningMatches = state.boardWarningMatchCount || 0;
   let sackTriggered = false;
 
-  if (isTopClub) {
-    if (newConsecutiveWinless >= 6) {
-      sackTriggered = true;
-    } else if (newConsecutiveWinless >= 5 && newConfidence <= 25) {
-      if (Math.random() < 0.80) sackTriggered = true;
-    } else if (newConfidence <= 8) {
-      sackTriggered = true;
-    }
-  } else {
-    if (newConfidence <= 10 && newConsecutiveWinless >= 7) {
-      if (Math.random() < 0.85) sackTriggered = true;
-    } else if (newConfidence < 15 && newConsecutiveWinless >= 8) {
-      if (Math.random() < 0.75) sackTriggered = true;
-    } else if (newConfidence <= 5) {
-      sackTriggered = true;
+  const crisisThreshold = isTopClub ? 32 : 28;
+  const warningThreshold = isTopClub ? 44 : 38;
+  const recoveryThreshold = isTopClub ? 48 : 42;
+
+  if (isOfficial) {
+    const inCrisisBand =
+      newConfidence <= crisisThreshold ||
+      (isUnderperformingRank && newConfidence <= warningThreshold && newConsecutiveWinless >= 5);
+    const inWarningBand =
+      newConfidence <= warningThreshold ||
+      (isTopClub && newConsecutiveWinless >= 5 && newConfidence < 55);
+
+    if (userScore > oppScore && newConfidence >= recoveryThreshold && newConsecutiveWinless === 0) {
+      warningIssued = false;
+      warningMatches = 0;
+    } else if (inCrisisBand) {
+      if (!warningIssued) {
+        warningIssued = true;
+        warningMatches = 1;
+        specialNews = {
+          id: `news_board_warning_${Date.now()}`,
+          date: matchDate,
+          headline: `【解任警告】${userClub.name}理事会、${state.manager.name}監督に最後通告・結果改善を強く要求`,
+          body: `直近の成績不振を受け、${userClub.name}取締役会は${state.manager.name}監督に対し公式に「解任警告」を発出しました。今後の数試合で立て直しを示せない場合、契約解除の検討に入るとみられます。`,
+          category: 'board',
+          relatedClubId: userClub.id,
+          importance: 'high'
+        };
+      } else {
+        warningMatches += 1;
+        // Trigger dismissal ONLY after prolonged low confidence across >= 3 post-warning matches without recovery
+        if (warningMatches >= 4 && newConfidence <= 25) {
+          sackTriggered = true;
+        } else if (warningMatches >= 6 && newConfidence <= crisisThreshold) {
+          sackTriggered = true;
+        }
+      }
+    } else if (inWarningBand && !warningIssued) {
+      warningIssued = true;
+      warningMatches = 1;
+      specialNews = {
+        id: `news_winless_warning_${Date.now()}`,
+        date: matchDate,
+        headline: `【解任警告】成績低迷続く${userClub.name}、理事会が${state.manager.name}監督へ早期挽回を通達`,
+        body: `直近の勝ち点取りこぼしにより理事会信頼度が${newConfidence}%へ低下。フロント陣は${state.manager.name}監督に対して今後数試合での立て直しを求める公式警告を出しました。`,
+        category: 'board',
+        relatedClubId: userClub.id,
+        importance: 'high'
+      };
+    } else if (warningIssued && userScore <= oppScore) {
+      warningMatches += 1;
     }
   }
 
   if (sackTriggered) {
     specialNews = {
       id: `news_sacked_${Date.now()}`,
-      date: fixture.date || state.currentDate,
-      headline: `【電撃解任】${userClub.name}、成績不振を理由に${state.manager.name}監督との契約を正式解除`,
-      body: `度重なる未勝利と理事会信頼度の低下を受け、${userClub.name}取締役会は${state.manager.name}監督の解任を正式に決定しました。なお、${state.manager.name}監督の実績を高く評価する他クラブから新たな就任オファーが届いています。`,
+      date: matchDate,
+      headline: `【電撃解任】${userClub.name}、長期の不振改善が見られず${state.manager.name}監督を解任`,
+      body: `解任警告後も状況の好転が見られず（信頼度 ${newConfidence}%）、${userClub.name}取締役会は${state.manager.name}監督との契約解除を正式決定しました。`,
       category: 'board',
       relatedClubId: userClub.id,
       importance: 'high'
@@ -454,7 +551,7 @@ export function evaluateMatchBoardConfidence(
 
   const stage = getBoardConfidenceStage(newConfidence, sackTriggered);
   const auditEntry: BoardConfidenceAuditEntry = {
-    date: fixture.date || state.currentDate,
+    date: matchDate,
     matchId: fixture.id,
     opponentName: oppClub.name,
     delta: appliedDelta,
@@ -474,7 +571,10 @@ export function evaluateMatchBoardConfidence(
     reason,
     stage,
     auditEntry,
-    newsItem: specialNews
+    newsItem: specialNews,
+    updatedRollingLog: monthlyRoll.updatedRollingLog,
+    newBoardWarningMatchCount: warningMatches,
+    newBoardWarningIssued: warningIssued
   };
 }
 
@@ -510,24 +610,21 @@ export function evaluateSeasonObjectivesBoardConfidence(
 
   // Elite clubs (Arsenal, Real Madrid, Bayern, Man City, PSG, Inter, etc.)
   if (userClub.tier === 'Elite') {
-    // Objective is typically Top 4 / Champions League qualification
     if (finishRank > 4) {
       failedObjectives = true;
       if (finishRank >= 8) {
-        // Severe failure (e.g. 8th to 10th or lower)
-        confidenceDelta = -35;
-        reason = `【重大な目標未達】名門${userClub.name}において今季リーグ${finishRank}位でフィニッシュ。CL出場権を逃し欧州カンファレンスリーグまたは大会圏外に沈む歴史的惨敗。`;
+        confidenceDelta = -8;
+        reason = `【重大な目標未達】名門${userClub.name}において今季リーグ${finishRank}位でフィニッシュ。CL出場権を逃す厳しい結果となりました。`;
       } else {
-        // 5th to 7th (EL / ECL)
-        confidenceDelta = -25;
-        reason = `【目標未達】${userClub.name}の至上命題であるチャンピオンズリーグ（トップ4）出場権を逃しリーグ${finishRank}位。`;
+        confidenceDelta = -5;
+        reason = `【目標未達】${userClub.name}の目標であるチャンピオンズリーグ（トップ4）出場権を逃しリーグ${finishRank}位。`;
       }
     }
   } else if (userClub.tier === 'Upper') {
     if (finishRank > 7) {
       failedObjectives = true;
-      confidenceDelta = -20;
-      reason = `【目標未達】欧州カップ戦出場権獲得ラインを大きく下回り、リーグ${finishRank}位で終了。`;
+      confidenceDelta = -6;
+      reason = `【目標未達】欧州カップ戦出場権獲得ラインを下回り、リーグ${finishRank}位で終了。`;
     }
   }
 
@@ -545,19 +642,28 @@ export function evaluateSeasonObjectivesBoardConfidence(
   }
 
   const consecutiveFailed = (state.consecutiveFailedObjectiveYears || 0) + 1;
-  const newConfidence = Math.max(0, Math.min(100, state.boardConfidence + confidenceDelta));
+  const roll = applyRollingMonthlyBoardDelta(
+    state.boardConfidence,
+    confidenceDelta,
+    state.currentDate,
+    state.boardConfidenceRollingLog || [],
+    { singleStepMin: -8, singleStepMax: 3, monthlyCap: 10 }
+  );
+  const newConfidence = roll.newConfidence;
+  const appliedSeasonDelta = roll.appliedDelta;
 
   let isSacked = false;
   let newsTitle = '';
   let newsBody = '';
 
-  if (consecutiveFailed >= 2 || newConfidence <= 15) {
+  const alreadyWarned = Boolean(state.boardWarningIssued || state.objectiveWarningIssuedSeason);
+  if ((consecutiveFailed >= 2 && newConfidence <= 34) || (alreadyWarned && newConfidence <= 22)) {
     isSacked = true;
-    newsTitle = `【電撃解任】${userClub.name}、2期連続の目標未達を受け${state.manager.name}監督を解任！`;
-    newsBody = `${userClub.name}取締役会は緊急会合を開き、目標未達（リーグ${finishRank}位）および理事会信頼度の大幅低下（${newConfidence}%）を重く受け止め、${state.manager.name}監督の即時解任を正式決定しました。クラブは来季に向けた新指揮官選定に着手します。`;
+    newsTitle = `【解任決定】${userClub.name}、複数年の目標未達と信任低下を受け${state.manager.name}監督を解任`;
+    newsBody = `${userClub.name}取締役会は緊急会合を開き、継続的な目標未達（リーグ${finishRank}位）および理事会信頼度の長期低迷（${newConfidence}%）を重く受け止め、${state.manager.name}監督との契約解除を正式決定しました。`;
   } else {
-    newsTitle = `【理事会通告】${userClub.name}首脳陣、今季目標未達を受け${state.manager.name}監督へ厳重警告`;
-    newsBody = `リーグ${finishRank}位という不本意な成績を受け、理事会信頼度は${confidenceDelta}%低下し${newConfidence}%へ悪化。取締役会は「来季の序盤戦で確実な結果改善が示されない場合、即座の進退判断を下す」とする最後通告を指揮官に通達しました。`;
+    newsTitle = `【解任警告】${userClub.name}首脳陣、今季目標未達を受け${state.manager.name}監督へ厳重警告`;
+    newsBody = `リーグ${finishRank}位という不本意な成績を受け、理事会信頼度は${appliedSeasonDelta}%調整され${newConfidence}%へ低下。取締役会は「来季の序盤戦で明確な挽回が示されない場合、進退判断を下す」とする公式警告を通達しました。`;
   }
 
   const newsItem: NewsItem = {
@@ -575,6 +681,12 @@ export function evaluateSeasonObjectivesBoardConfidence(
   const updatedState: GameWorldState = {
     ...state,
     boardConfidence: newConfidence,
+    boardConfidenceRollingLog: roll.updatedRollingLog,
+    boardWarningIssued: isSacked ? true : true,
+    boardWarningMatchCount: isSacked ? (state.boardWarningMatchCount || 0) + 1 : Math.max(1, state.boardWarningMatchCount || 1),
+    dismissedClubsBySeason: isSacked
+      ? recordClubDismissalForSeason(state.dismissedClubsBySeason, state.season, userClub.id, state.currentDate)
+      : state.dismissedClubsBySeason,
     isSacked: isSacked || state.isSacked,
     consecutiveFailedObjectiveYears: consecutiveFailed,
     objectiveWarningIssuedSeason: state.season,
@@ -586,7 +698,7 @@ export function evaluateSeasonObjectivesBoardConfidence(
     updatedState,
     isSacked,
     failedObjectives: true,
-    confidenceDelta,
+    confidenceDelta: appliedSeasonDelta,
     reason
   };
 }

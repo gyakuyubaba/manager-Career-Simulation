@@ -86,10 +86,16 @@ export function getInitialClubOffers(
   allClubs: Record<string, Club>, 
   manager?: ManagerProfile,
   isMidSeason?: boolean,
-  standings?: Record<LeagueKey, StandingsRow[]>
+  standings?: Record<LeagueKey, StandingsRow[]>,
+  excludedClubIds?: string[]
 ): Club[] {
+  const excludedSet = new Set(excludedClubIds || []);
   const clubList = Object.values(allClubs).filter(
-    c => c.id !== 'free_agent' && !c.isTournamentOnly && (c.league as string) !== 'uefa-tournament'
+    c =>
+      c.id !== 'free_agent' &&
+      !c.isTournamentOnly &&
+      (c.league as string) !== 'uefa-tournament' &&
+      !excludedSet.has(c.id)
   );
   if (clubList.length === 0) return [];
 

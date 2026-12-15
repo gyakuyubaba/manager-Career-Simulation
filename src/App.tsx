@@ -39,7 +39,14 @@ import {
   advanceDeadlineHours,
   calculateAge
 } from './engine/dateEngine';
-import { applyDiminishingTrustDelta, getBoardConfidenceStage } from './engine/boardConfidenceEngine';
+import {
+  applyDiminishingTrustDelta,
+  applyRollingMonthlyBoardDelta,
+  calculateAppointmentInitialConfidence,
+  getBoardConfidenceStage,
+  getSeasonKeyFromDate,
+  recordClubDismissalForSeason
+} from './engine/boardConfidenceEngine';
 import {
   assignAvailableShirtNumber,
   computeBirthDateForAge,
@@ -131,11 +138,44 @@ export default function App() {
   const [activeMatchFixture, setActiveMatchFixture] = useState<MatchFixture | null>(null);
   const [activePressFixture, setActivePressFixture] = useState<MatchFixture | null>(null);
   const [inspectingPlayer, setInspectingPlayer] = useState<Player | null>(null);
-  const [dayAlertMessage, setDayAlertMessage] = useState<string | null>(null);
+  const [dayAlertQueue, setDayAlertQueue] = useState<string[]>([]);
   const [showResetConfirmModal, setShowResetConfirmModal] = useState<boolean>(false);
   const [showSmartphone, setShowSmartphone] = useState<boolean>(false);
   const [showTeamHub, setShowTeamHub] = useState<boolean>(false);
   const [activeTransferInterview, setActiveTransferInterview] = useState<TransferInterviewRequest | null>(null);
+
+  const enqueueDayAlert = (msg: string | null | undefined) => {
+    if (!msg) return;
+    setDayAlertQueue(prev => (prev[prev.length - 1] === msg ? prev : [...prev, msg]));
+  };
+  const dismissActiveDayAlert = () => {
+    setDayAlertQueue(prev => prev.slice(1));
+  };
+
+  const activeAutoDialog:
+    | 'season_summary'
+    | 'ballon_dor'
+    | 'press_conference'
+    | 'unexpected_event'
+    | 'transfer_interview'
+    | 'day_alert'
+    | null = (() => {
+    if (!gameState || activeMatchFixture || ffProgress?.isOpen || showResetConfirmModal) return null;
+    if (
+      gameState.pendingSeasonSummarySeasonId &&
+      gameState.seasonSummaries?.[gameState.pendingSeasonSummarySeasonId]
+    ) {
+      return 'season_summary';
+    }
+    if (gameState.activeBallonDorCeremony) return 'ballon_dor';
+    if (activePressFixture) return 'press_conference';
+    if (gameState.activeUnexpectedEvent && !gameState.activeUnexpectedEvent.resolvedChoiceId) {
+      return 'unexpected_event';
+    }
+    if (activeTransferInterview) return 'transfer_interview';
+    if (dayAlertQueue.length > 0) return 'day_alert';
+    return null;
+  })();
 
   const findPendingLiveResumeFixture = (curState: GameWorldState): MatchFixture | null => {
     const syncLive = loadActiveLiveMatchSync();
@@ -169,13 +209,13 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!dayAlertMessage) return;
+    if (activeAutoDialog !== 'day_alert') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDayAlertMessage(null);
+      if (e.key === 'Escape') dismissActiveDayAlert();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dayAlertMessage]);
+  }, [activeAutoDialog]);
 
   useEffect(() => {
     return () => {
@@ -364,7 +404,7 @@ export default function App() {
           const oppClub = result.updatedState.clubs[fx.homeClubId === result.updatedState.userClubId ? fx.awayClubId : fx.homeClubId];
           oppName = oppClub?.name || oppName;
         }
-        setDayAlertMessage(
+        enqueueDayAlert(
           tx(
             `⚽ 本日は試合日です（VS ${oppName}）。スタメンや戦術を確認の上、「試合を開始する」を押してください。`,
             `⚽ Matchday today (vs ${oppName}). Review your lineup and tactics, then press Start Match.`,
@@ -372,11 +412,11 @@ export default function App() {
           )
         );
       } else if (result.stoppedReason) {
-        setDayAlertMessage(result.stoppedReason);
+        enqueueDayAlert(result.stoppedReason);
       }
     } catch (err) {
       console.error('handleAdvanceDay error:', err);
-      setDayAlertMessage(
+      enqueueDayAlert(
         tx(
           '日程進行中に予期しない問題が発生しましたが、セーブデータは安全に保護されています。',
           'An unexpected issue occurred while advancing the day. Your career save was safely preserved.',
@@ -436,7 +476,7 @@ export default function App() {
             const oppClub = result.updatedState.clubs[fx.homeClubId === result.updatedState.userClubId ? fx.awayClubId : fx.homeClubId];
             oppName = oppClub?.name || oppName;
           }
-          setDayAlertMessage(
+          enqueueDayAlert(
             tx(
               `⚽ 試合当日に到着しました（VS ${oppName}）。スタメンや戦術を確認の上、「試合を開始する」を押してください。`,
               `⚽ Arrived on matchday (vs ${oppName}). Review your lineup and tactics, then press Start Match.`,
@@ -444,7 +484,7 @@ export default function App() {
             )
           );
         } else if (result.stoppedReason) {
-          setDayAlertMessage(result.stoppedReason);
+          enqueueDayAlert(result.stoppedReason);
         }
       } catch (err) {
         console.error('finishFastForward error:', err);
@@ -486,7 +526,7 @@ export default function App() {
         setGameState(session.currentState);
         setFfProgress(null);
         setIsSimulating(false);
-        setDayAlertMessage(
+        enqueueDayAlert(
           tx(
             '期間スキップ中に問題が発生しましたが、進行状況は安全に保持されています。',
             'An error occurred during fast-forward. Your progression state was safely preserved.',
@@ -583,7 +623,7 @@ export default function App() {
     saveGameState(nextState);
     setGameState(nextState);
 
-    setDayAlertMessage(
+    enqueueDayAlert(
       `「${chosenInvitation.name}」への参戦が決定しました！グループステージ3試合を戦い、組首位で一発決勝進出・優勝賞金€${champM}Mを目指しましょう。`
     );
   };
@@ -715,11 +755,19 @@ export default function App() {
       : gameState.interviewHistory;
 
     const fanDelta = interviewRecord?.fanDelta || 0;
-    const nextBoard = applyDiminishingTrustDelta(gameState.boardConfidence, boardDelta, 10, 100);
+    const boardRoll = applyRollingMonthlyBoardDelta(
+      gameState.boardConfidence,
+      Math.max(-3, Math.min(3, boardDelta)),
+      gameState.currentDate,
+      gameState.boardConfidenceRollingLog || [],
+      { singleStepMin: -3, singleStepMax: 3, monthlyCap: 10 }
+    );
+    const nextBoard = boardRoll.newConfidence;
     const nextFan = applyDiminishingTrustDelta(gameState.fanApproval ?? 75, fanDelta, 10, 100);
     const nextState: GameWorldState = {
       ...gameState,
       boardConfidence: nextBoard,
+      boardConfidenceRollingLog: boardRoll.updatedRollingLog,
       boardConfidenceStage: getBoardConfidenceStage(nextBoard, gameState.isSacked),
       fanApproval: nextFan,
       players: updatedPlayers,
@@ -860,7 +908,7 @@ export default function App() {
       news: [promoteNews, ...gameState.news]
     });
 
-    setDayAlertMessage(`【昇格完了】${prospect.name}（#${assignedShirtNumber}）がトップチームに登録されました！`);
+    enqueueDayAlert(`【昇格完了】${prospect.name}（#${assignedShirtNumber}）がトップチームに登録されました！`);
   };
 
   const handleToggleTransferList = (playerId: string) => {
@@ -893,9 +941,9 @@ export default function App() {
     if (res.success) {
       setGameState(res.updatedState);
       setInspectingPlayer(res.updatedState.players[player.id]);
-      setDayAlertMessage(res.message);
+      enqueueDayAlert(res.message);
     } else {
-      setDayAlertMessage(res.message);
+      enqueueDayAlert(res.message);
     }
   };
 
@@ -911,7 +959,7 @@ export default function App() {
     setActiveMatchFixture(null);
     setActivePressFixture(null);
     setInspectingPlayer(null);
-    setDayAlertMessage(null);
+    setDayAlertQueue([]);
     setShowSmartphone(false);
     setShowTeamHub(false);
     setActiveTab('home');
@@ -1005,16 +1053,28 @@ export default function App() {
                 category: 'press',
                 importance: 'high'
               };
+              const nextDismissedMap = recordClubDismissalForSeason(
+                gameState.dismissedClubsBySeason,
+                gameState.season,
+                oldClubId,
+                gameState.currentDate
+              );
+              const nextInitConf = calculateAppointmentInitialConfidence(gameState.manager, null);
+              const nextInitFan = Math.max(54, Math.min(70, 56 + Math.round(((gameState.manager.reputation || 50) - 50) * 0.25)));
               const transitioned = cleanupOldClubNotificationsForClubChange(
                 {
                   ...gameState,
                   userClubId: null,
                   isManagerFreeAgent: false,
                   isSacked: false,
-                  boardConfidence: 85,
-                  fanApproval: 80,
+                  boardConfidence: nextInitConf,
+                  fanApproval: nextInitFan,
                   consecutiveLosses: 0,
                   consecutiveWinless: 0,
+                  boardWarningIssued: false,
+                  boardWarningMatchCount: 0,
+                  boardConfidenceRollingLog: [],
+                  dismissedClubsBySeason: nextDismissedMap,
                   clubs: updatedClubs,
                   news: [sackedNews, ...gameState.news]
                 },
@@ -1031,7 +1091,9 @@ export default function App() {
 
   // PHASE 2: MANAGER CREATED, BUT NO CLUB SELECTED -> SHOW 5 OFFERS
   if (!gameState.userClubId && !gameState.isManagerFreeAgent && gameState.nationalManager?.status !== 'active') {
-    const offers = getInitialClubOffers(gameState.clubs, gameState.manager);
+    const curSeasonKey = getSeasonKeyFromDate(gameState.currentDate, gameState.season);
+    const dismissedThisSeason = gameState.dismissedClubsBySeason?.[curSeasonKey] || [];
+    const offers = getInitialClubOffers(gameState.clubs, gameState.manager, undefined, undefined, dismissedThisSeason);
     return (
       <ErrorBoundary
         fullScreen
@@ -1076,7 +1138,7 @@ export default function App() {
               saveGameState(res.updatedState);
               setGameState(res.updatedState);
               if (res.isFinished) {
-                setDayAlertMessage(
+                enqueueDayAlert(
                   tx(
                     '移籍市場のデッドラインデイが終了しました！全移籍ウィンドウがクローズされました。',
                     'Transfer Deadline Day has ended! All transfer windows are now closed.',
@@ -1380,7 +1442,7 @@ export default function App() {
       )}
 
       {/* UNEXPECTED EVENTS MODAL */}
-      {gameState.activeUnexpectedEvent && !gameState.activeUnexpectedEvent.resolvedChoiceId && (
+      {activeAutoDialog === 'unexpected_event' && gameState.activeUnexpectedEvent && !gameState.activeUnexpectedEvent.resolvedChoiceId && (
         <ErrorBoundary
           fallbackTitle={tx('イベント画面の表示エラー', 'Event Screen Error', 'Error en la Pantalla de Evento')}
           resetLabel={tx('閉じる', 'Close', 'Cerrar')}
@@ -1402,7 +1464,7 @@ export default function App() {
       )}
 
       {/* POST-MATCH PRESS CONFERENCE MODAL */}
-      {activePressFixture && (
+      {activeAutoDialog === 'press_conference' && activePressFixture && (
         <ErrorBoundary
           fallbackTitle={tx('記者会見画面の表示エラー', 'Press Conference Error', 'Error en Rueda de Prensa')}
           resetLabel={tx('閉じる', 'Close', 'Cerrar')}
@@ -1598,7 +1660,7 @@ export default function App() {
       })()}
 
       {/* BALLON D'OR CEREMONY MODAL */}
-      {gameState?.activeBallonDorCeremony && (
+      {activeAutoDialog === 'ballon_dor' && gameState?.activeBallonDorCeremony && (
         <ErrorBoundary
           fallbackTitle={tx('バロンドール授賞式の表示エラー', "Ballon d'Or Ceremony Error", 'Error en Ceremonia del Balón de Oro')}
           resetLabel={tx('閉じる', 'Close', 'Cerrar')}
@@ -1638,8 +1700,8 @@ export default function App() {
         </ErrorBoundary>
       )}
 
-      {/* DAY PROGRESSION ALERT POPUP */}
-      {dayAlertMessage && (
+      {/* DAY PROGRESSION ALERT POPUP (Single queued dialog) */}
+      {activeAutoDialog === 'day_alert' && dayAlertQueue[0] && (
         <div
           className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm animate-in fade-in"
           role="dialog"
@@ -1650,7 +1712,7 @@ export default function App() {
             <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
               <button
                 type="button"
-                onClick={() => setDayAlertMessage(null)}
+                onClick={dismissActiveDayAlert}
                 aria-label={tx('通知を閉じる', 'Close notification', 'Cerrar notificación')}
                 className="absolute top-3.5 right-3.5 min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
               >
@@ -1663,12 +1725,12 @@ export default function App() {
                 </h4>
               </div>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                {localizeDynamicText(dayAlertMessage, language)}
+                {localizeDynamicText(dayAlertQueue[0], language)}
               </p>
               <div className="text-right pt-2">
                 <button
                   type="button"
-                  onClick={() => setDayAlertMessage(null)}
+                  onClick={dismissActiveDayAlert}
                   className="min-h-[44px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer shadow-md shadow-emerald-500/20"
                 >
                   {tx('確認して再開', 'Acknowledge & Continue', 'Confirmar y Continuar')}
@@ -1722,7 +1784,7 @@ export default function App() {
       )}
 
       {/* TRANSFER INTERVIEW MODAL */}
-      {activeTransferInterview && gameState && (
+      {activeAutoDialog === 'transfer_interview' && activeTransferInterview && gameState && (
         <ErrorBoundary
           fallbackTitle={tx('移籍交渉面談の表示エラー', 'Transfer Interview Error', 'Error en Entrevista de Fichaje')}
           resetLabel={tx('閉じる', 'Close', 'Cerrar')}
@@ -1781,7 +1843,8 @@ export default function App() {
       )}
 
       {/* SEASON SUMMARY MODAL (Auto-shown at end of season & revistable from Competitions/Career) */}
-      {gameState.pendingSeasonSummarySeasonId &&
+      {activeAutoDialog === 'season_summary' &&
+        gameState.pendingSeasonSummarySeasonId &&
         gameState.seasonSummaries?.[gameState.pendingSeasonSummarySeasonId] && (
           <ErrorBoundary
             fallbackTitle={tx('シーズン総括の表示エラー', 'Season Summary Error', 'Error de Resumen de Temporada')}

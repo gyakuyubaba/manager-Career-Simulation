@@ -16,6 +16,7 @@ import {
 import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '../data/tacticsHelper';
 import { generateDiverseSnsComments } from './socialRumorEngine';
 import { upsertActivePlayerPromise } from './promiseEngine';
+import { calculateAppointmentInitialConfidence, isClubDismissedInSeason } from './boardConfidenceEngine';
 
 const LEAGUE_LABELS: Record<string, string> = {
   'j1-league': '明治安田J1リーグ',
@@ -428,6 +429,7 @@ export function evaluateManagerJobOffers(
   const effectiveScore = rep + (winRate - 0.4) * 25 + trophies * 5 + (overperforming ? 8 : 0);
   const candidateClubs = Object.values(withSp.clubs).filter(c => {
     if (c.id === 'free_agent' || c.id === userClub.id || c.isTournamentOnly || (c.league as string) === 'uefa-tournament') return false;
+    if (isClubDismissedInSeason(withSp, c.id)) return false;
     if (existingOffers.some(o => o.clubId === c.id && o.status === 'pending')) return false;
     if (c.tier === 'Elite' && effectiveScore < 88) return false;
     if (c.tier === 'Upper' && effectiveScore < 75) return false;
@@ -1375,6 +1377,9 @@ export function respondToManagerJobOffer(
   // ACCEPT -> Transition manager cleanly while preserving career history, trophies, stats, and transferHistory
   const rawTargetClub = withSp.clubs[offer.clubId];
   if (!rawTargetClub) return { state: withSp, message: '移行先クラブが見つかりません。' };
+  if (isClubDismissedInSeason(withSp, rawTargetClub.id)) {
+    return { state: withSp, message: '今シーズン解任されたクラブへは同一シーズン中に再就任できません。' };
+  }
 
   const oldClubId = withSp.userClubId;
   const pastManagedClubIds = Array.from(new Set([...(withSp.pastManagedClubIds || []), ...(oldClubId ? [oldClubId] : [])]));
@@ -1402,6 +1407,9 @@ export function respondToManagerJobOffer(
 
   const moveNewsTitle = `【監督電撃就任】${withSp.manager.name}監督が${targetClub.name}の新指揮官に就任！`;
 
+  const initialConfidence = calculateAppointmentInitialConfidence(withSp.manager, targetClub);
+  const initialFanApproval = Math.max(54, Math.min(70, 56 + Math.round(((withSp.manager.reputation || 50) - 50) * 0.25)));
+
   const preCleanState: GameWorldState = {
     ...withSp,
     userClubId: targetClub.id,
@@ -1412,10 +1420,13 @@ export function respondToManagerJobOffer(
     },
     managerAppointmentDate: withSp.currentDate,
     pastManagedClubIds,
-    boardConfidence: 85,
-    fanApproval: 80,
+    boardConfidence: initialConfidence,
+    fanApproval: initialFanApproval,
     consecutiveLosses: 0,
     consecutiveWinless: 0,
+    boardWarningIssued: false,
+    boardWarningMatchCount: 0,
+    boardConfidenceRollingLog: [],
     clubs: updatedClubs,
     tactics: newTactics,
     fixtures: updatedFixtures,

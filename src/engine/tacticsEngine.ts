@@ -1535,3 +1535,133 @@ export function autoArrangeTacticsLineup(
   };
 }
 
+export function getCanonicalPlayerOvr(player: Player): number {
+  return Math.max(40, Math.min(99, Math.round(player.exactOvr ?? player.ovr)));
+}
+
+export interface FormationRecommendation {
+  formation: FormationName;
+  score: number;
+  xiAvgEffectiveOvr: number;
+  naturalMatchCount: number;
+  isRecommended: boolean;
+  reason: string;
+}
+
+export function evaluateAllFormationsForSquad(clubPlayers: Player[]): FormationRecommendation[] {
+  const activePool = clubPlayers.filter(p => !p.isRetired);
+  const formationKeys = Object.keys(FORMATION_TEMPLATES) as FormationName[];
+
+  const hasExactFit = (p: Player, pos: Position) => {
+    const fit = getPositionFitOvr(p, pos);
+    return fit.fitGrade === 'S' || fit.fitGrade === 'A';
+  };
+
+  const countCapable = (positions: Position[]) =>
+    activePool.filter(p => !p.injury?.isInjured && positions.some(pos => hasExactFit(p, pos))).length;
+
+  const cbDepth = countCapable(['CB']);
+  const wingDepth = countCapable(['LW', 'RW', 'LM', 'RM']);
+  const wbDepth = countCapable(['LWB', 'RWB', 'LB', 'RB']);
+  const midDepth = countCapable(['CDM', 'CM', 'CAM']);
+  const stDepth = countCapable(['ST', 'CF']);
+
+  const scored: FormationRecommendation[] = formationKeys.map(formation => {
+    const template = FORMATION_TEMPLATES[formation];
+    const pool = activePool.filter(p => !p.injury?.isInjured);
+    const fallbackPool = pool.length >= 11 ? pool : activePool;
+
+    const assignedIds = new Set<string>();
+    let totalEffective = 0;
+    let naturalCount = 0;
+
+    // 1. Assign GK first
+    const gkSlots = template.filter(s => s.position === 'GK');
+    for (const _slot of gkSlots) {
+      const bestGk = fallbackPool
+        .filter(p => !assignedIds.has(p.id))
+        .sort((a, b) => getPositionFitOvr(b, 'GK').effectiveOvr - getPositionFitOvr(a, 'GK').effectiveOvr)[0];
+      if (bestGk) {
+        assignedIds.add(bestGk.id);
+        const fit = getPositionFitOvr(bestGk, 'GK');
+        totalEffective += fit.effectiveOvr;
+        if (fit.fitGrade === 'S' || fit.fitGrade === 'A') naturalCount++;
+      }
+    }
+
+    // 2. Assign outfield slots greedily by best effective OVR (prefer specialist fits)
+    const outfieldSlots = template.filter(s => s.position !== 'GK');
+    for (const slot of outfieldSlots) {
+      let bestP: Player | null = null;
+      let bestScore = -Infinity;
+      let bestEff = 50;
+      let bestNat = false;
+      for (const p of fallbackPool) {
+        if (assignedIds.has(p.id) || p.position === 'GK') continue;
+        const fit = getPositionFitOvr(p, slot.position);
+        const val = fit.effectiveOvr + (fit.fitGrade === 'S' ? 2.5 : fit.fitGrade === 'A' ? 1.0 : 0);
+        if (val > bestScore) {
+          bestScore = val;
+          bestP = p;
+          bestEff = fit.effectiveOvr;
+          bestNat = fit.fitGrade === 'S' || fit.fitGrade === 'A';
+        }
+      }
+      if (bestP) {
+        assignedIds.add(bestP.id);
+        totalEffective += bestEff;
+        if (bestNat) naturalCount++;
+      } else {
+        totalEffective += 55;
+      }
+    }
+
+    const xiAvg = Math.round((totalEffective / Math.max(1, template.length)) * 10) / 10;
+
+    const slotCb = template.filter(s => s.position === 'CB').length;
+    const slotWing = template.filter(s => ['LW', 'RW', 'LM', 'RM'].includes(s.position)).length;
+    const slotSt = template.filter(s => s.position === 'ST' || s.position === 'CF').length;
+    const slotMid = template.filter(s => ['CDM', 'CM', 'CAM'].includes(s.position)).length;
+
+    let depthBonus = 0;
+    if (slotCb >= 3 && cbDepth < 3) depthBonus -= 3.5;
+    else if (slotCb >= 3 && cbDepth >= 4) depthBonus += 0.8;
+    if (slotSt >= 2 && stDepth < 2) depthBonus -= 2.5;
+    else if (slotSt >= 2 && stDepth >= 3) depthBonus += 0.9;
+    if (slotWing >= 2 && wingDepth >= 3) depthBonus += 0.8;
+    if (slotMid >= 4 && midDepth >= 5) depthBonus += 0.7;
+
+    const fitBonus = naturalCount * 0.65 - Math.max(0, 11 - naturalCount) * 0.9;
+    const totalScore = Math.round((xiAvg + fitBonus + depthBonus) * 10) / 10;
+
+    let reason = '現在の主力メンバー構成と高適性バランス';
+    if (slotCb >= 3 && cbDepth >= 4 && wbDepth >= 2) {
+      reason = 'CB層・WB適性選手を活かせる布陣';
+    } else if (slotSt >= 2 && stDepth >= 3) {
+      reason = '2トップの得点力を最大化する布陣';
+    } else if (slotWing >= 2 && wingDepth >= 3) {
+      reason = 'ウイング・サイドの層が厚いスカッドに適合';
+    } else if (slotMid >= 4 && midDepth >= 5) {
+      reason = '中盤の選手層を活かして主導権を握れる布陣';
+    } else if (naturalCount >= 10) {
+      reason = `先発${naturalCount}/11名が本職・高適性で機能`;
+    }
+
+    return {
+      formation,
+      score: totalScore,
+      xiAvgEffectiveOvr: xiAvg,
+      naturalMatchCount: naturalCount,
+      isRecommended: false,
+      reason
+    };
+  });
+
+  scored.sort((a, b) => b.score - a.score || b.naturalMatchCount - a.naturalMatchCount || b.xiAvgEffectiveOvr - a.xiAvgEffectiveOvr);
+  for (let i = 0; i < Math.min(3, scored.length); i++) {
+    scored[i].isRecommended = true;
+  }
+  return scored;
+}
+
+
