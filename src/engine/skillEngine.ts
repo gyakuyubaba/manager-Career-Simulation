@@ -1,4 +1,5 @@
 import {
+  Club,
   Player,
   PlayerSkillDefinition,
   PlayerSkillInstance,
@@ -6,6 +7,33 @@ import {
   SkillHistoryEntry,
   SkillProficiencyTier
 } from '../types/game';
+
+const J_LEAGUE_KEYS = new Set(['j1-league', 'j2-league', 'j3-league', 'J1', 'J2', 'J3']);
+const J_CLUB_ID_PREFIXES = ['JP_', 'j1_', 'j2_', 'j3_'];
+const J_CLUB_IDS = new Set([
+  'vissel-kobe', 'sanfrecce-hiroshima', 'fc-machida-zelvia', 'urawa-reds', 'kashima-antlers',
+  'kawasaki-frontale', 'yokohama-f-marinos', 'fc-tokyo', 'tokyo-verdy', 'cerezo-osaka',
+  'gamba-osaka', 'nagoya-grampus', 'kashiwa-reysol', 'avispa-fukuoka', 'kyoto-sanga',
+  'shimizu-s-pulse', 'jubilo-iwata', 'albirex-niigata', 'jef-united-chiba', 'rb-omiya-ardija',
+  'vegalta-sendai', 'consadole-sapporo', 'mito-hollyhock', 'fagiano-okayama', 'sagan-tosu',
+  'ventforet-kofu', 'oita-trinita', 'tokushima-vortis', 'roasso-kumamoto', 'v-varen-nagasaki',
+  'shonan-bellmare', 'yokohama-fc', 'thespakusatsu-gunma', 'fukushima-united', 'nara-club'
+]);
+
+export function isJLeagueClub(club?: Club | null, clubId?: string): boolean {
+  if (club) {
+    if (J_LEAGUE_KEYS.has(club.league as string) || club.country === '日本') return true;
+  }
+  const cid = club?.id || clubId || '';
+  return J_CLUB_IDS.has(cid);
+}
+
+function isJLeaguePlayerContext(player: Player, club?: Club | null): boolean {
+  if (club) return isJLeagueClub(club);
+  if (J_CLUB_ID_PREFIXES.some(pref => (player.id || '').startsWith(pref))) return true;
+  if (J_CLUB_IDS.has(player.clubId)) return true;
+  return false;
+}
 
 export const SKILL_TIERS_ORDER: SkillProficiencyTier[] = ['通常', '成長中', '熟練', '卓越'];
 
@@ -304,14 +332,15 @@ export function sanitizePlayerSkills(player: Player): {
   return { skills: cleanNormal, rareSkills: cleanRare };
 }
 
-export function initializePlayerSkills(player: Player): Player {
+export function initializePlayerSkills(player: Player, club?: Club | null): Player {
+  const isJLeague = isJLeaguePlayerContext(player, club);
   if (player.skills && player.skills.length > 0) {
     const sanitized = sanitizePlayerSkills(player);
     if (sanitized.skills.length > 0) {
       return {
         ...player,
         skills: sanitized.skills,
-        rareSkills: sanitized.rareSkills,
+        rareSkills: isJLeague ? [] : sanitized.rareSkills,
         skillHistory: player.skillHistory || []
       };
     }
@@ -365,17 +394,19 @@ export function initializePlayerSkills(player: Player): Player {
     progressPoints: 0
   }));
 
-  const rareSkills: PlayerSkillInstance[] = rareIds.slice(0, 2).map((id, idx) => ({
-    id,
-    tier: pickInitialTier(ovr + 2, age, idx, h),
-    progressPoints: 0
-  }));
+  const rareSkills: PlayerSkillInstance[] = isJLeague
+    ? []
+    : rareIds.slice(0, 2).map((id, idx) => ({
+        id,
+        tier: pickInitialTier(ovr + 2, age, idx, h),
+        progressPoints: 0
+      }));
 
   const sanitized = sanitizePlayerSkills({ ...player, skills, rareSkills });
   return {
     ...player,
     skills: sanitized.skills,
-    rareSkills: sanitized.rareSkills,
+    rareSkills: isJLeague ? [] : sanitized.rareSkills,
     skillHistory: player.skillHistory || []
   };
 }
@@ -418,11 +449,13 @@ export function processMatchSkillProgression(
     isMotm?: boolean;
     minutes?: number;
   },
-  date: string
+  date: string,
+  club?: Club | null
 ): SkillUpdateOutcome {
-  const initialized = initializePlayerSkills(player);
+  const isJLeague = isJLeaguePlayerContext(player, club);
+  const initialized = initializePlayerSkills(player, club);
   const skills = [...(initialized.skills || [])];
-  const rareSkills = [...(initialized.rareSkills || [])];
+  const rareSkills = isJLeague ? [] : [...(initialized.rareSkills || [])];
   const skillHistory = [...(initialized.skillHistory || [])];
   const events: SkillHistoryEntry[] = [];
 
@@ -528,8 +561,8 @@ export function processMatchSkillProgression(
     }
   }
 
-  // 3. Acquire Rare Skill (very rare milestone: OVR >= 80, < 2 rare skills, MOTM / huge rating)
-  if (rareSkills.length < 2 && initialized.ovr >= 80 && (rating >= 8.6 || (performance.isMotm && (performance.goals || 0) >= 2))) {
+  // 3. Acquire Rare Skill (overseas clubs only; milestone: OVR >= 80, < 2 rare skills, MOTM / huge rating)
+  if (!isJLeague && rareSkills.length < 2 && initialized.ovr >= 80 && (rating >= 8.6 || (performance.isMotm && (performance.goals || 0) >= 2))) {
     const h = seededHash(`rare_${initialized.id}_${date}`);
     if (h % 100 < 8) {
       const candidates = getCandidateRareSkillsForPlayer(initialized).filter(id => !rareSkills.some(s => s.id === id));

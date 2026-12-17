@@ -1,7 +1,7 @@
 import { GameWorldState, MatchFixture, MatchEvent, StandingsRow, LeagueKey, NewsItem, Player, Club, DEFAULT_DIFFICULTY_SETTINGS, PeriodSummary, SeasonStatsHistory, CompetitionCategory, PendingTransfer, PenaltyShootoutResult, SeasonSummaryAwardPlayer, SeasonSummaryData } from '../types/game';
 import { ENABLE_J_LEAGUE } from '../data/clubsData';
 import { simulateFullMatch, calculatePlayerInjuryRisk, INJURY_VARIETIES, getRandomWeightedInjury } from './matchEngine';
-import { simulateAITransfers, processShortlistCompetingOffers } from './transferEngine';
+import { simulateAITransfers, processShortlistCompetingOffers, terminatePlayerContract, calculateContractTerminationFee } from './transferEngine';
 import { getDefaultTacticsForClub } from '../data/tacticsHelper';
 import { generateSeasonFixtures, deconflictClubFixtureDates } from './fixtureGenerator';
 import {
@@ -148,56 +148,60 @@ export function calculateDailyFatigueRecovery(
   const physical = player.physical || 75;
   const age = player.age || 25;
   const settingMult =
-    recoveryRateSetting === 'slow' ? 0.78 : recoveryRateSetting === 'fast' ? 1.28 : 1.0;
+    recoveryRateSetting === 'slow' ? 0.72 : recoveryRateSetting === 'fast' ? 1.35 : 1.0;
 
   if (hasMatchToday) {
     // Matchday light activation only
-    const matchdayRec = (1.5 + (stamina - 75) * 0.03 + (age <= 25 ? 0.5 : age >= 33 ? -0.5 : 0)) * settingMult;
-    return Math.max(1, Math.min(5, Math.round(matchdayRec)));
+    const matchdayRec = (1.0 + (stamina - 75) * 0.02 + (age <= 25 ? 0.4 : age >= 33 ? -0.4 : 0)) * settingMult;
+    return Math.max(1, Math.min(4, Math.round(matchdayRec)));
   }
 
-  let baseRecovery =
-    trainingFocus === '休養指示'
-      ? 19.0
-      : trainingFocus === 'コンディション回復'
-        ? 15.5
-        : trainingFocus === '軽めの練習'
-          ? 12.5
-          : trainingFocus === '守備戦術・プレス'
-            ? 8.0
-            : 9.2;
+  // Bug 11: Calibrated so after 1 match (~70-75 stamina / fatigue 25-30),
+  // 4 days rest -> ~85 stamina (~3/day), 7 days rest -> 100 stamina (~6/day on days 5-7)
+  const restDays = player.lastMatchDate ? daysBetweenDates(player.lastMatchDate, currentDate) : 7;
+  const isLateRecoveryWindow = restDays >= 5;
 
-  // Individual stamina & physical contribution
-  baseRecovery += (stamina - 75) * 0.14;
-  baseRecovery += (physical - 75) * 0.07;
+  let baseRecovery = isLateRecoveryWindow
+    ? (trainingFocus === '休養指示'
+        ? 9.0
+        : trainingFocus === 'コンディション回復'
+          ? 7.8
+          : trainingFocus === '軽めの練習'
+            ? 6.8
+            : trainingFocus === '守備戦術・プレス'
+              ? 5.0
+              : 6.0)
+    : (trainingFocus === '休養指示'
+        ? 4.8
+        : trainingFocus === 'コンディション回復'
+          ? 4.0
+          : trainingFocus === '軽めの練習'
+            ? 3.5
+            : trainingFocus === '守備戦術・プレス'
+              ? 2.6
+              : 3.0);
+
+  // Individual stamina & physical contribution (subtle so 4d/7d milestones stay consistent)
+  baseRecovery += (stamina - 75) * (isLateRecoveryWindow ? 0.045 : 0.025);
+  baseRecovery += (physical - 75) * (isLateRecoveryWindow ? 0.022 : 0.012);
 
   // Age recovery curve
-  if (age <= 22) baseRecovery += 1.6;
-  else if (age <= 28) baseRecovery += 0.6;
-  else if (age <= 32) baseRecovery -= 0.7;
-  else baseRecovery -= 1.6;
-
-  // Rest-day progression & fixture congestion awareness
-  if (player.lastMatchDate) {
-    const restDays = daysBetweenDates(player.lastMatchDate, currentDate);
-    if (restDays === 1) {
-      baseRecovery *= 0.88;
-    } else if (restDays >= 2) {
-      baseRecovery *= 1.15;
-    }
-  }
+  if (age <= 22) baseRecovery += isLateRecoveryWindow ? 0.5 : 0.3;
+  else if (age <= 28) baseRecovery += isLateRecoveryWindow ? 0.2 : 0.1;
+  else if (age <= 32) baseRecovery -= isLateRecoveryWindow ? 0.3 : 0.2;
+  else baseRecovery -= isLateRecoveryWindow ? 0.6 : 0.35;
 
   const recentMatches6d = (player.recentMatchDates || []).filter(d => {
     const diff = daysBetweenDates(d, currentDate);
     return diff >= 0 && diff <= 6;
   }).length;
   if (recentMatches6d >= 2) {
-    baseRecovery *= 0.90;
+    baseRecovery *= 0.88;
   }
 
   baseRecovery *= settingMult;
 
-  return Math.max(3, Math.min(30, Math.round(baseRecovery)));
+  return Math.max(1, Math.min(18, Math.round(baseRecovery)));
 }
 
 // Accurate age calculation based on birth date string and current game date (Requirement 9)
@@ -915,6 +919,18 @@ function applyMatchResultWithContext(
   }
 
   if (isUserMatch && finalFixture.homeScore !== undefined && finalFixture.awayScore !== undefined) {
+    if (ctx.touchedLeagues.size > 0) {
+      ctx.state = {
+        ...ctx.state,
+        standings: rebuildStandingsFromMatchResults(
+          ctx.fixtures,
+          ctx.state.clubs,
+          ctx.state.standings,
+          ctx.state.season,
+          ctx.touchedLeagues
+        )
+      };
+    }
     const isUserHome = finalFixture.homeClubId === ctx.state.userClubId;
     const userScore = isUserHome ? finalFixture.homeScore : finalFixture.awayScore;
     const oppScore = isUserHome ? finalFixture.awayScore : finalFixture.homeScore;
@@ -1772,7 +1788,7 @@ export function applyMatchResultToWorld(
 
     const alreadyEvaluated = processedMatchIds.includes(finalFixture.id);
     if (!alreadyEvaluated) {
-      const evalResult = evaluateMatchBoardConfidence(state, finalFixture, userScore, oppScore);
+      const evalResult = evaluateMatchBoardConfidence({ ...state, standings }, finalFixture, userScore, oppScore);
       boardConfidence = evalResult.newConfidence;
       fanApproval = evalResult.newFanApproval;
       consecutiveLosses = evalResult.newConsecutiveLosses;
@@ -2207,18 +2223,29 @@ export function advanceOneDay(
     } else if (p.age >= 31) {
       const recentMinutes = p.stats?.minutes || 0;
       const isActiveStarter = p.squadStatus === 'STARTING' || recentMinutes >= 600;
-      const baseDeclineChance = p.age >= 37 ? 0.022 : p.age >= 35 ? 0.014 : p.age >= 33 ? 0.008 : 0.004;
-      const declineChance = baseDeclineChance * (isActiveStarter ? 0.65 : 1.15);
-      const seasonMinFloor = Math.max(55, startExactOvr - (p.age >= 36 ? 2.5 : p.age >= 33 ? 1.5 : 0.8));
+      const baseDeclineChance =
+        p.age >= 40 ? 0.085 :
+        p.age >= 38 ? 0.042 :
+        p.age >= 37 ? 0.025 :
+        p.age >= 35 ? 0.014 :
+        p.age >= 33 ? 0.008 : 0.004;
+      const declineChance =
+        (p.age >= 40 && curExactOvr >= 80)
+          ? 0.16
+          : baseDeclineChance * (isActiveStarter ? 0.65 : 1.15);
+      const seasonMaxDrop = p.age >= 40 ? 8.0 : p.age >= 38 ? 4.5 : p.age >= 36 ? 2.5 : p.age >= 33 ? 1.5 : 0.8;
+      const seasonMinFloor = Math.max(55, startExactOvr - seasonMaxDrop);
+      const dropStep = p.age >= 40 ? 0.7 : p.age >= 38 ? 0.45 : 0.3;
       if (curExactOvr > seasonMinFloor && Math.random() < declineChance && p.ovr > 56) {
         const prevOvr = p.ovr;
-        const nextExact = Math.max(seasonMinFloor, Math.round((curExactOvr - 0.3) * 10) / 10);
+        const nextExact = Math.max(seasonMinFloor, Math.round((curExactOvr - dropStep) * 10) / 10);
         const nextIntOvr = Math.round(nextExact);
         p.exactOvr = nextExact;
         p.ovr = nextIntOvr;
         if (nextIntOvr < prevOvr) {
-          p.pace = Math.max(40, p.pace - 1);
-          p.physical = Math.max(45, p.physical - 1);
+          const attrDrop = Math.max(1, prevOvr - nextIntOvr);
+          p.pace = Math.max(38, p.pace - attrDrop);
+          p.physical = Math.max(42, p.physical - attrDrop);
           p.growthHistory = [
             {
               id: `gr_dec_${p.id}_${nextDate}_${p.ovr}`,
@@ -2226,7 +2253,7 @@ export function advanceOneDay(
               age: p.age,
               fromOvr: prevOvr,
               toOvr: p.ovr,
-              delta: -1,
+              delta: -(prevOvr - nextIntOvr),
               reason: '加齢に伴うフィジカル・能力の自然低下',
               minutesSnapshot: recentMinutes,
               avgRatingSnapshot: p.stats?.avgRating || undefined
@@ -2245,7 +2272,15 @@ export function advanceOneDay(
         }
       }
 
-      if (p.age >= 35 && !p.retirementAnnounced && !p.isRetired && isRetAnnMonth && Math.random() < (p.age >= 38 ? 0.05 : 0.015)) {
+      if (p.age >= 40 && (p.clubId === 'free_agent' || p.transferListed || p.isTransferListed) && p.ovr >= 80) {
+        p.exactOvr = Math.min(p.exactOvr ?? p.ovr, 78.0);
+        p.ovr = Math.min(p.ovr, 78);
+        p.potential = Math.min(p.potential ?? 78, 78);
+        ovrChanged = true;
+      }
+
+      const retAnnProb = p.age >= 40 ? 0.16 : p.age >= 38 ? 0.08 : 0.018;
+      if (p.age >= 35 && !p.retirementAnnounced && !p.isRetired && isRetAnnMonth && Math.random() < retAnnProb) {
         p.retirementAnnounced = true;
         p.retirementDate = `${seasonEndYear}-06-30`;
         p.retirementReason = p.age >= 38 ? '年齢による体力の限界とキャリアの節目' : '新世代へのバトンタッチと指導者への転身';
@@ -2378,6 +2413,111 @@ export function advanceOneDay(
       transferEventKey: `loan_ret:${ev.player.id}:${nextDate}`,
       skipNewsFeedItem: true
     });
+  }
+
+  // Monthly Club Cashflow Settlement (1st of every month: Gate receipts + TV/Sponsor vs 4.33w Wages)
+  if (isFirstOfMonth) {
+    const prevDay = addDays(nextDate, -1);
+    const prevMonthPrefix = prevDay.slice(0, 7);
+    const homeMatchCounts = new Map<string, number>();
+    for (const fx of state.fixtures) {
+      if (fx.status === 'finished' && fx.date && fx.date.startsWith(prevMonthPrefix) && fx.homeClubId) {
+        homeMatchCounts.set(fx.homeClubId, (homeMatchCounts.get(fx.homeClubId) || 0) + 1);
+      }
+    }
+
+    const updatedClubs = { ...state.clubs };
+    let userCashflowEntry: {
+      month: string;
+      clubId: string;
+      gateReceipts: number;
+      tvAndSponsor: number;
+      wagesPaid: number;
+      netCashflow: number;
+      closingBudget: number;
+    } | null = null;
+
+    for (const cid in updatedClubs) {
+      const club = updatedClubs[cid];
+      if (!club || club.id === 'free_agent' || club.isTournamentOnly || (club.league as string) === 'uefa-tournament') continue;
+
+      const weeklySpend = club.currentWageSpend || 0;
+      const wagesPaid = Math.round(weeklySpend * 4.33);
+      const homeMatches = homeMatchCounts.get(cid) || 0;
+      const cap = club.stadiumCapacity || 18000;
+      const rep = club.reputation || 65;
+      const fillRate = Math.max(0.45, Math.min(0.96, 0.45 + (rep - 50) * 0.011));
+      const divMult = club.division === 3 ? 0.55 : club.division === 2 ? 0.72 : 1.0;
+      const top5Mult = ['premier-league', 'laliga', 'bundesliga', 'serie-a', 'ligue-1'].includes(club.league) ? 1.55 : 1.0;
+      const avgTicket = Math.round(22 * divMult * top5Mult);
+      const gateReceipts = Math.round(homeMatches * cap * fillRate * avgTicket);
+
+      // Commercial + TV broadcast monthly distribution calibrated to sustain clubs near wageBudget
+      const baseMonthlyRev = Math.round((club.wageBudget || weeklySpend || 100000) * 4.25);
+      const repBonus = Math.round(Math.max(0, rep - 60) * 18000 * divMult * top5Mult);
+      const tvAndSponsor = baseMonthlyRev + repBonus;
+
+      const netCashflow = gateReceipts + tvAndSponsor - wagesPaid;
+      // Apply operational net impact conservatively to transfer/operating budget (never negative)
+      const budgetImpact = Math.max(-2500000, Math.min(3500000, Math.round(netCashflow * 0.35)));
+      const nextBudget = Math.max(0, Math.round((club.transferBudget || 0) + budgetImpact));
+
+      updatedClubs[cid] = {
+        ...club,
+        transferBudget: nextBudget
+      };
+
+      if (cid === userClubId) {
+        userCashflowEntry = {
+          month: prevMonthPrefix,
+          clubId: cid,
+          gateReceipts,
+          tvAndSponsor,
+          wagesPaid,
+          netCashflow,
+          closingBudget: nextBudget
+        };
+      }
+    }
+
+    state = {
+      ...state,
+      clubs: updatedClubs,
+      ...(userCashflowEntry
+        ? {
+            monthlyCashflowHistory: [
+              userCashflowEntry,
+              ...(state.monthlyCashflowHistory || []).filter(e => e.month !== userCashflowEntry!.month)
+            ].slice(0, 24)
+          }
+        : {})
+    };
+
+    // AI Oversized Squad Mutual Release (Bug 14): clubs with >= 29 players occasionally release 1 fringe player
+    const oversizedAiClubs = Object.values(state.clubs).filter(
+      c =>
+        c.id !== userClubId &&
+        c.id !== 'free_agent' &&
+        !c.isTournamentOnly &&
+        (c.league as string) !== 'uefa-tournament' &&
+        (c.playerIds?.length || 0) >= 29
+    );
+    for (const aiClub of oversizedAiClubs.slice(0, 2)) {
+      if (Math.random() > 0.35) continue;
+      const gkCount = aiClub.playerIds.filter(id => state.players[id]?.position === 'GK').length;
+      const squadPlayers = aiClub.playerIds
+        .map(id => state.players[id])
+        .filter((p): p is Player => Boolean(p && !p.isLoaned && !p.isRetired && (p.position !== 'GK' || gkCount > 2)));
+      const fringe = squadPlayers
+        .filter(p => p.squadStatus === 'OUT_OF_SQUAD' || p.squadStatus === 'RESERVE')
+        .sort((a, b) => a.ovr - b.ovr)[0];
+      if (fringe && aiClub.transferBudget >= calculateContractTerminationFee(fringe)) {
+        const relRes = terminatePlayerContract(state, fringe.id, { isAi: true, clubId: aiClub.id });
+        if (relRes.success) {
+          state = relRes.updatedState;
+        }
+      }
+    }
   }
 
   // Autonomous AI Transfers & Shortlist-Only Competing Offers
@@ -3056,12 +3196,21 @@ export function advanceOneDay(
     state = evaluatePromisesDaily(state, nextDate);
     state = processSponsorContractsDaily(state, nextDate);
 
-    // Unexpected Events System (Requirement 10: 「予期せぬ出来事」)
-  if (!state.activeUnexpectedEvent) {
+  // Expire stale unresolved unexpected events (> 5 days old) so delayed dialogs never pop up weeks late
+  if (state.activeUnexpectedEvent) {
+    const ev = state.activeUnexpectedEvent;
+    const evDaysOld = ev.date ? daysBetweenDates(ev.date, nextDate) : 999;
+    if (ev.resolvedChoiceId || evDaysOld > 5) {
+      state.activeUnexpectedEvent = null;
+    }
+  }
+
+  // Unexpected Events System (Requirement 10: 「予期せぬ出来事」) - skip triggering mid multi-day skip
+  if (!state.activeUnexpectedEvent && !autoSimulateUserMatch) {
     const dailyEvent = evaluateDailyUnexpectedEvent(state);
     if (dailyEvent) {
       state.activeUnexpectedEvent = dailyEvent;
-      if (!autoSimulateUserMatch && !stoppedReason) {
+      if (!stoppedReason) {
         stoppedReason = `【予期せぬ出来事】${dailyEvent.title}`;
       }
     }
@@ -3876,6 +4025,11 @@ export function processSeasonEndPromotionsAndRelegations(
     state.fixtures.push(...playoffFixtures);
   }
 
+  // Snapshot user's ending-season league key BEFORE promotions/relegations mutate club.league
+  const preRolloverUserLeagueKey: LeagueKey | undefined = state.userClubId
+    ? clubs[state.userClubId]?.league
+    : undefined;
+
   // Swap league divisions and set division numbers
   plRelegated.forEach(id => { if (clubs[id]) { clubs[id].league = 'championship'; clubs[id].division = 2; } });
   champPromoted.forEach(id => { if (clubs[id]) { clubs[id].league = 'premier-league'; clubs[id].division = 1; } });
@@ -4088,7 +4242,11 @@ export function processSeasonEndPromotionsAndRelegations(
     }
   });
 
-  const endingSeasonSummary = buildSeasonSummaryData(state, state.season, preResetStandingsSnapshot);
+  const endingSeasonSummary = buildSeasonSummaryData(state, state.season, preResetStandingsSnapshot, {
+    forcedUserLeagueKey: preRolloverUserLeagueKey,
+    isUserRelegated: Boolean(state.userClubId && allRelegatedClubIds.includes(state.userClubId)),
+    isUserPromoted: Boolean(state.userClubId && allPromotedClubIds.includes(state.userClubId))
+  });
 
   // Reset standings for all domestic leagues deterministically (champion 1st -> retained -> promoted -> reputation -> name)
   const updatedStandings = { ...standings };
@@ -4238,6 +4396,53 @@ export function processSeasonEndPromotionsAndRelegations(
       }
     }
 
+    const nextAge = p.age + 1;
+    let rolledExactOvr = p.exactOvr ?? p.ovr;
+    let rolledOvr = Math.round(rolledExactOvr);
+    let rolledPace = p.pace;
+    let rolledPhysical = p.physical;
+    let rolledPotential = p.potential;
+    let shouldRetire = Boolean(p.isRetired);
+
+    if (!shouldRetire && (p.retirementAnnounced || (finalClubId === 'free_agent' && nextAge >= 41) || nextAge >= 43)) {
+      const clubRef = finalClubId !== 'free_agent' ? clubs[finalClubId] : null;
+      const clubPlayersCount = clubRef ? clubRef.playerIds.length : 99;
+      const clubGkCount = clubRef ? clubRef.playerIds.filter(id => state.players[id]?.position === 'GK').length : 99;
+      const safeToRemove = !clubRef || (clubPlayersCount > 19 && (p.position !== 'GK' || clubGkCount > 2));
+      if (safeToRemove) {
+        shouldRetire = true;
+        if (clubRef) {
+          clubRef.playerIds = clubRef.playerIds.filter(id => id !== pId);
+          clubRef.currentWageSpend = Math.max(0, (clubRef.currentWageSpend || 0) - (p.wage || 0));
+          if (finalClubId === uClubId) {
+            uRemainingCount = Math.max(0, uRemainingCount - 1);
+            if (p.position === 'GK') uGkCount = Math.max(0, uGkCount - 1);
+          }
+        }
+        finalClubId = 'free_agent';
+        finalContractYears = 0;
+        finalSquadStatus = 'OUT_OF_SQUAD';
+      }
+    }
+
+    if (!shouldRetire && nextAge >= 38) {
+      const offSeasonDrop =
+        nextAge >= 40
+          ? (rolledExactOvr >= 80 ? Math.max(2.5, rolledExactOvr - 78.0) : 1.5)
+          : (rolledExactOvr >= 84 ? 2.2 : rolledExactOvr >= 80 ? 1.5 : 0.8);
+      rolledExactOvr = Math.max(55, Math.round((rolledExactOvr - offSeasonDrop) * 10) / 10);
+      if (nextAge >= 40 && (finalClubId === 'free_agent' || p.transferListed || p.isTransferListed || rolledExactOvr >= 80)) {
+        rolledExactOvr = Math.min(rolledExactOvr, 78.0);
+      }
+      rolledOvr = Math.round(rolledExactOvr);
+      rolledPotential = Math.min(rolledPotential ?? rolledOvr, Math.max(rolledOvr, 78));
+      const attrDelta = Math.max(0, Math.round((p.exactOvr ?? p.ovr) - rolledExactOvr));
+      if (attrDelta > 0) {
+        rolledPace = Math.max(35, rolledPace - attrDelta);
+        rolledPhysical = Math.max(40, rolledPhysical - attrDelta);
+      }
+    }
+
     const nextSeasonHistoryRaw = historyEntry
       ? [...(p.seasonHistory || []), historyEntry]
       : (p.seasonHistory || []);
@@ -4255,11 +4460,15 @@ export function processSeasonEndPromotionsAndRelegations(
       contractYears: finalContractYears,
       contractYearsRemaining: finalContractYears,
       squadStatus: finalSquadStatus,
-      age: p.age + 1,
-      ovr: Math.round(p.exactOvr ?? p.ovr),
-      exactOvr: p.exactOvr ?? p.ovr,
-      seasonStartOvr: Math.round(p.exactOvr ?? p.ovr),
-      seasonStartExactOvr: p.exactOvr ?? p.ovr,
+      isRetired: shouldRetire,
+      age: nextAge,
+      ovr: rolledOvr,
+      exactOvr: rolledExactOvr,
+      potential: rolledPotential,
+      pace: rolledPace,
+      physical: rolledPhysical,
+      seasonStartOvr: rolledOvr,
+      seasonStartExactOvr: rolledExactOvr,
       ovrGrowthProgress: 0,
       recentMatchDates: undefined,
       lastFatigueAppliedFixtureId: undefined,
@@ -4498,13 +4707,14 @@ function pickBestXi(
 export function buildSeasonSummaryData(
   state: GameWorldState,
   endingSeason: string,
-  standingsByLeague?: Record<string, StandingsRow[]>
+  standingsByLeague?: Record<string, StandingsRow[]>,
+  options?: { forcedUserLeagueKey?: LeagueKey; isUserRelegated?: boolean; isUserPromoted?: boolean }
 ): SeasonSummaryData {
   const clubs = state.clubs || {};
   const players = state.players || {};
   const standingsSource = standingsByLeague || state.standings || {};
   const userClub = state.userClubId ? clubs[state.userClubId] : undefined;
-  const userLeagueKey: LeagueKey = userClub?.league || 'premier-league';
+  const userLeagueKey: LeagueKey = options?.forcedUserLeagueKey || userClub?.league || 'premier-league';
 
   const LEAGUE_TITLE_MAP: Record<string, string> = {
     'premier-league': 'プレミアリーグ',
@@ -4713,12 +4923,14 @@ export function buildSeasonSummaryData(
     : undefined;
   const emperorsCupBestXi = empCandidates.length > 0 ? pickBestXi(empCandidates, clubs) : undefined;
 
-  // Domestic League individual awards
-  const leagueClubIds = new Set(
-    Object.values(clubs)
-      .filter(c => c.league === userLeagueKey)
-      .map(c => c.id)
-  );
+  // Domestic League individual awards (prefer exact clubs participating in pre-rollover standings when available)
+  const leagueClubIds = userRows.length > 0
+    ? new Set(userRows.map(r => r.clubId))
+    : new Set(
+        Object.values(clubs)
+          .filter(c => c.league === userLeagueKey)
+          .map(c => c.id)
+      );
   const leaguePlayers = Object.values(players).filter(p => p && leagueClubIds.has(p.clubId));
   const activeLeaguePlayers = leaguePlayers.filter(p => (p.stats?.appearances || 0) > 0);
   const awardPool = activeLeaguePlayers.length > 0 ? activeLeaguePlayers : leaguePlayers;
@@ -4782,8 +4994,14 @@ export function buildSeasonSummaryData(
   else expectedRankMax = 16;
 
   const overachieveSteps = finishPos > 0 ? expectedRankMax - finishPos : 0;
+  const isRelegatedSeason = Boolean(
+    options?.isUserRelegated ||
+    (finishPos > 0 && finishPos >= Math.max(16, leagueTeamCount - 2) && !['j3-league', 'championship', 'segunda-division', '2-bundesliga', 'serie-b', 'ligue-2'].includes(userLeagueKey))
+  );
   let managerGrade: SeasonSummaryData['managerGrade'] = 'B';
-  if (finishPos <= 0) {
+  if (isRelegatedSeason) {
+    managerGrade = wonUserCupCount >= 1 ? 'C' : 'D';
+  } else if (finishPos <= 0) {
     managerGrade = 'B';
   } else if ((finishPos === 1 && (wonUserCupCount >= 1 || ppg >= 2.15)) || (finishPos <= 2 && wonUserCupCount >= 2)) {
     managerGrade = 'S';
@@ -4802,7 +5020,9 @@ export function buildSeasonSummaryData(
   }
 
   const managerComment =
-    finishPos === 1
+    isRelegatedSeason
+      ? `${userClub?.name || 'クラブ'}は${finishPos > 0 ? `${finishPos}位で` : ''}降格という厳しい結末となりました。来季の1年でのトップディビジョン復帰が急務となります。`
+      : finishPos === 1
       ? `${userClub?.name || 'クラブ'}を見事リーグ制覇へと導き、クラブの歴史に新たな黄金時代を刻みました。`
       : wonUserCupCount > 0
       ? `カップ戦タイトルを獲得し、勝負強さと確かなチームマネジメントを示した実りあるシーズンとなりました。`
@@ -5590,8 +5810,12 @@ export function validateAndRepairSeasonSchedule(inputState: GameWorldState): {
     }
   }
 
-  // 3. Ensure tournaments structure matches active seasonYear
-  if (!state.tournaments || Object.keys(state.tournaments).length === 0) {
+  // 3. Ensure tournaments structure matches active seasonYear (prevents Season 1 UCL/cup winners & status bleeding into Season 2+)
+  if (
+    !state.tournaments ||
+    Object.keys(state.tournaments).length === 0 ||
+    state.tournaments.ucl?.seasonId !== currentSeasonId
+  ) {
     state.tournaments = initializeTournamentCompetitions(
       currentSeasonYear,
       state.clubs,

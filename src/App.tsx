@@ -52,7 +52,7 @@ import {
   computeBirthDateForAge,
   computeYouthPromotionEconomics
 } from './data/youthGenerator';
-import { exerciseLoanBuyOption } from './engine/transferEngine';
+import { exerciseLoanBuyOption, terminatePlayerContract } from './engine/transferEngine';
 import { updatePlayerShirtNumber } from './engine/dataValidator';
 import { initializePlayerSkills } from './engine/skillEngine';
 import { recalculateDynamicMarketValue, syncPlayerGkAttributes } from './engine/valuationEngine';
@@ -359,9 +359,21 @@ export default function App() {
     }
   };
 
-  // Step 2: Club Selection from 5 offers
+  // Step 2: Club Selection from offers (block same-season re-appointment to dismissing club)
   const handleClubSelected = async (clubId: string) => {
     if (!gameState) return;
+    const curSeasonKey = getSeasonKeyFromDate(gameState.currentDate, gameState.season);
+    const dismissedThisSeason = gameState.dismissedClubsBySeason?.[curSeasonKey] || [];
+    if (dismissedThisSeason.includes(clubId)) {
+      enqueueDayAlert(
+        tx(
+          '今シーズン中に解任されたクラブへは同一シーズン内に再就任できません。',
+          'You cannot rejoin a club that dismissed you within the same season.',
+          'No puedes volver a un club que te despidió en la misma temporada.'
+        )
+      );
+      return;
+    }
     setIsWorldBuilding(true);
     try {
       const { appointUserToClub } = await import('./engine/worldFactory');
@@ -1106,6 +1118,7 @@ export default function App() {
             offers={offers}
             clubs={gameState.clubs}
             players={gameState.players}
+            dismissedClubIds={dismissedThisSeason}
             onSelectClub={handleClubSelected}
             onBackToManagerCreation={() => {
               clearGameState();
@@ -1652,6 +1665,25 @@ export default function App() {
               };
             }
           }}
+          onTerminateContract={(playerId) => {
+            if (!gameState) return { success: false, message: 'ゲーム状態が無効です' };
+            const res = terminatePlayerContract(gameState, playerId);
+            if (res.success) {
+              setGameState(res.updatedState);
+              if (res.updatedState.players[playerId]) {
+                setInspectingPlayer(res.updatedState.players[playerId]);
+              }
+            }
+            return { success: res.success, message: res.message };
+          }}
+          seasonalTerminationsUsed={gameState.seasonalTerminations?.[gameState.season] || 0}
+          userClubGkCount={
+            gameState.userClubId
+              ? (gameState.clubs[gameState.userClubId]?.playerIds || []).filter(
+                  id => gameState.players[id]?.position === 'GK'
+                ).length
+              : 0
+          }
           onClose={() => setInspectingPlayer(null)}
         />
         </Suspense>

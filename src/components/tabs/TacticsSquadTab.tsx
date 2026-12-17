@@ -20,6 +20,7 @@ import { AbstractPlayerAvatar, TacticalOverlaySVG, getContrastInkColor } from '.
 import { useI18n } from '../../i18n/LanguageContext';
 import { localizeRecoveryState } from '../../i18n/translations';
 import { formatPlayerShortName } from '../../utils/playerNameFormat';
+import { calculateDailyFatigueRecovery, daysBetweenDates } from '../../engine/dateEngine';
 
 const formatShirtTag = (n?: number): string => (n && n >= 1 && n <= 99 ? `#${n}` : '--');
 
@@ -355,7 +356,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
   };
 
   const handleFormationChange = (formation: FormationName) => {
-    const baseUpdated = updateTacticsFormation(tactics, formation, state.players);
+    const baseUpdated = updateTacticsFormation(tactics, formation, state.players, userClub?.playerIds);
     const updated: TeamTactics = {
       ...baseUpdated,
       philosophyAligned: false,
@@ -605,7 +606,11 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
   }, [formationRecommendations]);
 
   const topRecommendedFormations = useMemo(
-    () => formationRecommendations.filter(r => r.isRecommended).slice(0, 3),
+    () =>
+      [...formationRecommendations]
+        .filter(r => r.isRecommended)
+        .sort((a, b) => b.xiAvgEffectiveOvr - a.xiAvgEffectiveOvr || b.naturalMatchCount - a.naturalMatchCount)
+        .slice(0, 3),
     [formationRecommendations]
   );
 
@@ -630,6 +635,54 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
     const player = state.players[s.playerId];
     return { ...s, player };
   });
+
+  const nextUserFixture = useMemo(() => {
+    if (!state.userClubId) return undefined;
+    const allUpcoming = state.fixtures.filter(
+      f =>
+        f &&
+        f.status === 'upcoming' &&
+        (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId) &&
+        (!f.date || f.date >= state.currentDate)
+    );
+    allUpcoming.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    return allUpcoming[0];
+  }, [state.fixtures, state.userClubId, state.currentDate]);
+
+  const daysUntilNextMatch = useMemo(() => {
+    if (!nextUserFixture?.date) return 0;
+    return Math.max(0, daysBetweenDates(state.currentDate, nextUserFixture.date));
+  }, [nextUserFixture, state.currentDate]);
+
+  const getPredictedStaminaForNextMatch = (p: Player): number => {
+    const currentSta = getPlayerStaminaPercent(p);
+    if (daysUntilNextMatch <= 0 || currentSta >= 100) return currentSta;
+    let fat = Math.max(0, Math.min(100, p.fatigue ?? 0));
+    const baseTime = Date.parse(`${state.currentDate}T00:00:00Z`);
+    const daysToSim = Math.min(21, daysUntilNextMatch);
+    for (let d = 1; d <= daysToSim; d++) {
+      const simDate = Number.isNaN(baseTime)
+        ? state.currentDate
+        : new Date(baseTime + d * 86400000).toISOString().slice(0, 10);
+      const rec = calculateDailyFatigueRecovery(p, {
+        hasMatchToday: d === daysUntilNextMatch,
+        trainingFocus: state.trainingFocus,
+        currentDate: simDate,
+        recoveryRateSetting: state.settings?.career?.fatigueRecoveryRate
+      });
+      fat = Math.max(0, fat - rec);
+    }
+    return Math.max(0, Math.min(100, Math.round(100 - fat)));
+  };
+
+  const starterStartersList = starters.map(s => s.player).filter((p): p is Player => Boolean(p));
+  const avgPredictedStarterStamina = starterStartersList.length > 0
+    ? Math.round(
+        starterStartersList.reduce((acc, p) => acc + getPredictedStaminaForNextMatch(p), 0) /
+          starterStartersList.length
+      )
+    : 100;
+  const sub85PredictedCount = starterStartersList.filter(p => getPredictedStaminaForNextMatch(p) < 85).length;
 
   const benchPlayers = tactics.lineup.bench.map(id => state.players[id]).filter(Boolean);
   
@@ -865,7 +918,42 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
 
       {/* TAB 1: LINEUP & TACTICAL BOARD */}
       {activeSubTab === 'lineup' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="space-y-4">
+          {nextUserFixture && (
+            <div className="bg-slate-900/95 border border-slate-800 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Activity className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span className="font-bold text-slate-200">
+                  {daysUntilNextMatch === 0
+                    ? tx('次の試合（本日）先発平均スタミナ:', 'Next Match (Today) Avg Starter Stamina:', 'Próximo partido (Hoy) Energía media:')
+                    : tx(
+                        `次の試合（${daysUntilNextMatch}日後）の予測スタミナ: 先発平均`,
+                        `Predicted Next Match (${daysUntilNextMatch}d) Starter Avg:`,
+                        `Energía prevista próximo partido (${daysUntilNextMatch}d):`
+                      )}
+                </span>
+                <span className={`font-mono font-black tabular-nums ${
+                  avgPredictedStarterStamina >= 85 ? 'text-emerald-400' : avgPredictedStarterStamina >= 70 ? 'text-amber-300' : 'text-rose-400'
+                }`}>
+                  {avgPredictedStarterStamina}%
+                </span>
+              </div>
+              {sub85PredictedCount > 0 ? (
+                <span className="text-[11px] font-bold text-amber-300 bg-amber-950/60 border border-amber-700/50 px-2.5 py-0.5 rounded-lg whitespace-nowrap">
+                  {tx(
+                    `⚠ 先発${sub85PredictedCount}名が試合時点で予測85%未満（パフォーマンス低下注意）`,
+                    `⚠ ${sub85PredictedCount} starter(s) predicted <85% (performance dip risk)`,
+                    `⚠ ${sub85PredictedCount} titular(es) previstos <85%`
+                  )}
+                </span>
+              ) : (
+                <span className="text-[11px] text-emerald-400 font-semibold whitespace-nowrap">
+                  {tx('全先発メンバーが85%以上で万全予測', 'All starters predicted at 85%+ (Optimal)', 'Todos los titulares previstos al 85%+')}
+                </span>
+              )}
+            </div>
+          )}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           
           {/* Tactical Pitch Board (5 cols on lg) */}
           <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col justify-between">
@@ -1118,6 +1206,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
 
                   const initialOvr = p.initialOvr ?? p.ovr;
                   const exactOvr = p.exactOvr ?? p.ovr;
+                  const seasonStartExact = p.seasonStartExactOvr ?? p.seasonStartOvr ?? exactOvr;
+                  const seasonDelta = Math.round((exactOvr - seasonStartExact) * 10) / 10;
                   const growthDelta = Math.round((exactOvr - initialOvr) * 10) / 10;
 
                   return (
@@ -1234,14 +1324,18 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                         >
                           {fit.fitGrade}
                         </span>
-                        {growthDelta !== 0 && (
+                        {(seasonDelta !== 0 || growthDelta !== 0) && (
                           <span 
                             className={`px-1 py-0.2 rounded-r text-[9px] font-mono font-black border-r border-y border-slate-700 ${
-                              growthDelta > 0 ? 'bg-emerald-800 text-emerald-200' : 'bg-rose-800 text-rose-200'
+                              seasonDelta > 0 || (seasonDelta === 0 && growthDelta > 0) ? 'bg-emerald-800 text-emerald-200' : 'bg-rose-800 text-rose-200'
                             }`}
-                            title={tx(`能力変動: ${growthDelta > 0 ? `+${growthDelta}` : growthDelta}`, `OVR Change: ${growthDelta > 0 ? `+${growthDelta}` : growthDelta}`, `Cambio OVR: ${growthDelta > 0 ? `+${growthDelta}` : growthDelta}`)}
+                            title={tx(
+                              `今季: ${seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta} / 累計: ${growthDelta > 0 ? `+${growthDelta}` : growthDelta}`,
+                              `Season: ${seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta} / Total: ${growthDelta > 0 ? `+${growthDelta}` : growthDelta}`,
+                              `Temp: ${seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta} / Total: ${growthDelta > 0 ? `+${growthDelta}` : growthDelta}`
+                            )}
                           >
-                            {growthDelta > 0 ? `+${growthDelta}` : growthDelta}
+                            {seasonDelta !== 0 ? (seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta) : (growthDelta > 0 ? `+${growthDelta}` : growthDelta)}
                           </span>
                         )}
                       </div>
@@ -1384,6 +1478,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
 
                       const initialOvr = p.initialOvr ?? p.ovr;
                       const exactOvr = p.exactOvr ?? p.ovr;
+                      const seasonStartExact = p.seasonStartExactOvr ?? p.seasonStartOvr ?? exactOvr;
+                      const seasonDelta = Math.round((exactOvr - seasonStartExact) * 10) / 10;
                       const growthDelta = Math.round((exactOvr - initialOvr) * 10) / 10;
 
                       return (
@@ -1451,15 +1547,26 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             {p.ovr}
                           </td>
                           <td className="py-2.5 px-2 text-center" onClick={(e) => { e.stopPropagation(); onSelectPlayer(p); }}>
-                            {growthDelta !== 0 ? (
-                              <span 
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer hover:opacity-80 transition-opacity ${
-                                  growthDelta > 0 ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-rose-950 text-rose-400 border border-rose-800'
-                                }`}
+                            {seasonDelta !== 0 || growthDelta !== 0 ? (
+                              <div
+                                className="inline-flex flex-col items-center gap-0.5 cursor-pointer hover:opacity-80 transition-opacity"
                                 title={tx('クリックして選手成長レポートを開く', 'Click to open player growth report', 'Clic para ver informe de progreso')}
                               >
-                                {growthDelta > 0 ? `+${growthDelta}` : growthDelta}
-                              </span>
+                                <span
+                                  className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold whitespace-nowrap ${
+                                    seasonDelta > 0 ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : seasonDelta < 0 ? 'bg-rose-950 text-rose-400 border border-rose-800' : 'bg-slate-800 text-slate-400'
+                                  }`}
+                                >
+                                  {tx('今季', 'S', 'T')} {seasonDelta > 0 ? `+${seasonDelta.toFixed(1)}` : seasonDelta.toFixed(1)}
+                                </span>
+                                <span
+                                  className={`text-[9px] font-mono font-semibold whitespace-nowrap ${
+                                    growthDelta > 0 ? 'text-cyan-300' : growthDelta < 0 ? 'text-rose-400' : 'text-slate-500'
+                                  }`}
+                                >
+                                  {tx('累計', 'Tot', 'Tot')} {growthDelta > 0 ? `+${growthDelta.toFixed(1)}` : growthDelta.toFixed(1)}
+                                </span>
+                              </div>
                             ) : (
                               <span className="text-[10px] text-slate-500 font-mono">-</span>
                             )}
@@ -1467,11 +1574,18 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                           <td className="py-2.5 px-2 text-right font-mono tabular-nums">
                             {(() => {
                               const remSta = getPlayerStaminaPercent(p);
+                              const predSta = getPredictedStaminaForNextMatch(p);
+                              const predTier = getStaminaTier(predSta);
                               const tier = getStaminaTier(remSta);
                               return (
                                 <>
-                                  <div className="text-[11px] font-bold">
+                                  <div className="text-[11px] font-bold whitespace-nowrap">
                                     <span className={tier.textColor}>{remSta}%</span>
+                                    {daysUntilNextMatch > 0 && predSta !== remSta && (
+                                      <span className={`ml-1 text-[10px] ${predTier.textColor}`}>
+                                        →{predSta}%
+                                      </span>
+                                    )}
                                   </div>
                                   <div className="text-[9px] text-slate-400 whitespace-nowrap">
                                     STA {p.stamina ?? 75} · {localizeRecoveryState(p.recoveryState, language)}
@@ -1629,6 +1743,11 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             <span className="whitespace-nowrap">STA {p.stamina ?? 75}</span>
                             <span className={`font-bold whitespace-nowrap ${tier.textColor}`}>
                               {tx('残', 'Rem ', 'Rest. ')}{remSta}%
+                              {daysUntilNextMatch > 0 && (() => {
+                                const predSta = getPredictedStaminaForNextMatch(p);
+                                if (predSta === remSta) return null;
+                                return <span className={`ml-1 ${getStaminaTier(predSta).textColor}`}>→{predSta}%</span>;
+                              })()}
                             </span>
                             {remSta < 60 && (
                               <span className="px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-sans font-bold whitespace-nowrap">
@@ -1649,17 +1768,26 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                           {(() => {
                             const bInit = p.initialOvr ?? p.ovr;
                             const bExact = p.exactOvr ?? p.ovr;
+                            const bSeasonStart = p.seasonStartExactOvr ?? p.seasonStartOvr ?? bExact;
+                            const bSeasonDelta = Math.round((bExact - bSeasonStart) * 10) / 10;
                             const bDelta = Math.round((bExact - bInit) * 10) / 10;
-                            if (bDelta === 0) return null;
+                            if (bSeasonDelta === 0 && bDelta === 0) return null;
                             return (
-                              <span 
-                                className={`px-1 py-0.5 rounded text-[9px] font-mono font-bold ${
-                                  bDelta > 0 ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-rose-950 text-rose-400 border border-rose-800'
-                                }`}
-                                title={tx(`成長差分: ${bDelta > 0 ? `+${bDelta}` : bDelta}`, `OVR Growth: ${bDelta > 0 ? `+${bDelta}` : bDelta}`, `Cambio OVR: ${bDelta > 0 ? `+${bDelta}` : bDelta}`)}
-                              >
-                                {bDelta > 0 ? `+${bDelta}` : bDelta}
-                              </span>
+                              <div className="flex items-center gap-1">
+                                <span
+                                  className={`px-1 py-0.5 rounded text-[9px] font-mono font-bold whitespace-nowrap ${
+                                    bSeasonDelta > 0 ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : bSeasonDelta < 0 ? 'bg-rose-950 text-rose-400 border border-rose-800' : 'bg-slate-800 text-slate-400'
+                                  }`}
+                                  title={tx(`今季: ${bSeasonDelta > 0 ? `+${bSeasonDelta}` : bSeasonDelta} / 累計: ${bDelta > 0 ? `+${bDelta}` : bDelta}`, `Season: ${bSeasonDelta > 0 ? `+${bSeasonDelta}` : bSeasonDelta} / Total: ${bDelta > 0 ? `+${bDelta}` : bDelta}`, `Temp: ${bSeasonDelta > 0 ? `+${bSeasonDelta}` : bSeasonDelta} / Total: ${bDelta > 0 ? `+${bDelta}` : bDelta}`)}
+                                >
+                                  {tx('今季', 'S', 'T')}{bSeasonDelta > 0 ? `+${bSeasonDelta.toFixed(1)}` : bSeasonDelta.toFixed(1)}
+                                </span>
+                                {bDelta !== bSeasonDelta && (
+                                  <span className={`text-[9px] font-mono font-semibold whitespace-nowrap ${bDelta > 0 ? 'text-cyan-300' : 'text-rose-400'}`}>
+                                    ({tx('累計', 'Tot', 'Tot')}{bDelta > 0 ? `+${bDelta.toFixed(1)}` : bDelta.toFixed(1)})
+                                  </span>
+                                )}
+                              </div>
                             );
                           })()}
                         </div>
@@ -1835,7 +1963,12 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                                 </span>
                               )}
                               <span className="text-[10px] text-slate-400 font-mono tabular-nums whitespace-nowrap">
-                                STA {p.stamina ?? 75} · <span className={tier.textColor}>{remSta}%</span> ({localizeRecoveryState(p.recoveryState, language)})
+                                STA {p.stamina ?? 75} · <span className={tier.textColor}>{remSta}%</span>
+                                {daysUntilNextMatch > 0 && (() => {
+                                  const predSta = getPredictedStaminaForNextMatch(p);
+                                  if (predSta === remSta) return null;
+                                  return <span className={`ml-1 ${getStaminaTier(predSta).textColor}`}>→{predSta}%</span>;
+                                })()} ({localizeRecoveryState(p.recoveryState, language)})
                               </span>
                             </div>
                           </div>
@@ -1900,6 +2033,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
 
           </div>
 
+        </div>
         </div>
       )}
 

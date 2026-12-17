@@ -91,6 +91,9 @@ const FAMOUS_PLAYERS_VERSATILITY: Record<string, Position[]> = {
   'Harry Kane': ['CF', 'CAM'],
   'Joshua Kimmich': ['RB', 'CM', 'RWB'],
   'Alphonso Davies': ['LWB', 'LM', 'LW'],
+  'Dominik Szoboszlai': ['CDM', 'RB', 'CM', 'RW'],
+  'Jurriën Timber': ['RB', 'CB'],
+  'Jurrien Timber': ['RB', 'CB'],
   'Son Heung-min': ['CF', 'LW', 'RW', 'ST'],
   'Cole Palmer': ['CAM', 'RW', 'RM', 'CF']
 };

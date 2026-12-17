@@ -14,7 +14,7 @@ import { useI18n } from '../i18n/LanguageContext';
 import { localizeRecoveryState } from '../i18n/translations';
 import { getSkillDefinition, SKILL_CATEGORY_LABELS } from '../engine/skillEngine';
 import { syncPlayerGkAttributes } from '../engine/valuationEngine';
-import { calculatePlayerInterestInUserClub } from '../engine/transferEngine';
+import { calculatePlayerInterestInUserClub, calculateContractTerminationFee } from '../engine/transferEngine';
 import { Shield, Heart, Zap, Award, AlertTriangle, Calendar, DollarSign, X, TrendingUp, UserCheck, ArrowRightLeft } from 'lucide-react';
 
 interface Props {
@@ -36,6 +36,9 @@ interface Props {
   onExerciseBuyOption?: (player: Player) => void;
   onUpdateShirtNumber?: (playerId: string, newNumber: number, forceSwap: boolean) => { success: boolean; message: string; conflictPlayer?: Player };
   onRecommendRetirement?: (playerId: string) => { accepted: boolean; message: string };
+  onTerminateContract?: (playerId: string) => { success: boolean; message: string };
+  seasonalTerminationsUsed?: number;
+  userClubGkCount?: number;
   onClose: () => void;
 }
 
@@ -58,6 +61,9 @@ export const PlayerDetailModal: React.FC<Props> = ({
   onExerciseBuyOption,
   onUpdateShirtNumber,
   onRecommendRetirement,
+  onTerminateContract,
+  seasonalTerminationsUsed = 0,
+  userClubGkCount,
   onClose 
 }) => {
   const { t, tx, tr, localizeNat, localizeStyle, localizeInjury, localizeComp, language } = useI18n();
@@ -69,6 +75,8 @@ export const PlayerDetailModal: React.FC<Props> = ({
   const [shirtMsg, setShirtMsg] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Player | null>(null);
   const [retirementMsg, setRetirementMsg] = useState<string | null>(null);
+  const [confirmRelease, setConfirmRelease] = useState(false);
+  const [releaseMsg, setReleaseMsg] = useState<{ success: boolean; text: string } | null>(null);
 
   useEffect(() => {
     if (!player) return;
@@ -1365,6 +1373,87 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 )}
               </div>
             )}
+
+            {/* Mutual Release / Contract Termination */}
+            {isUserPlayer && !player.isRetired && player.clubId !== 'free_agent' && onTerminateContract && (() => {
+              const severanceFee = calculateContractTerminationFee(player);
+              const squadCount = club?.playerIds?.length || 0;
+              const gkCount = userClubGkCount ?? (club?.playerIds?.length || 0);
+              const isGkGuard = player.position === 'GK' && gkCount <= 2;
+              const isSquadGuard = squadCount <= 18;
+              const isSeasonCapReached = seasonalTerminationsUsed >= 3;
+              const isBudgetShort = (club?.transferBudget || 0) < severanceFee;
+              const blockReason = player.isLoaned
+                ? tx('期限付き移籍中の選手は契約解除できません', 'Loaned players cannot be released', 'No se puede rescindir a jugadores cedidos')
+                : isSquadGuard
+                  ? tx('トップチーム最低人数（18名）を下回るため解除不可', 'Blocked: minimum squad size is 18 players', 'Bloqueado: mínimo 18 jugadores')
+                  : isGkGuard
+                    ? tx('GK最低人数（2名）を下回るため解除不可', 'Blocked: minimum 2 GKs required', 'Bloqueado: mínimo 2 porteros')
+                    : isSeasonCapReached
+                      ? tx('今シーズンの契約解除上限（3名）に達しています', 'Season limit of 3 mutual releases reached', 'Límite de 3 rescisiones alcanzado')
+                      : isBudgetShort
+                        ? tx('違約金を支払う補強・運営予算が不足しています', 'Insufficient budget for severance fee', 'Presupuesto insuficiente para indemnización')
+                        : null;
+
+              return (
+                <div className="w-full mt-3 p-3.5 bg-slate-950/75 border border-slate-800 rounded-2xl space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-200">
+                      {tx('契約解除・双方合意退団 (フリー移籍)', 'Mutual Contract Termination (Release)', 'Rescisión de Mutuo Acuerdo')}
+                    </span>
+                    <span className="text-[11px] font-mono text-amber-300 tabular-nums">
+                      {tx('違約金目安', 'Severance', 'Indemnización')}: €{severanceFee >= 1000000 ? `${(severanceFee / 1000000).toFixed(2)}M` : `${(severanceFee / 1000).toFixed(0)}k`}
+                      {' · '}
+                      {tx('週給削減', 'Wage freed', 'Salario liberado')}: €{((player.wage || 0) / 1000).toFixed(1)}k/w
+                      {' · '}
+                      ({seasonalTerminationsUsed}/3)
+                    </span>
+                  </div>
+
+                  {releaseMsg && (
+                    <div className={`p-2.5 rounded-xl text-xs font-semibold ${releaseMsg.success ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-700/50' : 'bg-rose-950/60 text-rose-300 border border-rose-700/50'}`}>
+                      {releaseMsg.text}
+                    </div>
+                  )}
+
+                  {blockReason ? (
+                    <p className="text-[11px] text-slate-500">{blockReason}</p>
+                  ) : confirmRelease ? (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <span className="text-[11px] text-amber-300 font-bold">
+                        {tx(`${player.name}との契約を解除しますか？（違約金 €${(severanceFee / 1000).toFixed(0)}k）`, `Release ${player.name} for €${(severanceFee / 1000).toFixed(0)}k?`, `¿Rescindir a ${player.name} por €${(severanceFee / 1000).toFixed(0)}k?`)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = onTerminateContract(player.id);
+                          setConfirmRelease(false);
+                          setReleaseMsg({ success: res.success, text: res.message });
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        {tx('契約解除を確定', 'Confirm Release', 'Confirmar Rescisión')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRelease(false)}
+                        className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        {tx('キャンセル', 'Cancel', 'Cancelar')}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRelease(true)}
+                      className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-950/80 text-rose-300 border border-rose-800/50 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {tx('双方合意で契約解除する', 'Terminate Contract (Mutual Release)', 'Rescindir Contrato')}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
 

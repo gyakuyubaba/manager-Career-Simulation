@@ -62,7 +62,13 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
   // Cup data
   const currentCupMeta = SUPPORTED_CUPS.find(c => c.id === selectedCup) || SUPPORTED_CUPS[0];
   const isEuroCup = currentCupMeta.format === 'european-league-phase';
-  const cupStatusInfo = getTournamentStatus(selectedCup, state.currentDate);
+  const currentSeasonYear = parseInt((state.season || '2026/27').split('/')[0], 10) || 2026;
+  const cupStatusInfo = getTournamentStatus(
+    selectedCup,
+    state.currentDate,
+    currentSeasonYear,
+    state.tournaments?.[selectedCup]?.championClubId
+  );
   const euroStandings = useMemo(
     () =>
       isEuroCup
@@ -844,15 +850,35 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                   <div className="divide-y divide-slate-800">
                     {cupFixtures.map(f => {
                       const isUser = f.homeClubId === state.userClubId || f.awayClubId === state.userClubId;
+                      const pk = f.penaltyShootout;
+                      const winnerId =
+                        f.winnerClubId ||
+                        (pk ? (pk.winnerClubId || (pk.homeScore > pk.awayScore ? f.homeClubId : f.awayClubId)) :
+                        (f.status === 'finished' && f.homeScore !== undefined && f.awayScore !== undefined
+                          ? (f.homeScore > f.awayScore ? f.homeClubId : f.awayScore > f.homeScore ? f.awayClubId : undefined)
+                          : undefined));
                       return (
                         <div key={f.id} className="py-2.5 flex items-center justify-between text-xs gap-2">
                           <span className="text-slate-400 font-mono">{fmtDate(f.date)}</span>
                           <span className="text-white font-semibold">{localizeComp(f.competitionName)}</span>
                           <span className="text-slate-300 font-mono">
-                            {tr(state.clubs[f.homeClubId]?.name || 'TBD')} vs {tr(state.clubs[f.awayClubId]?.name || 'TBD')}
+                            <span className={winnerId === f.homeClubId ? 'text-white font-bold' : ''}>
+                              {tr(state.clubs[f.homeClubId]?.name || 'TBD')}
+                            </span>
+                            {' vs '}
+                            <span className={winnerId === f.awayClubId ? 'text-white font-bold' : ''}>
+                              {tr(state.clubs[f.awayClubId]?.name || 'TBD')}
+                            </span>
                           </span>
                           {f.status === 'finished' ? (
-                            <span className="text-emerald-400 font-mono font-bold">{f.homeScore} - {f.awayScore}</span>
+                            <span className="text-emerald-400 font-mono font-bold whitespace-nowrap">
+                              {f.homeScore} - {f.awayScore}
+                              {pk ? (
+                                <span className="ml-1.5 text-amber-400">
+                                  (PK {pk.homeScore}-{pk.awayScore})
+                                </span>
+                              ) : null}
+                            </span>
                           ) : isUser ? (
                             <button
                               type="button"

@@ -1008,33 +1008,42 @@ export const HomeDashboardTab: React.FC<Props> = ({
               .map(p => {
                 const initOvr = p.initialOvr ?? p.ovr;
                 const exactOvr = p.exactOvr ?? p.ovr;
-                const delta = Math.round((exactOvr - initOvr) * 10) / 10;
-                return { player: p, delta };
+                const seasonBase = p.seasonStartExactOvr ?? p.seasonStartOvr ?? exactOvr;
+                const seasonDelta = Math.round((exactOvr - seasonBase) * 10) / 10;
+                const cumDelta = Math.round((exactOvr - initOvr) * 10) / 10;
+                return { player: p, seasonDelta, cumDelta };
               })
-              .sort((a, b) => b.delta - a.delta)
+              .sort((a, b) => (b.seasonDelta - a.seasonDelta) || (b.cumDelta - a.cumDelta))
               .slice(0, 4)
-              .map(({ player: p, delta }) => (
+              .map(({ player: p, seasonDelta, cumDelta }) => (
                 <div 
                   key={p.id}
                   onClick={() => onNavigateTab('tactics')}
                   className="bg-slate-950/80 border border-slate-800/90 rounded-2xl p-3 cursor-pointer hover:border-emerald-500/50 transition-all flex flex-col justify-between"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-1">
                     <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-sky-300">
                       <PositionPictogram position={p.position} className="w-3.5 h-3.5" />
                       <span>{p.position}</span>
                     </span>
-                    <span 
-                      className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
-                        delta > 0 
-                          ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' 
-                          : delta < 0
-                            ? 'bg-rose-950 text-rose-400 border border-rose-800'
-                            : 'bg-slate-900 text-slate-400'
-                      }`}
-                    >
-                      {delta > 0 ? `+${delta.toFixed(1)}` : delta < 0 ? `${delta.toFixed(1)}` : '±0.0'}
-                    </span>
+                    <div className="flex items-center gap-1">
+                      <span 
+                        className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                          seasonDelta > 0 
+                            ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' 
+                            : seasonDelta < 0
+                              ? 'bg-rose-950 text-rose-400 border border-rose-800'
+                              : 'bg-slate-900 text-slate-400'
+                        }`}
+                      >
+                        {tx('今季', 'Ssn', 'Tmp')} {seasonDelta > 0 ? `+${seasonDelta.toFixed(1)}` : seasonDelta < 0 ? `${seasonDelta.toFixed(1)}` : '±0.0'}
+                      </span>
+                      {cumDelta !== seasonDelta && (
+                        <span className="text-[10px] font-mono text-slate-400 px-1 py-0.5 rounded bg-slate-900 border border-slate-800">
+                          {tx('累計', 'Tot', 'Tot')} {cumDelta > 0 ? `+${cumDelta.toFixed(1)}` : cumDelta.toFixed(1)}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="my-2">

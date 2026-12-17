@@ -353,7 +353,7 @@ export interface PlayerTransferHistoryEntry {
   toClubId: string;
   toClubName?: string;
   fee: number;
-  type: 'permanent' | 'loan' | 'loan_return' | 'buy_option' | 'dev_loan';
+  type: 'permanent' | 'loan' | 'loan_return' | 'buy_option' | 'dev_loan' | 'free';
   note?: string;
 }
 
@@ -1271,7 +1271,7 @@ export interface CompletedTransferRecord {
   sellerClubId: string;
   buyerClubId: string;
   fee: number;
-  type: 'permanent' | 'loan' | 'loan_return' | 'buy_option' | 'dev_loan';
+  type: 'permanent' | 'loan' | 'loan_return' | 'buy_option' | 'dev_loan' | 'free';
   timingTag?: 'pre_appointment' | 'post_appointment' | 'preseason_history';
   managerClubId?: string;
   note?: string;
@@ -1753,6 +1753,16 @@ export interface GameWorldState {
     rankings: BallonDorCandidate[];
   }[];
   dismissedPreSeasonBannerYear?: number;
+  seasonalTerminations?: Record<string, number>;
+  monthlyCashflowHistory?: Array<{
+    month: string;
+    clubId: string;
+    gateReceipts: number;
+    tvAndSponsor: number;
+    wagesPaid: number;
+    netCashflow: number;
+    closingBudget: number;
+  }>;
   interviewHistory?: {
     id: string;
     fixtureId: string;
@@ -1887,6 +1897,8 @@ export interface SeasonSummaryData {
   };
   managerGrade: 'S' | 'A+' | 'A' | 'B+' | 'B' | 'C' | 'D';
   managerComment: string;
+  isRelegated?: boolean;
+  isPromoted?: boolean;
   generatedAt: string;
 }
 

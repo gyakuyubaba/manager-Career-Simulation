@@ -180,7 +180,7 @@ function toFootballPhoneticKey(romajiOrLatin: string, stripTrailingLoanVowel: bo
 }
 
 // Curated bidirectional football aliases: canonical key -> list of alternative Japanese/English/Spanish tokens
-const FOOTBALL_ALIAS_GROUPS: string[][] = [
+const PLAYER_ALIAS_GROUPS: string[][] = [
   // Famous International Stars & Current 2026/27 Icons
   ['messi', 'lionel messi', 'メッシ', 'リオネル・メッシ', 'リオネルメッシ'],
   ['ronaldo', 'cristiano ronaldo', 'cr7', 'ロナウド', 'クリスティアーノ・ロナウド', 'クリロナ'],
@@ -290,10 +290,11 @@ const FOOTBALL_ALIAS_GROUPS: string[][] = [
   ['muto', 'yoshinori muto', '武藤嘉紀', '武藤 嘉紀', 'むとう'],
   ['hosoya', 'mao hosoya', '細谷真大', '細谷 真大', 'ほそや'],
   ['takai', 'kota takai', '高井幸大', '高井 幸大', 'たかい'],
-  ['hasebe', '長谷部'],
+  ['hasebe', '長谷部']
+];
 
-  // Major Clubs (Worldwide + J-League)
-  ['real madrid', 'real', 'レアル・マドリード', 'レアルマドリード', 'レアル', 'れある', 'マドリー'],
+const CLUB_ALIAS_GROUPS: string[][] = [
+  ['real madrid', 'レアル・マドリード', 'レアルマドリード', 'レアル', 'れある', 'マドリー'],
   ['barcelona', 'fc barcelona', 'barca', 'バルセロナ', 'バルサ', 'ばるせろな', 'ばるさ'],
   ['atletico madrid', 'atletico', 'アトレティコ・マドリード', 'アトレティコ', 'あとれてぃこ'],
   ['real sociedad', 'sociedad', 'レアル・ソシエダ', 'ソシエダ', 'そしえだ'],
@@ -323,7 +324,7 @@ const FOOTBALL_ALIAS_GROUPS: string[][] = [
   ['mainz', 'マインツ'],
   ['freiburg', 'フライブルク'],
   ['borussia monchengladbach', 'monchengladbach', 'gladbach', 'ボルシアMG', 'メンヒェングラートバッハ'],
-  ['paris saint germain', 'psg', 'パリ・サンジェルマン', 'パリsg', 'パリ', 'サンジェルマン'],
+  ['paris saint germain', 'psg', 'パリ・サンジェルマン', 'パリsg', 'サンジェルマン'],
   ['olympique marseille', 'marseille', 'マルセイユ'],
   ['as monaco', 'monaco', 'モナコ'],
   ['olympique lyonnais', 'lyon', 'リヨン'],
@@ -354,65 +355,70 @@ const FOOTBALL_ALIAS_GROUPS: string[][] = [
   ['inter miami', 'インテル・マイアミ', 'マイアミ'],
   ['al hilal', 'アル・ヒラル', 'アルヒラル'],
   ['al nassr', 'アル・ナスル', 'アルナスル'],
-  // J-League Clubs
-  ['vissel kobe', 'kobe', 'ヴィッセル神戸', '神戸', 'こうべ', 'ヴィッセル'],
-  ['sanfrecce hiroshima', 'hiroshima', 'サンフレッチェ広島', '広島', 'ひろしま', 'サンフレッチェ'],
-  ['fc machida zelvia', 'machida', 'zelvia', 'fc町田ゼルビア', '町田ゼルビア', '町田', 'まちだ'],
-  ['urawa red diamonds', 'urawa reds', 'urawa', '浦和レッズ', '浦和', 'うらわ', 'レッズ'],
-  ['kashima antlers', 'kashima', '鹿島アントラーズ', '鹿島', 'かしま', 'アントラーズ'],
-  ['kawasaki frontale', 'kawasaki', '川崎フロンターレ', '川崎', 'かわさき', 'フロンターレ'],
-  ['yokohama f marinos', 'marinos', '横浜f・マリノス', '横浜fm', 'マリノス', '横浜'],
-  ['fc tokyo', 'tokyo', 'fc東京', '東京', 'とうきょう'],
-  ['tokyo verdy', 'verdy', '東京ヴェルディ', 'ヴェルディ'],
-  ['cerezo osaka', 'cerezo', 'セレッソ大阪', 'セレッソ', 'せれっそ'],
-  ['gamba osaka', 'gamba', 'ガンバ大阪', 'ガンバ', 'がんば'],
-  ['nagoya grampus', 'nagoya', '名古屋グランパス', '名古屋', 'なごや', 'グランパス'],
-  ['kashiwa reysol', 'kashiwa', '柏レイソル', '柏', 'かしわ', 'レイソル'],
-  ['avispa fukuoka', 'fukuoka', 'アビスパ福岡', '福岡', 'ふくおか', 'アビスパ'],
-  ['kyoto sanga', 'kyoto', '京都サンガ', '京都', 'きょうと', 'サンガ'],
-  ['shimizu s pulse', 'shimizu', '清水エスパルス', '清水', 'しみず', 'エスパルス'],
-  ['jubilo iwata', 'iwata', 'ジュビロ磐田', '磐田', 'いわた', 'ジュビロ'],
-  ['albirex niigata', 'niigata', 'アルビレックス新潟', '新潟', 'にいがた'],
-  ['jef united chiba', 'chiba', 'ジェフユナイテッド千葉', 'ジェフ千葉', '千葉'],
-  ['omiya ardija', 'omiya', 'rb大宮アルディージャ', '大宮アルディージャ', '大宮'],
-  ['vegalta sendai', 'sendai', 'ベガルタ仙台', '仙台', 'せんだい'],
-  ['consadole sapporo', 'sapporo', 'コンサドーレ札幌', '札幌', 'さっぽろ'],
-  ['mito hollyhock', 'mito', '水戸ホーリーホック', '水戸', 'みと'],
-  ['fagiano okayama', 'okayama', 'ファジアーノ岡山', '岡山', 'おかやま'],
-  ['sagan tosu', 'tosu', 'サガン鳥栖', '鳥栖', 'とす'],
-  ['ventforet kofu', 'kofu', 'ヴァンフォーレ甲府', '甲府', 'こうふ'],
-  ['oita trinita', 'oita', '大分トリニータ', '大分', 'おおいた'],
-  ['tokushima vortis', 'tokushima', '徳島ヴォルティス', '徳島'],
-  ['roasso kumamoto', 'kumamoto', 'ロアッソ熊本', '熊本'],
-  ['v varen nagasaki', 'nagasaki', 'v・ファーレン長崎', '長崎'],
-  ['shonan bellmare', 'shonan', '湘南ベルマーレ', '湘南'],
+  // J-League Clubs (full/distinctive club names only, omitting ambiguous city/surname tokens)
+  ['vissel kobe', 'ヴィッセル神戸', 'ヴィッセル'],
+  ['sanfrecce hiroshima', 'サンフレッチェ広島', 'サンフレッチェ'],
+  ['fc machida zelvia', 'machida zelvia', 'fc町田ゼルビア', '町田ゼルビア', 'ゼルビア'],
+  ['urawa red diamonds', 'urawa reds', '浦和レッズ', 'レッズ'],
+  ['kashima antlers', '鹿島アントラーズ', 'アントラーズ'],
+  ['kawasaki frontale', '川崎フロンターレ', 'フロンターレ'],
+  ['yokohama f marinos', '横浜f・マリノス', '横浜fm', 'マリノス'],
+  ['fc tokyo', 'fc東京'],
+  ['tokyo verdy', '東京ヴェルディ', 'ヴェルディ'],
+  ['cerezo osaka', 'セレッソ大阪', 'セレッソ', 'せれっそ'],
+  ['gamba osaka', 'ガンバ大阪', 'ガンバ', 'がんば'],
+  ['nagoya grampus', '名古屋グランパス', 'グランパス'],
+  ['kashiwa reysol', '柏レイソル', 'レイソル'],
+  ['avispa fukuoka', 'アビスパ福岡', 'アビスパ'],
+  ['kyoto sanga', '京都サンガ', 'サンガ'],
+  ['shimizu s pulse', '清水エスパルス', 'エスパルス'],
+  ['jubilo iwata', 'ジュビロ磐田', 'ジュビロ'],
+  ['albirex niigata', 'アルビレックス新潟', 'アルビレックス'],
+  ['jef united chiba', 'ジェフユナイテッド千葉', 'ジェフ千葉'],
+  ['omiya ardija', 'rb大宮アルディージャ', '大宮アルディージャ', 'アルディージャ'],
+  ['vegalta sendai', 'ベガルタ仙台', 'ベガルタ'],
+  ['consadole sapporo', 'コンサドーレ札幌', 'コンサドーレ'],
+  ['mito hollyhock', '水戸ホーリーホック', 'ホーリーホック'],
+  ['fagiano okayama', 'ファジアーノ岡山', 'ファジアーノ'],
+  ['sagan tosu', 'サガン鳥栖', 'サガン'],
+  ['ventforet kofu', 'ヴァンフォーレ甲府', 'ヴァンフォーレ'],
+  ['oita trinita', '大分トリニータ', 'トリニータ'],
+  ['tokushima vortis', '徳島ヴォルティス', 'ヴォルティス'],
+  ['roasso kumamoto', 'ロアッソ熊本', 'ロアッソ'],
+  ['v varen nagasaki', 'v・ファーレン長崎', 'ファーレン長崎'],
+  ['shonan bellmare', '湘南ベルマーレ', 'ベルマーレ'],
   ['yokohama fc', '横浜fc'],
-  ['thespakusatsu gunma', 'gunma', 'ザスパ群馬', '群馬', 'ぐんま'],
-  ['fukushima united', 'fukushima', '福島ユナイテッドfc', '福島', 'ふくしま']
+  ['thespakusatsu gunma', 'ザスパ群馬', 'ザスパ'],
+  ['fukushima united', '福島ユナイテッドfc', '福島ユナイテッド']
 ];
 
-// Build fast lookup: normalized alias -> list of normalized aliases in the same group
-const ALIAS_LOOKUP = new Map<string, string[]>();
-for (const group of FOOTBALL_ALIAS_GROUPS) {
-  const normGroup = Array.from(new Set(group.map(g => normalizeSearchText(g)).filter(Boolean)));
-  for (const term of normGroup) {
-    const existing = ALIAS_LOOKUP.get(term) || [];
-    for (const alt of normGroup) {
-      if (!existing.includes(alt)) existing.push(alt);
+function buildAliasMap(groups: string[][]): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  for (const group of groups) {
+    const normGroup = Array.from(new Set(group.map(g => normalizeSearchText(g)).filter(Boolean)));
+    for (const term of normGroup) {
+      const existing = map.get(term) || [];
+      for (const alt of normGroup) {
+        if (!existing.includes(alt)) existing.push(alt);
+      }
+      map.set(term, existing);
     }
-    ALIAS_LOOKUP.set(term, existing);
   }
+  return map;
 }
 
-function getExpandedAliases(normalizedToken: string): string[] {
+const PLAYER_ALIAS_LOOKUP = buildAliasMap(PLAYER_ALIAS_GROUPS);
+const CLUB_ALIAS_LOOKUP = buildAliasMap(CLUB_ALIAS_GROUPS);
+const COMBINED_ALIAS_LOOKUP = buildAliasMap([...PLAYER_ALIAS_GROUPS, ...CLUB_ALIAS_GROUPS]);
+
+function getExpandedAliases(normalizedToken: string, lookup: Map<string, string[]> = COMBINED_ALIAS_LOOKUP): string[] {
   const results = new Set<string>([normalizedToken]);
-  const direct = ALIAS_LOOKUP.get(normalizedToken);
+  const direct = lookup.get(normalizedToken);
   if (direct) {
     direct.forEach(a => results.add(a));
   } else if (normalizedToken.length >= 2) {
-    // Also check compact (no spaces) exact match or partial group containment when token >= 3 chars
     const compactTok = compactSearchText(normalizedToken);
-    for (const [key, alts] of ALIAS_LOOKUP.entries()) {
+    for (const [key, alts] of lookup.entries()) {
       if (compactSearchText(key) === compactTok) {
         alts.forEach(a => results.add(a));
       } else if (normalizedToken.length >= 3 && key.includes(normalizedToken)) {
@@ -423,12 +429,11 @@ function getExpandedAliases(normalizedToken: string): string[] {
   return Array.from(results);
 }
 
-/**
- * Check whether an entity (described by multiple raw searchable fields)
- * matches the user's query across Japanese (Katakana/Hiragana/Kanji), English, Spanish, and Romaji.
- * Multi-word queries use AND semantics across tokens.
- */
-export function matchesEntityQuery(query: string, ...fields: Array<string | undefined | null>): boolean {
+function matchesFieldsWithLookup(
+  query: string,
+  lookup: Map<string, string[]>,
+  ...fields: Array<string | undefined | null>
+): boolean {
   const normQuery = normalizeSearchText(query);
   if (!normQuery) return true;
 
@@ -445,15 +450,13 @@ export function matchesEntityQuery(query: string, ...fields: Array<string | unde
     const compactTok = compactSearchText(tok);
     if (normTarget.includes(tok) || compactTarget.includes(compactTok)) return true;
 
-    // Expand aliases for this token (e.g. メッシ -> messi / メッシ; バルセロナ -> barcelona / バルサ)
-    const aliases = getExpandedAliases(tok);
+    const aliases = getExpandedAliases(tok, lookup);
     for (const alias of aliases) {
       if (normTarget.includes(alias) || compactTarget.includes(compactSearchText(alias))) {
         return true;
       }
     }
 
-    // Phonetic Japanese Kana -> Romaji bridge
     if (hasJapaneseKana(tok) || queryHasKana) {
       const romaji = kanaToRomaji(compactTok);
       if (romaji && (compactTarget.includes(romaji) || normTarget.includes(romaji))) {
@@ -470,8 +473,6 @@ export function matchesEntityQuery(query: string, ...fields: Array<string | unde
         }
       }
     } else if (compactTok.length >= 3) {
-      // Allow ASCII romaji queries (e.g. "barca", "vissel") to match Japanese target strings via alias expansion
-      // Check if target contains any Japanese/Latin alias whose Latin counterpart matches tok
       for (const alias of aliases) {
         const rom = hasJapaneseKana(alias) ? kanaToRomaji(compactSearchText(alias)) : '';
         if (rom && compactTarget.includes(rom)) return true;
@@ -482,6 +483,15 @@ export function matchesEntityQuery(query: string, ...fields: Array<string | unde
   });
 }
 
+/**
+ * Check whether an entity (described by multiple raw searchable fields)
+ * matches the user's query across Japanese (Katakana/Hiragana/Kanji), English, Spanish, and Romaji.
+ * Multi-word queries use AND semantics across tokens.
+ */
+export function matchesEntityQuery(query: string, ...fields: Array<string | undefined | null>): boolean {
+  return matchesFieldsWithLookup(query, COMBINED_ALIAS_LOOKUP, ...fields);
+}
+
 export function matchesPlayerSearch(
   query: string,
   player: Player,
@@ -490,7 +500,7 @@ export function matchesPlayerSearch(
 ): boolean {
   if (!query.trim()) return true;
   const pExt = player as Player & { nameEn?: string; nameEs?: string; fullName?: string; nameJa?: string };
-  const fields: Array<string | undefined | null> = [
+  const playerFields: Array<string | undefined | null> = [
     player.name,
     pExt.nameEn,
     pExt.nameEs,
@@ -503,18 +513,26 @@ export function matchesPlayerSearch(
     localizeNationality(player.nationality, 'es'),
     ...extraFields
   ];
-  if (club) {
-    fields.push(
-      club.name,
-      club.shortName,
-      club.id.replace(/[_-]+/g, ' '),
-      club.league,
-      localizeCompetitionName(club.league, 'en'),
-      club.country,
-      localizeNationality(club.country, 'en')
-    );
-  }
-  return matchesEntityQuery(query, ...fields);
+  const clubFields: Array<string | undefined | null> = club
+    ? [
+        club.name,
+        club.shortName,
+        club.id.replace(/[_-]+/g, ' '),
+        club.league,
+        localizeCompetitionName(club.league, 'en'),
+        club.country,
+        localizeNationality(club.country, 'en')
+      ]
+    : [];
+
+  const normQuery = normalizeSearchText(query);
+  if (!normQuery) return true;
+  const tokens = normQuery.split(/\s+/).filter(Boolean);
+  return tokens.every(tok => {
+    if (matchesFieldsWithLookup(tok, PLAYER_ALIAS_LOOKUP, ...playerFields)) return true;
+    if (clubFields.length > 0 && matchesFieldsWithLookup(tok, CLUB_ALIAS_LOOKUP, ...clubFields)) return true;
+    return false;
+  });
 }
 
 export function matchesClubSearch(
@@ -524,10 +542,11 @@ export function matchesClubSearch(
 ): boolean {
   if (!query.trim()) return true;
   if (!club) {
-    return matchesEntityQuery(query, 'free agent', 'フリー', '無所属', 'libre', ...extraFields);
+    return matchesFieldsWithLookup(query, CLUB_ALIAS_LOOKUP, 'free agent', 'フリー', '無所属', 'libre', ...extraFields);
   }
-  return matchesEntityQuery(
+  return matchesFieldsWithLookup(
     query,
+    CLUB_ALIAS_LOOKUP,
     club.name,
     club.shortName,
     club.id.replace(/[_-]+/g, ' '),

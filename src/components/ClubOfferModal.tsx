@@ -25,6 +25,7 @@ interface Props {
   offers: Club[];
   clubs?: Record<string, Club>;
   players?: Record<string, Player>;
+  dismissedClubIds?: string[];
   onSelectClub: (clubId: string) => void;
   onBackToManagerCreation?: () => void;
 }
@@ -51,33 +52,34 @@ const LEAGUES: { id: LeagueKey; name: string; flag: string; count: number }[] = 
   { id: 'pro-league', name: 'ベルギー・プロ・リーグ', flag: '🇧🇪', count: 16 }
 ];
 
-export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, players, onSelectClub, onBackToManagerCreation }) => {
+export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, players, dismissedClubIds, onSelectClub, onBackToManagerCreation }) => {
   const { tx, tr, localizeComp, localizeNat } = useI18n();
+  const dismissedSet = useMemo(() => new Set(dismissedClubIds || []), [dismissedClubIds]);
 
   const allSelectableClubs = useMemo(() => {
-    if (clubs && Object.keys(clubs).length > 50) {
-      return CALIBRATED_SELECTABLE_CLUBS.map(c => clubs[c.id] || c).filter(
-        c => c && c.id !== 'free_agent' && !c.isTournamentOnly && (c.league as string) !== 'uefa-tournament'
-      );
-    }
-    return CALIBRATED_SELECTABLE_CLUBS;
+    const base = clubs && Object.keys(clubs).length > 50
+      ? CALIBRATED_SELECTABLE_CLUBS.map(c => clubs[c.id] || c).filter(
+          c => c && c.id !== 'free_agent' && !c.isTournamentOnly && (c.league as string) !== 'uefa-tournament'
+        )
+      : CALIBRATED_SELECTABLE_CLUBS;
+    return base;
   }, [clubs]);
 
   const calibratedOffers = useMemo(() => {
     return offers
-      .filter(o => o && o.id !== 'free_agent' && !o.isTournamentOnly && (o.league as string) !== 'uefa-tournament')
+      .filter(o => o && o.id !== 'free_agent' && !o.isTournamentOnly && (o.league as string) !== 'uefa-tournament' && !dismissedSet.has(o.id))
       .map(o => clubs?.[o.id] || getClubWithCalibratedBudget(o));
-  }, [offers, clubs]);
+  }, [offers, clubs, dismissedSet]);
 
   // Safe players registry
   const allPlayersMap = useMemo(() => {
     return players || {};
   }, [players]);
 
-  // Default to first offer or Vissel Kobe if manager is Japanese
+  // Default to first non-dismissed offer or J1 club
   const initialDefaultId = (manager.nationality === '日本'
-    ? (calibratedOffers.find(c => c.league === 'j1-league')?.id || 'vissel-kobe')
-    : (calibratedOffers[0]?.id || 'arsenal'));
+    ? (calibratedOffers.find(c => c.league === 'j1-league')?.id || allSelectableClubs.find(c => c.league === 'j1-league' && !dismissedSet.has(c.id))?.id || calibratedOffers[0]?.id || 'vissel-kobe')
+    : (calibratedOffers[0]?.id || allSelectableClubs.find(c => !dismissedSet.has(c.id))?.id || 'arsenal'));
 
   const [selectedClubId, setSelectedClubId] = useState<string>(initialDefaultId);
   const [viewMode, setViewMode] = useState<'offers' | 'all'>('offers');
@@ -88,6 +90,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
   const selectedClub = allSelectableClubs.find(c => c.id === selectedClubId) || 
                        calibratedOffers.find(c => c.id === selectedClubId) || 
                        calibratedOffers[0] || 
+                       allSelectableClubs.find(c => !dismissedSet.has(c.id)) ||
                        allSelectableClubs[0];
 
   // Players belonging to currently selected club
@@ -112,8 +115,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
 
   const handleSelectLeagueTab = (lgId: LeagueKey | 'all') => {
     setSelectedLeague(lgId);
-    // Auto-select first club of selected league so preview and bottom bar update immediately
-    const firstOfLeague = allSelectableClubs.find(c => c.league === lgId);
+    const firstOfLeague = allSelectableClubs.find(c => c.league === lgId && !dismissedSet.has(c.id)) || allSelectableClubs.find(c => c.league === lgId);
     if (firstOfLeague) {
       setSelectedClubId(firstOfLeague.id);
     }
@@ -122,7 +124,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
   const handleOpenJ1Mode = () => {
     setViewMode('all');
     setSelectedLeague('j1-league');
-    const firstJ1 = allSelectableClubs.find(c => c.league === 'j1-league');
+    const firstJ1 = allSelectableClubs.find(c => c.league === 'j1-league' && !dismissedSet.has(c.id)) || allSelectableClubs.find(c => c.league === 'j1-league');
     if (firstJ1) {
       setSelectedClubId(firstJ1.id);
     }
@@ -131,7 +133,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
   const handleOpenJ2Mode = () => {
     setViewMode('all');
     setSelectedLeague('j2-league');
-    const firstJ2 = allSelectableClubs.find(c => c.league === 'j2-league');
+    const firstJ2 = allSelectableClubs.find(c => c.league === 'j2-league' && !dismissedSet.has(c.id)) || allSelectableClubs.find(c => c.league === 'j2-league');
     if (firstJ2) {
       setSelectedClubId(firstJ2.id);
     }
@@ -140,7 +142,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
   const handleOpenJ3Mode = () => {
     setViewMode('all');
     setSelectedLeague('j3-league');
-    const firstJ3 = allSelectableClubs.find(c => c.league === 'j3-league');
+    const firstJ3 = allSelectableClubs.find(c => c.league === 'j3-league' && !dismissedSet.has(c.id)) || allSelectableClubs.find(c => c.league === 'j3-league');
     if (firstJ3) {
       setSelectedClubId(firstJ3.id);
     }
@@ -427,6 +429,7 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                 </div>
               ) : (
                 filteredClubs.map(c => {
+                  const isDismissed = dismissedSet.has(c.id);
                   const isSelected = c.id === selectedClubId;
                   const isJ1 = c.league === 'j1-league';
                   const isJ2 = c.league === 'j2-league';
@@ -434,17 +437,21 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                   return (
                     <div
                       key={c.id}
-                      onClick={() => setSelectedClubId(c.id)}
-                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                        isSelected
-                          ? isJ1
-                            ? 'bg-slate-850 border-amber-400 ring-2 ring-amber-400/30'
-                            : isJ2
-                              ? 'bg-slate-850 border-cyan-400 ring-2 ring-cyan-400/30'
-                              : isJ3
-                                ? 'bg-slate-850 border-emerald-400 ring-2 ring-emerald-400/30'
-                                : 'bg-slate-850 border-emerald-500 ring-2 ring-emerald-500/25'
-                          : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 hover:bg-slate-900'
+                      onClick={() => {
+                        if (!isDismissed) setSelectedClubId(c.id);
+                      }}
+                      className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                        isDismissed
+                          ? 'bg-slate-950/40 border-rose-900/50 opacity-55 cursor-not-allowed'
+                          : isSelected
+                            ? isJ1
+                              ? 'bg-slate-850 border-amber-400 ring-2 ring-amber-400/30 cursor-pointer'
+                              : isJ2
+                                ? 'bg-slate-850 border-cyan-400 ring-2 ring-cyan-400/30 cursor-pointer'
+                                : isJ3
+                                  ? 'bg-slate-850 border-emerald-400 ring-2 ring-emerald-400/30 cursor-pointer'
+                                  : 'bg-slate-850 border-emerald-500 ring-2 ring-emerald-500/25 cursor-pointer'
+                            : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 hover:bg-slate-900 cursor-pointer'
                       }`}
                     >
                       <div>
@@ -456,7 +463,11 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                             />
                             <span className="text-[10px] text-slate-400 font-mono font-bold truncate">{c.shortName}</span>
                           </div>
-                          {isSelected && (
+                          {isDismissed ? (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-bold shrink-0">
+                              {tx('解任済', 'Dismissed', 'Cesado')}
+                            </span>
+                          ) : isSelected && (
                             <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
                               isJ1 ? 'bg-amber-400 text-slate-950' : isJ2 ? 'bg-cyan-400 text-slate-950' : isJ3 ? 'bg-emerald-400 text-slate-950' : 'bg-emerald-500 text-slate-950'
                             }`}>
@@ -472,20 +483,25 @@ export const ClubOfferModal: React.FC<Props> = ({ manager, offers, clubs, player
                       </div>
 
                       <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-1">
-                        <span className="text-[9px] text-slate-400 truncate">{isJ1 ? tx('J1百年構想', 'J1 League', 'J1') : isJ2 ? 'J2' : isJ3 ? 'J3' : c.tier}</span>
+                        <span className="text-[9px] text-slate-400 truncate">
+                          {isDismissed ? tx('同季再就任不可', 'Blocked this season', 'Bloqueado') : (isJ1 ? tx('J1百年構想', 'J1 League', 'J1') : isJ2 ? 'J2' : isJ3 ? 'J3' : c.tier)}
+                        </span>
                         <button
                           type="button"
+                          disabled={isDismissed}
                           onClick={(e) => {
                             e.stopPropagation();
-                            onSelectClub(c.id);
+                            if (!isDismissed) onSelectClub(c.id);
                           }}
-                          className={`px-2 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                            isSelected
-                              ? isJ1 ? 'bg-amber-400 text-slate-950 hover:bg-amber-300' : isJ2 ? 'bg-cyan-400 text-slate-950 hover:bg-cyan-300' : isJ3 ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300' : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                              : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                          className={`px-2 py-0.5 rounded text-[9px] font-bold transition-all whitespace-nowrap shrink-0 ${
+                            isDismissed
+                              ? 'bg-slate-900 text-slate-600 cursor-not-allowed'
+                              : isSelected
+                                ? isJ1 ? 'bg-amber-400 text-slate-950 hover:bg-amber-300 cursor-pointer' : isJ2 ? 'bg-cyan-400 text-slate-950 hover:bg-cyan-300 cursor-pointer' : isJ3 ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300 cursor-pointer' : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer'
+                                : 'bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer'
                           }`}
                         >
-                          {tx('就任する →', 'Join →', 'Unirse →')}
+                          {isDismissed ? tx('就任不可', 'Locked', 'Bloqueado') : tx('就任する →', 'Join →', 'Unirse →')}
                         </button>
                       </div>
                     </div>

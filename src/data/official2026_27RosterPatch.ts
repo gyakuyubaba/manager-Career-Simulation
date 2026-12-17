@@ -826,11 +826,18 @@ export function applyVerified2026_27RosterUpdates(
   removePlayer('roma_eur26_2_mathewryan'); // Mathew Ryan departed Roma
   removePlayer('man_city_eng26_1_scottcarso'); // Scott Carson retired
   removePlayer('JP_J1_000270_A'); // シャハブ・ザヘディ -> Johor DT
+  removePlayer('JP_J1_000248'); // シャハブ・ザヘディ (duplicate entry)
   removePlayer('JP_J1_000262_A'); // 奈良 竜樹 -> Macarthur FC
+  removePlayer('JP_J1_000242'); // 奈良 竜樹 (duplicate entry)
   removePlayer('JP_J1_000286_A'); // ナッシム・ベン・カリファ -> departed
   removePlayer('JP_J1_000273_A'); // 松岡 大起 -> Slovan Bratislava
   removePlayer('JP_J1_000264_A'); // ドウグラス・グローリ -> departed
   removePlayer('JP_000064'); // 濃野 公人 -> DC United
+  removePlayer('JP_J1_000064'); // 濃野 公人 (duplicate entry)
+  removePlayer('JP_000010'); // 宮代 大聖 -> Las Palmas
+  removePlayer('JP_J1_000010'); // 宮代 大聖 (duplicate entry)
+  removePlayer('JP_000104'); // サミュエル・グスタフソン -> departed
+  removePlayer('JP_J1_000304_U'); // サミュエル・グスタフソン (duplicate entry)
   removePlayer('aston_villa_10_olliewatki'); // Ollie Watkins -> Saudi Pro League
   removePlayer('atletico_madrid_9_antoinegri'); // Antoine Griezmann -> MLS Orlando
   removePlayer('slb_dimaria'); // Ángel Di María -> Rosario Central
@@ -1576,6 +1583,25 @@ export function applyVerified2026_27RosterUpdates(
   Object.values(registry).forEach(p => {
     if (p.name.includes('サニブラウン')) {
       p.pace = 89;
+    }
+  });
+
+  // Final safeguard: strip any duplicate departed J-League player entries from J1/J2/J3 clubs
+  const departedJLeagueNames = new Set([
+    'シャハブ・ザヘディ',
+    '奈良竜樹',
+    '濃野公人',
+    '宮代大聖',
+    'サミュエル・グスタフソン'
+  ]);
+  Object.keys(registry).forEach(pid => {
+    const p = registry[pid];
+    if (!p) return;
+    const club = clubsMap.get(p.clubId);
+    if (!club || club.country !== '日本') return;
+    const compact = (p.name || '').replace(/[\s・·]/g, '');
+    if (departedJLeagueNames.has(compact) || departedJLeagueNames.has(p.name)) {
+      removePlayer(pid);
     }
   });
 

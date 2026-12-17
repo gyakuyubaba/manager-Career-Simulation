@@ -661,19 +661,201 @@ export function getPositionFitOvr(player: Player, targetPosition: Position): {
   return { effectiveOvr: Math.max(30, player.ovr - penalty), penalty, fitGrade: 'D', fitSymbol: '✕', description: '専門外ポジション・適性なし (大幅減衰)' };
 }
 
-// Generate updated tactics when changing formation with intelligent slot matching
+/**
+ * Exact max-weight bipartite matching (Hungarian / Kuhn-Munkres) assigning `slots.length` slots
+ * to unique players from `candidates` (where candidates.length >= slots.length).
+ * Returns array of length `slots.length` with chosen player index in `candidates` (or -1 if none).
+ */
+function solveMaxWeightBipartite(weights: number[][]): number[] {
+  const n = weights.length; // slots (<= 11)
+  const m = n > 0 ? weights[0].length : 0; // players
+  if (n === 0 || m === 0) return new Array(n).fill(-1);
+
+  const cols = Math.max(n, m);
+  // Convert maximization to minimization: cost[i][j] = maxW - w[i][j]
+  let maxW = -Infinity;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < m; j++) {
+      if (weights[i][j] > maxW) maxW = weights[i][j];
+    }
+  }
+  if (!Number.isFinite(maxW)) maxW = 0;
+
+  const INF = 1e9;
+  const u = new Array(n + 1).fill(0);
+  const v = new Array(cols + 1).fill(0);
+  const p = new Array(cols + 1).fill(0);
+  const way = new Array(cols + 1).fill(0);
+
+  for (let i = 1; i <= n; i++) {
+    p[0] = i;
+    let j0 = 0;
+    const minv = new Array(cols + 1).fill(INF);
+    const used = new Array(cols + 1).fill(false);
+    do {
+      used[j0] = true;
+      const i0 = p[j0];
+      let delta = INF;
+      let j1 = 0;
+      for (let j = 1; j <= cols; j++) {
+        if (!used[j]) {
+          const w = j <= m ? weights[i0 - 1][j - 1] : -99999;
+          const cur = (maxW - w) - u[i0] - v[j];
+          if (cur < minv[j]) {
+            minv[j] = cur;
+            way[j] = j0;
+          }
+          if (minv[j] < delta) {
+            delta = minv[j];
+            j1 = j;
+          }
+        }
+      }
+      for (let j = 0; j <= cols; j++) {
+        if (used[j]) {
+          u[p[j]] += delta;
+          v[j] -= delta;
+        } else {
+          minv[j] -= delta;
+        }
+      }
+      j0 = j1;
+    } while (p[j0] !== 0);
+
+    do {
+      const j1 = way[j0];
+      p[j0] = p[j1];
+      j0 = j1;
+    } while (j0 !== 0);
+  }
+
+  const slotToCandidate = new Array(n).fill(-1);
+  for (let j = 1; j <= m; j++) {
+    if (p[j] > 0 && p[j] <= n) {
+      slotToCandidate[p[j] - 1] = j - 1;
+    }
+  }
+  return slotToCandidate;
+}
+
+export function computeOptimalXiForFormation(
+  template: FormationSlot[],
+  pool: Player[]
+): {
+  assignments: Array<{ slot: FormationSlot; player: Player | null; fit: ReturnType<typeof getPositionFitOvr> | null }>;
+  xiAvgEffectiveOvr: number;
+  naturalMatchCount: number;
+  severeMismatchCount: number;
+} {
+  const assignments: Array<{ slot: FormationSlot; player: Player | null; fit: ReturnType<typeof getPositionFitOvr> | null }> =
+    template.map(slot => ({ slot, player: null, fit: null }));
+
+  const usedIds = new Set<string>();
+
+  // 1. Assign GK slots first using best natural/effective GK fit
+  template.forEach((slot, idx) => {
+    if (slot.position !== 'GK') return;
+    const bestGk = pool
+      .filter(p => !usedIds.has(p.id))
+      .sort((a, b) => {
+        const isAGk = a.position === 'GK' ? 1 : 0;
+        const isBGk = b.position === 'GK' ? 1 : 0;
+        if (isBGk !== isAGk) return isBGk - isAGk;
+        return getPositionFitOvr(b, 'GK').effectiveOvr - getPositionFitOvr(a, 'GK').effectiveOvr;
+      })[0];
+    if (bestGk) {
+      usedIds.add(bestGk.id);
+      assignments[idx] = { slot, player: bestGk, fit: getPositionFitOvr(bestGk, 'GK') };
+    }
+  });
+
+  // 2. Optimal max-weight bipartite matching for remaining outfield slots
+  const outfieldSlotIndices: number[] = [];
+  template.forEach((slot, idx) => {
+    if (slot.position !== 'GK') outfieldSlotIndices.push(idx);
+  });
+
+  let outfieldPool = pool.filter(p => !usedIds.has(p.id) && p.position !== 'GK');
+  if (outfieldPool.length < outfieldSlotIndices.length) {
+    // Fallback only if squad literally lacks 10 outfield players
+    outfieldPool = pool.filter(p => !usedIds.has(p.id));
+  }
+
+  // Keep top 28 candidates by max effective OVR across outfield slots for ultra-fast deterministic matching
+  if (outfieldPool.length > 28) {
+    outfieldPool = [...outfieldPool]
+      .sort((a, b) => {
+        const bestA = Math.max(...outfieldSlotIndices.map(i => getPositionFitOvr(a, template[i].position).effectiveOvr));
+        const bestB = Math.max(...outfieldSlotIndices.map(i => getPositionFitOvr(b, template[i].position).effectiveOvr));
+        return bestB - bestA || (b.ovr || 0) - (a.ovr || 0);
+      })
+      .slice(0, 28);
+  }
+
+  if (outfieldSlotIndices.length > 0 && outfieldPool.length > 0) {
+    const weights: number[][] = outfieldSlotIndices.map(slotIdx => {
+      const slot = template[slotIdx];
+      const slotSide = slot.pitchX < 42 ? 'L' : slot.pitchX > 58 ? 'R' : 'C';
+      return outfieldPool.map(p => {
+        if (p.position === 'GK') return -9999;
+        const fit = getPositionFitOvr(p, slot.position);
+        const severeAvoid = fit.penalty >= 18 ? -45 : 0;
+        const natTie = fit.fitGrade === 'S' ? 0.08 : fit.fitGrade === 'A' ? 0.04 : 0;
+        const pSide = ['LB', 'LWB', 'LM', 'LW'].includes(p.position)
+          ? 'L'
+          : ['RB', 'RWB', 'RM', 'RW'].includes(p.position)
+            ? 'R'
+            : 'C';
+        const sideTie = slotSide === pSide && slotSide !== 'C' ? 0.02 : 0;
+        return fit.effectiveOvr + severeAvoid + natTie + sideTie;
+      });
+    });
+
+    const matchIdx = solveMaxWeightBipartite(weights);
+    outfieldSlotIndices.forEach((slotIdx, rIdx) => {
+      const cIdx = matchIdx[rIdx];
+      if (cIdx >= 0 && cIdx < outfieldPool.length) {
+        const chosen = outfieldPool[cIdx];
+        usedIds.add(chosen.id);
+        assignments[slotIdx] = {
+          slot: template[slotIdx],
+          player: chosen,
+          fit: getPositionFitOvr(chosen, template[slotIdx].position)
+        };
+      }
+    });
+  }
+
+  let totalEff = 0;
+  let naturalMatchCount = 0;
+  let severeMismatchCount = 0;
+  assignments.forEach(a => {
+    if (a.fit) {
+      totalEff += a.fit.effectiveOvr;
+      if (a.fit.fitGrade === 'S' || a.fit.fitGrade === 'A') naturalMatchCount++;
+      if (a.fit.penalty >= 18) severeMismatchCount++;
+    } else {
+      totalEff += 55;
+    }
+  });
+
+  const xiAvgEffectiveOvr = Math.round((totalEff / Math.max(1, template.length)) * 10) / 10;
+  return { assignments, xiAvgEffectiveOvr, naturalMatchCount, severeMismatchCount };
+}
+
+// Generate updated tactics when changing formation with optimal XI slot matching
 export function updateTacticsFormation(
-  currentTactics: TeamTactics, 
+  currentTactics: TeamTactics,
   newFormation: FormationName,
-  playersMap?: Record<string, Player>
+  playersMap?: Record<string, Player>,
+  squadPlayerIds?: string[]
 ): TeamTactics {
   const template = FORMATION_TEMPLATES[newFormation];
   if (!template || template.length !== 11) return currentTactics;
 
   const currentStarters = [...(currentTactics.lineup?.starters || [])];
-  
-  // If no starters exist, return template with empty playerIds
-  if (currentStarters.length === 0) {
+
+  if (currentStarters.length === 0 && (!squadPlayerIds || squadPlayerIds.length === 0)) {
     return {
       ...currentTactics,
       formation: newFormation,
@@ -689,241 +871,120 @@ export function updateTacticsFormation(
     };
   }
 
-  // Helper to categorize position
-  const getLine = (pos: Position) => {
-    if (pos === 'GK') return 'GK';
-    if (['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(pos)) return 'DF';
-    if (['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(pos)) return 'MF';
-    return 'FW';
-  };
-
-  const getSide = (x: number) => {
-    if (x < 42) return 'L';
-    if (x > 58) return 'R';
-    return 'C';
-  };
-
-  const getSideFromPos = (pos: Position) => {
-    if (['LB', 'LWB', 'LM', 'LW'].includes(pos)) return 'L';
-    if (['RB', 'RWB', 'RM', 'RW'].includes(pos)) return 'R';
-    return 'C';
-  };
-
-  // Find GK slot and GK starter
-  const gkSlotIndex = template.findIndex(s => s.position === 'GK');
-  let gkStarterIndex = currentStarters.findIndex(s => {
-    const p = playersMap?.[s.playerId];
-    return p?.position === 'GK' || s.position === 'GK';
-  });
-
-  const assignedSlotIndices = new Set<number>();
-  const assignedStarterIndices = new Set<number>();
-  const newStarters: { playerId: string; position: Position; pitchX: number; pitchY: number }[] = new Array(11);
-  let newBench = [...(currentTactics.lineup?.bench || [])];
-
-  // Assign GK strictly
-  if (gkSlotIndex !== -1) {
-    const gkSlot = template[gkSlotIndex];
-    let assignedGkId = '';
-
-    if (gkStarterIndex !== -1) {
-      assignedGkId = currentStarters[gkStarterIndex].playerId;
-      assignedStarterIndices.add(gkStarterIndex);
-    } else {
-      // Find GK from bench or reserves
-      const benchGkId = newBench.find(bId => playersMap?.[bId]?.position === 'GK');
-      if (benchGkId) {
-        assignedGkId = benchGkId;
-        newBench = newBench.filter(id => id !== benchGkId);
-      } else {
-        const reserveGkId = (currentTactics.lineup?.reserves || []).find(rId => playersMap?.[rId]?.position === 'GK');
-        if (reserveGkId) {
-          assignedGkId = reserveGkId;
-        } else if (currentStarters.length > 0) {
-          assignedGkId = currentStarters[0].playerId;
-          assignedStarterIndices.add(0);
-        }
-      }
-    }
-
-    newStarters[gkSlotIndex] = {
-      playerId: assignedGkId,
-      position: gkSlot.position,
-      pitchX: gkSlot.pitchX,
-      pitchY: gkSlot.pitchY
-    };
-    assignedSlotIndices.add(gkSlotIndex);
-  }
-
-  // For remaining outfield players, match optimally to slots
-  const calcAffinity = (starterIdx: number, slotIdx: number) => {
-    const starter = currentStarters[starterIdx];
-    const slot = template[slotIdx];
-    const p = playersMap?.[starter.playerId];
-
-    const playerPos = p?.position || starter.position;
-    const slotLine = getLine(slot.position);
-    const playerLine = getLine(playerPos);
-
-    // CRITICAL REQUIREMENT: GK can NEVER play outfield slots, Outfield players can NEVER play GK slot!
-    if (playerPos === 'GK' && slot.position !== 'GK') {
-      return -999999;
-    }
-    if (playerPos !== 'GK' && slot.position === 'GK') {
-      return -999999;
-    }
-
-    let score = 0;
-
-    if (p) {
-      const fit = getPositionFitOvr(p, slot.position);
-      // S: 0 penalty, A: -2, B: -4, C: -8, D: -18/-32
-      score += (100 - fit.penalty * 3);
-    } else {
-      if (playerPos === slot.position) score += 90;
-      else if (playerLine === slotLine) score += 40;
-    }
-
-    // Heavy penalty for severe line crossover (e.g. ST playing CB or CB playing ST)
-    if ((slotLine === 'DF' && playerLine === 'FW') || (slotLine === 'FW' && playerLine === 'DF')) {
-      score -= 120;
-    }
-
-    // Side match (Left / Right / Center)
-    const slotSide = getSide(slot.pitchX);
-    const playerSide = getSideFromPos(playerPos);
-    if (slotSide === playerSide && slotSide !== 'C') {
-      score += 25;
-    } else if (slotSide !== playerSide && slotSide !== 'C' && playerSide !== 'C') {
-      score -= 40; // Lateral mismatch penalty
-    }
-
-    // Continuity bonus if player was already playing this position or slot
-    if (starter.position === slot.position) {
-      score += 30;
-    }
-
-    return score;
-  };
-
-  // Pair remaining starters to remaining slots greedily by highest affinity
-  while (assignedSlotIndices.size < template.length && assignedStarterIndices.size < currentStarters.length) {
-    let bestScore = -Infinity;
-    let bestStarterIdx = -1;
-    let bestSlotIdx = -1;
-
-    for (let sIdx = 0; sIdx < currentStarters.length; sIdx++) {
-      if (assignedStarterIndices.has(sIdx)) continue;
-      for (let slIdx = 0; slIdx < template.length; slIdx++) {
-        if (assignedSlotIndices.has(slIdx)) continue;
-        const score = calcAffinity(sIdx, slIdx);
-        if (score > bestScore) {
-          bestScore = score;
-          bestStarterIdx = sIdx;
-          bestSlotIdx = slIdx;
-        }
-      }
-    }
-
-    if (bestStarterIdx !== -1 && bestSlotIdx !== -1) {
-      const slot = template[bestSlotIdx];
-      newStarters[bestSlotIdx] = {
-        playerId: currentStarters[bestStarterIdx].playerId,
-        position: slot.position,
-        pitchX: slot.pitchX,
-        pitchY: slot.pitchY
-      };
-      assignedSlotIndices.add(bestSlotIdx);
-      assignedStarterIndices.add(bestStarterIdx);
-    } else {
-      break;
-    }
-  }
-
-  // Realistic bench swap: If any outfield slot ended up with an empty playerId OR a severe mismatch (Grade D / penalty >= 18)
-  // find the best matching player from bench/reserves so that defenders defend, midfielders midfield, attackers attack
   if (playersMap) {
-    for (let slIdx = 0; slIdx < template.length; slIdx++) {
-      const slot = template[slIdx];
-      const currentAssignedId = newStarters[slIdx]?.playerId;
-      const currentPlayer = currentAssignedId ? playersMap[currentAssignedId] : null;
-      const fit = currentPlayer ? getPositionFitOvr(currentPlayer, slot.position) : null;
+    const useFullSquadPool = Array.isArray(squadPlayerIds) && squadPlayerIds.length > 0;
+    const poolIdsSet = new Set<string>();
+    if (useFullSquadPool) {
+      squadPlayerIds.forEach(id => { if (id) poolIdsSet.add(id); });
+      currentStarters.forEach(s => { if (s.playerId) poolIdsSet.add(s.playerId); });
+      (currentTactics.lineup?.bench || []).forEach(id => { if (id) poolIdsSet.add(id); });
+      (currentTactics.lineup?.reserves || []).forEach(id => { if (id) poolIdsSet.add(id); });
+    } else {
+      // Live match or starter-preserving switch: keep the exact same 11 on-pitch players
+      currentStarters.forEach(s => { if (s.playerId) poolIdsSet.add(s.playerId); });
+    }
 
-      const isSevereMismatch = !currentAssignedId || (fit && fit.fitGrade === 'D') || (slot.position !== 'GK' && currentPlayer?.position === 'GK');
-      if (isSevereMismatch && newBench.length > 0) {
-        // Find best bench candidate for this slot
-        let bestBenchIdx = -1;
-        let bestBenchScore = -Infinity;
+    const activePoolPlayers = Array.from(poolIdsSet)
+      .map(id => playersMap[id])
+      .filter((p): p is Player => Boolean(p && !p.isRetired));
 
-        newBench.forEach((bId, bIdx) => {
-          const bp = playersMap[bId];
-          if (!bp) return;
-          // CRITICAL: Never swap bench GK into outfield slot, never swap outfield into GK slot
-          if (slot.position !== 'GK' && bp.position === 'GK') return;
-          if (slot.position === 'GK' && bp.position !== 'GK') return;
+    const healthyPool = useFullSquadPool
+      ? activePoolPlayers.filter(p => !p.injury?.isInjured && p.injuryStatus !== 'INJURED')
+      : activePoolPlayers;
+    const candidatePool = healthyPool.length >= 11 ? healthyPool : activePoolPlayers;
 
-          const bFit = getPositionFitOvr(bp, slot.position);
-          if (bFit.fitGrade === 'S' || bFit.fitGrade === 'A' || bFit.fitGrade === 'B') {
-            const bScore = 100 - bFit.penalty * 3 + bp.ovr;
-            if (bScore > bestBenchScore) {
-              bestBenchScore = bScore;
-              bestBenchIdx = bIdx;
-            }
-          }
-        });
+    if (candidatePool.length > 0) {
+      const optimal = computeOptimalXiForFormation(template, candidatePool);
+      const starterIdSet = new Set<string>();
+      const newStarters = optimal.assignments.map(a => {
+        if (a.player) starterIdSet.add(a.player.id);
+        return {
+          playerId: a.player?.id || '',
+          position: a.slot.position,
+          pitchX: a.slot.pitchX,
+          pitchY: a.slot.pitchY
+        };
+      });
 
-        if (bestBenchIdx !== -1) {
-          const chosenBenchId = newBench[bestBenchIdx];
-          // Remove from bench
-          newBench.splice(bestBenchIdx, 1);
-          // If there was an old starter, send them to bench
-          if (currentAssignedId) {
-            newBench.push(currentAssignedId);
-          }
-          // Assign to slot
-          newStarters[slIdx] = {
-            playerId: chosenBenchId,
-            position: slot.position,
-            pitchX: slot.pitchX,
-            pitchY: slot.pitchY
+      const syncedCustomPositions: Record<string, FreeCustomPositionCoord> = {};
+      newStarters.forEach(s => {
+        if (s.playerId) {
+          syncedCustomPositions[s.playerId] = {
+            x: Math.round((s.pitchX / 100) * 1000) / 1000,
+            y: Math.round((s.pitchY / 100) * 1000) / 1000,
+            position: s.position
           };
         }
-      }
-    }
-  }
+      });
 
-  // Fill any remaining unassigned slots
-  for (let slIdx = 0; slIdx < template.length; slIdx++) {
-    if (!newStarters[slIdx]) {
-      const slot = template[slIdx];
-      newStarters[slIdx] = {
-        playerId: '',
-        position: slot.position,
-        pitchX: slot.pitchX,
-        pitchY: slot.pitchY
+      if (!useFullSquadPool) {
+        return {
+          ...currentTactics,
+          formation: newFormation,
+          placementMode: 'formation',
+          customPositions: syncedCustomPositions,
+          lineup: {
+            ...currentTactics.lineup,
+            starters: newStarters,
+            bench: [...(currentTactics.lineup?.bench || [])]
+          }
+        };
+      }
+
+      const remainingHealthy = activePoolPlayers.filter(
+        p => !starterIdSet.has(p.id) && !p.injury?.isInjured && p.injuryStatus !== 'INJURED'
+      );
+      const prevBenchOrder = new Map<string, number>();
+      (currentTactics.lineup?.bench || []).forEach((id, idx) => prevBenchOrder.set(id, idx));
+
+      const benchGk = remainingHealthy
+        .filter(p => p.position === 'GK')
+        .sort((a, b) => (b.ovr || 0) - (a.ovr || 0))[0];
+
+      const newBench: string[] = [];
+      if (benchGk) newBench.push(benchGk.id);
+
+      const remainingOutfield = remainingHealthy
+        .filter(p => p.id !== benchGk?.id && p.position !== 'GK')
+        .sort((a, b) => {
+          const prevA = prevBenchOrder.has(a.id) ? 1 : 0;
+          const prevB = prevBenchOrder.has(b.id) ? 1 : 0;
+          if (prevB !== prevA) return prevB - prevA;
+          return (b.ovr || 0) - (a.ovr || 0);
+        });
+
+      for (const op of remainingOutfield) {
+        if (newBench.length >= 9) break;
+        newBench.push(op.id);
+      }
+
+      const benchIdSet = new Set(newBench);
+      const newReserves = activePoolPlayers
+        .filter(p => !starterIdSet.has(p.id) && !benchIdSet.has(p.id))
+        .map(p => p.id);
+
+      return {
+        ...currentTactics,
+        formation: newFormation,
+        placementMode: 'formation',
+        customPositions: syncedCustomPositions,
+        lineup: {
+          ...currentTactics.lineup,
+          starters: newStarters,
+          bench: newBench,
+          reserves: newReserves
+        }
       };
     }
   }
 
-  // Final Invariant Safeguard: Ensure no GK is in an outfield slot
-  if (playersMap) {
-    for (let slIdx = 0; slIdx < template.length; slIdx++) {
-      const slot = template[slIdx];
-      const s = newStarters[slIdx];
-      const p = s?.playerId ? playersMap[s.playerId] : null;
-      if (slot.position !== 'GK' && p?.position === 'GK') {
-        // Find outfield replacement from bench
-        const outfieldCandidateIdx = newBench.findIndex(bId => playersMap[bId]?.position !== 'GK');
-        if (outfieldCandidateIdx !== -1) {
-          const outId = newBench[outfieldCandidateIdx];
-          newBench.splice(outfieldCandidateIdx, 1);
-          const oldGkId = s.playerId;
-          newStarters[slIdx].playerId = outId;
-          newBench.unshift(oldGkId);
-        }
-      }
-    }
-  }
+  // Fallback when playersMap is not supplied
+  const newStarters = template.map((slot, idx) => ({
+    playerId: currentStarters[idx]?.playerId || '',
+    position: slot.position,
+    pitchX: slot.pitchX,
+    pitchY: slot.pitchY
+  }));
 
   const syncedCustomPositions: Record<string, FreeCustomPositionCoord> = {};
   newStarters.forEach(s => {
@@ -944,7 +1005,7 @@ export function updateTacticsFormation(
     lineup: {
       ...currentTactics.lineup,
       starters: newStarters,
-      bench: newBench
+      bench: [...(currentTactics.lineup?.bench || [])]
     }
   };
 }
@@ -1256,6 +1317,7 @@ export function scorePlayerForAutoSlot(
   const condFresh = getConditionFreshnessScore(player);
   const tactAffinity = getTacticalInstructionAffinity(player, slotPos, instructions);
   const fatigue = Math.max(0, Math.min(100, player.fatigue ?? 0));
+  const staminaPct = 100 - fatigue;
 
   switch (mode) {
     case 'overall':
@@ -1265,12 +1327,16 @@ export function scorePlayerForAutoSlot(
       return fit.effectiveOvr * 0.85 + roleAttr * 0.35 + tactAffinity * 0.75 + naturalBonus - fit.penalty * 6.5 - fatigue * 0.12;
     }
     case 'condition': {
-      const heavyFatiguePenalty = fatigue >= 60 ? (fatigue - 55) * 1.15 : 0;
-      return condFresh * 1.35 + fit.effectiveOvr * 0.55 + roleAttr * 0.25 - fit.penalty * 3.8 - heavyFatiguePenalty;
+      // Prioritize fresh legs while keeping competitive match quality (never field OVR 62-68 unknown youths over rested stars)
+      const below60Penalty = staminaPct < 60 ? (60 - staminaPct) * 2.5 + 45 : staminaPct < 75 ? (75 - staminaPct) * 0.85 : 0;
+      return fit.effectiveOvr * 0.95 + roleAttr * 0.30 + condFresh * 0.42 - fit.penalty * 4.5 - below60Penalty;
     }
     case 'balanced':
-    default:
-      return fit.effectiveOvr * 0.85 + roleAttr * 0.38 + condFresh * 0.48 + tactAffinity * 0.30 - fit.penalty * 4.8;
+    default: {
+      // Strictly avoid starting <60% stamina players when healthy options exist
+      const below60Penalty = staminaPct < 60 ? (60 - staminaPct) * 2.8 + 50 : staminaPct < 75 ? (75 - staminaPct) * 0.45 : 0;
+      return fit.effectiveOvr * 0.90 + roleAttr * 0.35 + condFresh * 0.38 + tactAffinity * 0.25 - fit.penalty * 4.8 - below60Penalty;
+    }
   }
 }
 
@@ -1404,6 +1470,11 @@ export function autoArrangeTacticsLineup(
   };
 
   const healthyEligible = squadPlayers.filter(isPlayerEligibleForAuto);
+  const enforceMinStamina60 = mode === 'balanced' || mode === 'condition';
+  const restedGks = healthyEligible.filter(p => p.position === 'GK' && 100 - (p.fatigue ?? 0) >= 60);
+  const restedOutfield = healthyEligible.filter(p => p.position !== 'GK' && 100 - (p.fatigue ?? 0) >= 60);
+  const gkPool = enforceMinStamina60 && restedGks.length >= 1 ? restedGks : healthyEligible.filter(p => p.position === 'GK');
+  const outfieldPool = enforceMinStamina60 && restedOutfield.length >= 10 ? restedOutfield : healthyEligible.filter(p => p.position !== 'GK');
   const candidatePool = healthyEligible;
 
   const assignedIds = new Set<string>();
@@ -1414,8 +1485,7 @@ export function autoArrangeTacticsLineup(
   const gkSlotIdx = template.findIndex(s => s.position === 'GK');
   if (gkSlotIdx !== -1) {
     const gkSlot = template[gkSlotIdx];
-    const gkCandidates = candidatePool
-      .filter(p => p.position === 'GK')
+    const gkCandidates = gkPool
       .sort(
         (a, b) =>
           scorePlayerForAutoSlot(b, 'GK', mode, currentTactics.instructions) -
@@ -1434,16 +1504,57 @@ export function autoArrangeTacticsLineup(
     }
   }
 
-  // 2. Pair best available outfield players to remaining formation slots globally
-  // Prioritize most specialist / highest impact pairings cleanly
+  // 2. Optimal max-weight bipartite pairing for remaining outfield slots
+  const outfieldSlotIndices: number[] = [];
+  template.forEach((slot, sIdx) => {
+    if (slot.position !== 'GK' && !assignedSlotIndices.has(sIdx)) {
+      outfieldSlotIndices.push(sIdx);
+    }
+  });
+
+  if (outfieldSlotIndices.length > 0 && outfieldPool.length > 0) {
+    const trimmedOutfield = outfieldPool.length > 28
+      ? [...outfieldPool]
+          .sort((a, b) => {
+            const bestA = Math.max(...outfieldSlotIndices.map(i => scorePlayerForAutoSlot(a, template[i].position, mode, currentTactics.instructions)));
+            const bestB = Math.max(...outfieldSlotIndices.map(i => scorePlayerForAutoSlot(b, template[i].position, mode, currentTactics.instructions)));
+            return bestB - bestA;
+          })
+          .slice(0, 28)
+      : outfieldPool;
+
+    const weights = outfieldSlotIndices.map(sIdx => {
+      const slot = template[sIdx];
+      return trimmedOutfield.map(p => scorePlayerForAutoSlot(p, slot.position, mode, currentTactics.instructions));
+    });
+    const matched = solveMaxWeightBipartite(weights);
+    outfieldSlotIndices.forEach((sIdx, rIdx) => {
+      const cIdx = matched[rIdx];
+      if (cIdx >= 0 && cIdx < trimmedOutfield.length) {
+        const chosen = trimmedOutfield[cIdx];
+        if (!assignedIds.has(chosen.id)) {
+          assignedIds.add(chosen.id);
+          assignedSlotIndices.add(sIdx);
+          const slot = template[sIdx];
+          newStarters[sIdx] = {
+            playerId: chosen.id,
+            position: slot.position,
+            pitchX: slot.pitchX,
+            pitchY: slot.pitchY
+          };
+        }
+      }
+    });
+  }
+
+  // Fill any remaining unassigned outfield slots greedily from healthyEligible
   while (assignedSlotIndices.size < template.length) {
     let bestScore = -Infinity;
     let bestCandidate: Player | null = null;
     let bestSlotIdx = -1;
 
     for (const p of candidatePool) {
-      if (assignedIds.has(p.id)) continue;
-      if (p.position === 'GK') continue;
+      if (assignedIds.has(p.id) || p.position === 'GK') continue;
       for (let sIdx = 0; sIdx < template.length; sIdx++) {
         if (assignedSlotIndices.has(sIdx)) continue;
         const slot = template[sIdx];
@@ -1568,55 +1679,12 @@ export function evaluateAllFormationsForSquad(clubPlayers: Player[]): FormationR
 
   const scored: FormationRecommendation[] = formationKeys.map(formation => {
     const template = FORMATION_TEMPLATES[formation];
-    const pool = activePool.filter(p => !p.injury?.isInjured);
+    const pool = activePool.filter(p => !p.injury?.isInjured && p.injuryStatus !== 'INJURED');
     const fallbackPool = pool.length >= 11 ? pool : activePool;
 
-    const assignedIds = new Set<string>();
-    let totalEffective = 0;
-    let naturalCount = 0;
-
-    // 1. Assign GK first
-    const gkSlots = template.filter(s => s.position === 'GK');
-    for (const _slot of gkSlots) {
-      const bestGk = fallbackPool
-        .filter(p => !assignedIds.has(p.id))
-        .sort((a, b) => getPositionFitOvr(b, 'GK').effectiveOvr - getPositionFitOvr(a, 'GK').effectiveOvr)[0];
-      if (bestGk) {
-        assignedIds.add(bestGk.id);
-        const fit = getPositionFitOvr(bestGk, 'GK');
-        totalEffective += fit.effectiveOvr;
-        if (fit.fitGrade === 'S' || fit.fitGrade === 'A') naturalCount++;
-      }
-    }
-
-    // 2. Assign outfield slots greedily by best effective OVR (prefer specialist fits)
-    const outfieldSlots = template.filter(s => s.position !== 'GK');
-    for (const slot of outfieldSlots) {
-      let bestP: Player | null = null;
-      let bestScore = -Infinity;
-      let bestEff = 50;
-      let bestNat = false;
-      for (const p of fallbackPool) {
-        if (assignedIds.has(p.id) || p.position === 'GK') continue;
-        const fit = getPositionFitOvr(p, slot.position);
-        const val = fit.effectiveOvr + (fit.fitGrade === 'S' ? 2.5 : fit.fitGrade === 'A' ? 1.0 : 0);
-        if (val > bestScore) {
-          bestScore = val;
-          bestP = p;
-          bestEff = fit.effectiveOvr;
-          bestNat = fit.fitGrade === 'S' || fit.fitGrade === 'A';
-        }
-      }
-      if (bestP) {
-        assignedIds.add(bestP.id);
-        totalEffective += bestEff;
-        if (bestNat) naturalCount++;
-      } else {
-        totalEffective += 55;
-      }
-    }
-
-    const xiAvg = Math.round((totalEffective / Math.max(1, template.length)) * 10) / 10;
+    const optimal = computeOptimalXiForFormation(template, fallbackPool);
+    const xiAvg = optimal.xiAvgEffectiveOvr;
+    const naturalCount = optimal.naturalMatchCount;
 
     const slotCb = template.filter(s => s.position === 'CB').length;
     const slotWing = template.filter(s => ['LW', 'RW', 'LM', 'RM'].includes(s.position)).length;
@@ -1631,7 +1699,7 @@ export function evaluateAllFormationsForSquad(clubPlayers: Player[]): FormationR
     if (slotWing >= 2 && wingDepth >= 3) depthBonus += 0.8;
     if (slotMid >= 4 && midDepth >= 5) depthBonus += 0.7;
 
-    const fitBonus = naturalCount * 0.65 - Math.max(0, 11 - naturalCount) * 0.9;
+    const fitBonus = naturalCount * 0.65 - Math.max(0, 11 - naturalCount) * 0.9 - optimal.severeMismatchCount * 1.5;
     const totalScore = Math.round((xiAvg + fitBonus + depthBonus) * 10) / 10;
 
     let reason = '現在の主力メンバー構成と高適性バランス';
@@ -1657,7 +1725,8 @@ export function evaluateAllFormationsForSquad(clubPlayers: Player[]): FormationR
     };
   });
 
-  scored.sort((a, b) => b.score - a.score || b.naturalMatchCount - a.naturalMatchCount || b.xiAvgEffectiveOvr - a.xiAvgEffectiveOvr);
+  // Sort strictly descending by displayed xiAvgEffectiveOvr so top recommendations always appear in decreasing OVR order
+  scored.sort((a, b) => b.xiAvgEffectiveOvr - a.xiAvgEffectiveOvr || b.naturalMatchCount - a.naturalMatchCount || b.score - a.score);
   for (let i = 0; i < Math.min(3, scored.length); i++) {
     scored[i].isRecommended = true;
   }

@@ -190,11 +190,14 @@ export function checkAndAdvanceBallonDor(
   }
 
   // Strictly once per season: if winner already announced for this year, do not trigger again!
-  if (state.ballonDorYear === year && state.ballonDorWinnerAnnounced) {
+  if (
+    (state.ballonDorYear === year && state.ballonDorWinnerAnnounced) ||
+    state.ballonDorHistory?.some(h => h.year === year)
+  ) {
     return { updatedState: {} };
   }
 
-  // Phase 1: Early/Mid November Nominees Announcement (From Day 3 onwards)
+  // Phase 1: Early/Mid November Nominees Announcement (From Day 3 onwards — news + ranking only; modal opens once at Gala)
   if (day >= 3 && day < 25 && (!state.ballonDorNomineesAnnounced || state.ballonDorYear !== year)) {
     const candidates = generateBallonDorCandidates(state);
     const topCandidate = candidates[0];
@@ -208,22 +211,12 @@ export function checkAndAdvanceBallonDor(
       importance: 'high'
     };
 
-    const ceremonyData = {
-      year,
-      date: currentDate,
-      stage: 'nominees' as const,
-      nominees: candidates,
-      winner: topCandidate,
-      rankings: candidates
-    };
-
     return {
       updatedState: {
         ballonDorYear: year,
         ballonDorNomineesAnnounced: true,
         ballonDorWinnerAnnounced: false,
-        ballonDorRankings: candidates,
-        activeBallonDorCeremony: ceremonyData
+        ballonDorRankings: candidates
       },
       newsItem
     };

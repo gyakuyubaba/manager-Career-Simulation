@@ -1513,47 +1513,33 @@ export const MatchSimulationView: React.FC<Props> = ({
 
       const isNonPkMatchEvent = (e: MatchEvent) =>
         !(e.type === 'penalty' && e.description && e.description.includes('PK戦決着'));
-      const events90 = (fullRes.fixture.events || []).filter(
-        (e: MatchEvent) => e.minute <= 90 && isNonPkMatchEvent(e)
-      );
-      applyEventsToLiveTactics(events90);
-      let hScore = 0;
-      let aScore = 0;
-      events90.forEach((e: MatchEvent) => {
-        if (isRegularGoal(e)) {
-          if (e.clubId === homeClub.id) hScore++;
-          else aScore++;
-        }
-      });
+      const allFullEvents = (fullRes.fixture.events || []).filter(isNonPkMatchEvent);
+      applyEventsToLiveTactics(allFullEvents);
+      let hScore = typeof fullRes.fixture.homeScore === 'number' ? fullRes.fixture.homeScore : 0;
+      let aScore = typeof fullRes.fixture.awayScore === 'number' ? fullRes.fixture.awayScore : 0;
+      if (typeof fullRes.fixture.homeScore !== 'number' || typeof fullRes.fixture.awayScore !== 'number') {
+        hScore = 0;
+        aScore = 0;
+        allFullEvents.forEach((e: MatchEvent) => {
+          if (isRegularGoal(e)) {
+            if (e.clubId === homeClub.id) hScore++;
+            else aScore++;
+          }
+        });
+      }
+
+      const maxEvMinute = allFullEvents.reduce((acc: number, e: MatchEvent) => Math.max(acc, e.minute || 0), 90);
+      const finalMin = fullRes.fixture.extraTimePlayed || maxEvMinute > 90 ? 120 : 90;
 
       scoreRef.current = [hScore, aScore];
-      revealedEventsRef.current = events90;
+      revealedEventsRef.current = allFullEvents;
       setCurrentScore([hScore, aScore]);
-      setRevealedEvents(events90);
-      minuteRef.current = 90;
-      setMinute(90);
+      setRevealedEvents(allFullEvents);
+      minuteRef.current = finalMin;
+      setMinute(finalMin);
       setIsPlaying(false);
 
-      const { requiresDecider, isTwoLeggedSecondLeg } = isMatchRequiringDecider(fixture);
-      let isTiedAt90 = false;
-      if (requiresDecider) {
-        if (isTwoLeggedSecondLeg && fixture.leg1Score) {
-          const aggHome = (fixture.leg1Score.awayScore ?? fixture.leg1Score.away ?? 0) + hScore;
-          const aggAway = (fixture.leg1Score.homeScore ?? fixture.leg1Score.home ?? 0) + aScore;
-          isTiedAt90 = aggHome === aggAway;
-        } else {
-          isTiedAt90 = hScore === aScore;
-        }
-      }
-
-      if (isTiedAt90) {
-        setMatchPhase('fulltime_pause');
-        matchPhaseRef.current = 'fulltime_pause';
-        setShowFulltimeModal(true);
-        persistLiveSnapshotRef.current({ matchPhase: 'fulltime_pause', minute: 90 }, true);
-      } else {
-        handleCompleteMatch([hScore, aScore], events90);
-      }
+      handleCompleteMatch([hScore, aScore], allFullEvents, fullRes.fixture.penaltyShootout);
     } catch (err) {
       console.error('handleInstantResultMatch failed:', err);
       setMatchRuntimeError(tx('試合結果処理中にエラーが発生しました。', 'Failed to compute instant match result.'));
@@ -2199,9 +2185,22 @@ export const MatchSimulationView: React.FC<Props> = ({
   const homeBenchList = (homeTactics.lineup.bench || []).map(id => displayPlayers[id]).filter(Boolean);
   const awayBenchList = (awayTactics.lineup.bench || []).map(id => displayPlayers[id]).filter(Boolean);
 
-  // Live Match Ratings (0.0 - 10.0) updated dynamically during live play
+  // Live Match Ratings (0.0 - 10.0) updated dynamically during live play, locked to canonical finalized stats at FT
   const liveMatchRatings = useMemo(() => {
     if (matchPhase === 'pre' || !homeClub || !awayClub) return {};
+    if (matchPhase === 'finished') {
+      const postFixture = completedFinalFixtureRef.current || simulatedResult?.fixture || fixture;
+      const finalStats = postFixture?.stats?.playerMatchStats as Record<string, PlayerMatchStatSummary> | undefined;
+      if (finalStats && Object.keys(finalStats).length > 0) {
+        const canonicalRatings: Record<string, number> = {};
+        for (const [pid, stat] of Object.entries(finalStats)) {
+          if (stat && typeof stat.rating === 'number') {
+            canonicalRatings[pid] = Math.round(stat.rating * 10) / 10;
+          }
+        }
+        return canonicalRatings;
+      }
+    }
     const homeActive = new Set(homeTactics.lineup.starters.map(s => s.playerId).filter(Boolean));
     const awayActive = new Set(awayTactics.lineup.starters.map(s => s.playerId).filter(Boolean));
     const activePlayerIds = new Set<string>([...homeActive, ...awayActive]);
@@ -2259,7 +2258,7 @@ export const MatchSimulationView: React.FC<Props> = ({
       starterIds,
       players: ratingPlayersMap
     });
-  }, [matchPhase, minute, currentScore, revealedEvents, homeClub, awayClub, homeTactics, awayTactics, simPlayers]);
+  }, [matchPhase, minute, currentScore, revealedEvents, homeClub, awayClub, homeTactics, awayTactics, simPlayers, simulatedResult, fixture]);
 
   if (!homeClub || !awayClub) {
     return (

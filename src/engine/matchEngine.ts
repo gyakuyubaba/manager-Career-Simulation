@@ -292,7 +292,14 @@ export function calculateEffectivePlayerPower(player: Player): number {
     return 0;
   }
   const condMult = CONDITION_MULTIPLIER[player.condition] || 1.0;
-  const fatiguePenalty = Math.max(0.72, 1 - (player.fatigue / 250));
+  const availStamina = Math.max(0, Math.min(100, 100 - (player.fatigue || 0)));
+  // Bug 11: Stamina >= 85 plays at full sharpness; < 85 applies mild penalty; < 70 steeper penalty
+  const fatiguePenalty =
+    availStamina >= 85
+      ? 1.0
+      : availStamina >= 70
+        ? 1.0 - (85 - availStamina) * 0.004
+        : Math.max(0.72, 0.94 - (70 - availStamina) * 0.0065);
   return player.ovr * condMult * fatiguePenalty;
 }
 
@@ -309,19 +316,21 @@ export function calculatePlayerInjuryRisk(
   // If already injured or suspended, skip
   if (player.injuryStatus === 'INJURED' || player.injury?.isInjured) return 0;
 
-  // Rebalanced Base Risk per match phase check (Requirement 2: 怪我の発生頻度を大幅に下げる)
-  // Fatigue-scaled staged probability
-  let baseRisk = 0.00006;
-  if (player.fatigue <= 35) {
-    baseRisk = 0.00006; // 通常状態: 低確率
-  } else if (player.fatigue <= 55) {
-    baseRisk = 0.00015; // 疲労中: 少し上昇
-  } else if (player.fatigue <= 75) {
-    baseRisk = 0.00040; // 高疲労: 明確に上昇
-  } else if (player.fatigue <= 88) {
-    baseRisk = 0.00085; // かなり高疲労
+  // Rebalanced Base Risk per match phase check (Bug 11: stamina < 70 => fatigue > 30 elevates injury risk)
+  const fatigue = Math.max(0, Math.min(100, player.fatigue || 0));
+  let baseRisk = 0.00004;
+  if (fatigue <= 15) {
+    baseRisk = 0.00004; // スタミナ85+: 万全
+  } else if (fatigue <= 30) {
+    baseRisk = 0.00007; // スタミナ70-84: 通常
+  } else if (fatigue <= 45) {
+    baseRisk = 0.00022; // スタミナ55-69 (<70): 怪我リスク上昇
+  } else if (fatigue <= 60) {
+    baseRisk = 0.00048; // スタミナ40-54: 高疲労リスク
+  } else if (fatigue <= 80) {
+    baseRisk = 0.00095; // スタミナ20-39: かなり高疲労
   } else {
-    baseRisk = 0.00160; // 極端な高疲労: 上昇
+    baseRisk = 0.00170; // 極端な高疲労
   }
 
   let multiplier = 1.0;
@@ -523,6 +532,8 @@ export function processPlayerPerformanceGrowth(
     saves?: number;
     tackles?: number;
     passesCompleted?: number;
+    isRotatedPlayer?: boolean;
+    isCupMatch?: boolean;
   }
 ): Player {
   const currentExact = player.exactOvr ?? player.ovr;
@@ -575,6 +586,11 @@ export function processPlayerPerformanceGrowth(
 
   if (performance.isMotm) {
     delta += 0.007;
+  }
+
+  // Bug 11: Turnover / cup rotation sharpness bonus when non-regular or cup sub performs solidly
+  if ((performance.isRotatedPlayer || performance.isCupMatch) && (performance.minutes ?? 0) >= 30 && performance.rating >= 6.8) {
+    delta += 0.008;
   }
 
   // 3. Multi-match streak & slump evaluation
@@ -1746,6 +1762,8 @@ export function finalizeMatchResultAndPlayerStats(params: {
     updated = profRes.player;
 
     const effectiveRating = ps.rating ?? 6.5;
+    const isCupMatch = compCat === 'domestic_cup' || compCat === 'ucl' || compCat === 'uel' || compCat === 'uecl';
+    const isRotatedPlayer = (existing.squadStatus && existing.squadStatus !== 'STARTING') || (existing.fatigue || 0) <= 15;
     const growthResult = (!isPreseason && !isNationalMatch)
       ? processPlayerPerformanceGrowth(updated, {
           rating: effectiveRating,
@@ -1756,6 +1774,8 @@ export function finalizeMatchResultAndPlayerStats(params: {
           isMotm,
           saves: ps.saves,
           passesCompleted: ps.passesCompleted,
+          isRotatedPlayer,
+          isCupMatch,
         })
       : updated;
     let progressed: Player = {
@@ -1772,6 +1792,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
       matchRatingsHistory: growthResult.matchRatingsHistory,
     };
 
+    const skillClub = ps.clubId === homeClub.id ? homeClub : ps.clubId === awayClub.id ? awayClub : undefined;
     const skillProg = processMatchSkillProgression(
       progressed,
       {
@@ -1784,6 +1805,7 @@ export function finalizeMatchResultAndPlayerStats(params: {
         minutes: ps.minutesPlayed,
       },
       fixture.date,
+      skillClub,
     );
     progressed = syncPlayerGkAttributes(skillProg.player);
     progressed = recalculateDynamicMarketValue(
@@ -3444,25 +3466,25 @@ export function calculateMatchFatigueDelta(
   const effectivePos = (context?.matchPosition || player.position || 'CM') as Position;
   let positionWorkrate = 1.0;
   if (['LWB', 'RWB'].includes(effectivePos)) {
-    positionWorkrate = 1.32;
+    positionWorkrate = 1.15;
   } else if (['LM', 'RM'].includes(effectivePos)) {
-    positionWorkrate = 1.20;
-  } else if (['LB', 'RB'].includes(effectivePos)) {
-    positionWorkrate = 1.18;
-  } else if (effectivePos === 'CM') {
-    positionWorkrate = 1.16;
-  } else if (effectivePos === 'CDM') {
     positionWorkrate = 1.10;
+  } else if (['LB', 'RB'].includes(effectivePos)) {
+    positionWorkrate = 1.09;
+  } else if (effectivePos === 'CM') {
+    positionWorkrate = 1.08;
+  } else if (effectivePos === 'CDM') {
+    positionWorkrate = 1.04;
   } else if (['LW', 'RW'].includes(effectivePos)) {
-    positionWorkrate = 1.14;
+    positionWorkrate = 1.07;
   } else if (effectivePos === 'CAM') {
-    positionWorkrate = 1.06;
-  } else if (['ST', 'CF'].includes(effectivePos)) {
     positionWorkrate = 1.02;
+  } else if (['ST', 'CF'].includes(effectivePos)) {
+    positionWorkrate = 1.00;
   } else if (effectivePos === 'CB') {
-    positionWorkrate = 0.84;
+    positionWorkrate = 0.94;
   } else if (effectivePos === 'GK') {
-    positionWorkrate = 0.24;
+    positionWorkrate = 0.22;
   }
 
   const instructionsObj = typeof pressOrTactics === 'object' && pressOrTactics !== null ? pressOrTactics : undefined;
@@ -3478,61 +3500,61 @@ export function calculateMatchFatigueDelta(
 
   let pressMultiplier = 1.0;
   if (pressIntensity === '非常に激しい' || pressIntensity === '相手CB・GK限定猛プレス') {
-    pressMultiplier = 1.24;
+    pressMultiplier = 1.18;
   } else if (pressIntensity === 'セカンドボール回収特化') {
-    pressMultiplier = 1.10;
+    pressMultiplier = 1.08;
   } else if (pressIntensity === '自陣引き気味') {
-    pressMultiplier = 0.80;
+    pressMultiplier = 0.84;
   }
 
   let styleMult = 1.0;
   if (defensiveStyle === 'ゲーゲンプレス' || defensiveStyle === 'オールコート・マンツーマン') {
-    styleMult *= 1.15;
+    styleMult *= 1.12;
   } else if (defensiveStyle === 'ハイプレス' || defensiveStyle === 'サイド誘導トラップ') {
-    styleMult *= 1.08;
+    styleMult *= 1.06;
   } else if (defensiveStyle === 'ローブロック・堅守' || defensiveStyle === 'カテナチオ・中央完全封鎖') {
-    styleMult *= 0.86;
+    styleMult *= 0.88;
   }
 
   if (defensiveLine === '超ハイライン・オフサイドトラップ特化' || defensiveLine === 'ハイライン') {
-    styleMult *= 1.07;
+    styleMult *= 1.05;
   } else if (defensiveLine === 'ディープライン') {
-    styleMult *= 0.92;
+    styleMult *= 0.94;
   }
 
   if (tempo === '電光石火・超ハイテンポ' || tempo === '高速テンポ') {
-    styleMult *= 1.08;
+    styleMult *= 1.06;
   } else if (tempo === 'じっくりビルドアップ') {
-    styleMult *= 0.92;
+    styleMult *= 0.94;
   }
 
   if (attackingStyle === 'ダイレクト・カウンター' || attackingStyle === 'サイド攻撃・クロス') {
-    styleMult *= 1.05;
+    styleMult *= 1.04;
   } else if (attackingStyle === 'ポゼッション・パス' || attackingStyle === 'ティキタカ・超近距離パス回し') {
-    styleMult *= 0.96;
+    styleMult *= 0.97;
   }
 
   if (counterUrgency === 'ボール奪取時即カウンター' || counterUrgency === 'サイド高速展開カウンター') {
-    styleMult *= 1.04;
+    styleMult *= 1.03;
   } else if (counterUrgency === 'ファウルストップ警戒・ボールキープ') {
-    styleMult *= 0.95;
+    styleMult *= 0.96;
   }
 
   let sprintWorkloadMult = 1.0;
   const styleStr = player.playstyle || '';
   if (['ボックストゥボックス', 'スピードスター', '俊足ドリブラー', '攻撃的SB', 'ハードタックラー', 'ラインブレイカー'].includes(styleStr)) {
-    sprintWorkloadMult += 0.06;
+    sprintWorkloadMult += 0.05;
   } else if (['アンカー', 'ターゲットマン', '守備的SB', '守備的GK', 'ビルドアップ型GK'].includes(styleStr)) {
-    sprintWorkloadMult -= 0.04;
+    sprintWorkloadMult -= 0.03;
   }
   const paceVal = player.pace || 75;
   if (effectivePos !== 'GK') {
-    sprintWorkloadMult += (paceVal - 75) * 0.002;
+    sprintWorkloadMult += (paceVal - 75) * 0.0015;
   }
 
   // Individual micro-variance seeded cleanly on player.id so identical teammates still diverge realistically
   const idHash = (player.id || 'p').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  const microVariance = 0.95 + (idHash % 11) * 0.01; // 0.95 .. 1.05
+  const microVariance = 0.96 + (idHash % 9) * 0.01; // 0.96 .. 1.04
 
   const congestionMult = 1 + Math.min(0.12, (context?.congestionMatches || 0) * 0.06);
   const timeFactor = Math.min(1.35, Math.max(0, minutesPlayed) / 90);
@@ -3545,8 +3567,9 @@ export function calculateMatchFatigueDelta(
     isSubbedIn
   });
 
+  // Bug 11: Calibrated base drain ~27.5 so 90 mins drops outfield starters by -25..-30 stamina (100 -> 70..75)
   const rawDelta =
-    (21 *
+    (27.5 *
       staminaFactor *
       ageFactor *
       positionWorkrate *

@@ -12,10 +12,12 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
   const { tx, tr, language } = useI18n();
   const initialOvr = player.initialOvr ?? player.ovr;
   const currentExact = player.exactOvr ?? player.ovr;
+  const seasonStartExact = player.seasonStartExactOvr ?? player.seasonStartOvr ?? currentExact;
   const currentOvr = player.ovr;
   const potential = player.potential ?? Math.max(player.ovr + 3, 80);
 
   const deltaExact = Math.round((currentExact - initialOvr) * 10) / 10;
+  const seasonDeltaExact = Math.round((currentExact - seasonStartExact) * 10) / 10;
   const isGrowing = deltaExact > 0;
   const isDeclining = deltaExact < 0;
 
@@ -118,27 +120,40 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
           <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
             {tx('総合値（OVR）推移', 'OVR Progression', 'Evolución de OVR')}
           </span>
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-baseline gap-2 flex-wrap">
             <span className="text-sm font-mono text-slate-400 line-through">
               {initialOvr}
             </span>
             <span className="text-2xl font-mono font-black text-white">
               {currentExact.toFixed(1)}
             </span>
-            <span 
-              className={`text-xs font-mono font-bold px-1.5 py-0.5 rounded ${
-                isGrowing 
-                  ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' 
-                  : isDeclining 
-                    ? 'bg-rose-950 text-rose-400 border border-rose-800'
-                    : 'bg-slate-800 text-slate-400'
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`text-[11px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                seasonDeltaExact > 0
+                  ? 'bg-emerald-950 text-emerald-300 border-emerald-700/70'
+                  : seasonDeltaExact < 0
+                    ? 'bg-rose-950 text-rose-300 border-rose-700/70'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
               }`}
             >
-              {deltaExact > 0 ? `+${deltaExact.toFixed(1)}` : `${deltaExact.toFixed(1)}`}
+              {tx('今季', 'Season', 'Temp.')} {seasonDeltaExact > 0 ? `+${seasonDeltaExact.toFixed(1)}` : seasonDeltaExact.toFixed(1)}
+            </span>
+            <span
+              className={`text-[11px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                isGrowing
+                  ? 'bg-cyan-950 text-cyan-300 border-cyan-700/70'
+                  : isDeclining
+                    ? 'bg-rose-950 text-rose-300 border-rose-700/70'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+              }`}
+            >
+              {tx('累計', 'Total', 'Total')} {deltaExact > 0 ? `+${deltaExact.toFixed(1)}` : deltaExact.toFixed(1)}
             </span>
           </div>
           <p className="text-[10px] text-slate-400">
-            {tx(`開幕時 OVR ${initialOvr} からの累計変動`, `Cumulative change since OVR ${initialOvr}`, `Cambio acumulado desde OVR ${initialOvr}`)}
+            {tx(`今季開始 OVR ${seasonStartExact.toFixed(1)} / 初期 OVR ${initialOvr}`, `Season start ${seasonStartExact.toFixed(1)} / Initial OVR ${initialOvr}`, `Inicio temp. ${seasonStartExact.toFixed(1)} / OVR inicial ${initialOvr}`)}
           </p>
         </div>
 

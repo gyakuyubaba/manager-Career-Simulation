@@ -1424,6 +1424,9 @@ export function calculatePlayerInterestInUserClub(
     reasons.push('クラブ規模への慎重姿勢');
   }
 
+  const TOP5_LEAGUES = new Set(['premier-league', 'laliga', 'bundesliga', 'serie-a', 'ligue-1']);
+  const isJLeagueUser = ['j1-league', 'j2-league', 'j3-league'].includes(userClub.league);
+
   // League prestige contrast
   const targetLeaguePrestige = getLeaguePrestigeScore(userClub.league);
   const currentClub = context?.clubs?.[player.clubId];
@@ -1437,22 +1440,45 @@ export function calculatePlayerInterestInUserClub(
     'j2-league',
     'j3-league'
   ].includes(userClub.league);
+  const prestigeDiff = targetLeaguePrestige - currentLeaguePrestige;
+  const fromTop5 = currentClub ? TOP5_LEAGUES.has(currentClub.league) : false;
+  const toTop5 = TOP5_LEAGUES.has(userClub.league);
+
   if (player.clubId === 'free_agent' || !player.clubId) {
-    if (isSecondDiv && player.ovr >= 82 && player.age < 34) {
-      score -= 10;
-      reasons.push('1部トップリーグでのプレーを優先');
+    if ((isSecondDiv || isJLeagueUser) && player.ovr >= 82 && player.age < 35) {
+      score -= 18;
+      reasons.push('欧州トップリーグでのプレーを優先');
+    } else if (!toTop5 && player.ovr >= 82 && player.age < 34) {
+      score -= 12;
+      reasons.push('1部トップリーグでの挑戦を優先');
     } else {
       score += 14;
       reasons.push('フリーエージェントのため新天地を歓迎');
     }
   } else {
-    const prestigeDiff = targetLeaguePrestige - currentLeaguePrestige;
     if (prestigeDiff >= 10) {
       score += 12;
       reasons.push('より競争レベルの高いリーグへのステップアップ');
-    } else if (prestigeDiff <= -12 && player.ovr >= 78) {
-      score -= 16;
+    } else if (prestigeDiff <= -15 && player.ovr >= 78) {
+      score -= 26;
+      reasons.push('現在の所属リーグ水準との大きな格差');
+    } else if (prestigeDiff <= -10 && player.ovr >= 78) {
+      score -= 18;
       reasons.push('現在の所属リーグ水準との格差');
+    } else if (prestigeDiff <= -8 && player.ovr >= 82) {
+      score -= 16;
+      reasons.push('欧州主要リーグ間の格差');
+    }
+
+    if (fromTop5 && !toTop5 && player.ovr >= 78 && player.age < 35) {
+      score -= isJLeagueUser || isSecondDiv ? 20 : 12;
+      if (!reasons.some(r => r.includes('リーグ'))) {
+        reasons.push('欧州5大リーグでのキャリア維持を優先');
+      }
+    }
+    if (currentClub && (currentClub.reputation || 50) - userRep >= 12 && player.ovr >= 78) {
+      score -= Math.min(18, Math.round(((currentClub.reputation || 50) - userRep) * 0.75));
+      reasons.push('所属クラブとの格差が大きい');
     }
   }
 
@@ -1465,7 +1491,7 @@ export function calculatePlayerInterestInUserClub(
     score += 5;
     reasons.push('UEL出場による国際舞台');
   } else if (player.ovr >= 85 && !euroComp) {
-    score -= 8;
+    score -= 10;
     reasons.push('欧州CL舞台へのこだわり');
   }
 
@@ -1475,60 +1501,75 @@ export function calculatePlayerInterestInUserClub(
     const sorted = [...leagueTable].sort((a, b) => (b.points - a.points) || (b.goalDiff - a.goalDiff));
     const rank = sorted.findIndex(r => r.clubId === userClub.id) + 1;
     if (rank >= 1 && rank <= 4 && sorted[0].played >= 3) {
-      score += 6;
+      score += 5;
       reasons.push(`好調なリーグ順位（現在${rank}位）`);
     } else if (rank >= sorted.length - 3 && sorted[0].played >= 5) {
-      score -= 8;
+      score -= 10;
       reasons.push(`降格圏付近の順位リスク（現在${rank}位）`);
     }
   }
 
   // Positional competition & playing time expectation
   if (context?.offeredRole === '絶対的主力') {
-    score += 7;
+    score += 6;
     reasons.push('絶対的主力としての起用約束');
   } else if (context?.offeredRole === '控え・バックアップ' && player.ovr >= 76) {
-    score -= 14;
+    score -= 16;
     reasons.push('出場機会減少への懸念');
+  } else if (!context?.offeredRole && player.squadRole === '絶対的主力' && fromTop5 && !toTop5 && player.ovr >= 80) {
+    score -= 6;
+    reasons.push('現所属での主力ポジションに満足');
   }
 
-  // Offered wage comparison
+  // Offered wage comparison & club wage ceiling realism
   if (context?.offeredWage && player.wage > 0) {
     const wageRatio = context.offeredWage / player.wage;
-    if (wageRatio >= 1.25) {
-      score += 8;
+    if (wageRatio >= 1.35) {
+      score += 9;
+      reasons.push('現行を大きく上回る好待遇オファー');
+    } else if (wageRatio >= 1.15) {
+      score += 5;
       reasons.push('現行を上回る好待遇オファー');
-    } else if (wageRatio < 0.95) {
-      score -= 10;
+    } else if (wageRatio < 0.70) {
+      score -= 22;
+      reasons.push('現行給与を大きく下回る提示');
+    } else if (wageRatio < 0.90) {
+      score -= 14;
       reasons.push('現行給与を下回る提示');
+    }
+  } else if (player.wage > 0) {
+    const affordableWageCap = Math.max((userClub.wageBudget || 200000) * 0.14, userRep * 550);
+    if (player.wage > affordableWageCap * 1.15) {
+      score -= 12;
+      reasons.push('希望年俸水準との大きなギャップ');
     }
   }
 
   // Personality & club loyalty
   if (player.personality === '野心的') {
-    if (userClub.tier === 'Elite' || userClub.tier === 'Upper') score += 12;
+    if (userClub.tier === 'Elite' || userClub.tier === 'Upper') score += 10;
     else score -= 12;
   } else if (player.personality === 'タイトル至上主義') {
-    if (userRep >= 80 || euroComp === 'ucl') score += 12;
+    if (userRep >= 80 || euroComp === 'ucl') score += 10;
     else score -= 11;
   } else if (player.personality === 'クラブ愛') {
     score -= 18;
     reasons.push('現所属クラブへの強い愛着');
   } else if (player.personality === '出場機会重視') {
     if (player.squadRole === '控え・バックアップ' || player.squadRole === 'ローテーション') {
-      score += 12;
+      score += 10;
       reasons.push('出場機会増加への強い意欲');
     }
   } else if (player.personality === '給与重視') {
-    if (userClub.wageBudget > 1000000) score += 10;
+    if (userClub.wageBudget > 1000000) score += 8;
   }
 
   // Age & OVR vs Club Gap
   if (player.ovr - userRep >= 18 && player.age < 35) {
-    score -= 20;
+    score -= 22;
     reasons.push('選手の格と現在クラブ評価の大きなギャップ');
-  } else if (player.ovr - userRep >= 14 && userClub.tier !== 'Elite') {
-    score -= 14;
+  } else if (player.ovr - userRep >= 12 && userClub.tier !== 'Elite') {
+    score -= 16;
     reasons.push('選手の格と現在クラブ評価のギャップ');
   }
 
@@ -1539,10 +1580,10 @@ export function calculatePlayerInterestInUserClub(
   }
 
   // Manager reputation
-  score += Math.round(((manager?.reputation || 50) - 50) * 0.18);
+  score += Math.round(((manager?.reputation || 50) - 50) * 0.16);
 
   if (isDeclaredInterest || player.userDeclaredInterest) {
-    score += 12;
+    score += 10;
     reasons.push('監督からの熱烈な獲得関心表明');
   }
 
@@ -1555,9 +1596,15 @@ export function calculatePlayerInterestInUserClub(
   }
   score += (Math.abs(seedHash) % 7) - 3; // -3 to +3
 
-  if (isSecondDiv && player.ovr >= 85 && player.age < 35) {
-    score = Math.min(score, 22);
+  // Hard realistic ceilings against unrealistic cross-tier / Top-5 -> J-League / lower division signings
+  if ((isJLeagueUser || isSecondDiv) && player.ovr >= 82 && (fromTop5 || player.age < 35)) {
+    score = Math.min(score, player.ovr >= 85 ? 22 : 28);
+  } else if (!toTop5 && player.ovr >= 82 && player.age < 35) {
+    score = Math.min(score, 34);
+  } else if ((isJLeagueUser || isSecondDiv) && fromTop5 && player.ovr >= 78 && player.age < 34) {
+    score = Math.min(score, 38);
   }
+
   score = Math.max(5, Math.min(98, score));
 
   let level: PlayerInterestTier = '普通';
@@ -2300,3 +2347,215 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
 
   return updatedState;
 }
+
+export function calculateContractTerminationFee(player: Player): number {
+  if (!player || player.isLoaned) return 0;
+  const remainingYears = Math.max(0.5, player.contractYears || 1);
+  const weeklyWage = Math.max(1000, player.wage || 2000);
+  const rawSeverance = remainingYears * weeklyWage * 52 * 0.35;
+  return Math.max(10000, Math.round(rawSeverance / 1000) * 1000);
+}
+
+export function terminatePlayerContract(
+  state: GameWorldState,
+  playerId: string,
+  options?: { isAi?: boolean; clubId?: string }
+): {
+  success: boolean;
+  updatedState: GameWorldState;
+  message: string;
+  severanceFee: number;
+} {
+  const player = state.players[playerId];
+  if (!player) {
+    return { success: false, updatedState: state, message: '対象の選手が見つかりません。', severanceFee: 0 };
+  }
+  const clubId = options?.clubId || player.clubId;
+  const club = clubId ? state.clubs[clubId] : undefined;
+  if (!club || club.id === 'free_agent' || player.clubId !== club.id) {
+    return { success: false, updatedState: state, message: '自クラブ所属選手のみ契約解除できます。', severanceFee: 0 };
+  }
+  if (player.isRetired) {
+    return { success: false, updatedState: state, message: '既に引退している選手です。', severanceFee: 0 };
+  }
+  if (player.isLoaned) {
+    return {
+      success: false,
+      updatedState: state,
+      message: '期限付き移籍加入中の選手は契約解除できません（レンタル元との契約となります）。',
+      severanceFee: 0
+    };
+  }
+
+  const squadIds = club.playerIds || [];
+  if (squadIds.length <= 18) {
+    return {
+      success: false,
+      updatedState: state,
+      message: 'トップチーム登録人数が最低基準（18名）に達しているため契約解除できません。',
+      severanceFee: 0
+    };
+  }
+  if (player.position === 'GK') {
+    const gkCount = squadIds.filter(id => state.players[id]?.position === 'GK').length;
+    if (gkCount <= 2) {
+      return {
+        success: false,
+        updatedState: state,
+        message: 'GK登録人数が最低基準（2名）に達しているため契約解除できません。',
+        severanceFee: 0
+      };
+    }
+  }
+
+  const seasonKey = state.season || '2026/27';
+  const seasonalMap = { ...(state.seasonalTerminations || {}) };
+  const isUserClub = club.id === state.userClubId && !options?.isAi;
+  const usedCount = seasonalMap[seasonKey] || 0;
+  if (isUserClub && usedCount >= 3) {
+    return {
+      success: false,
+      updatedState: state,
+      message: '今シーズンの双方合意による契約解除上限（3名）に達しています。',
+      severanceFee: 0
+    };
+  }
+
+  const severanceFee = calculateContractTerminationFee(player);
+  if ((club.transferBudget || 0) < severanceFee) {
+    return {
+      success: false,
+      updatedState: state,
+      message: `契約解除の違約金（€${(severanceFee / 1000).toFixed(0)}k）を支払う予算が不足しています。`,
+      severanceFee
+    };
+  }
+
+  const nextClubIds = squadIds.filter(id => id !== playerId);
+  const nextWageSpend = Math.max(0, (club.currentWageSpend || 0) - (player.wage || 0));
+  const nextTransferBudget = Math.max(0, (club.transferBudget || 0) - severanceFee);
+
+  const scrubTactics = (tactics: Club['tactics'] | undefined): Club['tactics'] | undefined => {
+    if (!tactics?.lineup) return tactics;
+    const nextBench = (tactics.lineup.bench || []).filter(id => id !== playerId);
+    const nextReserves = (tactics.lineup.reserves || []).filter(id => id !== playerId);
+    const starterIdx = (tactics.lineup.starters || []).findIndex(s => s.playerId === playerId);
+    let nextStarters = [...(tactics.lineup.starters || [])];
+    let finalBench = [...nextBench];
+    let finalReserves = [...nextReserves];
+    if (starterIdx !== -1) {
+      const slotPos = nextStarters[starterIdx].position;
+      const usedSet = new Set(nextStarters.map(s => s.playerId).filter(id => id !== playerId));
+      const candidatePool = [...finalBench, ...finalReserves, ...nextClubIds].filter(
+        id => id !== playerId && !usedSet.has(id) && state.players[id] && !state.players[id].injury?.isInjured
+      );
+      const exactMatch = candidatePool.find(id => state.players[id]?.position === slotPos);
+      const nonGkMatch = slotPos === 'GK' ? exactMatch : candidatePool.find(id => state.players[id]?.position !== 'GK');
+      const replacementId = exactMatch || nonGkMatch || candidatePool[0] || '';
+      nextStarters[starterIdx] = { ...nextStarters[starterIdx], playerId: replacementId };
+      if (replacementId) {
+        finalBench = finalBench.filter(id => id !== replacementId);
+        finalReserves = finalReserves.filter(id => id !== replacementId);
+      }
+    }
+    const nextCustomPositions = tactics.customPositions ? { ...tactics.customPositions } : undefined;
+    if (nextCustomPositions && nextCustomPositions[playerId]) {
+      delete nextCustomPositions[playerId];
+    }
+    return {
+      ...tactics,
+      customPositions: nextCustomPositions,
+      lineup: {
+        starters: nextStarters,
+        bench: finalBench,
+        reserves: finalReserves
+      }
+    };
+  };
+
+  const nextClubTactics = scrubTactics(club.tactics);
+  const updatedClub: Club = {
+    ...club,
+    playerIds: nextClubIds,
+    currentWageSpend: nextWageSpend,
+    transferBudget: nextTransferBudget,
+    ...(nextClubTactics ? { tactics: nextClubTactics } : {})
+  };
+
+  const releaseRecordId = `tr_release_${Date.now()}_${player.id}`;
+  const updatedPlayer: Player = {
+    ...player,
+    clubId: 'free_agent',
+    currentClubId: 'free_agent',
+    contractYears: 0,
+    contractYearsRemaining: 0,
+    squadStatus: 'OUT_OF_SQUAD',
+    isTransferListed: false,
+    transferListed: false,
+    isLoanListed: false,
+    transferHistory: [
+      {
+        id: releaseRecordId,
+        date: state.currentDate,
+        season: seasonKey,
+        fromClubId: club.id,
+        fromClubName: club.name,
+        toClubId: 'free_agent',
+        toClubName: 'フリーエージェント',
+        fee: 0,
+        type: 'free'
+      },
+      ...(Array.isArray(player.transferHistory) ? player.transferHistory : [])
+    ]
+  };
+
+  const updatedState: GameWorldState = {
+    ...state,
+    clubs: {
+      ...state.clubs,
+      [club.id]: updatedClub
+    },
+    players: {
+      ...state.players,
+      [playerId]: updatedPlayer
+    },
+    tactics: club.id === state.userClubId ? (scrubTactics(state.tactics) || state.tactics) : state.tactics,
+    seasonalTerminations: isUserClub
+      ? { ...seasonalMap, [seasonKey]: usedCount + 1 }
+      : seasonalMap,
+    transferHistory: [
+      {
+        id: releaseRecordId,
+        date: state.currentDate,
+        playerId: player.id,
+        playerName: player.name,
+        sellerClubId: club.id,
+        buyerClubId: 'free_agent',
+        fee: 0,
+        type: 'free' as const
+      },
+      ...(state.transferHistory || [])
+    ].slice(0, 200),
+    news: [
+      {
+        id: `news_release_${Date.now()}_${player.id}`,
+        date: state.currentDate,
+        headline: `【契約解除】${club.name}、${player.name}との双方合意による退団を発表`,
+        body: `${club.name}は${player.name}と双方合意の上で契約を解除したことを発表しました（違約金・精算額 €${(severanceFee / 1000).toFixed(0)}k）。${player.name}はフリーエージェントとなります。`,
+        category: 'transfer' as const,
+        relatedClubId: club.id,
+        relatedPlayerId: player.id,
+        importance: (isUserClub ? 'high' : 'low') as 'high' | 'low'
+      },
+      ...(state.news || [])
+    ].slice(0, 120)
+  };
+
+  return {
+    success: true,
+    updatedState,
+    message: `${player.name}と双方合意により契約を解除しました（違約金 €${(severanceFee / 1000).toFixed(0)}k / 週給枠 €${((player.wage || 0) / 1000).toFixed(1)}k 解放）。`,
+    severanceFee
+  };
+}
+

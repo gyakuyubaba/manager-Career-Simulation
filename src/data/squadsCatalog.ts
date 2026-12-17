@@ -56,7 +56,7 @@ export const CURATED_REAL_SQUADS: Record<string, Player[]> = {
     makeRealPlayer('liv_robertson', 'Andy Robertson', 'liverpool', 'LB', 31, 'スコットランド', 84, 84, 30000000, 160000, 26, '左', '攻撃的SB'),
     makeRealPlayer('liv_gravenberch', 'Ryan Gravenberch', 'liverpool', 'CDM', 23, 'オランダ', 84, 89, 65000000, 130000, 38, '右', 'ボックストゥボックス', ['CM']),
     makeRealPlayer('liv_macallister', 'Alexis Mac Allister', 'liverpool', 'CM', 26, 'アルゼンチン', 87, 89, 80000000, 180000, 10, '右', 'チャンスメイカー', ['CDM']),
-    makeRealPlayer('liv_szoboszlai', 'Dominik Szoboszlai', 'liverpool', 'CAM', 24, 'ハンガリー', 84, 88, 70000000, 150000, 8, '右', 'ボックストゥボックス', ['RW']),
+    makeRealPlayer('liv_szoboszlai', 'Dominik Szoboszlai', 'liverpool', 'CAM', 24, 'ハンガリー', 84, 88, 70000000, 150000, 8, '右', 'ボックストゥボックス', ['CDM', 'RB', 'CM', 'RW']),
     makeRealPlayer('liv_salah', 'Mohamed Salah', 'liverpool', 'RW', 33, 'エジプト', 89, 89, 55000000, 350000, 11, '左', 'ゴールゲッター'),
     makeRealPlayer('liv_diaz', 'Luis Díaz', 'liverpool', 'LW', 28, 'コロンビア', 85, 86, 75000000, 170000, 7, '右', '俊足ドリブラー'),
     makeRealPlayer('liv_nunez', 'Darwin Núñez', 'liverpool', 'ST', 26, 'ウルグアイ', 83, 86, 65000000, 160000, 9, '右', 'スピードスター'),

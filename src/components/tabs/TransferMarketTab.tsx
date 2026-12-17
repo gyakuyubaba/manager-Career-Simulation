@@ -13,6 +13,7 @@ import {
   withdrawNegotiation
 } from '../../engine/transferEngine';
 import { upsertTransferRumorAndPost } from '../../engine/socialRumorEngine';
+import { getSkillDefinition } from '../../engine/skillEngine';
 import { 
   Search, 
   CheckCircle, 
@@ -226,7 +227,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
   // Comprehensive 20-Criteria Filter & Sort
   const allTargetPlayers = useMemo(() => {
     const filtered = Object.values(state.players).filter(p => {
-      // 1. Exclude own club, NT virtual teams & legacy ephemeral IDs
+      // 1. Exclude own club, retired players, NT virtual teams & legacy ephemeral IDs
+      if (p.isRetired) return false;
       if (p.clubId === state.userClubId) return false;
       if (p.id.startsWith('euro_synth_') || p.id.startsWith('nt_sim_')) return false;
       if (p.clubId && p.clubId.startsWith('nt_')) return false;
@@ -1817,13 +1819,18 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           )}
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 flex-wrap">
                           <div className="w-28 sm:w-32 shrink-0">
                             <OvrPotBar ovr={p.ovr} potential={potentialVal} compact />
                           </div>
                           <span className="text-[11px] text-slate-400 truncate">
                             {p.clubId === 'free_agent' || !p.clubId ? tx('フリー', 'Free Agent', 'Libre') : tr(club?.shortName || club?.name || '')}
                           </span>
+                          {p.rareSkills && p.rareSkills.length > 0 && (
+                            <span className="text-[10px] font-bold text-amber-300 bg-amber-950/60 border border-amber-500/40 rounded px-1.5 py-0.5 truncate max-w-[180px]">
+                              ★ {p.rareSkills.map(rs => tr(getSkillDefinition(rs.id)?.name || rs.id)).join(' · ')}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2040,6 +2047,26 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
               {/* Playable Positions Map */}
               <PlayablePositionsMap player={inspectedPlayer} compact />
+
+              {/* Rare Skills (Overseas Elite Traits) */}
+              {inspectedPlayer.rareSkills && inspectedPlayer.rareSkills.length > 0 && (
+                <div className="bg-amber-950/20 border border-amber-500/30 rounded-2xl p-3 space-y-1.5">
+                  <div className="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
+                    ★ {tx('希少レアスキル', 'Rare Traits', 'Rasgos Raros')}
+                  </div>
+                  <div className="space-y-1">
+                    {inspectedPlayer.rareSkills.map(rs => {
+                      const def = getSkillDefinition(rs.id);
+                      return (
+                        <div key={rs.id} className="text-[11px] flex items-center justify-between gap-2 text-amber-100">
+                          <span className="font-bold truncate">★ {def?.name ? tr(def.name) : rs.id}</span>
+                          <span className="text-[10px] text-amber-300 font-mono shrink-0">{tr(rs.tier)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Quick Inspector Actions */}
               <div className="flex items-center gap-2 pt-1">

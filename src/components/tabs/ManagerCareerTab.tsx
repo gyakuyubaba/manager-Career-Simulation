@@ -907,6 +907,66 @@ export const ManagerCareerTab: React.FC<Props> = ({
               </div>
             </div>
 
+            {/* Monthly Cashflow Breakdown */}
+            {(() => {
+              const history = (state.monthlyCashflowHistory || []).filter(e => e.clubId === state.userClubId);
+              const latest = history[0];
+              const fmtEur = (v: number) =>
+                Math.abs(v) >= 1000000
+                  ? `${v < 0 ? '-' : ''}€${(Math.abs(v) / 1000000).toFixed(2)}M`
+                  : `${v < 0 ? '-' : ''}€${(Math.abs(v) / 1000).toFixed(0)}k`;
+
+              return (
+                <div className="mt-4 pt-4 border-t border-slate-800/80 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
+                      {tx('月次収支キャッシュフロー内訳', 'Monthly Cashflow Breakdown', 'Desglose Mensual de Caja')}
+                    </h4>
+                    {latest && (
+                      <span className="text-[11px] font-mono text-slate-400">{latest.month}</span>
+                    )}
+                  </div>
+                  {latest ? (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+                          <span className="text-slate-500 block mb-0.5">{tx('入場料収入', 'Gate Receipts', 'Taquilla')}</span>
+                          <span className="font-mono font-bold text-emerald-400">+{fmtEur(latest.gateReceipts)}</span>
+                        </div>
+                        <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+                          <span className="text-slate-500 block mb-0.5">{tx('放映権・協賛金', 'TV & Sponsors', 'TV y Patrocinio')}</span>
+                          <span className="font-mono font-bold text-sky-400">+{fmtEur(latest.tvAndSponsor)}</span>
+                        </div>
+                        <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+                          <span className="text-slate-500 block mb-0.5">{tx('月間選手給与支出', 'Monthly Wages', 'Salarios Mes')}</span>
+                          <span className="font-mono font-bold text-rose-400">-{fmtEur(latest.wagesPaid)}</span>
+                        </div>
+                        <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+                          <span className="text-slate-500 block mb-0.5">{tx('月次純収支', 'Net Cashflow', 'Flujo Neto')}</span>
+                          <span className={`font-mono font-bold ${latest.netCashflow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {latest.netCashflow >= 0 ? `+${fmtEur(latest.netCashflow)}` : fmtEur(latest.netCashflow)}
+                          </span>
+                        </div>
+                      </div>
+                      {history.length > 1 && (
+                        <div className="flex flex-wrap gap-2 text-[11px] font-mono text-slate-400">
+                          {history.slice(0, 4).map(row => (
+                            <span key={row.month} className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800/80">
+                              {row.month}: <span className={row.netCashflow >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{row.netCashflow >= 0 ? `+${fmtEur(row.netCashflow)}` : fmtEur(row.netCashflow)}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      {tx('毎月1日に前月分の入場料・放映権・スポンサー収入と選手給与が精算され、ここに収支内訳が記録されます。', 'Monthly gate receipts, TV/sponsor revenue, and wages settle on the 1st of each month.', 'Cada día 1 del mes se liquidan ingresos y salarios.')}
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Manager Resignation Action */}
             <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3">
               <div>

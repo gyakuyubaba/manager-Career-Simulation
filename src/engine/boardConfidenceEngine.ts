@@ -322,7 +322,10 @@ export function evaluateMatchBoardConfidence(
   const isEuropeanTopLeague = ['premier-league', 'laliga', 'bundesliga', 'serie-a', 'ligue-1'].includes(userClub.league);
 
   // League table expectation adjustment (Board cares about standings vs target)
-  const table = state.standings?.[userClub.league] || [];
+  const rawTable = state.standings?.[userClub.league] || [];
+  const table = [...rawTable].sort(
+    (a, b) => (b.points - a.points) || (b.goalDiff - a.goalDiff) || (b.goalsFor - a.goalsFor) || a.clubName.localeCompare(b.clubName)
+  );
   const rankIdx = table.findIndex(r => r.clubId === userClub.id);
   const userRow = rankIdx !== -1 ? table[rankIdx] : undefined;
   const currentRank = rankIdx !== -1 && (userRow?.played || 0) > 0 ? rankIdx + 1 : null;
@@ -600,7 +603,10 @@ export function evaluateSeasonObjectivesBoardConfidence(
     return { updatedState: state, isSacked: false, failedObjectives: false, confidenceDelta: 0, reason: '' };
   }
 
-  const standings = state.standings[userClub.league] || [];
+  const rawStandings = state.standings[userClub.league] || [];
+  const standings = [...rawStandings].sort(
+    (a, b) => (b.points - a.points) || (b.goalDiff - a.goalDiff) || (b.goalsFor - a.goalsFor) || a.clubName.localeCompare(b.clubName)
+  );
   const rankIdx = standings.findIndex(r => r.clubId === userClub.id);
   const finishRank = rankIdx !== -1 ? rankIdx + 1 : 10;
 

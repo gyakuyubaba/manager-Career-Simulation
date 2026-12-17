@@ -24,6 +24,7 @@ import { ensureNationalWorldState } from './nationalTeamEngine';
 import { getSavedLanguage } from '../i18n/translations';
 import { compactFinishedFixture, validateAndRepairSeasonSchedule } from './dateEngine';
 import { recordMatchDiagnostic } from './matchDiagnostics';
+import { sanitizePlayerSkills } from './skillEngine';
 
 export const CURRENT_SCHEMA_VERSION = 13;
 export const CURRENT_ROSTER_DATA_VERSION = '2026_27_V11_VERIFIED_2026_12';
@@ -1200,10 +1201,15 @@ export function normalizeLoadedStateFields(state: GameWorldState): GameWorldStat
       const hasLongMv = Array.isArray(p.marketValueHistory) && p.marketValueHistory.length > mvLimit;
       const hasLongSk = Array.isArray(p.skillHistory) && p.skillHistory.length > skLimit;
       const hasLongDates = Array.isArray(p.recentMatchDates) && p.recentMatchDates.length > 6;
-      if (hasBloatedSeasonHist || hasLongMv || hasLongSk || hasLongDates) {
+      const sanitizedSkills = sanitizePlayerSkills(p);
+      const rareChanged = (p.rareSkills?.length || 0) !== sanitizedSkills.rareSkills.length;
+      const needsAge40Cap = p.age >= 40 && p.ovr >= 80 && (p.clubId === 'free_agent' || !p.clubId || p.transferListed || p.isTransferListed);
+      if (hasBloatedSeasonHist || hasLongMv || hasLongSk || hasLongDates || rareChanged || needsAge40Cap) {
         anyPlayerCompacted = true;
         compactedPlayers[pid] = {
           ...p,
+          ...(rareChanged ? { rareSkills: sanitizedSkills.rareSkills } : {}),
+          ...(needsAge40Cap ? { ovr: 78, exactOvr: Math.min(p.exactOvr ?? 78, 78.0), potential: Math.min(p.potential ?? 78, 78) } : {}),
           ...(hasBloatedSeasonHist
             ? {
                 seasonHistory: p.seasonHistory!.slice(-4).map(h => {

@@ -40,7 +40,7 @@ import { generateClubVisionRoadmap } from './clubVisionEngine';
 import { initializePlayerSkills } from './skillEngine';
 import { normalizeAllPlayerMarketValues, syncPlayerGkAttributes } from './valuationEngine';
 import { calculateCalibratedClubTransferBudget, rebalanceExistingSaveClubBudgets } from './clubBudgetEngine';
-import { calculateAppointmentInitialConfidence } from './boardConfidenceEngine';
+import { calculateAppointmentInitialConfidence, isClubDismissedInSeason } from './boardConfidenceEngine';
 import {
   cleanupOldClubNotificationsForClubChange,
   ensureSmartphoneState,
@@ -56,6 +56,39 @@ import {
   normalizeGameSettings
 } from './storageEngine';
 import { clearGameState, createInitialStandings, saveGameState } from './gameState';
+
+/**
+ * Ensures any active player aged 40+ reflects realistic veteran athletic decline
+ * so no non-retired 40+ year old circulates at OVR 80+.
+ */
+function enforceOver40Decline(player: Player): Player {
+  if (!player || player.isRetired || player.clubId === 'retired' || (player.age || 0) < 40) {
+    return player;
+  }
+  const currentExact = player.exactOvr ?? player.ovr;
+  if (player.ovr < 80 && currentExact < 79.5) {
+    return player;
+  }
+  const yearsOver40 = Math.max(0, (player.age || 40) - 40);
+  const cappedExact = Math.max(66, Math.min(79.4, Math.round((79.2 - yearsOver40 * 1.4) * 10) / 10));
+  const cappedOvr = Math.min(79, Math.round(cappedExact));
+  const scale = cappedOvr / Math.max(1, player.ovr);
+  const clampAttr = (val: number, extraPenalty: number = 0) =>
+    Math.max(40, Math.min(82, Math.round(val * scale - extraPenalty)));
+
+  return {
+    ...player,
+    ovr: cappedOvr,
+    exactOvr: cappedExact,
+    pace: clampAttr(player.pace, player.position === 'GK' ? 1 : 4),
+    physical: clampAttr(player.physical, player.position === 'GK' ? 1 : 3),
+    shooting: clampAttr(player.shooting, 0),
+    passing: clampAttr(player.passing, 0),
+    dribbling: clampAttr(player.dribbling, 1),
+    defending: clampAttr(player.defending, 0),
+    gk: clampAttr(player.gk ?? player.ovr, 0)
+  };
+}
 
 /**
  * Deterministically simulates matches before mid-season takeover date
@@ -350,7 +383,8 @@ export function createNewGameWorld(
           p.altPositions = deriveRealisticAltPositions(p.position, p.preferredFoot, p.playstyle, p.name);
         }
         p.positionProficiency = calculatePlayerPositionProficiency(p);
-        let enriched = initializePlayerSkills(p);
+        let enriched = initializePlayerSkills(p, clubs[p.clubId]);
+        enriched = enforceOver40Decline(enriched);
         enriched = syncPlayerGkAttributes(enriched);
         enriched = ensurePlayerStaminaProfile(enriched);
         if (!enriched.marketValueHistory || enriched.marketValueHistory.length === 0) {
@@ -697,6 +731,9 @@ export function migrateJLeagueIntoExistingState(state: GameWorldState): GameWorl
 }
 
 export function appointUserToClub(state: GameWorldState, chosenClubId: string): GameWorldState {
+  if (isClubDismissedInSeason(state, chosenClubId)) {
+    return state;
+  }
   let updatedClubs = { ...state.clubs };
   let updatedPlayers = { ...state.players };
 
@@ -723,7 +760,8 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
       p.altPositions = deriveRealisticAltPositions(p.position, p.preferredFoot, p.playstyle, p.name);
     }
     p.positionProficiency = calculatePlayerPositionProficiency(p);
-    let enriched = initializePlayerSkills(p);
+    let enriched = initializePlayerSkills(p, updatedClubs[p.clubId]);
+    enriched = enforceOver40Decline(enriched);
     enriched = syncPlayerGkAttributes(enriched);
     updatedPlayers[id] = enriched;
   });
@@ -731,7 +769,8 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
   const userTactics = getPhilosophyAlignedTacticsForClub(chosenClub, updatedPlayers, state.manager);
   const isMidSeason = state.isMidSeasonAppointment || state.currentDate > '2026-07-25';
   let fixtures: MatchFixture[];
-  let psNews: NewsItem | null = null;
+  const psNews: NewsItem | null = null;
+  void createPreSeasonScheduleNews;
 
   if (state.fixtures && state.fixtures.length > 0) {
     fixtures = state.fixtures.map(f => ({
@@ -740,8 +779,6 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
     }));
   } else {
     fixtures = generateSeasonFixtures(updatedClubs, chosenClubId, 2026, state.manager);
-    const psFixtures = fixtures.filter(f => f.competition === 'pre-season');
-    psNews = createPreSeasonScheduleNews(chosenClub, psFixtures, updatedClubs, state.currentDate);
   }
 
   const customYouth = (!state.youthAcademy || state.youthAcademy.length < 5 || state.youthAcademy.some(y => y.id === 'youth_1' || y.name.includes('高橋 蓮') || y.name.includes('(')))
@@ -1068,7 +1105,8 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
         nextP.isType2 = false;
       }
       nextP.positionProficiency = calculatePlayerPositionProficiency(nextP);
-      nextP = initializePlayerSkills(nextP);
+      nextP = initializePlayerSkills(nextP, migrated.clubs?.[nextP.clubId]);
+      nextP = enforceOver40Decline(nextP);
       nextP = syncPlayerGkAttributes(nextP);
       if (!nextP.marketValueHistory || nextP.marketValueHistory.length === 0) {
         nextP.marketValueHistory = [
@@ -1303,13 +1341,19 @@ export function merge2026_27MasterRosterIntoSave(savedState: GameWorldState): {
         isVerified: true,
         verificationStatus: 'verified'
       };
-      nextPlayers[masterPlayer.id] = syncPlayerGkAttributes(initializePlayerSkills(mergedPlayer));
+      nextPlayers[masterPlayer.id] = syncPlayerGkAttributes(
+        enforceOver40Decline(initializePlayerSkills(mergedPlayer, savedState.clubs?.[mergedPlayer.clubId]))
+      );
       updatedCount++;
     } else {
-      nextPlayers[masterPlayer.id] = syncPlayerGkAttributes(initializePlayerSkills({
-        ...masterPlayer,
-        playstyle: normalizeCompatiblePlaystyle(masterPlayer.position, masterPlayer.playstyle)
-      }));
+      const preparedNew = initializePlayerSkills(
+        {
+          ...masterPlayer,
+          playstyle: normalizeCompatiblePlaystyle(masterPlayer.position, masterPlayer.playstyle)
+        },
+        savedState.clubs?.[masterPlayer.clubId]
+      );
+      nextPlayers[masterPlayer.id] = syncPlayerGkAttributes(enforceOver40Decline(preparedNew));
       addedCount++;
     }
   });
