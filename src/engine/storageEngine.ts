@@ -1201,9 +1201,9 @@ export function normalizeLoadedStateFields(state: GameWorldState): GameWorldStat
       const hasLongMv = Array.isArray(p.marketValueHistory) && p.marketValueHistory.length > mvLimit;
       const hasLongSk = Array.isArray(p.skillHistory) && p.skillHistory.length > skLimit;
       const hasLongDates = Array.isArray(p.recentMatchDates) && p.recentMatchDates.length > 6;
-      const sanitizedSkills = sanitizePlayerSkills(p);
+      const sanitizedSkills = sanitizePlayerSkills(p, next.clubs?.[p.clubId]);
       const rareChanged = (p.rareSkills?.length || 0) !== sanitizedSkills.rareSkills.length;
-      const needsAge40Cap = p.age >= 40 && p.ovr >= 80 && (p.clubId === 'free_agent' || !p.clubId || p.transferListed || p.isTransferListed);
+      const needsAge40Cap = p.age >= 40 && p.ovr >= 80;
       if (hasBloatedSeasonHist || hasLongMv || hasLongSk || hasLongDates || rareChanged || needsAge40Cap) {
         anyPlayerCompacted = true;
         compactedPlayers[pid] = {

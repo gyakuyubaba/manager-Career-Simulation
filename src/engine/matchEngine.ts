@@ -3557,7 +3557,12 @@ export function calculateMatchFatigueDelta(
   const microVariance = 0.96 + (idHash % 9) * 0.01; // 0.96 .. 1.04
 
   const congestionMult = 1 + Math.min(0.12, (context?.congestionMatches || 0) * 0.06);
-  const timeFactor = Math.min(1.35, Math.max(0, minutesPlayed) / 90);
+  const timeFactor =
+    minutesPlayed <= 90
+      ? Math.max(0, minutesPlayed) / 90
+      : minutesPlayed <= 102
+        ? 1.0
+        : Math.min(1.35, 1.0 + (minutesPlayed - 102) / 90);
   const subFreshMult = isSubbedIn && minutesPlayed <= 45 ? 0.92 : 1.0;
   const preMatchPenaltyMult = (player.fatigue || 0) >= 50 ? 1.04 : 1.0;
   const rateMult = context?.fatigueRateMultiplier ?? 1.0;

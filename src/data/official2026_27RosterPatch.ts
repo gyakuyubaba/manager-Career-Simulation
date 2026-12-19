@@ -1185,7 +1185,7 @@ export function applyVerified2026_27RosterUpdates(
   movePlayer('krc_genk_new26_16_konstantin', 'dortmund', { shirtNumber: 17, ovr: 76 });
   movePlayer('psv_eindhoven_new26_14_joeyveerma', 'dortmund', { shirtNumber: 23, ovr: 80 });
   movePlayer('usg_machida', 'hoffenheim', { shirtNumber: 28, ovr: 77, name: '町田 浩樹 (Koki Machida)' });
-  movePlayer('fen_dzeko', 'schalke', { shirtNumber: 9, ovr: 79 });
+  movePlayer('fen_dzeko', 'schalke_04', { shirtNumber: 9, ovr: 77, potential: 77 });
 
   movePlayer('genoa_ita26_2_pierluigig', 'roma', { shirtNumber: 95, ovr: 75 });
   movePlayer('empoli_ita26_1_devisvsque', 'roma', { shirtNumber: 32, ovr: 74 });
@@ -1602,6 +1602,43 @@ export function applyVerified2026_27RosterUpdates(
     const compact = (p.name || '').replace(/[\s・·]/g, '');
     if (departedJLeagueNames.has(compact) || departedJLeagueNames.has(p.name)) {
       removePlayer(pid);
+    }
+  });
+
+  // Verified 2026/27 club/rating/versatility safeguards
+  movePlayer('mci_debruyne', 'napoli', { shirtNumber: 11 });
+  Object.keys(registry).forEach(pid => {
+    const p = registry[pid];
+    if (!p) return;
+    const normName = (p.name || '').toLowerCase();
+    if (p.clubId === 'milan' && (normName.includes('theo hernandez') || normName.includes('theo hernández'))) {
+      removePlayer(pid);
+      return;
+    }
+    if (pid === 'liv_szoboszlai' || normName.includes('dominik szoboszlai') || normName.includes('szoboszlai')) {
+      const mergedAlts: Player['position'][] = Array.from(new Set<Player['position']>([
+        ...(p.altPositions || []),
+        'CDM', 'RB', 'CM', 'RW'
+      ]));
+      const mergedSecs: Player['position'][] = Array.from(new Set<Player['position']>([
+        ...(p.secondaryPositions || []),
+        'CDM', 'RB', 'CM', 'RW'
+      ]));
+      p.altPositions = mergedAlts;
+      p.secondaryPositions = mergedSecs;
+      p.positionProficiency = {
+        ...(p.positionProficiency || {}),
+        CAM: 1.0,
+        CDM: Math.max(p.positionProficiency?.CDM ?? 0, 0.98),
+        RB: Math.max(p.positionProficiency?.RB ?? 0, 0.98),
+        CM: Math.max(p.positionProficiency?.CM ?? 0, 0.98),
+        RW: Math.max(p.positionProficiency?.RW ?? 0, 0.98)
+      };
+    }
+    if (p.age >= 40 && p.ovr >= 80) {
+      p.ovr = 78;
+      p.exactOvr = Math.min(p.exactOvr ?? 78.0, 78.0);
+      p.potential = Math.min(p.potential ?? 78, 78);
     }
   });
 

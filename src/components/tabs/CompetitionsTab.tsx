@@ -896,6 +896,78 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                   </div>
                 </div>
               )}
+
+              {/* Past Seasons Cup Winners & PK Records Archive */}
+              {archivedSeasonIds.length > 0 && (
+                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
+                  <div className="flex items-center gap-2">
+                    <Trophy className="w-4 h-4 text-amber-400" />
+                    <h4 className="text-xs font-bold text-slate-200">
+                      {tx('過去シーズンのカップ戦結果・PK記録', 'Past Seasons Cup Results & PK Records', 'Historial de Copas y Penaltis')}
+                    </h4>
+                  </div>
+                  <div className="space-y-4">
+                    {archivedSeasonIds.map(sId => {
+                      const summary = state.seasonSummaries?.[sId];
+                      const pastCups = Object.values(summary?.cupChampions || {});
+                      const archivedCupMatches = (state.archivedFixtures || []).filter(
+                        f =>
+                          f.seasonId === sId &&
+                          f.competition === selectedCup &&
+                          f.status === 'finished'
+                      );
+                      return (
+                        <div key={sId} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-bold text-amber-300">{sId}</span>
+                            {pastCups.find(c => c.competitionId === selectedCup) && (
+                              <span className="text-xs text-slate-300">
+                                {tx('優勝', 'Winner', 'Campeón')}:{' '}
+                                <strong className="text-white">
+                                  {tr(pastCups.find(c => c.competitionId === selectedCup)!.championClubName)}
+                                </strong>
+                                {pastCups.find(c => c.competitionId === selectedCup)!.runnerUpClubName && (
+                                  <span className="text-slate-400 ml-2">
+                                    / {tx('準優勝', 'Runner-up', 'Subcampeón')}:{' '}
+                                    {tr(pastCups.find(c => c.competitionId === selectedCup)!.runnerUpClubName!)}
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                          </div>
+                          {archivedCupMatches.length > 0 ? (
+                            <div className="divide-y divide-slate-800/80 text-xs">
+                              {archivedCupMatches.map(af => {
+                                const pk = af.penaltyShootout;
+                                return (
+                                  <div key={af.id} className="py-1.5 flex items-center justify-between gap-2">
+                                    <span className="text-slate-500 font-mono">{fmtDate(af.date)}</span>
+                                    <span className="text-slate-300 truncate">
+                                      {tr(af.round || '')} · {tr(state.clubs[af.homeClubId]?.name || af.homeClubId)} vs {tr(state.clubs[af.awayClubId]?.name || af.awayClubId)}
+                                    </span>
+                                    <span className="font-mono font-bold text-emerald-400 whitespace-nowrap">
+                                      {af.homeScore} - {af.awayScore}
+                                      {pk ? (
+                                        <span className="ml-1.5 text-amber-400">(PK {pk.homeScore}-{pk.awayScore})</span>
+                                      ) : null}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-slate-500">
+                              {pastCups.length > 0
+                                ? tx('この大会の詳細記録はアーカイブ対象外です。', 'Detailed fixture logs for this cup were not archived.', 'No hay partidos archivados de esta copa.')
+                                : tx('記録されたカップ戦データはありません。', 'No cup records archived for this season.', 'Sin registros de copa.')}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -26,7 +26,7 @@ import {
 } from './cupEngine';
 import { evaluateDailyUnexpectedEvent, processSponsorContractsDaily } from './unexpectedEventsEngine';
 import { evaluatePromisesAfterMatch, evaluatePromisesDaily } from './promiseEngine';
-import { processSkillDeclineCheck, initializePlayerSkills } from './skillEngine';
+import { processSkillDeclineCheck, initializePlayerSkills, isJLeagueClub } from './skillEngine';
 import { recalculateDynamicMarketValue, syncPlayerGkAttributes } from './valuationEngine';
 import { processDailySmartphoneEvents, recordMatchSmartphoneUpdate } from './smartphoneEngine';
 import { processDailyTransferRumorsAndWaves, upsertTransferRumorAndPost } from './socialRumorEngine';
@@ -55,6 +55,7 @@ import {
 import { recordMilestoneBackupSync } from './storageEngine';
 import { calculatePlayerPositionProficiency } from '../data/playerPositionsHelper';
 import { romanizeKnownJapaneseEntities } from '../i18n/jpEntityRomanizer';
+import { deduplicateClubShirtNumbers } from '../data/official2026_27RosterPatch';
 
 // Get competition category for isolated disciplinary suspensions
 export function getCompetitionCategory(competition: string): CompetitionCategory {
@@ -160,9 +161,9 @@ export function calculateDailyFatigueRecovery(
   }
 
   // Monotonically accelerating recovery curve (days 1..7 post-match)
-  // After ~27 fatigue (73% stamina): 4 days -> ~86%, 7 days -> 100%, zero sudden day-5 cliff
+  // After 25..30 drain (70..75% stamina): 4-day match interval -> ~85%, 7-day match interval -> 100%
   const restDays = player.lastMatchDate ? daysBetweenDates(player.lastMatchDate, currentDate) : 7;
-  const DAILY_BASE_CURVE = [2.9, 3.2, 3.6, 4.1, 4.9, 5.9, 7.4];
+  const DAILY_BASE_CURVE = [3.8, 4.2, 4.6, 5.1, 5.7, 6.4, 7.2];
   const curveIdx = Math.max(0, Math.min(DAILY_BASE_CURVE.length - 1, restDays - 1));
 
   const focusMult =
@@ -825,10 +826,16 @@ function applyMatchResultWithContext(
       });
       ctx.clubTitlesHistory[winnerId] = winnerTitles;
 
-      if (ctx.tournaments && (ctx.tournaments as any)[finalFixture.competition]) {
+      finalFixture.winnerClubId = winnerId;
+      if (ctx.tournaments) {
+        const existingTour = (ctx.tournaments as any)[finalFixture.competition] || {
+          id: finalFixture.competition,
+          name: finalFixture.competitionName || finalFixture.competition
+        };
         (ctx.tournaments as any)[finalFixture.competition] = {
-          ...(ctx.tournaments as any)[finalFixture.competition],
+          ...existingTour,
           championClubId: winnerId,
+          runnerUpClubId: loserId,
           status: 'completed'
         };
       }
@@ -1701,10 +1708,16 @@ export function applyMatchResultToWorld(
       });
       clubTitlesHistory[winnerId] = winnerTitles;
 
-      if (updatedTournaments && (updatedTournaments as any)[finalFixture.competition]) {
+      finalFixture.winnerClubId = winnerId;
+      if (updatedTournaments) {
+        const existingTour = (updatedTournaments as any)[finalFixture.competition] || {
+          id: finalFixture.competition,
+          name: finalFixture.competitionName || finalFixture.competition
+        };
         (updatedTournaments as any)[finalFixture.competition] = {
-          ...(updatedTournaments as any)[finalFixture.competition],
+          ...existingTour,
           championClubId: winnerId,
+          runnerUpClubId: loserId,
           status: 'completed'
         };
       }
@@ -2301,7 +2314,7 @@ export function advanceOneDay(
         }
       }
 
-      if (p.age >= 40 && (p.clubId === 'free_agent' || p.transferListed || p.isTransferListed) && p.ovr >= 80) {
+      if (p.age >= 40 && p.ovr >= 80) {
         p.exactOvr = Math.min(p.exactOvr ?? p.ovr, 78.0);
         p.ovr = Math.min(p.ovr, 78);
         p.potential = Math.min(p.potential ?? 78, 78);
@@ -2355,8 +2368,23 @@ export function advanceOneDay(
           parentClub.playerIds.push(curPlayer.id);
         }
 
+        const usedNumsInParent = new Set<number>();
+        for (const pid of parentClub.playerIds) {
+          if (pid === curPlayer.id) continue;
+          const sn = state.players[pid]?.shirtNumber;
+          if (typeof sn === 'number' && sn >= 1 && sn <= 99) usedNumsInParent.add(sn);
+        }
+        curPlayer.shirtNumber = assignAvailableShirtNumber(
+          usedNumsInParent,
+          curPlayer.position === 'GK',
+          curPlayer.shirtNumber >= 1 && curPlayer.shirtNumber <= 99 ? curPlayer.shirtNumber : 19
+        );
+        if (isJLeagueClub(parentClub)) {
+          curPlayer.rareSkills = [];
+        }
         curPlayer.clubId = parentClub.id;
         curPlayer.currentClubId = parentClub.id;
+        curPlayer.joinedClubDate = nextDate;
         curPlayer.isLoaned = false;
         curPlayer.loanFromClubId = undefined;
         curPlayer.loanEndDate = undefined;
@@ -2591,12 +2619,81 @@ export function advanceOneDay(
         if (!buyer.playerIds.includes(p.id)) {
           buyer.playerIds.push(p.id);
         }
+        // Deduplicate shirt number inside buyer club on pending transfer arrival
+        const usedNumsInBuyer = new Set<number>();
+        for (const pid of buyer.playerIds) {
+          if (pid === p.id) continue;
+          const sn = state.players[pid]?.shirtNumber;
+          if (typeof sn === 'number' && sn >= 1 && sn <= 99) usedNumsInBuyer.add(sn);
+        }
+        p.shirtNumber = assignAvailableShirtNumber(
+          usedNumsInBuyer,
+          p.position === 'GK',
+          p.shirtNumber >= 1 && p.shirtNumber <= 99 ? p.shirtNumber : 19
+        );
+        // Strip rareSkills if arriving at a J-League club
+        if (isJLeagueClub(buyer)) {
+          p.rareSkills = [];
+        }
+        // Snapshot prior-club stats before resetting for new club stint
+        const isClubSwitch = seller?.id !== buyer.id;
+        if (isClubSwitch && p.stats && (p.stats.appearances > 0 || p.stats.minutes > 0 || p.stats.goals > 0)) {
+          p.seasonHistory = [
+            ...(p.seasonHistory || []),
+            {
+              seasonId: state.season,
+              seasonName: `${state.season} (移籍前)`,
+              clubId: seller?.id || p.clubId,
+              clubName: seller?.name || '前所属',
+              appearances: p.stats.appearances,
+              starts: p.stats.starts,
+              minutes: p.stats.minutes,
+              goals: p.stats.goals,
+              assists: p.stats.assists,
+              avgRating: p.stats.avgRating,
+              yellowCards: p.stats.yellowCards,
+              redCards: p.stats.redCards,
+              cleanSheets: p.stats.cleanSheets,
+              saves: p.stats.saves || 0,
+              goalsConceded: p.stats.goalsConceded || 0
+            }
+          ];
+          p.stats = {
+            appearances: 0,
+            starts: 0,
+            minutes: 0,
+            goals: 0,
+            assists: 0,
+            cleanSheets: 0,
+            yellowCards: 0,
+            redCards: 0,
+            avgRating: 0,
+            saves: 0,
+            goalsConceded: 0
+          };
+          p.competitionStats = {};
+        }
         p.clubId = buyer.id;
         p.currentClubId = buyer.id;
+        p.joinedClubDate = nextDate;
         p.contractYears = t.contractYears;
         p.wage = t.wage;
         p.squadStatus = 'RESERVE';
         p.isTransferListed = false;
+        p.transferHistory = [
+          {
+            id: `ptr_pending_${Date.now()}_${p.id}`,
+            date: nextDate,
+            season: state.season,
+            fromClubId: seller?.id || 'free_agent',
+            fromClubName: seller?.name || 'フリーエージェント',
+            toClubId: buyer.id,
+            toClubName: buyer.name,
+            fee: t.fee || 0,
+            type: t.type.includes('loan') ? 'loan' : 'permanent'
+          },
+          ...(Array.isArray(p.transferHistory) ? p.transferHistory : [])
+        ];
 
         pendingExecutedNews.push({
           id: `news_pending_exec_${Date.now()}_${p.id}`,
@@ -4436,6 +4533,7 @@ export function processSeasonEndPromotionsAndRelegations(
   const updatedPlayers: Record<string, Player> = {};
   const endingSeason = state.season;
   const expiredPlayersForNews: Player[] = [];
+  const retiredUserPlayersForNews: Player[] = [];
   const uClubId = state.userClubId;
   const uClubObj = uClubId ? clubs[uClubId] : undefined;
   let uRemainingCount = uClubObj ? uClubObj.playerIds.length : 0;
@@ -4490,7 +4588,6 @@ export function processSeasonEndPromotionsAndRelegations(
       !p.isLoaned &&
       !p.id.startsWith('youth_') &&
       nextContractYears <= 0 &&
-      expiredPlayersForNews.length < 3 &&
       uRemainingCount > 18 &&
       (p.position !== 'GK' || uGkCount > 2);
 
@@ -4565,7 +4662,7 @@ export function processSeasonEndPromotionsAndRelegations(
           ? (rolledExactOvr >= 80 ? Math.max(2.5, rolledExactOvr - 78.0) : 1.5)
           : (rolledExactOvr >= 84 ? 2.2 : rolledExactOvr >= 80 ? 1.5 : 0.8);
       rolledExactOvr = Math.max(55, Math.round((rolledExactOvr - offSeasonDrop) * 10) / 10);
-      if (nextAge >= 40 && (finalClubId === 'free_agent' || p.transferListed || p.isTransferListed || rolledExactOvr >= 80)) {
+      if (nextAge >= 40) {
         rolledExactOvr = Math.min(rolledExactOvr, 78.0);
       }
       rolledOvr = Math.round(rolledExactOvr);
@@ -4587,10 +4684,30 @@ export function processSeasonEndPromotionsAndRelegations(
     const mvCap = isUserPlayer ? 6 : 2;
     const skCap = isUserPlayer ? 6 : 2;
 
+    const newlyRetired = !p.isRetired && shouldRetire;
+    const departureReason = newlyRetired ? '引退' : canExpireUserPlayer ? '契約満了' : p.departureReason;
+    const exitHistoryEntry =
+      (newlyRetired || canExpireUserPlayer) && p.clubId && p.clubId !== 'free_agent'
+        ? {
+            id: `ptr_exit_${Date.now()}_${pId}`,
+            date: nextDate,
+            season: endingSeason,
+            fromClubId: p.clubId,
+            fromClubName: clubs[p.clubId]?.name || p.clubId,
+            toClubId: newlyRetired ? 'retired' : 'free_agent',
+            toClubName: newlyRetired ? '現役引退' : 'フリーエージェント',
+            fee: 0,
+            type: 'free' as const,
+            note: newlyRetired ? '引退' : '契約満了'
+          }
+        : null;
+
     updatedPlayers[pId] = {
       ...p,
       clubId: finalClubId,
       currentClubId: finalClubId,
+      ...(departureReason ? { departureReason } : {}),
+      ...(exitHistoryEntry ? { transferHistory: [exitHistoryEntry, ...(Array.isArray(p.transferHistory) ? p.transferHistory : [])] } : {}),
       contractYears: finalContractYears,
       contractYearsRemaining: finalContractYears,
       squadStatus: finalSquadStatus,
@@ -4630,7 +4747,12 @@ export function processSeasonEndPromotionsAndRelegations(
     if (canExpireUserPlayer) {
       expiredPlayersForNews.push(updatedPlayers[pId]);
     }
+    if (newlyRetired && isUserPlayer) {
+      retiredUserPlayersForNews.push(updatedPlayers[pId]);
+    }
   });
+
+  deduplicateClubShirtNumbers(updatedPlayers);
 
   // Regenerate season fixtures for the next season with updated league memberships and fresh randomized pre-season
   const resolvedEuroQual = europeanQualifications ?? state.europeanQualifications;
@@ -4770,6 +4892,35 @@ export function processSeasonEndPromotionsAndRelegations(
   };
 
   rolledState = validateAndRepairSeasonSchedule(rolledState).state;
+
+  const departureNewsItems: NewsItem[] = [
+    ...expiredPlayersForNews.map(ep => ({
+      id: `news_exp_dep_${Date.now()}_${ep.id}`,
+      date: nextDate,
+      headline: `【契約満了・退団】${ep.name}が契約満了により退団`,
+      body: `${endingSeason}シーズン終了に伴い、${ep.name}（${ep.position}・${ep.age}歳）は契約満了のためクラブを退団し、フリーエージェントとなりました。`,
+      category: 'transfer' as const,
+      relatedClubId: uClubId || undefined,
+      relatedPlayerId: ep.id,
+      importance: 'high' as const
+    })),
+    ...retiredUserPlayersForNews.map(rp => ({
+      id: `news_ret_dep_${Date.now()}_${rp.id}`,
+      date: nextDate,
+      headline: `【現役引退・退団】${rp.name}が現役を引退`,
+      body: `${endingSeason}シーズン終了をもって、${rp.name}（${rp.position}・${rp.age}歳）がプロキャリアに幕を下ろしました。クラブへの貢献に感謝します。`,
+      category: 'press' as const,
+      relatedClubId: uClubId || undefined,
+      relatedPlayerId: rp.id,
+      importance: 'high' as const
+    }))
+  ];
+  if (departureNewsItems.length > 0) {
+    rolledState = {
+      ...rolledState,
+      news: [...departureNewsItems, ...(rolledState.news || [])].slice(0, 150)
+    };
+  }
 
   for (const expPlayer of expiredPlayersForNews) {
     rolledState = upsertTransferRumorAndPost(rolledState, {
@@ -4911,11 +5062,13 @@ export function buildSeasonSummaryData(
   const tournaments = (state.tournaments || {}) as Record<string, any>;
   Object.entries(tournaments).forEach(([cupId, tour]) => {
     if (!tour || !tour.championClubId) return;
+    const champName = clubs[tour.championClubId]?.name || tour.championClubName || tour.championClubId;
+    if (!champName) return;
     cupChampions[cupId] = {
       competitionId: cupId,
       competitionName: tour.name || cupId,
       championClubId: tour.championClubId,
-      championClubName: clubs[tour.championClubId]?.name || tour.championClubId,
+      championClubName: champName,
       runnerUpClubId: tour.runnerUpClubId,
       runnerUpClubName: tour.runnerUpClubId ? (clubs[tour.runnerUpClubId]?.name || tour.runnerUpClubId) : undefined
     };
@@ -5116,7 +5269,9 @@ export function buildSeasonSummaryData(
   const leagueTeamCount = Math.max(12, userRows.length || 20);
   const playedGames = userRow?.played || 0;
   const ppg = playedGames > 0 ? (userRow?.points || 0) / playedGames : 0;
-  const wonUserCupCount = Object.values(cupChampions).filter(c => c.championClubId === state.userClubId).length;
+  const wonUserCupCount = Object.values(cupChampions).filter(
+    c => Boolean(c.championClubName) && c.championClubId === state.userClubId
+  ).length;
   const conf = state.boardConfidence ?? 75;
 
   let expectedRankMax = 10;

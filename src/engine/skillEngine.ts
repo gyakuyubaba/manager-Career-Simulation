@@ -298,11 +298,12 @@ function getCandidateRareSkillsForPlayer(player: Player): string[] {
   });
 }
 
-export function sanitizePlayerSkills(player: Player): {
+export function sanitizePlayerSkills(player: Player, club?: Club | null): {
   skills: PlayerSkillInstance[];
   rareSkills: PlayerSkillInstance[];
 } {
   const isGk = player.position === 'GK';
+  const isJLeague = isJLeaguePlayerContext(player, club);
   const seenNormal = new Set<string>();
   const cleanNormal: PlayerSkillInstance[] = [];
   for (const s of player.skills || []) {
@@ -318,15 +319,17 @@ export function sanitizePlayerSkills(player: Player): {
 
   const seenRare = new Set<string>();
   const cleanRare: PlayerSkillInstance[] = [];
-  for (const r of player.rareSkills || []) {
-    const def = ALL_SKILLS_MAP[r.id];
-    if (!def || !def.isRare) continue;
-    if (isGk && def.isGkOnly === false && !['rare_08', 'rare_12', 'rare_14'].includes(def.id)) continue;
-    if (!isGk && def.isGkOnly) continue;
-    if (seenRare.has(r.id)) continue;
-    seenRare.add(r.id);
-    cleanRare.push(r);
-    if (cleanRare.length >= 2) break;
+  if (!isJLeague) {
+    for (const r of player.rareSkills || []) {
+      const def = ALL_SKILLS_MAP[r.id];
+      if (!def || !def.isRare) continue;
+      if (isGk && def.isGkOnly === false && !['rare_08', 'rare_12', 'rare_14'].includes(def.id)) continue;
+      if (!isGk && def.isGkOnly) continue;
+      if (seenRare.has(r.id)) continue;
+      seenRare.add(r.id);
+      cleanRare.push(r);
+      if (cleanRare.length >= 2) break;
+    }
   }
 
   return { skills: cleanNormal, rareSkills: cleanRare };

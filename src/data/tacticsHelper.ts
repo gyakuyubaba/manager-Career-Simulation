@@ -39,13 +39,16 @@ function getAvailabilityScoreDelta(p: Player): number {
   if (p.isRetired) delta -= 120;
   if (p.injuryStatus === 'INJURED' || p.injury?.isInjured) delta -= 48;
   if (p.suspension?.isSuspended) delta -= 48;
-  const fatigue = p.fatigue ?? 0;
-  const matchStart = p.matchStartStamina ?? (100 - fatigue);
-  if (matchStart < 72) {
-    delta -= (72 - matchStart) * 0.45;
+  const fatigue = Math.max(0, Math.min(100, p.fatigue ?? 0));
+  const currSta = Math.max(0, 100 - fatigue);
+  if (currSta < 80) {
+    delta -= (80 - currSta) * 0.6;
   }
-  if (matchStart < 60) {
-    delta -= 12 + (60 - matchStart) * 0.65;
+  if (currSta < 74) {
+    delta -= (74 - currSta) * 1.4;
+  }
+  if (currSta < 66) {
+    delta -= 10 + (66 - currSta) * 1.8;
   }
   return delta;
 }

@@ -1319,13 +1319,29 @@ export function advanceEuropeanKnockoutBrackets(state: GameWorldState): boolean 
               ? finalFix.awayClubId
               : resolveDeterministicTiebreakWinner(finalFix.homeClubId, finalFix.awayClubId, state.clubs, finalFix.id)
       );
-      if (championId && state.tournaments?.[cupId] && state.tournaments[cupId].championClubId !== championId) {
-        state.tournaments[cupId] = {
-          ...state.tournaments[cupId],
-          championClubId: championId,
-          status: 'completed'
-        };
-        changed = true;
+      const loserId = championId === finalFix.homeClubId ? finalFix.awayClubId : finalFix.homeClubId;
+      if (championId && state.tournaments) {
+        finalFix.winnerClubId = championId;
+        const existingTour = state.tournaments[cupId];
+        if (!existingTour || existingTour.championClubId !== championId || existingTour.runnerUpClubId !== loserId) {
+          state.tournaments[cupId] = {
+            ...(existingTour || {
+              id: cupId,
+              name: finalFix.competitionName || cupId,
+              shortName: cupId.toUpperCase(),
+              country: '欧州',
+              format: 'european-league-phase' as const,
+              seasonId: finalFix.seasonId || state.season,
+              startDate: finalFix.date,
+              endDate: finalFix.date,
+              participantClubIds: []
+            }),
+            championClubId: championId,
+            runnerUpClubId: loserId,
+            status: 'completed'
+          };
+          changed = true;
+        }
       }
     }
   });
@@ -1412,13 +1428,29 @@ export function advanceDomesticCupBrackets(state: GameWorldState): boolean {
       cupFixtures.find(f => f.isFinal || f.round === 'Final');
     if (finalFix && finalFix.status === 'finished') {
       const champId = resolveSingleWinner(finalFix);
-      if (champId && state.tournaments?.[meta.id] && state.tournaments[meta.id].championClubId !== champId) {
-        state.tournaments[meta.id] = {
-          ...state.tournaments[meta.id],
-          championClubId: champId,
-          status: 'completed'
-        };
-        changed = true;
+      const loserId = champId === finalFix.homeClubId ? finalFix.awayClubId : finalFix.homeClubId;
+      if (champId && state.tournaments) {
+        finalFix.winnerClubId = champId;
+        const existingTour = state.tournaments[meta.id];
+        if (!existingTour || existingTour.championClubId !== champId || existingTour.runnerUpClubId !== loserId) {
+          state.tournaments[meta.id] = {
+            ...(existingTour || {
+              id: meta.id,
+              name: meta.name || finalFix.competitionName || meta.id,
+              shortName: meta.shortName || meta.id,
+              country: meta.country || '国内',
+              format: 'knockout-bracket' as const,
+              seasonId: finalFix.seasonId || state.season,
+              startDate: finalFix.date,
+              endDate: finalFix.date,
+              participantClubIds: []
+            }),
+            championClubId: champId,
+            runnerUpClubId: loserId,
+            status: 'completed'
+          };
+          changed = true;
+        }
       }
     }
   });

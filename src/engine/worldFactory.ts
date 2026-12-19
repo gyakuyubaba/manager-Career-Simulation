@@ -70,8 +70,8 @@ function enforceOver40Decline(player: Player): Player {
     return player;
   }
   const yearsOver40 = Math.max(0, (player.age || 40) - 40);
-  const cappedExact = Math.max(66, Math.min(79.4, Math.round((79.2 - yearsOver40 * 1.4) * 10) / 10));
-  const cappedOvr = Math.min(79, Math.round(cappedExact));
+  const cappedExact = Math.max(66, Math.min(78.0, Math.round((78.0 - yearsOver40 * 1.4) * 10) / 10));
+  const cappedOvr = Math.min(78, Math.round(cappedExact));
   const scale = cappedOvr / Math.max(1, player.ovr);
   const clampAttr = (val: number, extraPenalty: number = 0) =>
     Math.max(40, Math.min(82, Math.round(val * scale - extraPenalty)));
@@ -80,6 +80,7 @@ function enforceOver40Decline(player: Player): Player {
     ...player,
     ovr: cappedOvr,
     exactOvr: cappedExact,
+    potential: Math.min(player.potential ?? cappedOvr, 78),
     pace: clampAttr(player.pace, player.position === 'GK' ? 1 : 4),
     physical: clampAttr(player.physical, player.position === 'GK' ? 1 : 3),
     shooting: clampAttr(player.shooting, 0),
@@ -1104,6 +1105,18 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
       }
       if (pId === 'JP_J1_000277_A' || nextP.name.includes('サニブラウン')) {
         nextP.pace = 89;
+      }
+      if (pId === 'liv_szoboszlai' || (nextP.name || '').toLowerCase().includes('szoboszlai')) {
+        nextP.altPositions = Array.from(new Set([...(nextP.altPositions || []), 'CDM', 'RB', 'CM', 'RW']));
+        nextP.secondaryPositions = Array.from(new Set([...(nextP.secondaryPositions || []), 'CDM', 'RB', 'CM', 'RW']));
+        nextP.positionProficiency = {
+          ...(nextP.positionProficiency || {}),
+          CAM: 1.0,
+          CDM: Math.max(nextP.positionProficiency?.CDM ?? 0, 0.98),
+          RB: Math.max(nextP.positionProficiency?.RB ?? 0, 0.98),
+          CM: Math.max(nextP.positionProficiency?.CM ?? 0, 0.98),
+          RW: Math.max(nextP.positionProficiency?.RW ?? 0, 0.98)
+        };
       }
       nextP.playstyle = normalizeCompatiblePlaystyle(nextP.position, nextP.playstyle);
       if (nextP.isSpecialDesignated) {

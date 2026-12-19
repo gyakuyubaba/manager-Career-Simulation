@@ -15,6 +15,8 @@ import {
 import { addDays, isTransferWindow } from './dateEngine';
 import { upsertTransferRumorAndPost } from './socialRumorEngine';
 import { recordUserFinancialLedgerEntry, pruneAndPreserveUserTransfers } from './financialLedger';
+import { isJLeagueClub } from './skillEngine';
+import { assignAvailableShirtNumber } from '../data/youthGenerator';
 
 // Realistic Derby & Direct Rivalry Mapping across all 6 leagues
 export const CLUB_RIVALRIES: Record<string, string[]> = {
@@ -118,7 +120,7 @@ export function getLeaguePrestigeScore(league: LeagueKey | string): number {
     case 'pro-league': return 75;
     case 'super-lig': return 76;
     case 'championship': return 75;
-    case 'j1-league': return 74;
+    case 'j1-league': return 72;
     case '2-bundesliga':
     case 'segunda-division':
     case 'serie-b':
@@ -887,10 +889,74 @@ export function executeTransferCompletion(
     : negotiation.contractYearsOffered;
   const loanDays = finalContractYears <= 0.5 ? 180 : 365;
 
+  // Ensure unique shirt number inside buyer club (never duplicate existing squad numbers)
+  const usedNumsInBuyer = new Set<number>();
+  for (const pid of buyerClub.playerIds) {
+    if (pid === player.id) continue;
+    const sn = state.players[pid]?.shirtNumber;
+    if (typeof sn === 'number' && sn >= 1 && sn <= 99) usedNumsInBuyer.add(sn);
+  }
+  const resolvedShirtNumber = assignAvailableShirtNumber(
+    usedNumsInBuyer,
+    player.position === 'GK',
+    player.shirtNumber >= 1 && player.shirtNumber <= 99 ? player.shirtNumber : 19
+  );
+
+  // Scope current-club season stats strictly to appearances on/after transfer date
+  const isClubSwitch = sellerClub?.id !== buyerClub.id;
+  const hasPrevStats =
+    isClubSwitch &&
+    player.stats &&
+    (player.stats.appearances > 0 || player.stats.minutes > 0 || player.stats.goals > 0 || player.stats.assists > 0);
+  const nextSeasonHistory = hasPrevStats
+    ? [
+        ...(player.seasonHistory || []),
+        {
+          seasonId: state.season,
+          seasonName: `${state.season} (移籍前)`,
+          clubId: sellerClub?.id || player.clubId,
+          clubName: sellerClub?.name || '前所属',
+          appearances: player.stats.appearances,
+          starts: player.stats.starts,
+          minutes: player.stats.minutes,
+          goals: player.stats.goals,
+          assists: player.stats.assists,
+          avgRating: player.stats.avgRating,
+          yellowCards: player.stats.yellowCards,
+          redCards: player.stats.redCards,
+          cleanSheets: player.stats.cleanSheets,
+          saves: player.stats.saves || 0,
+          goalsConceded: player.stats.goalsConceded || 0
+        }
+      ]
+    : player.seasonHistory;
+
   const updatedPlayer: Player = {
     ...player,
     clubId: buyerClub.id,
     currentClubId: buyerClub.id,
+    shirtNumber: resolvedShirtNumber,
+    joinedClubDate: isClubSwitch ? state.currentDate : player.joinedClubDate,
+    ...(isJLeagueClub(buyerClub) ? { rareSkills: [] } : {}),
+    ...(isClubSwitch
+      ? {
+          seasonHistory: nextSeasonHistory,
+          stats: {
+            appearances: 0,
+            starts: 0,
+            minutes: 0,
+            goals: 0,
+            assists: 0,
+            cleanSheets: 0,
+            yellowCards: 0,
+            redCards: 0,
+            avgRating: 0,
+            saves: 0,
+            goalsConceded: 0
+          },
+          competitionStats: {}
+        }
+      : {}),
     wage: weeklyWage,
     contractYears: finalContractYears,
     squadRole: negotiation.squadRoleOffered,
@@ -1709,7 +1775,7 @@ export function calculatePlayerInterestInUserClub(
     reason = `現所属への愛着やクラブ格差等により移籍への関心は極めて低く、大幅な条件上乗せが必要です。`;
   }
 
-  const acquisitionProbability = Math.max(8, Math.min(96, Math.round(score * 0.92)));
+  const acquisitionProbability = Math.max(0, Math.min(100, Math.round(score)));
 
   return {
     score,
@@ -2262,6 +2328,12 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
             if (movedPlayerIdsThisTick.has(p.id)) return false;
             if (activeNegSet.has(p.id) || shortlistSet.has(p.id)) return false;
             if (p.isLoaned) return false;
+            // Realistic J-League foreign recruitment gate: AI J-League clubs never sign Top-5 or OVR 78+ foreign stars
+            const isBuyerJ = isJLeagueClub(buyerClub);
+            const isSellerTop5 = ['premier-league', 'laliga', 'bundesliga', 'serie-a', 'ligue-1'].includes(seller.league as string);
+            if (isBuyerJ && p.nationality !== '日本' && (p.ovr >= 78 || isSellerTop5 || (p.rareSkills?.length || 0) > 0)) {
+              return false;
+            }
             if (p.ovr < minOvrByTier[buyerClub.tier] || p.ovr > maxOvrByTier[buyerClub.tier]) return false;
             if (buyerNeeds.neededGroups.length > 0 && !buyerNeeds.neededGroups.includes(getBroadGroup(p.position))) {
               if (Math.random() > 0.25) return false;
@@ -2365,6 +2437,10 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
         const wageHeadroom = Math.max(0, (c.wageBudget || 0) - (c.currentWageSpend || 0));
         const maxWeeklyOfferCap = Math.max(wageHeadroom * 1.15, (c.wageBudget || 0) * 0.14);
 
+        // Realistic J-League foreign recruitment gate for Free Agents
+        if (isJLeagueClub(c) && targetFA.nationality !== '日本' && (targetFA.ovr >= 78 || (targetFA.rareSkills?.length || 0) > 0)) {
+          return false;
+        }
         // Strict prestige, division, and wage floor gating:
         // World-class stars (OVR 85+) never sign for 2nd division or underfunded clubs
         if (targetFA.ovr >= 85) {

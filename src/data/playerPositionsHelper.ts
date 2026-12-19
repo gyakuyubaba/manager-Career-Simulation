@@ -371,17 +371,28 @@ export function calculatePlayerPositionProficiency(
   player: ProficiencyPlayerInput,
   targetPos?: Position
 ): Partial<Record<Position, number>> | number {
-  const map: Partial<Record<Position, number>> = {};
-
-  // 1. Primary position (100% capacity)
-  map[player.position] = 1.0;
-
   if (player.position === 'GK') {
     if (targetPos) {
       return targetPos === 'GK' ? 1.0 : 0.25;
     }
-    return map;
+    return { GK: 1.0 };
   }
+
+  if (targetPos) {
+    if (targetPos === 'GK') return 0.25;
+    if (targetPos === player.position) return 1.0;
+    const precomputed = player.positionProficiency?.[targetPos];
+    if (typeof precomputed === 'number') {
+      if (targetPos === 'ST' && playerHasCfAptitude(player)) return 1.0;
+      if (targetPos === 'CM' && isNagoShintaro(player)) return Math.min(precomputed, 0.92);
+      return precomputed;
+    }
+  }
+
+  const map: Partial<Record<Position, number>> = {};
+
+  // 1. Primary position (100% capacity)
+  map[player.position] = 1.0;
 
   // Merge any pre-existing explicit proficiencies
   if (player.positionProficiency) {
@@ -460,7 +471,6 @@ export function calculatePlayerPositionProficiency(
   }
 
   if (targetPos) {
-    if (targetPos === 'GK') return 0.25;
     return map[targetPos] ?? (targetPos === player.position ? 1.0 : 0.82);
   }
 

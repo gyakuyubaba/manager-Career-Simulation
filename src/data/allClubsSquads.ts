@@ -198,7 +198,6 @@ export const ADDITIONAL_CLUB_SEEDS: Record<string, RosterSeed[]> = {
     { name: 'Emerson Royal', position: 'RB', age: 27, nationality: 'ブラジル', ovr: 79, shirtNumber: 22 },
     { name: 'Fikayo Tomori', position: 'CB', age: 28, nationality: 'イングランド', ovr: 83, shirtNumber: 23 },
     { name: 'Strahinja Pavlović', position: 'CB', age: 25, nationality: 'セルビア', ovr: 81, shirtNumber: 31 },
-    { name: 'Theo Hernández', position: 'LB', age: 28, nationality: 'フランス', ovr: 87, shirtNumber: 19 },
     { name: 'Youssouf Fofana', position: 'CDM', age: 27, nationality: 'フランス', ovr: 82, shirtNumber: 29 },
     { name: 'Tijjani Reijnders', position: 'CM', age: 28, nationality: 'オランダ', ovr: 84, shirtNumber: 14 },
     { name: 'Ruben Loftus-Cheek', position: 'CAM', age: 30, nationality: 'イングランド', ovr: 81, shirtNumber: 8 },

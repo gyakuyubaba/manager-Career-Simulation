@@ -330,6 +330,8 @@ export interface Player {
   negotiationHistory?: ContractNegotiationEntry[];
   transferHistory?: PlayerTransferHistoryEntry[];
   growthHistory?: GrowthHistoryEntry[];
+  joinedClubDate?: string;
+  departureReason?: string;
 }
 
 export interface GrowthHistoryEntry {

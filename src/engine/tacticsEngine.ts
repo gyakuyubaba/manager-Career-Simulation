@@ -1,6 +1,7 @@
 import { Position, FormationName, TeamTactics, Player, FreeCustomPositionCoord, AutoPlacementMode } from '../types/game';
 import { isPlayerSuspendedForCompetition } from './matchEngine';
 import { isType2PlayerUnavailableOnDate } from './scoutEngine';
+import { calculatePlayerPositionProficiency } from '../data/playerPositionsHelper';
 
 export interface FormationSlot {
   position: Position;
@@ -551,114 +552,51 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
   ]
 };
 
-// Calculate Positional Suitability and Effective OVR
+// Calculate Positional Suitability and Effective OVR (single source of truth with PlayablePositionsMap)
 export function getPositionFitOvr(player: Player, targetPosition: Position): {
   effectiveOvr: number;
   penalty: number;
   fitGrade: 'S' | 'A' | 'B' | 'C' | 'D';
   fitSymbol: '◎' | '○' | '△' | '✕';
+  proficiencyPercent: number;
   description: string;
 } {
-  const isNago = player.id === 'JP_J1_000071' || (player.name || '').includes('名古');
-  if (isNago && targetPosition === 'CM') {
-    const penalty = 3;
-    return { effectiveOvr: Math.max(40, player.ovr - penalty), penalty, fitGrade: 'B', fitSymbol: '○', description: '類似ポジション・戦術的起用可 (92%)' };
+  const prof = calculatePlayerPositionProficiency(player, targetPosition);
+  const pct = Math.round(prof * 100);
+  const isGkMismatch = (player.position === 'GK' && targetPosition !== 'GK') || (player.position !== 'GK' && targetPosition === 'GK');
+
+  if (isGkMismatch) {
+    const effectiveOvr = Math.max(30, Math.round(player.ovr * prof));
+    const penalty = Math.max(0, player.ovr - effectiveOvr);
+    return {
+      effectiveOvr,
+      penalty,
+      fitGrade: 'D',
+      fitSymbol: '✕',
+      proficiencyPercent: pct,
+      description: `専門外ポジション・適性なし (${pct}%)`
+    };
   }
 
-  // Global rule: players with CF aptitude automatically have ST = S (100%)
-  const hasCf = player.position === 'CF'
-    || player.preferredPositions?.includes('CF')
-    || player.altPositions?.includes('CF')
-    || player.secondaryPositions?.includes('CF')
-    || ((player.positionProficiency?.CF ?? 0) >= 0.90);
-  if (targetPosition === 'ST' && hasCf && player.position !== 'GK') {
-    return { effectiveOvr: player.ovr, penalty: 0, fitGrade: 'S', fitSymbol: '◎', description: '本職・CF連動ST適性 (100%)' };
+  const effectiveOvr = Math.max(40, Math.round(player.ovr * prof));
+  const penalty = Math.max(0, player.ovr - effectiveOvr);
+
+  if (prof >= 0.99) {
+    return { effectiveOvr: player.ovr, penalty: 0, fitGrade: 'S', fitSymbol: '◎', proficiencyPercent: 100, description: '本職・最適正 (100%)' };
   }
-
-  // 1. Natural match (100% capacity)
-  if (player.position === targetPosition || player.preferredPositions?.includes(targetPosition)) {
-    return { effectiveOvr: player.ovr, penalty: 0, fitGrade: 'S', fitSymbol: '◎', description: '本職・最適正 (100%)' };
+  if (prof >= 0.96) {
+    return { effectiveOvr, penalty, fitGrade: 'A', fitSymbol: '◎', proficiencyPercent: pct, description: `副ポジション・高い適応力 (${pct}%)` };
   }
-
-  // Check explicit positionProficiency overrides
-  const explicitProf = player.positionProficiency?.[targetPosition];
-  if (typeof explicitProf === 'number' && player.position !== 'GK') {
-    if (explicitProf >= 0.99) {
-      return { effectiveOvr: player.ovr, penalty: 0, fitGrade: 'S', fitSymbol: '◎', description: '本職・最適正 (100%)' };
-    }
-    if (explicitProf >= 0.96) {
-      const penalty = 1;
-      return { effectiveOvr: Math.max(40, player.ovr - penalty), penalty, fitGrade: 'A', fitSymbol: '◎', description: `副ポジション・高い適応力 (${Math.round(explicitProf * 100)}%)` };
-    }
-    if (explicitProf >= 0.94) {
-      const penalty = 2;
-      return { effectiveOvr: Math.max(40, player.ovr - penalty), penalty, fitGrade: 'A', fitSymbol: '○', description: `過去の経験ポジション・適性あり (${Math.round(explicitProf * 100)}%)` };
-    }
-    if (explicitProf >= 0.90) {
-      const penalty = 3;
-      return { effectiveOvr: Math.max(40, player.ovr - penalty), penalty, fitGrade: 'B', fitSymbol: '○', description: `類似ポジション・戦術的起用可 (${Math.round(explicitProf * 100)}%)` };
-    }
+  if (prof >= 0.94) {
+    return { effectiveOvr, penalty, fitGrade: 'A', fitSymbol: '○', proficiencyPercent: pct, description: `過去の経験ポジション・適性あり (${pct}%)` };
   }
-
-  // 2. Secondary / Alternative positions (98% capacity - minor penalty only)
-  const isSecondary = (player.secondaryPositions && player.secondaryPositions.includes(targetPosition)) ||
-                      (player.altPositions && player.altPositions.includes(targetPosition));
-  if (isSecondary) {
-    const penalty = 1;
-    return { effectiveOvr: Math.max(40, player.ovr - penalty), penalty, fitGrade: 'A', fitSymbol: '◎', description: '副ポジション・高い適応力 (98%)' };
+  if (prof >= 0.90) {
+    return { effectiveOvr, penalty, fitGrade: 'B', fitSymbol: '○', proficiencyPercent: pct, description: `類似ポジション・戦術的起用可 (${pct}%)` };
   }
-
-  // 3. Historical positions (95% capacity)
-  if (player.historicalPositions && player.historicalPositions.includes(targetPosition)) {
-    const penalty = 2;
-    return { effectiveOvr: Math.max(40, player.ovr - penalty), penalty, fitGrade: 'A', fitSymbol: '○', description: '過去の経験ポジション・適性あり (95%)' };
+  if (prof >= 0.86) {
+    return { effectiveOvr, penalty, fitGrade: 'C', fitSymbol: '△', proficiencyPercent: pct, description: `同系統・柔軟起用可能 (${pct}%)` };
   }
-
-  // 4. Closely related tactical roles (92% capacity)
-  const relatedGroups: Record<Position, Position[]> = {
-    GK: [],
-    CB: ['LB', 'RB', 'CDM'],
-    LB: ['LWB', 'CB', 'LM'],
-    RB: ['RWB', 'CB', 'RM'],
-    LWB: ['LB', 'LM', 'LW'],
-    RWB: ['RB', 'RM', 'RW'],
-    CDM: ['CM', 'CB'],
-    CM: ['CDM', 'CAM', 'LM', 'RM'],
-    CAM: ['CM', 'ST', 'CF', 'LW', 'RW'],
-    LM: ['LW', 'LWB', 'CM'],
-    RM: ['RW', 'RWB', 'CM'],
-    LW: ['LM', 'RW', 'ST', 'CAM'],
-    RW: ['RM', 'LW', 'ST', 'CAM'],
-    CF: ['ST', 'CAM', 'LW', 'RW'],
-    ST: ['CF', 'CAM', 'LW', 'RW']
-  };
-
-  if (relatedGroups[player.position]?.includes(targetPosition)) {
-    const penalty = 3;
-    return { effectiveOvr: Math.max(40, player.ovr - penalty), penalty, fitGrade: 'B', fitSymbol: '○', description: '類似ポジション・戦術的起用可 (92%)' };
-  }
-
-  // 5. Outfield general category (Defenders, Midfielders, Forwards) (88% capacity)
-  const isDef = (pos: Position) => ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(pos);
-  const isMid = (pos: Position) => ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(pos);
-  const isFwd = (pos: Position) => ['LW', 'RW', 'CF', 'ST'].includes(pos);
-
-  if ((isDef(player.position) && isDef(targetPosition)) ||
-      (isMid(player.position) && isMid(targetPosition)) ||
-      (isFwd(player.position) && isFwd(targetPosition))) {
-    const penalty = 6;
-    return { effectiveOvr: Math.max(40, player.ovr - penalty), penalty, fitGrade: 'C', fitSymbol: '△', description: '同系統・柔軟起用可能 (88%)' };
-  }
-
-  // 6. Emergency Outfield Cross-Sector (e.g. Defender placed at Forward) (82% capacity)
-  if (player.position !== 'GK' && targetPosition !== 'GK') {
-    const penalty = 10;
-    return { effectiveOvr: Math.max(38, player.ovr - penalty), penalty, fitGrade: 'C', fitSymbol: '△', description: '不慣れなポジション・緊急起用 (82%)' };
-  }
-
-  // 7. GK vs Outfield mismatch (Strict separation between GK and Field players)
-  const penalty = 28;
-  return { effectiveOvr: Math.max(30, player.ovr - penalty), penalty, fitGrade: 'D', fitSymbol: '✕', description: '専門外ポジション・適性なし (大幅減衰)' };
+  return { effectiveOvr, penalty, fitGrade: 'C', fitSymbol: '△', proficiencyPercent: pct, description: `不慣れなポジション・緊急起用 (${pct}%)` };
 }
 
 /**
