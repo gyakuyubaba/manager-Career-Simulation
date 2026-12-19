@@ -946,6 +946,11 @@ export const ManagerCareerTab: React.FC<Props> = ({
                           <span className={`font-mono font-bold ${latest.netCashflow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                             {latest.netCashflow >= 0 ? `+${fmtEur(latest.netCashflow)}` : fmtEur(latest.netCashflow)}
                           </span>
+                          {typeof latest.budgetImpact === 'number' && (
+                            <span className="block text-[10px] text-slate-400 mt-0.5">
+                              {tx('予算反映', 'Budget Impact', 'Impacto Presup.')}: {latest.budgetImpact >= 0 ? `+${fmtEur(latest.budgetImpact)}` : fmtEur(latest.budgetImpact)}
+                            </span>
+                          )}
                         </div>
                       </div>
                       {history.length > 1 && (

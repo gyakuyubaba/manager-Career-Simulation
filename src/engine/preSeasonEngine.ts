@@ -11,6 +11,7 @@ import {
   ManagerProfile
 } from '../types/game';
 import { applyDiminishingTrustDelta, applyRollingMonthlyBoardDelta } from './boardConfidenceEngine';
+import { recordUserFinancialLedgerEntry } from './financialLedger';
 
 /**
  * Pre-Season Summer Tour Engine (2026/27 Multi-Year Tournament Format)
@@ -810,8 +811,12 @@ export function advancePreSeasonTournamentState(state: GameWorldState): GameWorl
           ? nextTour.runnerUpPrize
           : nextTour.participationReward;
 
+    let rewardJustCredited = false;
+    let creditedPrize = 0;
     const userClub = userClubId ? nextClubs[userClubId] : undefined;
     if (!nextTour.rewardProcessed && userClub) {
+      rewardJustCredited = true;
+      creditedPrize = prizeToCredit;
       const budgetBefore = userClub.transferBudget;
       const budgetAfter = budgetBefore + prizeToCredit;
       nextClubs = {
@@ -875,6 +880,28 @@ export function advancePreSeasonTournamentState(state: GameWorldState): GameWorl
         ...nextNews
       ];
     }
+
+    let finalPreSeasonState: GameWorldState = {
+      ...state,
+      clubs: nextClubs,
+      fixtures: nextFixtures,
+      news: nextNews,
+      clubTitlesHistory: nextTitlesHistory,
+      manager: nextManager,
+      preSeasonTournament: nextTour,
+      preSeasonHistory: nextHistory
+    };
+    if (rewardJustCredited && userClubId && creditedPrize > 0) {
+      finalPreSeasonState = recordUserFinancialLedgerEntry(finalPreSeasonState, {
+        id: `led_ps_prize_${nextTour.seasonYear}_${nextTour.tournamentId}_${userClubId}`,
+        date: finalFixture.date || state.currentDate,
+        clubId: userClubId,
+        category: 'preseason_reward',
+        amount: creditedPrize,
+        description: `${nextTour.name} 大会賞金`
+      });
+    }
+    return finalPreSeasonState;
   }
 
   return {
@@ -990,6 +1017,16 @@ export function processPreSeasonMatchRewards(
       fanApproval: applyDiminishingTrustDelta(state.fanApproval ?? 75, fanDelta, 0, 100),
       news: [matchNews, ...state.news]
     };
+    if (earnings > 0) {
+      workingState = recordUserFinancialLedgerEntry(workingState, {
+        id: `led_ps_match_${fixture.id}_${userClub.id}`,
+        date: fixture.date || state.currentDate,
+        clubId: userClub.id,
+        category: 'preseason_reward',
+        amount: earnings,
+        description: `プレシーズン試合興行収入 (${fixture.round || '親善戦'})`
+      });
+    }
   }
 
   workingState = advancePreSeasonTournamentState(workingState);

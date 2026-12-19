@@ -1761,8 +1761,11 @@ export interface GameWorldState {
     tvAndSponsor: number;
     wagesPaid: number;
     netCashflow: number;
+    budgetImpact?: number;
     closingBudget: number;
   }>;
+  financialLedger?: FinancialLedgerEntry[];
+  seasonStartingBudgets?: Record<string, number>;
   interviewHistory?: {
     id: string;
     fixtureId: string;
@@ -1816,6 +1819,38 @@ export interface GameWorldState {
 }
 
 export type MatchViewingMode = 'normal' | 'highlights_only' | 'instant_result';
+
+export type FinancialLedgerCategory =
+  | 'transfer_in'
+  | 'transfer_out'
+  | 'severance'
+  | 'preseason_reward'
+  | 'sponsor_contract'
+  | 'prize_bonus'
+  | 'monthly_operating'
+  | 'event_adjustment'
+  | 'budget_rebalance'
+  | 'season_adjustment';
+
+export interface FinancialLedgerEntry {
+  id: string;
+  date: string;
+  season: string;
+  clubId: string;
+  category: FinancialLedgerCategory;
+  amount: number;
+  balanceAfter: number;
+  description: string;
+  relatedPlayerId?: string;
+  relatedClubId?: string;
+  meta?: {
+    gateReceipts?: number;
+    tvAndSponsor?: number;
+    wagesPaid?: number;
+    netCashflow?: number;
+    grossTransferFee?: number;
+  };
+}
 
 export interface PlayerPromiseRecord {
   id: string;
@@ -1894,6 +1929,14 @@ export interface SeasonSummaryData {
     transferOutIncome: number;
     prizeAndSponsorIncome: number;
     weeklyWageBill: number;
+    severancePaid?: number;
+    operatingGateReceipts?: number;
+    operatingTvAndSponsor?: number;
+    operatingWagesPaid?: number;
+    operatingNetCashflow?: number;
+    monthlyBudgetImpact?: number;
+    otherBudgetDelta?: number;
+    usedLedger?: boolean;
   };
   managerGrade: 'S' | 'A+' | 'A' | 'B+' | 'B' | 'C' | 'D';
   managerComment: string;

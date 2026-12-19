@@ -1473,9 +1473,35 @@ export const MatchSimulationView: React.FC<Props> = ({
         );
         return;
       }
+      const targetClubObj = isUserHome ? homeClub : awayClub;
+      const rotatedTactics = autoArrangeTacticsLineup(
+        tactics,
+        isNationalMatch ? Array.from(ntEntities?.calledUpUserIds || targetClubObj.playerIds) : targetClubObj.playerIds,
+        simPlayers,
+        'balanced',
+        {
+          currentDate: state.currentDate,
+          competition: fixture.competition,
+          excludedPlayerIds: isNationalMatch ? [] : Array.from(calledUpNationalIdsSet),
+          maxBenchSize: isNationalMatch ? 15 : 9
+        }
+      );
+
+      if (isUserHome) {
+        homeLiveTacticsRef.current = rotatedTactics;
+        initialHomeStarterIdsRef.current = rotatedTactics.lineup.starters.map(s => s.playerId).filter(Boolean);
+      } else {
+        awayLiveTacticsRef.current = rotatedTactics;
+        initialAwayStarterIdsRef.current = rotatedTactics.lineup.starters.map(s => s.playerId).filter(Boolean);
+      }
+      if (!isNationalMatch && onUpdateTactics) {
+        onUpdateTactics(rotatedTactics);
+      }
+      simulatedResultRef.current = null;
+
       const check = finalMatchEligibilityCheck(
-        tactics.lineup.starters.map(s => s.playerId),
-        tactics.lineup.bench,
+        rotatedTactics.lineup.starters.map(s => s.playerId),
+        rotatedTactics.lineup.bench,
         effectiveUserClubId,
         simPlayers,
         state.currentDate,
@@ -1490,24 +1516,22 @@ export const MatchSimulationView: React.FC<Props> = ({
       setDateAlert(null);
       setMatchRuntimeError(null);
 
-      const fullRes =
-        simulatedResultRef.current ||
-        simulateFullMatch(
-          fixture,
-          homeClub,
-          awayClub,
-          homeLiveTacticsRef.current,
-          awayLiveTacticsRef.current,
-          simPlayers,
-          undefined,
-          {
-            skipAutoSubsForClubId: getSkipAutoSubsClubId(),
-            initialHomeStarterIds: initialHomeStarterIdsRef.current,
-            initialAwayStarterIds: initialAwayStarterIdsRef.current,
-            fatigueRateMultiplier,
-            returnDeltaPlayersOnly: false
-          }
-        );
+      const fullRes = simulateFullMatch(
+        fixture,
+        homeClub,
+        awayClub,
+        homeLiveTacticsRef.current,
+        awayLiveTacticsRef.current,
+        simPlayers,
+        undefined,
+        {
+          skipAutoSubsForClubId: getSkipAutoSubsClubId(),
+          initialHomeStarterIds: initialHomeStarterIdsRef.current,
+          initialAwayStarterIds: initialAwayStarterIdsRef.current,
+          fatigueRateMultiplier,
+          returnDeltaPlayersOnly: false
+        }
+      );
       simulatedResultRef.current = fullRes;
       setSimulatedResult(fullRes);
 

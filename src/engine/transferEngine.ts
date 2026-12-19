@@ -14,6 +14,7 @@ import {
 } from '../types/game';
 import { addDays, isTransferWindow } from './dateEngine';
 import { upsertTransferRumorAndPost } from './socialRumorEngine';
+import { recordUserFinancialLedgerEntry, pruneAndPreserveUserTransfers } from './financialLedger';
 
 // Realistic Derby & Direct Rivalry Mapping across all 6 leagues
 export const CLUB_RIVALRIES: Record<string, string[]> = {
@@ -829,7 +830,7 @@ export function executeTransferCompletion(
       importance: 'high'
     };
 
-    return {
+    let nextPendingState: GameWorldState = {
       ...state,
       clubs: {
         ...state.clubs,
@@ -839,6 +840,29 @@ export function executeTransferCompletion(
       pendingTransfers: [...(state.pendingTransfers || []), pendingRecord],
       news: [pendingNews, ...state.news]
     };
+    if (transferFee > 0) {
+      if (buyerClub.id === state.userClubId) {
+        nextPendingState = recordUserFinancialLedgerEntry(nextPendingState, {
+          id: `led_tr_pending_in_${pendingRecord.id}`,
+          date: state.currentDate,
+          clubId: buyerClub.id,
+          category: 'transfer_in',
+          amount: -transferFee,
+          description: `${player.name} 獲得合意 (${sellerClub?.name || 'FA'})`
+        });
+      }
+      if (!isFreeAgent && sellerClub && sellerClub.id === state.userClubId) {
+        nextPendingState = recordUserFinancialLedgerEntry(nextPendingState, {
+          id: `led_tr_pending_out_${pendingRecord.id}`,
+          date: state.currentDate,
+          clubId: sellerClub.id,
+          category: 'transfer_out',
+          amount: Math.round(transferFee * 0.95),
+          description: `${player.name} 放出合意 (${buyerClub.name})`
+        });
+      }
+    }
+    return nextPendingState;
   }
 
   // 1. Financial Movement
@@ -1054,19 +1078,26 @@ export function executeTransferCompletion(
   const appointmentDate = state.managerAppointmentDate || state.manager?.managerAppointmentDate;
   const timingTag: 'pre_appointment' | 'post_appointment' =
     appointmentDate && state.currentDate < appointmentDate ? 'pre_appointment' : 'post_appointment';
-  const historyList = [...(state.transferHistory || [])];
-  historyList.unshift({
-    id: `tr_${Date.now()}_${player.id}`,
-    date: state.currentDate,
-    playerId: player.id,
-    playerName: player.name,
-    sellerClubId: sellerClub?.id || 'free_agent',
-    buyerClubId: buyerClub.id,
-    fee: transferFee,
-    type: transferType,
-    timingTag,
-    managerClubId: state.userClubId || undefined
-  });
+  const completedTrId = `tr_${Date.now()}_${player.id}`;
+  const historyList = pruneAndPreserveUserTransfers(
+    [
+      {
+        id: completedTrId,
+        date: state.currentDate,
+        playerId: player.id,
+        playerName: player.name,
+        sellerClubId: sellerClub?.id || 'free_agent',
+        buyerClubId: buyerClub.id,
+        fee: transferFee,
+        type: transferType,
+        timingTag,
+        managerClubId: state.userClubId || undefined
+      },
+      ...(state.transferHistory || [])
+    ],
+    state.userClubId,
+    240
+  );
 
   // 6. Generate breaking news
   let newsTitle = '';
@@ -1123,6 +1154,28 @@ export function executeTransferCompletion(
     news: [...additionalNews, ...state.news],
     transferHistory: historyList
   };
+  if (transferFee > 0) {
+    if (buyerClub.id === state.userClubId) {
+      completedNextState = recordUserFinancialLedgerEntry(completedNextState, {
+        id: `led_tr_in_${completedTrId}`,
+        date: state.currentDate,
+        clubId: buyerClub.id,
+        category: 'transfer_in',
+        amount: -transferFee,
+        description: `${player.name} 獲得 (${sellerClub?.name || 'FA'})`
+      });
+    }
+    if (!isFreeAgent && sellerClub && sellerClub.id === state.userClubId) {
+      completedNextState = recordUserFinancialLedgerEntry(completedNextState, {
+        id: `led_tr_out_${completedTrId}`,
+        date: state.currentDate,
+        clubId: sellerClub.id,
+        category: 'transfer_out',
+        amount: Math.round(transferFee * 0.95),
+        description: `${player.name} 売却 (${buyerClub.name})`
+      });
+    }
+  }
 
   if (state.userClubId && sellerClub && sellerClub.id === state.userClubId && buyerClub.id !== state.userClubId) {
     completedNextState = upsertTransferRumorAndPost(completedNextState, {
@@ -1227,19 +1280,26 @@ export function exerciseLoanBuyOption(
   const appointmentDateOpt = state.managerAppointmentDate || state.manager?.managerAppointmentDate;
   const timingTagOpt: 'pre_appointment' | 'post_appointment' =
     appointmentDateOpt && state.currentDate < appointmentDateOpt ? 'pre_appointment' : 'post_appointment';
-  const historyList = [...(state.transferHistory || [])];
-  historyList.unshift({
-    id: `tr_buy_op_${Date.now()}_${player.id}`,
-    date: state.currentDate,
-    playerId: player.id,
-    playerName: player.name,
-    sellerClubId: sellerClub.id,
-    buyerClubId: buyerClub.id,
-    fee: buyFee,
-    type: 'permanent',
-    timingTag: timingTagOpt,
-    managerClubId: state.userClubId || undefined
-  });
+  const buyOpTrId = `tr_buy_op_${Date.now()}_${player.id}`;
+  const historyList = pruneAndPreserveUserTransfers(
+    [
+      {
+        id: buyOpTrId,
+        date: state.currentDate,
+        playerId: player.id,
+        playerName: player.name,
+        sellerClubId: sellerClub.id,
+        buyerClubId: buyerClub.id,
+        fee: buyFee,
+        type: 'permanent' as const,
+        timingTag: timingTagOpt,
+        managerClubId: state.userClubId || undefined
+      },
+      ...(state.transferHistory || [])
+    ],
+    state.userClubId,
+    240
+  );
 
   let nextBuyOpState: GameWorldState = {
     ...state,
@@ -1255,6 +1315,28 @@ export function exerciseLoanBuyOption(
     news: [buyNews, ...state.news],
     transferHistory: historyList
   };
+  if (buyFee > 0) {
+    if (buyerClub.id === state.userClubId) {
+      nextBuyOpState = recordUserFinancialLedgerEntry(nextBuyOpState, {
+        id: `led_buy_op_in_${buyOpTrId}`,
+        date: state.currentDate,
+        clubId: buyerClub.id,
+        category: 'transfer_in',
+        amount: -buyFee,
+        description: `${player.name} 買取OP行使 (${sellerClub.name})`
+      });
+    }
+    if (sellerClub.id === state.userClubId) {
+      nextBuyOpState = recordUserFinancialLedgerEntry(nextBuyOpState, {
+        id: `led_buy_op_out_${buyOpTrId}`,
+        date: state.currentDate,
+        clubId: sellerClub.id,
+        category: 'transfer_out',
+        amount: Math.round(buyFee * 0.95),
+        description: `${player.name} 買取OP売却 (${buyerClub.name})`
+      });
+    }
+  }
 
   if (state.userClubId && (buyerClub.id === state.userClubId || sellerClub.id === state.userClubId)) {
     const isBuyerUser = buyerClub.id === state.userClubId;
@@ -2509,7 +2591,7 @@ export function terminatePlayerContract(
     ]
   };
 
-  const updatedState: GameWorldState = {
+  let updatedState: GameWorldState = {
     ...state,
     clubs: {
       ...state.clubs,
@@ -2523,19 +2605,23 @@ export function terminatePlayerContract(
     seasonalTerminations: isUserClub
       ? { ...seasonalMap, [seasonKey]: usedCount + 1 }
       : seasonalMap,
-    transferHistory: [
-      {
-        id: releaseRecordId,
-        date: state.currentDate,
-        playerId: player.id,
-        playerName: player.name,
-        sellerClubId: club.id,
-        buyerClubId: 'free_agent',
-        fee: 0,
-        type: 'free' as const
-      },
-      ...(state.transferHistory || [])
-    ].slice(0, 200),
+    transferHistory: pruneAndPreserveUserTransfers(
+      [
+        {
+          id: releaseRecordId,
+          date: state.currentDate,
+          playerId: player.id,
+          playerName: player.name,
+          sellerClubId: club.id,
+          buyerClubId: 'free_agent',
+          fee: 0,
+          type: 'free' as const
+        },
+        ...(state.transferHistory || [])
+      ],
+      state.userClubId,
+      240
+    ),
     news: [
       {
         id: `news_release_${Date.now()}_${player.id}`,
@@ -2550,6 +2636,16 @@ export function terminatePlayerContract(
       ...(state.news || [])
     ].slice(0, 120)
   };
+  if (isUserClub && severanceFee > 0) {
+    updatedState = recordUserFinancialLedgerEntry(updatedState, {
+      id: `led_sev_${releaseRecordId}`,
+      date: state.currentDate,
+      clubId: club.id,
+      category: 'severance',
+      amount: -severanceFee,
+      description: `${player.name} 契約解除違約金`
+    });
+  }
 
   return {
     success: true,

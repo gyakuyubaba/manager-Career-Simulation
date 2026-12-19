@@ -2261,10 +2261,10 @@ export function simulateFullMatch(
       return options.forcedSubMinutes.slice().sort((a, b) => a - b);
     }
     const h = hashStringToNumber(`${clubId}_${fixture.id}_${effectiveSeed}`);
-    const w2 = 54 + (h % 7);             // 54..60
-    const w3 = 63 + ((h >> 3) % 7);      // 63..69
-    const w4 = 72 + ((h >> 6) % 7);      // 72..78
-    const w5 = 81 + ((h >> 9) % 7);      // 81..87
+    const w2 = 60 + (h % 6);             // 60..65
+    const w3 = 66 + ((h >> 3) % 5);      // 66..70
+    const w4 = 71 + ((h >> 6) % 5);      // 71..75
+    const w5 = 78 + ((h >> 9) % 7);      // 78..84
     return [45, w2, w3, w4, w5];
   };
 
@@ -2405,23 +2405,23 @@ export function simulateFullMatch(
 
     const evaluated = candidates.map(evaluateCandidate).sort((a, b) => b.score - a.score);
 
-    // Filter eligible out-candidates in priority order (proactive fatigue rotation before dipping <60%)
     const eligibleCandidates = evaluated.filter(cand => {
+      if (minute === 45) {
+        return cand.liveFatigue >= 44 || cand.baseFatigue >= 32 || Boolean(cand.hasYellow);
+      }
       const isForcedMin = Boolean(options?.forcedSubMinutes?.includes(minute) && cand.liveFatigue >= 26);
       const tacticalSubTrigger =
-        (minute >= 58 && scoreDiff < 0 && (cand.isIneffectiveAttacker || (cand.liveFatigue >= 24 && ['CDM', 'LB', 'RB'].includes(cand.slotPos)))) ||
-        (minute >= 68 && scoreDiff >= 1 && cand.liveFatigue >= 20) ||
-        (minute >= 60 && managerBias === 0 && cand.liveFatigue >= 25);
+        (minute >= 60 && scoreDiff < 0 && (cand.isIneffectiveAttacker || (cand.liveFatigue >= 22 && ['CDM', 'LB', 'RB'].includes(cand.slotPos)))) ||
+        (minute >= 68 && scoreDiff >= 1 && cand.liveFatigue >= 18) ||
+        (minute >= 62 && managerBias === 0 && cand.liveFatigue >= 22);
       return (
         isForcedMin ||
-        cand.liveFatigue >= 36 ||
-        Boolean(cand.hasYellow && minute >= 45) ||
+        cand.liveFatigue >= 34 ||
+        Boolean(cand.hasYellow && minute >= 60) ||
         tacticalSubTrigger ||
-        (minute === 45 && (cand.liveFatigue >= 30 || cand.baseFatigue >= 20)) ||
-        (minute >= 52 && cand.liveFatigue >= 28) ||
-        (minute >= 62 && cand.liveFatigue >= 22) ||
-        (minute >= 72 && (cand.liveFatigue >= 18 || scoreDiff !== 0)) ||
-        (minute >= 80 && cand.liveFatigue >= 14) ||
+        (minute >= 60 && cand.liveFatigue >= 20) ||
+        (minute >= 70 && (cand.liveFatigue >= 16 || scoreDiff !== 0)) ||
+        (minute >= 78 && cand.liveFatigue >= 12) ||
         (minute >= 96 && cand.liveFatigue >= 16)
       );
     });
@@ -3567,24 +3567,28 @@ export function calculateMatchFatigueDelta(
     isSubbedIn
   });
 
-  // Bug 11: Calibrated base drain ~27.5 so 90 mins drops outfield starters by -25..-30 stamina (100 -> 70..75)
-  const rawDelta =
-    (27.5 *
+  // Calibrated 90-min baseline with smooth tanh compression (25..30 outfield, 5..9 GK) before time & setting scaling
+  const isGk = effectivePos === 'GK';
+  const raw90Delta =
+    ((isGk ? 7.0 : 27.5) *
       staminaFactor *
       ageFactor *
-      positionWorkrate *
-      pressMultiplier *
-      styleMult *
+      (isGk ? 1.0 : positionWorkrate) *
+      (isGk ? 0.5 + 0.5 * pressMultiplier : pressMultiplier) *
+      (isGk ? 1.0 : styleMult) *
       sprintWorkloadMult *
       microVariance *
       congestionMult *
       subFreshMult *
-      preMatchPenaltyMult *
-      rateMult *
-      timeFactor) /
+      preMatchPenaltyMult) /
     Math.max(1.0, skillMods.staminaRetentionMult);
 
-  return Math.max(1, Math.min(56, Math.round(rawDelta)));
+  const compressed90 = isGk
+    ? Math.max(5.0, Math.min(9.0, 7.0 + 2.0 * Math.tanh((raw90Delta - 7.0) / 3.5)))
+    : Math.max(25.0, Math.min(30.0, 27.5 + 2.5 * Math.tanh((raw90Delta - 27.5) / 14.0)));
+
+  const finalDelta = compressed90 * timeFactor * rateMult;
+  return Math.max(1, Math.min(56, Math.round(finalDelta)));
 }
 
 export interface PreMatchTacticalAnalysisOption {

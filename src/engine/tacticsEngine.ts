@@ -207,12 +207,12 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
   ],
   '3-5-2': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'CB', pitchX: 72, pitchY: 78 },
-    { position: 'CB', pitchX: 50, pitchY: 82 },
-    { position: 'CB', pitchX: 28, pitchY: 78 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 75 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
     { position: 'RWB', pitchX: 88, pitchY: 52 },
-    { position: 'CDM', pitchX: 60, pitchY: 62 },
-    { position: 'CDM', pitchX: 40, pitchY: 62 },
+    { position: 'CDM', pitchX: 60, pitchY: 58 },
+    { position: 'CDM', pitchX: 40, pitchY: 58 },
     { position: 'CAM', pitchX: 50, pitchY: 40 },
     { position: 'LWB', pitchX: 12, pitchY: 52 },
     { position: 'ST', pitchX: 60, pitchY: 18 },
@@ -220,9 +220,9 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
   ],
   '3-4-3': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'CB', pitchX: 72, pitchY: 78 },
-    { position: 'CB', pitchX: 50, pitchY: 82 },
-    { position: 'CB', pitchX: 28, pitchY: 78 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 75 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
     { position: 'RM', pitchX: 88, pitchY: 50 },
     { position: 'CM', pitchX: 62, pitchY: 54 },
     { position: 'CM', pitchX: 38, pitchY: 54 },
@@ -233,9 +233,9 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
   ],
   '3-4-2-1': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'CB', pitchX: 72, pitchY: 78 },
-    { position: 'CB', pitchX: 50, pitchY: 82 },
-    { position: 'CB', pitchX: 28, pitchY: 78 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 75 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
     { position: 'RWB', pitchX: 88, pitchY: 50 },
     { position: 'CM', pitchX: 62, pitchY: 56 },
     { position: 'CM', pitchX: 38, pitchY: 56 },
@@ -246,9 +246,9 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
   ],
   '3-4-1-2': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'CB', pitchX: 72, pitchY: 78 },
-    { position: 'CB', pitchX: 50, pitchY: 82 },
-    { position: 'CB', pitchX: 28, pitchY: 78 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 75 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
     { position: 'RM', pitchX: 88, pitchY: 50 },
     { position: 'CM', pitchX: 62, pitchY: 56 },
     { position: 'CM', pitchX: 38, pitchY: 56 },
@@ -259,38 +259,38 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
   ],
   '3-1-4-2': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'CB', pitchX: 72, pitchY: 78 },
-    { position: 'CB', pitchX: 50, pitchY: 82 },
-    { position: 'CB', pitchX: 28, pitchY: 78 },
-    { position: 'CDM', pitchX: 50, pitchY: 66 },
-    { position: 'RM', pitchX: 88, pitchY: 48 },
-    { position: 'CM', pitchX: 64, pitchY: 46 },
-    { position: 'CM', pitchX: 36, pitchY: 46 },
-    { position: 'LM', pitchX: 12, pitchY: 48 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 75 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
+    { position: 'CDM', pitchX: 50, pitchY: 58 },
+    { position: 'RM', pitchX: 88, pitchY: 46 },
+    { position: 'CM', pitchX: 66, pitchY: 42 },
+    { position: 'CM', pitchX: 34, pitchY: 42 },
+    { position: 'LM', pitchX: 12, pitchY: 46 },
     { position: 'ST', pitchX: 60, pitchY: 18 },
     { position: 'ST', pitchX: 40, pitchY: 18 }
   ],
   '3-2-4-1': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'CB', pitchX: 72, pitchY: 78 },
-    { position: 'CB', pitchX: 50, pitchY: 82 },
-    { position: 'CB', pitchX: 28, pitchY: 78 },
-    { position: 'CDM', pitchX: 62, pitchY: 64 },
-    { position: 'CDM', pitchX: 38, pitchY: 64 },
-    { position: 'RM', pitchX: 88, pitchY: 42 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 75 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
+    { position: 'CDM', pitchX: 62, pitchY: 57 },
+    { position: 'CDM', pitchX: 38, pitchY: 57 },
+    { position: 'RM', pitchX: 88, pitchY: 40 },
     { position: 'CAM', pitchX: 64, pitchY: 36 },
     { position: 'CAM', pitchX: 36, pitchY: 36 },
-    { position: 'LM', pitchX: 12, pitchY: 42 },
+    { position: 'LM', pitchX: 12, pitchY: 40 },
     { position: 'ST', pitchX: 50, pitchY: 16 }
   ],
   '3-3-3-1': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'CB', pitchX: 74, pitchY: 78 },
-    { position: 'CB', pitchX: 50, pitchY: 82 },
-    { position: 'CB', pitchX: 26, pitchY: 78 },
-    { position: 'RWB', pitchX: 86, pitchY: 58 },
-    { position: 'CDM', pitchX: 50, pitchY: 64 },
-    { position: 'LWB', pitchX: 14, pitchY: 58 },
+    { position: 'CB', pitchX: 74, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 75 },
+    { position: 'CB', pitchX: 26, pitchY: 74 },
+    { position: 'RWB', pitchX: 86, pitchY: 56 },
+    { position: 'CDM', pitchX: 50, pitchY: 58 },
+    { position: 'LWB', pitchX: 14, pitchY: 56 },
     { position: 'RW', pitchX: 82, pitchY: 36 },
     { position: 'CAM', pitchX: 50, pitchY: 36 },
     { position: 'LW', pitchX: 18, pitchY: 36 },
@@ -298,24 +298,24 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
   ],
   '5-3-2': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'RWB', pitchX: 88, pitchY: 70 },
-    { position: 'CB', pitchX: 68, pitchY: 80 },
-    { position: 'CB', pitchX: 50, pitchY: 84 },
-    { position: 'CB', pitchX: 32, pitchY: 80 },
-    { position: 'LWB', pitchX: 12, pitchY: 70 },
-    { position: 'CM', pitchX: 70, pitchY: 50 },
+    { position: 'RWB', pitchX: 88, pitchY: 66 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 76 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
+    { position: 'LWB', pitchX: 12, pitchY: 66 },
+    { position: 'CM', pitchX: 70, pitchY: 48 },
     { position: 'CDM', pitchX: 50, pitchY: 58 },
-    { position: 'CM', pitchX: 30, pitchY: 50 },
+    { position: 'CM', pitchX: 30, pitchY: 48 },
     { position: 'ST', pitchX: 60, pitchY: 18 },
     { position: 'ST', pitchX: 40, pitchY: 18 }
   ],
   '5-4-1': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'RWB', pitchX: 88, pitchY: 70 },
-    { position: 'CB', pitchX: 68, pitchY: 80 },
-    { position: 'CB', pitchX: 50, pitchY: 84 },
-    { position: 'CB', pitchX: 32, pitchY: 80 },
-    { position: 'LWB', pitchX: 12, pitchY: 70 },
+    { position: 'RWB', pitchX: 88, pitchY: 66 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 76 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
+    { position: 'LWB', pitchX: 12, pitchY: 66 },
     { position: 'RM', pitchX: 84, pitchY: 46 },
     { position: 'CM', pitchX: 62, pitchY: 52 },
     { position: 'CM', pitchX: 38, pitchY: 52 },
@@ -324,11 +324,11 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
   ],
   '5-2-3': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'RWB', pitchX: 88, pitchY: 68 },
-    { position: 'CB', pitchX: 68, pitchY: 80 },
-    { position: 'CB', pitchX: 50, pitchY: 84 },
-    { position: 'CB', pitchX: 32, pitchY: 80 },
-    { position: 'LWB', pitchX: 12, pitchY: 68 },
+    { position: 'RWB', pitchX: 88, pitchY: 66 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 76 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
+    { position: 'LWB', pitchX: 12, pitchY: 66 },
     { position: 'CM', pitchX: 62, pitchY: 52 },
     { position: 'CM', pitchX: 38, pitchY: 52 },
     { position: 'RW', pitchX: 80, pitchY: 24 },
@@ -337,11 +337,11 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
   ],
   '5-2-2-1': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'RWB', pitchX: 88, pitchY: 68 },
-    { position: 'CB', pitchX: 68, pitchY: 80 },
-    { position: 'CB', pitchX: 50, pitchY: 84 },
-    { position: 'CB', pitchX: 32, pitchY: 80 },
-    { position: 'LWB', pitchX: 12, pitchY: 68 },
+    { position: 'RWB', pitchX: 88, pitchY: 66 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 76 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
+    { position: 'LWB', pitchX: 12, pitchY: 66 },
     { position: 'CM', pitchX: 62, pitchY: 54 },
     { position: 'CM', pitchX: 38, pitchY: 54 },
     { position: 'CAM', pitchX: 66, pitchY: 34 },
@@ -350,14 +350,14 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
   ],
   '5-3-1-1': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'RWB', pitchX: 88, pitchY: 70 },
-    { position: 'CB', pitchX: 68, pitchY: 80 },
-    { position: 'CB', pitchX: 50, pitchY: 84 },
-    { position: 'CB', pitchX: 32, pitchY: 80 },
-    { position: 'LWB', pitchX: 12, pitchY: 70 },
-    { position: 'CM', pitchX: 70, pitchY: 52 },
+    { position: 'RWB', pitchX: 88, pitchY: 66 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 76 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
+    { position: 'LWB', pitchX: 12, pitchY: 66 },
+    { position: 'CM', pitchX: 70, pitchY: 50 },
     { position: 'CDM', pitchX: 50, pitchY: 58 },
-    { position: 'CM', pitchX: 30, pitchY: 52 },
+    { position: 'CM', pitchX: 30, pitchY: 50 },
     { position: 'CAM', pitchX: 50, pitchY: 34 },
     { position: 'ST', pitchX: 50, pitchY: 16 }
   ],
@@ -437,15 +437,15 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
 
   '中央密集型': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'CB', pitchX: 70, pitchY: 80 },
-    { position: 'CB', pitchX: 50, pitchY: 84 },
-    { position: 'CB', pitchX: 30, pitchY: 80 },
-    { position: 'RWB', pitchX: 88, pitchY: 56 },
-    { position: 'LWB', pitchX: 12, pitchY: 56 },
-    { position: 'CDM', pitchX: 62, pitchY: 62 },
-    { position: 'CDM', pitchX: 38, pitchY: 62 },
-    { position: 'CAM', pitchX: 64, pitchY: 38 },
-    { position: 'CAM', pitchX: 36, pitchY: 38 },
+    { position: 'CB', pitchX: 70, pitchY: 73 },
+    { position: 'CB', pitchX: 50, pitchY: 75 },
+    { position: 'CB', pitchX: 30, pitchY: 73 },
+    { position: 'RWB', pitchX: 88, pitchY: 54 },
+    { position: 'LWB', pitchX: 12, pitchY: 54 },
+    { position: 'CDM', pitchX: 62, pitchY: 57 },
+    { position: 'CDM', pitchX: 38, pitchY: 57 },
+    { position: 'CAM', pitchX: 64, pitchY: 36 },
+    { position: 'CAM', pitchX: 36, pitchY: 36 },
     { position: 'CF', pitchX: 50, pitchY: 18 }
   ],
 
@@ -482,13 +482,13 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
   // =========================================================================
   '3-2-2-3 (WM・ボックスMF)': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'CB', pitchX: 72, pitchY: 82 },
-    { position: 'CB', pitchX: 50, pitchY: 84 },
-    { position: 'CB', pitchX: 28, pitchY: 82 },
-    { position: 'CDM', pitchX: 62, pitchY: 64 },
-    { position: 'CDM', pitchX: 38, pitchY: 64 },
-    { position: 'CAM', pitchX: 65, pitchY: 42 },
-    { position: 'CAM', pitchX: 35, pitchY: 42 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 75 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
+    { position: 'CDM', pitchX: 62, pitchY: 57 },
+    { position: 'CDM', pitchX: 38, pitchY: 57 },
+    { position: 'CAM', pitchX: 65, pitchY: 38 },
+    { position: 'CAM', pitchX: 35, pitchY: 38 },
     { position: 'RW', pitchX: 86, pitchY: 22 },
     { position: 'ST', pitchX: 50, pitchY: 16 },
     { position: 'LW', pitchX: 14, pitchY: 22 }
@@ -510,10 +510,10 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
 
   '4-2-4 電撃カウンター型': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'RB', pitchX: 85, pitchY: 78 },
-    { position: 'CB', pitchX: 63, pitchY: 82 },
-    { position: 'CB', pitchX: 37, pitchY: 82 },
-    { position: 'LB', pitchX: 15, pitchY: 78 },
+    { position: 'RB', pitchX: 85, pitchY: 76 },
+    { position: 'CB', pitchX: 63, pitchY: 77 },
+    { position: 'CB', pitchX: 37, pitchY: 77 },
+    { position: 'LB', pitchX: 15, pitchY: 76 },
     { position: 'CM', pitchX: 60, pitchY: 56 },
     { position: 'CM', pitchX: 40, pitchY: 56 },
     { position: 'RW', pitchX: 88, pitchY: 20 },
@@ -524,26 +524,26 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
 
   '5-2-1-2 堅守速攻 (カテナチオ)': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'RWB', pitchX: 88, pitchY: 66 },
-    { position: 'CB', pitchX: 68, pitchY: 82 },
-    { position: 'CB', pitchX: 50, pitchY: 85 },
-    { position: 'CB', pitchX: 32, pitchY: 82 },
-    { position: 'LWB', pitchX: 12, pitchY: 66 },
-    { position: 'CDM', pitchX: 62, pitchY: 62 },
-    { position: 'CDM', pitchX: 38, pitchY: 62 },
-    { position: 'CAM', pitchX: 50, pitchY: 38 },
+    { position: 'RWB', pitchX: 88, pitchY: 64 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 76 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
+    { position: 'LWB', pitchX: 12, pitchY: 64 },
+    { position: 'CDM', pitchX: 62, pitchY: 56 },
+    { position: 'CDM', pitchX: 38, pitchY: 56 },
+    { position: 'CAM', pitchX: 50, pitchY: 36 },
     { position: 'ST', pitchX: 58, pitchY: 18 },
     { position: 'ST', pitchX: 42, pitchY: 18 }
   ],
 
   '3-3-3-1 全方位プレス (ビエルサ流)': [
     { position: 'GK', pitchX: 50, pitchY: 92 },
-    { position: 'CB', pitchX: 72, pitchY: 80 },
-    { position: 'CB', pitchX: 50, pitchY: 84 },
-    { position: 'CB', pitchX: 28, pitchY: 80 },
-    { position: 'RWB', pitchX: 86, pitchY: 56 },
-    { position: 'CDM', pitchX: 50, pitchY: 62 },
-    { position: 'LWB', pitchX: 14, pitchY: 56 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 75 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
+    { position: 'RWB', pitchX: 86, pitchY: 54 },
+    { position: 'CDM', pitchX: 50, pitchY: 58 },
+    { position: 'LWB', pitchX: 14, pitchY: 54 },
     { position: 'CAM', pitchX: 68, pitchY: 36 },
     { position: 'CAM', pitchX: 50, pitchY: 34 },
     { position: 'CAM', pitchX: 32, pitchY: 36 },
@@ -1314,30 +1314,118 @@ export function scorePlayerForAutoSlot(
 
   const fit = getPositionFitOvr(player, slotPos);
   const roleAttr = getRoleAttributeScore(player, slotPos);
-  const condFresh = getConditionFreshnessScore(player);
   const tactAffinity = getTacticalInstructionAffinity(player, slotPos, instructions);
   const fatigue = Math.max(0, Math.min(100, player.fatigue ?? 0));
   const staminaPct = 100 - fatigue;
 
-  switch (mode) {
-    case 'overall':
-      return player.ovr * 1.25 + roleAttr * 0.42 - fit.penalty * 4.5 - fatigue * 0.08;
-    case 'tactical': {
-      const naturalBonus = player.position === slotPos ? 26 : fit.fitGrade === 'S' ? 22 : fit.fitGrade === 'A' ? 14 : 0;
-      return fit.effectiveOvr * 0.85 + roleAttr * 0.35 + tactAffinity * 0.75 + naturalBonus - fit.penalty * 6.5 - fatigue * 0.12;
-    }
-    case 'condition': {
-      // Prioritize fresh legs while keeping competitive match quality (never field OVR 62-68 unknown youths over rested stars)
-      const below60Penalty = staminaPct < 60 ? (60 - staminaPct) * 2.5 + 45 : staminaPct < 75 ? (75 - staminaPct) * 0.85 : 0;
-      return fit.effectiveOvr * 0.95 + roleAttr * 0.30 + condFresh * 0.42 - fit.penalty * 4.5 - below60Penalty;
-    }
-    case 'balanced':
-    default: {
-      // Strictly avoid starting <60% stamina players when healthy options exist
-      const below60Penalty = staminaPct < 60 ? (60 - staminaPct) * 2.8 + 50 : staminaPct < 75 ? (75 - staminaPct) * 0.45 : 0;
-      return fit.effectiveOvr * 0.90 + roleAttr * 0.35 + condFresh * 0.38 + tactAffinity * 0.25 - fit.penalty * 4.8 - below60Penalty;
-    }
+  const fitFactorMap: Record<typeof fit.fitGrade, number> = {
+    S: player.position === slotPos ? 1.04 : 1.02,
+    A: 0.97,
+    B: 0.90,
+    C: 0.68,
+    D: 0.48
+  };
+  const positionFitFactor = fitFactorMap[fit.fitGrade] ?? 0.68;
+
+  let staminaFactor = 1.0;
+  if (mode === 'overall') {
+    staminaFactor = staminaPct >= 75 ? 1.0 : staminaPct >= 60 ? 0.96 : 0.90;
+  } else if (mode === 'condition') {
+    if (staminaPct >= 85) staminaFactor = 1.02;
+    else if (staminaPct >= 80) staminaFactor = 0.97 + (staminaPct - 80) * 0.010;
+    else if (staminaPct >= 70) staminaFactor = 0.80 + (staminaPct - 70) * 0.017;
+    else if (staminaPct >= 60) staminaFactor = 0.50 + (staminaPct - 60) * 0.020;
+    else staminaFactor = Math.max(0.24, 0.28 + (staminaPct / 60) * 0.20);
+  } else if (mode === 'tactical') {
+    if (staminaPct >= 85) staminaFactor = 1.00;
+    else if (staminaPct >= 75) staminaFactor = 0.92 + (staminaPct - 75) * 0.008;
+    else if (staminaPct >= 65) staminaFactor = 0.80 + (staminaPct - 65) * 0.012;
+    else staminaFactor = Math.max(0.45, 0.45 + (staminaPct / 65) * 0.30);
+  } else {
+    // 'balanced': multiplicative quality x stamina x fit so tired starters rotate out for rested backups without forcing weak <66 OVR players
+    if (staminaPct >= 85) staminaFactor = 1.00;
+    else if (staminaPct >= 80) staminaFactor = 0.965 + (staminaPct - 80) * 0.007;
+    else if (staminaPct >= 70) staminaFactor = 0.83 + (staminaPct - 70) * 0.0135;
+    else if (staminaPct >= 60) staminaFactor = 0.56 + (staminaPct - 60) * 0.018;
+    else staminaFactor = Math.max(0.28, 0.30 + (staminaPct / 60) * 0.22);
   }
+
+  const condFactorMap: Record<Player['condition'], number> = {
+    pink: 1.025,
+    red: 1.012,
+    yellow: 1.0,
+    cyan: 0.985,
+    purple: 0.965
+  };
+  const condFactor = mode === 'overall' ? 1.0 : (condFactorMap[player.condition] ?? 1.0);
+
+  const coreQuality =
+    (mode === 'overall' ? Math.max(player.ovr, fit.effectiveOvr) : fit.effectiveOvr) *
+    staminaFactor *
+    positionFitFactor *
+    condFactor;
+
+  const roleBonus = (roleAttr - 70) * 0.12;
+  const tactBonus =
+    mode === 'tactical'
+      ? tactAffinity * 0.42
+      : mode === 'balanced'
+        ? tactAffinity * 0.14
+        : 0;
+
+  return coreQuality + roleBonus + tactBonus;
+}
+
+export interface LineupConditionStatus {
+  lowStaminaStarterCount: number;
+  sub80StarterCount: number;
+  minStarterStamina: number;
+  mismatchStarterCount: number;
+  isShortageForced: boolean;
+}
+
+export function evaluateLineupConditionStatus(
+  tactics: TeamTactics,
+  clubPlayerIds: string[],
+  playersMap: Record<string, Player>,
+  options?: { competition?: string; currentDate?: string }
+): LineupConditionStatus {
+  const starters = tactics.lineup?.starters || [];
+  let lowStaminaStarterCount = 0;
+  let sub80StarterCount = 0;
+  let minStarterStamina = 100;
+  let mismatchStarterCount = 0;
+
+  starters.forEach(s => {
+    const p = s.playerId ? playersMap[s.playerId] : undefined;
+    if (!p) return;
+    const sta = Math.max(0, Math.min(100, Math.round(100 - (p.fatigue ?? 0))));
+    if (sta < minStarterStamina) minStarterStamina = sta;
+    if (sta < 70) lowStaminaStarterCount++;
+    if (sta < 80) sub80StarterCount++;
+    const fit = getPositionFitOvr(p, s.position);
+    if (fit.fitGrade === 'C' || fit.fitGrade === 'D') {
+      mismatchStarterCount++;
+    }
+  });
+
+  const healthyRestedOutfield70 = clubPlayerIds.filter(id => {
+    const p = playersMap[id];
+    if (!p || p.position === 'GK') return false;
+    if (p.injury?.isInjured || p.injuryStatus === 'INJURED') return false;
+    if (options?.currentDate && p.injuryReturnDate && p.injuryReturnDate > options.currentDate) return false;
+    if (isPlayerSuspendedForCompetition(p, options?.competition).isSuspended) return false;
+    if (p.isType2Registered && isType2PlayerUnavailableOnDate(p, options?.currentDate)) return false;
+    return 100 - (p.fatigue ?? 0) >= 70;
+  }).length;
+
+  return {
+    lowStaminaStarterCount,
+    sub80StarterCount,
+    minStarterStamina,
+    mismatchStarterCount,
+    isShortageForced: lowStaminaStarterCount > 0 && healthyRestedOutfield70 < 10
+  };
 }
 
 /**
@@ -1348,6 +1436,7 @@ export function scorePlayerForAutoSlot(
  * - 'balanced': バランス重視
  *
  * Strictly preserves natural player.position, separates GK vs outfield,
+ * avoids <70% stamina and C/D out-of-position picks whenever S/A/B rested options exist,
  * and supports liveMatchPitchOnly (rearranging only the active on-pitch players during a live match).
  */
 export function autoArrangeTacticsLineup(
@@ -1456,7 +1545,7 @@ export function autoArrangeTacticsLineup(
     };
   }
 
-  // Full Squad Selection (Pre-match / Tactics Squad Tab)
+  // Full Squad Selection (Pre-match / Tactics Squad Tab / Fast-Forward / Instant Result)
   const squadPlayers = clubPlayerIds
     .map(id => playersMap[id])
     .filter((p): p is Player => Boolean(p) && !excludedSet.has(p.id));
@@ -1470,12 +1559,21 @@ export function autoArrangeTacticsLineup(
   };
 
   const healthyEligible = squadPlayers.filter(isPlayerEligibleForAuto);
-  const enforceMinStamina60 = mode === 'balanced' || mode === 'condition';
-  const restedGks = healthyEligible.filter(p => p.position === 'GK' && 100 - (p.fatigue ?? 0) >= 60);
-  const restedOutfield = healthyEligible.filter(p => p.position !== 'GK' && 100 - (p.fatigue ?? 0) >= 60);
-  const gkPool = enforceMinStamina60 && restedGks.length >= 1 ? restedGks : healthyEligible.filter(p => p.position === 'GK');
-  const outfieldPool = enforceMinStamina60 && restedOutfield.length >= 10 ? restedOutfield : healthyEligible.filter(p => p.position !== 'GK');
-  const candidatePool = healthyEligible;
+  const candidatePool = healthyEligible.length >= 11 ? healthyEligible : squadPlayers;
+  const applyStaminaDiscipline = mode === 'balanced' || mode === 'condition';
+  const applyFitDiscipline = mode !== 'overall';
+
+  const healthyGks = candidatePool.filter(p => p.position === 'GK');
+  const restedGks70 = healthyGks.filter(p => 100 - (p.fatigue ?? 0) >= 70);
+  const restedGks60 = healthyGks.filter(p => 100 - (p.fatigue ?? 0) >= 60);
+  const gkPool =
+    applyStaminaDiscipline && restedGks70.length >= 1
+      ? restedGks70
+      : applyStaminaDiscipline && restedGks60.length >= 1
+        ? restedGks60
+        : healthyGks;
+
+  const healthyOutfield = candidatePool.filter(p => p.position !== 'GK');
 
   const assignedIds = new Set<string>();
   const assignedSlotIndices = new Set<number>();
@@ -1485,12 +1583,11 @@ export function autoArrangeTacticsLineup(
   const gkSlotIdx = template.findIndex(s => s.position === 'GK');
   if (gkSlotIdx !== -1) {
     const gkSlot = template[gkSlotIdx];
-    const gkCandidates = gkPool
-      .sort(
-        (a, b) =>
-          scorePlayerForAutoSlot(b, 'GK', mode, currentTactics.instructions) -
-          scorePlayerForAutoSlot(a, 'GK', mode, currentTactics.instructions)
-      );
+    const gkCandidates = [...gkPool].sort(
+      (a, b) =>
+        scorePlayerForAutoSlot(b, 'GK', mode, currentTactics.instructions) -
+        scorePlayerForAutoSlot(a, 'GK', mode, currentTactics.instructions)
+    );
     const chosenGk = gkCandidates[0] || candidatePool[0];
     if (chosenGk) {
       assignedIds.add(chosenGk.id);
@@ -1512,26 +1609,47 @@ export function autoArrangeTacticsLineup(
     }
   });
 
-  if (outfieldSlotIndices.length > 0 && outfieldPool.length > 0) {
-    const trimmedOutfield = outfieldPool.length > 28
-      ? [...outfieldPool]
-          .sort((a, b) => {
-            const bestA = Math.max(...outfieldSlotIndices.map(i => scorePlayerForAutoSlot(a, template[i].position, mode, currentTactics.instructions)));
-            const bestB = Math.max(...outfieldSlotIndices.map(i => scorePlayerForAutoSlot(b, template[i].position, mode, currentTactics.instructions)));
-            return bestB - bestA;
-          })
-          .slice(0, 28)
-      : outfieldPool;
+  if (outfieldSlotIndices.length > 0 && healthyOutfield.length > 0) {
+    const getBipartiteWeight = (p: Player, slotPos: Position): number => {
+      const base = scorePlayerForAutoSlot(p, slotPos, mode, currentTactics.instructions);
+      const fit = getPositionFitOvr(p, slotPos);
+      const sta = 100 - (p.fatigue ?? 0);
+      let penalty = 0;
+
+      // Avoid C/D out-of-position picks whenever S/A/B assignments exist
+      if (applyFitDiscipline && (fit.fitGrade === 'C' || fit.fitGrade === 'D')) {
+        penalty += fit.fitGrade === 'C' ? 500 : 700;
+      }
+      // Strictly avoid <70% stamina when healthy >=70% candidates exist
+      if (applyStaminaDiscipline && sta < 70) {
+        penalty += sta < 50 ? 600 : 260 + (70 - sta) * 4;
+      } else if (applyStaminaDiscipline && sta < 80) {
+        penalty += (80 - sta) * 0.45;
+      }
+
+      return base - penalty;
+    };
+
+    const rankedOutfield =
+      healthyOutfield.length > 28
+        ? [...healthyOutfield]
+            .sort((a, b) => {
+              const bestA = Math.max(...outfieldSlotIndices.map(i => getBipartiteWeight(a, template[i].position)));
+              const bestB = Math.max(...outfieldSlotIndices.map(i => getBipartiteWeight(b, template[i].position)));
+              return bestB - bestA;
+            })
+            .slice(0, 28)
+        : healthyOutfield;
 
     const weights = outfieldSlotIndices.map(sIdx => {
       const slot = template[sIdx];
-      return trimmedOutfield.map(p => scorePlayerForAutoSlot(p, slot.position, mode, currentTactics.instructions));
+      return rankedOutfield.map(p => getBipartiteWeight(p, slot.position));
     });
     const matched = solveMaxWeightBipartite(weights);
     outfieldSlotIndices.forEach((sIdx, rIdx) => {
       const cIdx = matched[rIdx];
-      if (cIdx >= 0 && cIdx < trimmedOutfield.length) {
-        const chosen = trimmedOutfield[cIdx];
+      if (cIdx >= 0 && cIdx < rankedOutfield.length) {
+        const chosen = rankedOutfield[cIdx];
         if (!assignedIds.has(chosen.id)) {
           assignedIds.add(chosen.id);
           assignedSlotIndices.add(sIdx);
@@ -1547,7 +1665,7 @@ export function autoArrangeTacticsLineup(
     });
   }
 
-  // Fill any remaining unassigned outfield slots greedily from healthyEligible
+  // Fill any remaining unassigned outfield slots greedily from candidatePool
   while (assignedSlotIndices.size < template.length) {
     let bestScore = -Infinity;
     let bestCandidate: Player | null = null;
@@ -1559,7 +1677,11 @@ export function autoArrangeTacticsLineup(
         if (assignedSlotIndices.has(sIdx)) continue;
         const slot = template[sIdx];
         if (slot.position === 'GK') continue;
-        const sc = scorePlayerForAutoSlot(p, slot.position, mode, currentTactics.instructions);
+        const fit = getPositionFitOvr(p, slot.position);
+        const sta = 100 - (p.fatigue ?? 0);
+        const fitPen = applyFitDiscipline && (fit.fitGrade === 'C' || fit.fitGrade === 'D') ? 500 : 0;
+        const staPen = applyStaminaDiscipline && sta < 70 ? 250 : 0;
+        const sc = scorePlayerForAutoSlot(p, slot.position, mode, currentTactics.instructions) - fitPen - staPen;
         if (sc > bestScore) {
           bestScore = sc;
           bestCandidate = p;
@@ -1580,7 +1702,7 @@ export function autoArrangeTacticsLineup(
     };
   }
 
-  // Fill any edge empty slot ONLY from eligible players (never force suspended/injured into lineup)
+  // Fill any edge empty slot ONLY from eligible players
   for (let sIdx = 0; sIdx < template.length; sIdx++) {
     if (!newStarters[sIdx]) {
       const slot = template[sIdx];
@@ -1595,7 +1717,7 @@ export function autoArrangeTacticsLineup(
     }
   }
 
-  // 3. Build Bench (guarantee 1 GK if available, strictly exclude ineligible players)
+  // 3. Build Balanced Bench (guarantee 1 GK + DF/MF/FW coverage, preferring rested bench impact)
   const remainingHealthy = candidatePool.filter(p => !assignedIds.has(p.id));
   const benchGk = remainingHealthy
     .filter(p => p.position === 'GK')
@@ -1607,16 +1729,32 @@ export function autoArrangeTacticsLineup(
     assignedIds.add(benchGk.id);
   }
 
+  const getBroadLine = (pos: Position): 'DF' | 'MF' | 'FW' => {
+    if (['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(pos)) return 'DF';
+    if (['ST', 'CF', 'LW', 'RW'].includes(pos)) return 'FW';
+    return 'MF';
+  };
+
   const remainingOutfield = remainingHealthy
     .filter(p => p.position !== 'GK' && !assignedIds.has(p.id))
     .sort((a, b) => {
-      const aScore = scorePlayerForAutoSlot(a, a.position, mode, currentTactics.instructions);
-      const bScore = scorePlayerForAutoSlot(b, b.position, mode, currentTactics.instructions);
+      const aScore = scorePlayerForAutoSlot(a, a.position, mode === 'overall' ? 'overall' : 'balanced', currentTactics.instructions);
+      const bScore = scorePlayerForAutoSlot(b, b.position, mode === 'overall' ? 'overall' : 'balanced', currentTactics.instructions);
       return bScore - aScore;
     });
 
+  for (const neededLine of ['DF', 'MF', 'FW'] as const) {
+    if (newBench.length >= maxBench) break;
+    const bestForLine = remainingOutfield.find(op => !assignedIds.has(op.id) && getBroadLine(op.position) === neededLine);
+    if (bestForLine) {
+      newBench.push(bestForLine.id);
+      assignedIds.add(bestForLine.id);
+    }
+  }
+
   for (const op of remainingOutfield) {
     if (newBench.length >= maxBench) break;
+    if (assignedIds.has(op.id)) continue;
     newBench.push(op.id);
     assignedIds.add(op.id);
   }

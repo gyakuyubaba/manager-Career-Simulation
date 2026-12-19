@@ -858,6 +858,12 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
 
   const nextState: GameWorldState = {
     ...cleanedBaseState,
+    seasonStartingBudgets: {
+      ...(cleanedBaseState.seasonStartingBudgets || {}),
+      ...(chosenClub && cleanedBaseState.seasonStartingBudgets?.[cleanedBaseState.season] === undefined
+        ? { [cleanedBaseState.season]: chosenClub.transferBudget }
+        : {})
+    },
     smartphone: ensureSmartphoneState(cleanedBaseState).smartphone
   };
 

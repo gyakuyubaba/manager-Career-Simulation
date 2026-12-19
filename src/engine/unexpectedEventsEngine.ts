@@ -1,6 +1,7 @@
 import { GameWorldState, UnexpectedEvent, UnexpectedEventChoice, UnexpectedEventCategory, Player, NewsItem, Club, PlayerPromiseRecord, SponsorContract } from '../types/game';
 import { calculateCalibratedClubTransferBudget } from './clubBudgetEngine';
 import { applyDiminishingTrustDelta, applyRollingMonthlyBoardDelta } from './boardConfidenceEngine';
+import { recordUserFinancialLedgerEntry } from './financialLedger';
 
 export interface FinancialHealthSnapshot {
   baselineBudget: number;
@@ -872,7 +873,7 @@ export function resolveUnexpectedEvent(
     ? [...(state.sponsorContracts || []), createdSponsorContract]
     : state.sponsorContracts;
 
-  return {
+  let nextEventState: GameWorldState = {
     ...state,
     boardConfidence: updatedBoardConfidence,
     boardConfidenceRollingLog: updatedRollingLog,
@@ -887,6 +888,19 @@ export function resolveUnexpectedEvent(
     ...(nextPromises ? { playerPromises: nextPromises } : {}),
     ...(nextSponsors ? { sponsorContracts: nextSponsors } : {})
   };
+  if (userClub && appliedBudgetDelta !== 0) {
+    nextEventState = recordUserFinancialLedgerEntry(nextEventState, {
+      id: `led_event_${eventId}_${choiceId}`,
+      date: state.currentDate,
+      clubId: userClub.id,
+      category: createdSponsorContract ? 'sponsor_contract' : 'event_adjustment',
+      amount: appliedBudgetDelta,
+      description: createdSponsorContract
+        ? `スポンサー契約初年度協賛金 (${createdSponsorContract.sponsorName})`
+        : `イベント収支 (${activeEvent.title})`
+    });
+  }
+  return nextEventState;
 }
 
 export function processSponsorContractsDaily(state: GameWorldState, currentDate: string): GameWorldState {
@@ -933,7 +947,7 @@ export function processSponsorContractsDaily(state: GameWorldState, currentDate:
 
   if (!changed) return state;
 
-  return {
+  let nextSponsorState: GameWorldState = {
     ...state,
     clubs: {
       ...state.clubs,
@@ -945,6 +959,17 @@ export function processSponsorContractsDaily(state: GameWorldState, currentDate:
     sponsorContracts: nextContracts,
     news: [...addedNews, ...(state.news || [])].slice(0, 150)
   };
+  if (budgetAdded !== 0) {
+    nextSponsorState = recordUserFinancialLedgerEntry(nextSponsorState, {
+      id: `led_sponsor_daily_${currentDate}_${userClub.id}`,
+      date: currentDate,
+      clubId: userClub.id,
+      category: 'sponsor_contract',
+      amount: budgetAdded,
+      description: `複数年スポンサー年次協賛金`
+    });
+  }
+  return nextSponsorState;
 }
 
 export const evaluateDailyUnexpectedEvent = generateUnexpectedEventDaily;

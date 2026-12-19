@@ -553,12 +553,27 @@ export default function App() {
 
   // Update Tactics
   const handleUpdateTactics = (tactics: TeamTactics) => {
-    if (!gameState) return;
-    setGameState({
-      ...gameState,
-      tactics,
-      autoSubstitutionEnabled:
-        tactics.autoSubstitutionEnabled ?? gameState.autoSubstitutionEnabled ?? true
+    setGameState(prev => {
+      if (!prev) return prev;
+      const uClub = prev.userClubId ? prev.clubs[prev.userClubId] : undefined;
+      return {
+        ...prev,
+        tactics,
+        ...(uClub
+          ? {
+              clubs: {
+                ...prev.clubs,
+                [uClub.id]: {
+                  ...uClub,
+                  currentFormation: tactics.formation,
+                  tactics
+                }
+              }
+            }
+          : {}),
+        autoSubstitutionEnabled:
+          tactics.autoSubstitutionEnabled ?? prev.autoSubstitutionEnabled ?? true
+      };
     });
   };
 

@@ -11,6 +11,7 @@ import {
   applyFreePlacementMove,
   resetFreePlacementToFormation,
   autoArrangeTacticsLineup,
+  evaluateLineupConditionStatus,
   evaluateAllFormationsForSquad,
   type FormationRecommendation
 } from '../../engine/tacticsEngine';
@@ -139,13 +140,27 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
   const isFreeDirty = Boolean(freeDraftTactics);
 
   const handleReplacementComplete = (newTactics: TeamTactics, updatedPlayers: Record<string, Player>, message: string) => {
-    onUpdateTactics(newTactics);
     if (onUpdateState) {
+      const uClub = state.userClubId ? state.clubs[state.userClubId] : undefined;
       onUpdateState({
         ...state,
         tactics: newTactics,
-        players: updatedPlayers
+        players: updatedPlayers,
+        ...(uClub
+          ? {
+              clubs: {
+                ...state.clubs,
+                [uClub.id]: {
+                  ...uClub,
+                  currentFormation: newTactics.formation,
+                  tactics: newTactics
+                }
+              }
+            }
+          : {})
       });
+    } else {
+      onUpdateTactics(newTactics);
     }
     setToastMessage(tr(message));
     setTimeout(() => setToastMessage(null), 4500);
@@ -276,13 +291,27 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
       return;
     }
 
-    onUpdateTactics(result.newTactics);
     if (onUpdateState) {
+      const uClub = state.userClubId ? state.clubs[state.userClubId] : undefined;
       onUpdateState({
         ...state,
         tactics: result.newTactics,
-        players: result.updatedPlayers
+        players: result.updatedPlayers,
+        ...(uClub
+          ? {
+              clubs: {
+                ...state.clubs,
+                [uClub.id]: {
+                  ...uClub,
+                  currentFormation: result.newTactics.formation,
+                  tactics: result.newTactics
+                }
+              }
+            }
+          : {})
       });
+    } else {
+      onUpdateTactics(result.newTactics);
     }
 
     setToastMessage(
@@ -323,17 +352,25 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
     }
     setBenchLimitError(null);
     newBench.push(playerId);
-    if (state.players[playerId]) {
-      state.players[playerId].squadStatus = 'BENCH';
-    }
-
-    onUpdateTactics({
+    const nextTac: TeamTactics = {
       ...tactics,
       lineup: {
         ...tactics.lineup,
         bench: newBench
       }
-    });
+    };
+    if (onUpdateState && state.players[playerId]) {
+      onUpdateState({
+        ...state,
+        tactics: nextTac,
+        players: {
+          ...state.players,
+          [playerId]: { ...state.players[playerId], squadStatus: 'BENCH' }
+        }
+      });
+    } else {
+      onUpdateTactics(nextTac);
+    }
   };
 
   // Demote player from bench to out-of-squad (Requirement 10 & 12)
@@ -341,18 +378,28 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
     setBenchLimitError(null);
     const newBench = tactics.lineup.bench.filter(id => id !== playerId);
     const demoted = state.players[playerId];
-    if (demoted) {
-      demoted.squadStatus = 'OUT_OF_SQUAD';
-      triggerStarPlayerBenchOutSpeculation(demoted);
-    }
-
-    onUpdateTactics({
+    const nextTac: TeamTactics = {
       ...tactics,
       lineup: {
         ...tactics.lineup,
         bench: newBench
       }
-    });
+    };
+    if (demoted) {
+      triggerStarPlayerBenchOutSpeculation(demoted);
+    }
+    if (onUpdateState && demoted) {
+      onUpdateState({
+        ...state,
+        tactics: nextTac,
+        players: {
+          ...state.players,
+          [playerId]: { ...demoted, squadStatus: 'OUT_OF_SQUAD' }
+        }
+      });
+    } else {
+      onUpdateTactics(nextTac);
+    }
   };
 
   const handleFormationChange = (formation: FormationName) => {
@@ -364,19 +411,6 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
     };
     setFreeDraftTactics(null);
     onUpdateTactics(updated);
-    if (onUpdateState) {
-      onUpdateState({
-        ...state,
-        tactics: updated,
-        clubs: state.userClubId ? {
-          ...state.clubs,
-          [state.userClubId]: {
-            ...state.clubs[state.userClubId],
-            currentFormation: formation
-          }
-        } : state.clubs
-      });
-    }
     setToastMessage(
       tx(
         `フォーメーションを【${tr(formation)}】に変更しました`,
@@ -434,12 +468,6 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
           customPositions: syncCustomPositionsFromStarters(tactics, state.players)
         };
     onUpdateTactics(targetToSave);
-    if (onUpdateState) {
-      onUpdateState({
-        ...state,
-        tactics: targetToSave
-      });
-    }
     setFreeDraftTactics(null);
     setToastMessage(
       tx(
@@ -482,12 +510,6 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
     const resetTac = resetFreePlacementToFormation(boardTactics, state.players);
     setFreeDraftTactics(null);
     onUpdateTactics(resetTac);
-    if (onUpdateState) {
-      onUpdateState({
-        ...state,
-        tactics: resetTac
-      });
-    }
     setToastMessage(
       tx(
         `フォーメーション【${tr(tactics.formation)}】の標準初期配置にリセットしました`,
@@ -515,18 +537,38 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
       boardTactics,
       club.playerIds,
       state.players,
-      targetMode
+      targetMode,
+      {
+        currentDate: state.currentDate,
+        competition: nextUserFixture?.competition,
+        maxBenchSize: 9
+      }
+    );
+    const condStatus = evaluateLineupConditionStatus(
+      updatedTactics,
+      club.playerIds,
+      state.players,
+      {
+        competition: nextUserFixture?.competition,
+        currentDate: state.currentDate
+      }
     );
     setFreeDraftTactics(null);
     onUpdateTactics(updatedTactics);
-    setToastMessage(
-      tx(
-        `【${AUTO_MODE_LABELS[targetMode]}】でベストメンバーを自動最適配置しました！`,
-        `Auto-arranged best lineup using [${AUTO_MODE_LABELS[targetMode]}]!`,
-        `¡Alineación óptima generada por [${AUTO_MODE_LABELS[targetMode]}]!`
-      )
+    const baseMsg = tx(
+      `【${AUTO_MODE_LABELS[targetMode]}】でベストメンバーを自動最適配置しました！`,
+      `Auto-arranged best lineup using [${AUTO_MODE_LABELS[targetMode]}]!`,
+      `¡Alineación óptima generada por [${AUTO_MODE_LABELS[targetMode]}]!`
     );
-    setTimeout(() => setToastMessage(null), 3500);
+    const shortageNotice = condStatus.lowStaminaStarterCount > 0
+      ? tx(
+          `（※選手層不足のため体力70%未満が${condStatus.lowStaminaStarterCount}名含まれます）`,
+          ` (Note: ${condStatus.lowStaminaStarterCount} starter(s) <70% stamina due to squad depth)`,
+          ` (Nota: ${condStatus.lowStaminaStarterCount} titular(es) <70% por profundidad de plantilla)`
+        )
+      : '';
+    setToastMessage(`${baseMsg}${shortageNotice}`);
+    setTimeout(() => setToastMessage(null), 4000);
   };
 
   const starterCounts = useMemo(() => {
@@ -631,9 +673,13 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
     }
   };
 
-  const starters = boardTactics.lineup.starters.map(s => {
+  const starters = (boardTactics.lineup?.starters || []).map((s, idx) => {
     const player = state.players[s.playerId];
-    return { ...s, player };
+    const tpl = FORMATION_TEMPLATES[boardTactics.formation] || FORMATION_TEMPLATES['4-3-3'];
+    const fallbackSlot = tpl?.[idx];
+    const pitchX = Number.isFinite(s.pitchX) ? s.pitchX : (fallbackSlot?.pitchX ?? 50);
+    const pitchY = Number.isFinite(s.pitchY) ? s.pitchY : (fallbackSlot?.pitchY ?? 50);
+    return { ...s, pitchX, pitchY, player };
   });
 
   const nextUserFixture = useMemo(() => {
@@ -670,7 +716,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
         currentDate: simDate,
         recoveryRateSetting: state.settings?.career?.fatigueRecoveryRate
       });
-      fat = Math.max(0, fat - rec);
+      fat = Math.max(0, Math.round((fat - rec) * 10) / 10);
     }
     return Math.max(0, Math.min(100, Math.round(100 - fat)));
   };
@@ -956,7 +1002,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           
           {/* Tactical Pitch Board (5 cols on lg) */}
-          <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col justify-between">
+          <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col">
             <div className="flex items-center justify-between text-xs text-slate-400 mb-3 px-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-semibold text-emerald-400 uppercase tracking-wider font-mono">
@@ -1150,7 +1196,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
             <div className="relative w-full overflow-hidden rounded-2xl border-2 border-emerald-600/40 shadow-2xl bg-emerald-950/20">
               <div 
                 ref={pitchRef}
-                className="relative w-full aspect-[3/4] pitch-pattern p-3 transition-transform duration-200 origin-top select-none"
+                className="relative w-full aspect-[3/4] min-h-[460px] sm:min-h-[480px] pitch-pattern p-2 sm:p-3 transition-transform duration-200 origin-top select-none"
                 style={{ transform: `scale(${pitchZoom / 100})`, touchAction: placementMode === 'free' ? 'none' : 'auto' }}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -1169,17 +1215,17 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   handleMovePlayerToPitchPosition(draggedId, pitchX, pitchY);
                 }}
               >
-                {/* Pitch Markings SVG Overlay */}
+                {/* Pitch Markings SVG Overlay (explicit viewBox for WebKit/mobile stability) */}
                 <div className="absolute inset-0 pointer-events-none opacity-40">
-                  <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
-                    <rect x="5%" y="4%" width="90%" height="92%" fill="none" stroke="#fff" strokeWidth="2" />
-                    <line x1="5%" y1="50%" x2="95%" y2="50%" stroke="#fff" strokeWidth="2" />
-                    <circle cx="50%" cy="50%" r="14%" fill="none" stroke="#fff" strokeWidth="2" />
-                    <circle cx="50%" cy="50%" r="1.5%" fill="#fff" />
-                    <rect x="25%" y="4%" width="50%" height="16%" fill="none" stroke="#fff" strokeWidth="2" />
-                    <rect x="37%" y="4%" width="26%" height="6%" fill="none" stroke="#fff" strokeWidth="2" />
-                    <rect x="25%" y="80%" width="50%" height="16%" fill="none" stroke="#fff" strokeWidth="2" />
-                    <rect x="37%" y="90%" width="26%" height="6%" fill="none" stroke="#fff" strokeWidth="2" />
+                  <svg className="w-full h-full block" viewBox="0 0 300 400" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="15" y="16" width="270" height="368" fill="none" stroke="#fff" strokeWidth="2" />
+                    <line x1="15" y1="200" x2="285" y2="200" stroke="#fff" strokeWidth="2" />
+                    <circle cx="150" cy="200" r="42" fill="none" stroke="#fff" strokeWidth="2" />
+                    <circle cx="150" cy="200" r="4" fill="#fff" />
+                    <rect x="75" y="16" width="150" height="64" fill="none" stroke="#fff" strokeWidth="2" />
+                    <rect x="111" y="16" width="78" height="24" fill="none" stroke="#fff" strokeWidth="2" />
+                    <rect x="75" y="320" width="150" height="64" fill="none" stroke="#fff" strokeWidth="2" />
+                    <rect x="111" y="360" width="78" height="24" fill="none" stroke="#fff" strokeWidth="2" />
                   </svg>
                 </div>
 
@@ -1201,7 +1247,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   if (!p) return null;
                   const isSelected = selectedPlayerId === p.id;
                   const isDraggingThis = draggingPlayerId === p.id;
-                  const isUnavailable = p.injury.isInjured || p.suspension.isSuspended;
+                  const isUnavailable = Boolean(p.injury?.isInjured || p.suspension?.isSuspended);
                   const fit = getPositionFitOvr(p, item.position);
 
                   const initialOvr = p.initialOvr ?? p.ovr;
@@ -1309,12 +1355,12 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                       }`}
                     >
                       {/* Position Tag + Fit Grade Badge + Growth Indicator */}
-                      <div className="flex items-center gap-0.5 mb-0.5 shadow-md">
-                        <span className="px-1.5 py-0.2 rounded-l text-[10px] font-black uppercase bg-slate-950/95 text-emerald-400 border-l border-y border-slate-700">
+                      <div className="flex items-center gap-0.5 mb-0 sm:mb-0.5 shadow-md leading-none">
+                        <span className="px-1 sm:px-1.5 py-0.2 rounded-l text-[8.5px] sm:text-[10px] font-black uppercase bg-slate-950/95 text-emerald-400 border-l border-y border-slate-700">
                           {item.position}
                         </span>
                         <span 
-                          className={`px-1 py-0.2 text-[9px] font-black border-y border-slate-700 ${
+                          className={`px-0.5 sm:px-1 py-0.2 text-[8px] sm:text-[9px] font-black border-y border-slate-700 ${
                             fit.fitGrade === 'S' ? 'bg-emerald-600 text-white' :
                             fit.fitGrade === 'A' ? 'bg-blue-600 text-white' :
                             fit.fitGrade === 'B' ? 'bg-amber-600 text-white' :
@@ -1326,7 +1372,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                         </span>
                         {(seasonDelta !== 0 || growthDelta !== 0) && (
                           <span 
-                            className={`px-1 py-0.2 rounded-r text-[9px] font-mono font-black border-r border-y border-slate-700 ${
+                            className={`px-0.5 sm:px-1 py-0.2 rounded-r text-[8px] sm:text-[9px] font-mono font-black border-r border-y border-slate-700 ${
                               seasonDelta > 0 || (seasonDelta === 0 && growthDelta > 0) ? 'bg-emerald-800 text-emerald-200' : 'bg-rose-800 text-rose-200'
                             }`}
                             title={tx(
@@ -1341,27 +1387,29 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                       </div>
 
                       {/* Abstract Numbered Jersey Avatar (Select/Swap or Free-Drag only; no one-tap details in TacticsSquad) */}
-                      <div className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full">
-                        <AbstractPlayerAvatar
-                          position={item.position}
-                          shirtNumber={p.shirtNumber}
-                          primaryColor={userClub?.primaryColor}
-                          size="pitch"
-                          showPositionBadge={false}
-                          isSelected={isSelected}
-                          isUnavailable={isUnavailable}
-                        />
+                      <div className="w-8 h-8 sm:w-auto sm:h-auto sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center rounded-full">
+                        <div className="scale-[0.76] sm:scale-100 origin-center">
+                          <AbstractPlayerAvatar
+                            position={item.position}
+                            shirtNumber={p.shirtNumber}
+                            primaryColor={userClub?.primaryColor}
+                            size="pitch"
+                            showPositionBadge={false}
+                            isSelected={isSelected}
+                            isUnavailable={isUnavailable}
+                          />
+                        </div>
                       </div>
 
                       {/* Name Badge with Condition & Effective OVR */}
-                      <div className="bg-slate-950/95 border border-slate-700/90 px-2 py-0.5 rounded-lg mt-0.5 text-[11px] sm:text-xs text-white flex items-center gap-1.5 shadow-xl whitespace-nowrap">
+                      <div className="bg-slate-950/95 border border-slate-700/90 px-1 sm:px-2 py-0 sm:py-0.5 rounded-md sm:rounded-lg mt-0 sm:mt-0.5 text-[9.5px] sm:text-xs leading-tight text-white flex items-center gap-0.5 sm:gap-1.5 shadow-xl whitespace-nowrap">
                         {renderConditionDot(p.condition)}
-                        <span className="font-bold truncate max-w-[85px] sm:max-w-[110px]">{formatPlayerShortName(p.name, language)}</span>
+                        <span className="font-bold truncate max-w-[66px] sm:max-w-[110px]">{formatPlayerShortName(p.name, language)}</span>
                         <span className="text-emerald-400 font-mono font-black">{fit.effectiveOvr}</span>
                       </div>
 
                       {/* Fatigue Gauge below name badge */}
-                      <div className="w-12 mt-0.5">
+                      <div className="w-9 sm:w-12 mt-0.5">
                         <FatigueGauge fatigue={p.fatigue ?? 0} size="xs" showLabel={false} />
                       </div>
 
@@ -1470,11 +1518,11 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-medium">
-                    {starters.map(({ player: p }) => {
+                    {starters.map(({ player: p, position: slotPos }) => {
                       if (!p) return null;
                       const isSelected = selectedPlayerId === p.id;
-                      const isInjured = p.injury.isInjured;
-                      const isSuspended = p.suspension.isSuspended;
+                      const isInjured = Boolean(p.injury?.isInjured);
+                      const isSuspended = Boolean(p.suspension?.isSuspended);
 
                       const initialOvr = p.initialOvr ?? p.ovr;
                       const exactOvr = p.exactOvr ?? p.ovr;
@@ -1528,8 +1576,13 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                           >
                             {formatShirtTag(p.shirtNumber)}
                           </td>
-                          <td className="py-2.5 px-2">
-                            <span className="font-bold text-emerald-400 font-mono">{p.position}</span>
+                          <td className="py-2.5 px-2 whitespace-nowrap">
+                            <span className="font-bold text-emerald-400 font-mono">{slotPos}</span>
+                            {slotPos !== p.position && (
+                              <div className="text-[9px] text-slate-400 font-mono">
+                                {tx(`本職:${p.position}`, `Nat:${p.position}`, `Nat:${p.position}`)}
+                              </div>
+                            )}
                           </td>
                           <td className="py-2.5 px-2">
                             <div 
@@ -1735,7 +1788,12 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             >
                               {formatShirtTag(p.shirtNumber)}
                             </span>
-                            <span className="font-bold text-blue-400 font-mono text-xs shrink-0 whitespace-nowrap">{p.position}</span>
+                            <span
+                              className="font-bold text-blue-400 font-mono text-xs shrink-0 whitespace-nowrap"
+                              title={tx(`本職ポジション: ${p.position}`, `Natural position: ${p.position}`, `Posición natural: ${p.position}`)}
+                            >
+                              {p.position}
+                            </span>
                             <span className="text-xs sm:text-sm font-bold text-white truncate">{tr(p.name)}</span>
                           </div>
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-400 mt-0.5 font-mono tabular-nums">

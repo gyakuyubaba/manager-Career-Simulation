@@ -17,6 +17,7 @@ import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '..
 import { generateDiverseSnsComments } from './socialRumorEngine';
 import { upsertActivePlayerPromise } from './promiseEngine';
 import { calculateAppointmentInitialConfidence, isClubDismissedInSeason } from './boardConfidenceEngine';
+import { recordUserFinancialLedgerEntry } from './financialLedger';
 
 const LEAGUE_LABELS: Record<string, string> = {
   'j1-league': '明治安田J1リーグ',
@@ -1427,6 +1428,10 @@ export function respondToManagerJobOffer(
     boardWarningIssued: false,
     boardWarningMatchCount: 0,
     boardConfidenceRollingLog: [],
+    seasonStartingBudgets: {
+      ...(withSp.seasonStartingBudgets || {}),
+      ...(oldClubId !== targetClub.id ? { [withSp.season]: offer.transferBudget } : {})
+    },
     clubs: updatedClubs,
     tactics: newTactics,
     fixtures: updatedFixtures,
@@ -1519,12 +1524,15 @@ export function applyFrontOfficeProposedAction(
       resultMsg = `${p.name}を期限付き移籍（レンタル）リストへ登録しました。`;
     }
     updatedPlayers[p.id] = p;
-  } else if (action.type === 'budget_rebalance' && withSp.userClubId && updatedClubs[withSp.userClubId]) {
+  }
+  let rebalanceShift = 0;
+  if (action.type === 'budget_rebalance' && withSp.userClubId && updatedClubs[withSp.userClubId]) {
     const club = { ...updatedClubs[withSp.userClubId] };
     const shift = Math.min(2000000, Math.round(club.transferBudget * 0.1));
     club.transferBudget = Math.max(0, club.transferBudget - shift);
     club.wageBudget = club.wageBudget + Math.round(shift / 52);
     updatedClubs[club.id] = club;
+    rebalanceShift = shift;
     resultMsg = `移籍予算から€${(shift / 1000000).toFixed(1)}Mを週給予算枠(+€${Math.round(shift / 52).toLocaleString()}/週)へ再配分しました。`;
   }
 
@@ -1540,16 +1548,28 @@ export function applyFrontOfficeProposedAction(
     text: `【承認・実行完了】${resultMsg}`
   });
 
+  let nextRebalanceState: GameWorldState = {
+    ...withSp,
+    players: updatedPlayers,
+    clubs: updatedClubs,
+    smartphone: {
+      ...sp,
+      frontOfficeThread: nextThread
+    }
+  };
+  if (rebalanceShift > 0 && withSp.userClubId) {
+    nextRebalanceState = recordUserFinancialLedgerEntry(nextRebalanceState, {
+      id: `led_rebal_${messageId}_${withSp.currentDate}`,
+      date: withSp.currentDate,
+      clubId: withSp.userClubId,
+      category: 'budget_rebalance',
+      amount: -rebalanceShift,
+      description: `移籍予算から週給枠への再配分`
+    });
+  }
+
   return {
-    state: {
-      ...withSp,
-      players: updatedPlayers,
-      clubs: updatedClubs,
-      smartphone: {
-        ...sp,
-        frontOfficeThread: nextThread
-      }
-    },
+    state: nextRebalanceState,
     message: resultMsg
   };
 }

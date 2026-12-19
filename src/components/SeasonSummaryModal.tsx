@@ -270,34 +270,60 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary, onClose }) => {
 
             {/* Financial Summary */}
             <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-200 border-b border-slate-800 pb-2">
-                <DollarSign className="w-4 h-4 text-emerald-400" />
-                <span>{tx('クラブ財務収支サマリー', 'Club Financial Summary', 'Resumen Financiero')}</span>
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-200 border-b border-slate-800 pb-2">
+                <div className="flex items-center gap-2">
+                  <DollarSign className="w-4 h-4 text-emerald-400" />
+                  <span>{tx('クラブ財務収支サマリー', 'Club Financial Summary', 'Resumen Financiero')}</span>
+                </div>
+                <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                  {tx('期首', 'Start', 'Inicio')}: {formatMillions(summary.financialSummary.startingBudget)} → {tx('期末', 'End', 'Fin')}: {formatMillions(summary.financialSummary.endingBudget)}
+                </span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-xs">
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                  <span className="text-[10px] text-slate-400 block">{tx('期首補強予算', 'Start Budget', 'Presup. Inicial')}</span>
+                  <span className="font-mono font-bold text-slate-200 tabular-nums">{formatMillions(summary.financialSummary.startingBudget)}</span>
+                </div>
                 <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
                   <span className="text-[10px] text-slate-400 block">{tx('移籍支出', 'Transfer Spend', 'Gasto Fichajes')}</span>
-                  <span className="font-mono font-bold text-rose-400 tabular-nums">{formatMillions(summary.financialSummary.transferInSpend)}</span>
+                  <span className="font-mono font-bold text-rose-400 tabular-nums">{summary.financialSummary.transferInSpend > 0 ? `-${formatMillions(summary.financialSummary.transferInSpend)}` : formatMillions(0)}</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
                   <span className="text-[10px] text-slate-400 block">{tx('移籍売却収入', 'Transfer Income', 'Ingresos Ventas')}</span>
-                  <span className="font-mono font-bold text-emerald-400 tabular-nums">{formatMillions(summary.financialSummary.transferOutIncome)}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">{tx('移籍純収支', 'Net Transfer', 'Balance Neto')}</span>
-                  <span className={`font-mono font-bold tabular-nums ${netTransfer >= 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
-                    {netTransfer >= 0 ? `+${formatMillions(netTransfer)}` : formatMillions(netTransfer)}
-                  </span>
+                  <span className="font-mono font-bold text-emerald-400 tabular-nums">{summary.financialSummary.transferOutIncome > 0 ? `+${formatMillions(summary.financialSummary.transferOutIncome)}` : formatMillions(0)}</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
                   <span className="text-[10px] text-slate-400 block">{tx('賞金・スポンサー', 'Prize & Sponsor', 'Premios / Patroc.')}</span>
-                  <span className="font-mono font-bold text-sky-400 tabular-nums">{formatMillions(summary.financialSummary.prizeAndSponsorIncome)}</span>
+                  <span className="font-mono font-bold text-sky-400 tabular-nums">{summary.financialSummary.prizeAndSponsorIncome >= 0 ? `+${formatMillions(summary.financialSummary.prizeAndSponsorIncome)}` : formatMillions(summary.financialSummary.prizeAndSponsorIncome)}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                  <span className="text-[10px] text-slate-400 block">{tx('運営・違約金等', 'Ops / Severance', 'Operac. / Otros')}</span>
+                  {(() => {
+                    const opsDelta =
+                      (summary.financialSummary.monthlyBudgetImpact || 0) +
+                      (summary.financialSummary.otherBudgetDelta || 0) -
+                      (summary.financialSummary.severancePaid || 0);
+                    return (
+                      <span className={`font-mono font-bold tabular-nums ${opsDelta >= 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                        {opsDelta >= 0 ? `+${formatMillions(opsDelta)}` : formatMillions(opsDelta)}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
                   <span className="text-[10px] text-slate-400 block">{tx('期末補強予算', 'Ending Budget', 'Presupuesto Final')}</span>
                   <span className="font-mono font-bold text-white tabular-nums">{formatMillions(summary.financialSummary.endingBudget)}</span>
                 </div>
               </div>
+              {summary.financialSummary.usedLedger && (
+                <div className="text-[11px] text-slate-400 flex flex-wrap gap-x-4 gap-y-1 font-mono tabular-nums pt-0.5">
+                  <span>{tx('純移籍収支', 'Net Transfer', 'Neto Fichajes')}: {netTransfer >= 0 ? `+${formatMillions(netTransfer)}` : formatMillions(netTransfer)}</span>
+                  <span>{tx('月次運営反映', 'Monthly Budget Ops', 'Impacto Mensual')}: {(summary.financialSummary.monthlyBudgetImpact || 0) >= 0 ? `+${formatMillions(summary.financialSummary.monthlyBudgetImpact || 0)}` : formatMillions(summary.financialSummary.monthlyBudgetImpact || 0)}</span>
+                  {(summary.financialSummary.severancePaid || 0) > 0 && (
+                    <span>{tx('解約違約金', 'Severance', 'Finiquitos')}: -{formatMillions(summary.financialSummary.severancePaid || 0)}</span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
