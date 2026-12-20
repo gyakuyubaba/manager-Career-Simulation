@@ -32,7 +32,7 @@ import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '..
 import { GROUP_B_TOURNAMENT_CLUBS, resolveEuropeanParticipantIds } from '../data/europeanCompetitionClubs2026';
 import { injectGroupBRostersIntoRegistry } from '../data/europeanGroupBRosters2026';
 import { ensurePlayerStaminaProfile, normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
-import { deduplicateClubShirtNumbers } from '../data/official2026_27RosterPatch';
+import { deduplicateClubShirtNumbers, EXTERNAL_SEARCHABLE_CLUBS } from '../data/official2026_27RosterPatch';
 import { getDaysUntilDeadline, calculateAge, rebuildStandingsFromMatchResults, determineMatchOutcome } from './dateEngine';
 import { generateSeasonFixtures } from './fixtureGenerator';
 import { createPreSeasonScheduleNews, generatePreSeasonInvitations } from './preSeasonEngine';
@@ -275,6 +275,7 @@ export function createNewGameWorld(
     ...ALL_EUROPEAN_2ND_DIVISION_CLUBS,
     ...ALL_NEW_4_LEAGUES_CLUBS,
     ...GROUP_B_TOURNAMENT_CLUBS,
+    ...EXTERNAL_SEARCHABLE_CLUBS,
     FREE_AGENT_CLUB
   ];
   allClubsList.forEach(c => {

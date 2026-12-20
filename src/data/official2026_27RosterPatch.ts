@@ -11,6 +11,53 @@ import {
 } from '../engine/dataValidator';
 import { GROUP_B_TOURNAMENT_CLUBS } from './europeanCompetitionClubs2026';
 
+export const EXTERNAL_SEARCHABLE_CLUBS: Club[] = [
+  {
+    id: 'al_hilal',
+    name: 'Al-Hilal (アル・ヒラル)',
+    shortName: 'HIL',
+    league: 'non-league-searchable' as unknown as Club['league'],
+    division: 1,
+    country: 'サウジアラビア',
+    tier: 'Upper',
+    reputation: 81,
+    transferBudget: 0,
+    wageBudget: 0,
+    currentWageSpend: 0,
+    target: 'リーグ優勝',
+    fanExpectation: '高い（上位争い）',
+    stadiumName: 'Kingdom Arena',
+    stadiumCapacity: 26000,
+    primaryColor: '#0047AB',
+    secondaryColor: '#FFFFFF',
+    currentFormation: '4-2-3-1',
+    playerIds: [],
+    isTournamentOnly: true
+  },
+  {
+    id: 'bolton',
+    name: 'Bolton Wanderers',
+    shortName: 'BOL',
+    league: 'non-league-searchable' as unknown as Club['league'],
+    division: 3,
+    country: 'イングランド',
+    tier: 'Lower',
+    reputation: 67,
+    transferBudget: 0,
+    wageBudget: 0,
+    currentWageSpend: 0,
+    target: '1部昇格',
+    fanExpectation: '現実的（堅実な戦い）',
+    stadiumName: 'Toughsheet Community Stadium',
+    stadiumCapacity: 28723,
+    primaryColor: '#FFFFFF',
+    secondaryColor: '#1E3A8A',
+    currentFormation: '4-2-3-1',
+    playerIds: [],
+    isTournamentOnly: true
+  }
+];
+
 interface ReserveSeed {
   name: string;
   position: Position;
@@ -613,12 +660,20 @@ export function applyVerified2026_27RosterUpdates(
     }
   };
 
-  const groupBClubIds = new Set(GROUP_B_TOURNAMENT_CLUBS.map(c => c.id));
+  EXTERNAL_SEARCHABLE_CLUBS.forEach(ec => {
+    if (!clubsMap.has(ec.id)) {
+      clubsMap.set(ec.id, { ...ec, playerIds: [] });
+    }
+  });
+  const groupBClubIds = new Set([
+    ...GROUP_B_TOURNAMENT_CLUBS.map(c => c.id),
+    ...EXTERNAL_SEARCHABLE_CLUBS.map(c => c.id)
+  ]);
 
   const movePlayer = (
     id: string,
     targetClubId: string,
-    updates?: Partial<Pick<Player, 'name' | 'shirtNumber' | 'isLoaned' | 'loanFromClubId' | 'parentClubId' | 'loanClubId' | 'loanStartDate' | 'loanEndDate' | 'preferredFoot' | 'ovr' | 'potential' | 'age' | 'position' | 'playstyle' | 'nationality' | 'gk' | 'defending' | 'pace' | 'birthDate' | 'altPositions' | 'secondaryPositions' | 'positionProficiency' | 'isType2Registered' | 'isType2' | 'type2HighSchool' | 'isSpecialDesignated' | 'specialDesignatedUniversity' | 'contractYears'>>
+    updates?: Partial<Pick<Player, 'name' | 'shirtNumber' | 'isLoaned' | 'loanFromClubId' | 'parentClubId' | 'loanClubId' | 'loanStartDate' | 'loanEndDate' | 'preferredFoot' | 'ovr' | 'potential' | 'age' | 'position' | 'playstyle' | 'nationality' | 'gk' | 'defending' | 'pace' | 'birthDate' | 'altPositions' | 'secondaryPositions' | 'positionProficiency' | 'isType2Registered' | 'isType2' | 'type2HighSchool' | 'isSpecialDesignated' | 'specialDesignatedUniversity' | 'contractYears' | 'buyOptionFee' | 'loanOptionBuyFee'>>
   ) => {
     const p = registry[id];
     if (!p || (targetClubId !== 'free_agent' && !clubsMap.has(targetClubId) && !groupBClubIds.has(targetClubId))) return;
@@ -830,7 +885,8 @@ export function applyVerified2026_27RosterUpdates(
   removePlayer('JP_J1_000262_A'); // 奈良 竜樹 -> Macarthur FC
   removePlayer('JP_J1_000242'); // 奈良 竜樹 (duplicate entry)
   removePlayer('JP_J1_000286_A'); // ナッシム・ベン・カリファ -> departed
-  removePlayer('JP_J1_000273_A'); // 松岡 大起 -> Slovan Bratislava
+  movePlayer('JP_J1_000273_A', 'euro_slovan_bratislava', { shirtNumber: 14, name: '松岡 大起 (Daiki Matsuoka)' }); // 松岡 大起 -> Slovan Bratislava (kept searchable)
+  removePlayer('JP_J1_000246'); // 松岡 大起 (duplicate entry)
   removePlayer('JP_J1_000264_A'); // ドウグラス・グローリ -> departed
   removePlayer('JP_000064'); // 濃野 公人 -> DC United
   removePlayer('JP_J1_000064'); // 濃野 公人 (duplicate entry)
@@ -1374,7 +1430,7 @@ export function applyVerified2026_27RosterUpdates(
   movePlayer('consadole-sapporo_j26_2_', 'sanfrecce-hiroshima', { shirtNumber: 18, ovr: 73 });
   movePlayer('JP_J1_000290', 'sanfrecce-hiroshima', { shirtNumber: 10, ovr: 74 });
   movePlayer('mallorca_esp26_17_takumaasan', 'sanfrecce-hiroshima', { shirtNumber: 29, ovr: 75, name: '浅野 拓磨 (Takuma Asano)' });
-  movePlayer('leganes_esp26_18_sbastienha', 'sanfrecce-hiroshima', { shirtNumber: 9, ovr: 76 });
+  movePlayer('leganes_esp26_18_sbastienha', 'free_agent', { ovr: 76 }); // Remove Haller from Sanfrecce Hiroshima (never a J-League star signing)
   movePlayer('JP_FJD_01', 'tokushima-vortis', { shirtNumber: 37, ovr: 68 });
   movePlayer('fc-ryukyu_j26_15_', 'ventforet-kofu', { shirtNumber: 97, ovr: 67 });
   movePlayer('kagoshima-united_j26_15_', 'tegevajaro-miyazaki', { shirtNumber: 21 });
@@ -1607,12 +1663,120 @@ export function applyVerified2026_27RosterUpdates(
 
   // Verified 2026/27 club/rating/versatility safeguards
   movePlayer('mci_debruyne', 'napoli', { shirtNumber: 11 });
+  movePlayer('napoli_v26_r1_benoitbadias', 'napoli', {
+    isLoaned: true,
+    loanFromClubId: 'chelsea',
+    parentClubId: 'chelsea',
+    buyOptionFee: 28000000,
+    loanOptionBuyFee: 28000000
+  });
+
+  // Requested 2026/27 Japanese abroad & European transfers (exact club placement, no duplicates)
+  movePlayer('p_euro_celtic_star_8', 'ipswich', { shirtNumber: 11, name: '前田 大然 (Daizen Maeda)' });
+  movePlayer('p_euro_celtic_star_6', 'burnley', { shirtNumber: 8, name: '旗手 怜央 (Reo Hatate)' });
+  movePlayer('fagiano-okayama_jtop26_3_佐藤龍之介', 'valencia', { shirtNumber: 24, name: '佐藤 龍之介 (Ryunosuke Sato)' });
+  movePlayer('luton_town_eng26_23_daikihashi', 'mgladbach', {
+    shirtNumber: 23,
+    isLoaned: true,
+    loanFromClubId: 'luton_town',
+    parentClubId: 'luton_town',
+    name: '橋岡 大樹 (Daiki Hashioka)'
+  });
+  movePlayer('JP_J1_000062_M', 'mgladbach', { shirtNumber: 16, name: '宇野 禅斗 (Zento Uno)' });
+  movePlayer('JP_J1_000286', 'schalke_04', { shirtNumber: 6, name: '田中 聡 (Satoshi Tanaka)' });
+  movePlayer('sint_truiden_new26_12_rihitoyama', 'freiburg', { shirtNumber: 14, name: '山本 理仁 (Rihito Yamamoto)' });
+  movePlayer('rsc_anderlecht_new26_23_keisukegot', 'freiburg', { shirtNumber: 19, name: '後藤 啓介 (Keisuke Goto)' });
+  movePlayer('sanfrecce-hiroshima_v26_r3_中村草太', 'le_havre', { shirtNumber: 29, name: '中村 草太 (Sota Nakamura)' });
+  movePlayer('JP_J1_000143_K', 'sint_truiden', { shirtNumber: 2, name: '高井 幸大 (Kota Takai)' });
+  movePlayer('iwaki-fc_jtop26_6_石渡ネルソン', 'sint_truiden', { shirtNumber: 28, name: '石渡 ネルソン (Nelson Ishiwatari)' });
+
+  // Deduplicate Atsuki Ito and place at Bolton Wanderers (external searchable club)
+  removePlayer('JP_J1_000310_U');
+  if (registry['kaa_gent_new26_13_atsukiito']) {
+    movePlayer('kaa_gent_new26_13_atsukiito', 'bolton', { shirtNumber: 15, name: '伊藤 敦樹 (Atsuki Ito)' });
+  } else if (!Object.values(registry).some(p => p.name.includes('伊藤 敦樹') || p.name.toLowerCase().includes('atsuki ito'))) {
+    const itop = makeRealPlayer(
+      'bolton_v26_tr_伊藤敦樹',
+      '伊藤 敦樹 (Atsuki Ito)',
+      'bolton',
+      'CDM',
+      28,
+      '日本',
+      74,
+      74,
+      3000000,
+      20000,
+      15,
+      '右',
+      'ボックストゥボックス',
+      ['CM', 'CB']
+    );
+    itop.birthDate = '1998-08-11';
+    itop.isVerified = true;
+    itop.verificationStatus = 'verified';
+    registry[itop.id] = itop;
+  }
+
+  // Register Yuta Nakayama at Red Star if absent
+  if (!Object.values(registry).some(p => p.name.includes('中山 雄太') || p.name.toLowerCase().includes('yuta nakayama'))) {
+    const naka = makeRealPlayer(
+      'red_star_v26_tr_中山雄太',
+      '中山 雄太 (Yuta Nakayama)',
+      'red_star',
+      'CB',
+      29,
+      '日本',
+      73,
+      73,
+      2200000,
+      18000,
+      5,
+      '左',
+      'ボール運べるCB',
+      ['LB', 'CDM']
+    );
+    naka.birthDate = '1997-02-16';
+    naka.isVerified = true;
+    naka.verificationStatus = 'verified';
+    registry[naka.id] = naka;
+  }
+
+  // Register Yan Diomande at Real Madrid if absent
+  if (!Object.values(registry).some(p => p.name.toLowerCase().includes('yan diomande') || p.name.includes('ヤン・ディオマンデ'))) {
+    const ydio = makeRealPlayer(
+      'real_madrid_v26_tr_yandiomande',
+      'Yan Diomande (ヤン・ディオマンデ)',
+      'real_madrid',
+      'LW',
+      20,
+      'コートジボワール',
+      75,
+      86,
+      14000000,
+      45000,
+      28,
+      '右',
+      '俊足ドリブラー',
+      ['RW', 'LM']
+    );
+    ydio.birthDate = '2006-11-14';
+    ydio.contractYears = 4;
+    ydio.contractYearsRemaining = 4;
+    ydio.isVerified = true;
+    ydio.verificationStatus = 'verified';
+    registry[ydio.id] = ydio;
+  }
+
+  // Ensure Theo Hernández is moved to Al-Hilal (and registered if previously removed)
+  let theoFound = false;
   Object.keys(registry).forEach(pid => {
     const p = registry[pid];
     if (!p) return;
     const normName = (p.name || '').toLowerCase();
-    if (p.clubId === 'milan' && (normName.includes('theo hernandez') || normName.includes('theo hernández'))) {
-      removePlayer(pid);
+    if (normName.includes('theo hernandez') || normName.includes('theo hernández') || p.name.includes('テオ・エルナンデス')) {
+      movePlayer(pid, 'al_hilal', { shirtNumber: 19, contractYears: 2 });
+      registry[pid].contractYearsRemaining = 2;
+      theoFound = true;
       return;
     }
     if (pid === 'liv_szoboszlai' || normName.includes('dominik szoboszlai') || normName.includes('szoboszlai')) {
@@ -1641,6 +1805,31 @@ export function applyVerified2026_27RosterUpdates(
       p.potential = Math.min(p.potential ?? 78, 78);
     }
   });
+
+  if (!theoFound) {
+    const theo = makeRealPlayer(
+      'al_hilal_v26_tr_theohernandez',
+      'Theo Hernández (テオ・エルナンデス)',
+      'al_hilal',
+      'LB',
+      28,
+      'フランス',
+      85,
+      85,
+      45000000,
+      200000,
+      19,
+      '左',
+      '攻撃的SB',
+      ['LWB', 'LM']
+    );
+    theo.birthDate = '1997-10-06';
+    theo.contractYears = 2;
+    theo.contractYearsRemaining = 2;
+    theo.isVerified = true;
+    theo.verificationStatus = 'verified';
+    registry[theo.id] = theo;
+  }
 
   // ============================================================================
   // STEP 5: Guarantee Unique Squad Shirt Numbers Within Every Club (1..99)

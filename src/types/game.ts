@@ -1944,6 +1944,23 @@ export interface SeasonSummaryData {
   managerComment: string;
   isRelegated?: boolean;
   isPromoted?: boolean;
+  departures?: Array<{
+    playerId: string;
+    playerName: string;
+    position: string;
+    age: number;
+    reason: '移籍' | '契約満了' | '契約解除' | '引退';
+    destinationName: string;
+    date: string;
+  }>;
+  squadAudit?: {
+    prevCount: number;
+    arrivals: number;
+    departures: number;
+    rescued: number;
+    currentCount: number;
+    reconciled: boolean;
+  };
   generatedAt: string;
 }
 

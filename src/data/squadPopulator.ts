@@ -935,6 +935,30 @@ export function buildCompletePlayersRegistry(): Record<string, Player> {
   const injectedGroupB = injectGroupBRostersIntoRegistry(tempGroupBClubs, baseRegistry, { onlyIfMissing: false });
   Object.assign(baseRegistry, injectedGroupB.players);
 
+  // Move confirmed 2026/27 Celtic stars to Ipswich & Burnley (post Group B injection so IDs exist)
+  if (baseRegistry['p_euro_celtic_star_8']) {
+    baseRegistry['p_euro_celtic_star_8'] = {
+      ...baseRegistry['p_euro_celtic_star_8'],
+      clubId: 'ipswich',
+      currentClubId: 'ipswich',
+      shirtNumber: 11,
+      name: '前田 大然 (Daizen Maeda)',
+      isVerified: true,
+      verificationStatus: 'verified'
+    };
+  }
+  if (baseRegistry['p_euro_celtic_star_6']) {
+    baseRegistry['p_euro_celtic_star_6'] = {
+      ...baseRegistry['p_euro_celtic_star_6'],
+      clubId: 'burnley',
+      currentClubId: 'burnley',
+      shirtNumber: 8,
+      name: '旗手 怜央 (Reo Hatate)',
+      isVerified: true,
+      verificationStatus: 'verified'
+    };
+  }
+
   // Normalize every player's playstyle, skills, and initial market value across the entire registry
   Object.entries(baseRegistry).forEach(([pId, p]) => {
     const fixedPlaystyle = normalizeCompatiblePlaystyle(p.position, p.playstyle);
@@ -1057,6 +1081,9 @@ export function populateClubsWithDefaultSquads(
       finalPlayers[pId] = initializePlayerSkills({ ...p, playstyle: safeStyle });
     }
   });
+
+  // Ensure unique squad shirt numbers across ALL clubs after filler generation (e.g. U21 CB/GK fillers)
+  deduplicateClubShirtNumbers(finalPlayers);
 
   // Update squad status defaults and full default tactics for EVERY club (including Group B UEFA clubs)
   Object.values(finalClubs).forEach(club => {

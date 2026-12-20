@@ -592,15 +592,25 @@ export function getPlayablePositionsWithGrades(player: Player): PlayablePosition
 
   const alts = nagoFlag ? rawAlts.filter(p => p !== 'CM') : rawAlts;
 
+  const getExactPct = (pos: Position): number => {
+    const profMap = player.positionProficiency || calculatePlayerPositionProficiency(player);
+    const raw = profMap[pos];
+    if (typeof raw === 'number' && raw > 0) {
+      return Math.round(raw * 100);
+    }
+    return 0;
+  };
+
   alts.forEach(pos => {
     if (pos !== player.position && !(nagoFlag && pos === 'CM')) {
+      const pct = getExactPct(pos) || 95;
       addOrUpgradeGrade({
         position: pos,
         grade: 'A',
         symbol: '◎',
-        label: 'サブ適性・高い適応力 (98%)',
+        label: `サブ適性・高い適応力 (${pct}%)`,
         category: 'サブ適性',
-        proficiencyPercent: 98
+        proficiencyPercent: pct
       });
     }
   });
@@ -613,13 +623,14 @@ export function getPlayablePositionsWithGrades(player: Player): PlayablePosition
 
   historical.forEach(pos => {
     if (pos !== player.position && !(nagoFlag && pos === 'CM')) {
+      const pct = getExactPct(pos) || 92;
       addOrUpgradeGrade({
         position: pos,
         grade: 'A',
         symbol: '○',
-        label: '過去の起用実績・経験ポジション (95%)',
+        label: `過去の起用実績・経験ポジション (${pct}%)`,
         category: '過去の経験ポジション',
-        proficiencyPercent: 95
+        proficiencyPercent: pct
       });
     }
   });
@@ -645,25 +656,27 @@ export function getPlayablePositionsWithGrades(player: Player): PlayablePosition
 
   const compatibles = relatedRoles[player.position] || [];
   compatibles.forEach(pos => {
+    const pct = getExactPct(pos) || 85;
     addOrUpgradeGrade({
       position: pos,
       grade: 'B',
       symbol: '△',
-      label: '類似ポジション・戦術的起用可 (92%)',
+      label: `類似ポジション・戦術的起用可 (${pct}%)`,
       category: '類似・起用可能',
-      proficiencyPercent: 92
+      proficiencyPercent: pct
     });
   });
 
   if (nagoFlag) {
     const cmIdx = result.findIndex(r => r.position === 'CM');
+    const cmPct = Math.min(92, getExactPct('CM') || 92);
     const cappedCm: PlayablePositionGrade = {
       position: 'CM',
       grade: 'B',
       symbol: '△',
-      label: '類似ポジション・戦術的起用可 (92%)',
+      label: `類似ポジション・戦術的起用可 (${cmPct}%)`,
       category: '類似・起用可能',
-      proficiencyPercent: 92
+      proficiencyPercent: cmPct
     };
     if (cmIdx >= 0) result[cmIdx] = cappedCm;
     else result.push(cappedCm);

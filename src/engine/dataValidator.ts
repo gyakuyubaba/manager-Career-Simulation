@@ -1155,7 +1155,21 @@ export function REPAIR_SAVE_DATA_INTEGRITY(
     'JP_000010', // 宮代 大聖 (Las Palmas)
     'oita-trinita_j26_4_', // 安藤 智哉 (FC St. Pauli)
     'omiya-ardija_jtop26_11_10', // 山本 桜大 (RB Leipzig)
-    'JP_000186' // 荒木 遼太郎 (if overseas)
+    'JP_000186', // 荒木 遼太郎 (Sint-Truiden)
+    'p_euro_celtic_star_8', // 前田 大然 (Ipswich)
+    'p_euro_celtic_star_6', // 旗手 怜央 (Burnley)
+    'fagiano-okayama_jtop26_3_佐藤龍之介', // 佐藤 龍之介 (Valencia)
+    'luton_town_eng26_23_daikihashi', // 橋岡 大樹 (M'gladbach)
+    'JP_J1_000062_M', // 宇野 禅斗 (M'gladbach)
+    'JP_J1_000286', // 田中 聡 (Schalke 04)
+    'sint_truiden_new26_12_rihitoyama', // 山本 理仁 (Freiburg)
+    'rsc_anderlecht_new26_23_keisukegot', // 後藤 啓介 (Freiburg)
+    'sanfrecce-hiroshima_v26_r3_中村草太', // 中村 草太 (Le Havre)
+    'JP_J1_000143_K', // 高井 幸大 (Sint-Truiden)
+    'iwaki-fc_jtop26_6_石渡ネルソン', // 石渡 ネルソン (Sint-Truiden)
+    'JP_J1_000273_A', // 松岡 大起 (Slovan Bratislava)
+    'red_star_v26_tr_中山雄太', // 中山 雄太 (Red Star)
+    'bolton_v26_tr_伊藤敦樹' // 伊藤 敦樹 (Bolton)
   ]);
 
   const INVALID_J3_ORPHAN_IDS = new Set(['JP_000401', 'JP_000402', 'JP_000403', 'JP_000404', 'JP_000405']);
@@ -1236,7 +1250,20 @@ export function REPAIR_SAVE_DATA_INTEGRITY(
             p.name.includes('荒木 遼太郎') ||
             p.name.includes('Anrie Chase') ||
             p.name.includes('吉永 夢希') ||
-            p.name.includes('山本 理仁');
+            p.name.includes('山本 理仁') ||
+            p.name.includes('前田 大然') ||
+            p.name.includes('旗手 怜央') ||
+            p.name.includes('佐藤 龍之介') ||
+            p.name.includes('橋岡 大樹') ||
+            p.name.includes('宇野 禅斗') ||
+            p.name.includes('田中 聡') ||
+            p.name.includes('後藤 啓介') ||
+            p.name.includes('中村 草太') ||
+            p.name.includes('高井 幸大') ||
+            p.name.includes('石渡 ネルソン') ||
+            p.name.includes('中山 雄太') ||
+            p.name.includes('伊藤 敦樹') ||
+            p.name.includes('松岡 大起');
 
           if (!isAllowedEuroJapanese && !inGameTransferIds.has(p.id)) {
             playersToEvict.push(pId);

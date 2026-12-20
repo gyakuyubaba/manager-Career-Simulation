@@ -356,18 +356,28 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
       return true;
     });
 
-    // 20. Sort
+    // 20. Sort (strict numeric comparison with stable tie-breakers)
     filtered.sort((a, b) => {
+      const ovrA = Number(a.ovr ?? 0);
+      const ovrB = Number(b.ovr ?? 0);
+      const potA = Number(a.potential ?? ovrA);
+      const potB = Number(b.potential ?? ovrB);
+      const ageA = Number(a.age ?? 25);
+      const ageB = Number(b.age ?? 25);
+      const valA = Number(a.marketValue ?? 0);
+      const valB = Number(b.marketValue ?? 0);
+      const wageA = Number(a.wage ?? 0);
+      const wageB = Number(b.wage ?? 0);
       switch (sortBy) {
-        case 'ovr_desc': return b.ovr - a.ovr;
-        case 'ovr_asc': return a.ovr - b.ovr;
-        case 'pot_desc': return (b.potential ?? b.ovr) - (a.potential ?? a.ovr);
-        case 'age_asc': return a.age - b.age;
-        case 'age_desc': return b.age - a.age;
-        case 'val_desc': return b.marketValue - a.marketValue;
-        case 'val_asc': return a.marketValue - b.marketValue;
-        case 'wage_desc': return b.wage - a.wage;
-        default: return b.ovr - a.ovr;
+        case 'ovr_desc': return (ovrB - ovrA) || (potB - potA) || a.id.localeCompare(b.id);
+        case 'ovr_asc': return (ovrA - ovrB) || (ageA - ageB) || a.id.localeCompare(b.id);
+        case 'pot_desc': return (potB - potA) || (ovrB - ovrA) || a.id.localeCompare(b.id);
+        case 'age_asc': return (ageA - ageB) || (ovrB - ovrA) || a.id.localeCompare(b.id);
+        case 'age_desc': return (ageB - ageA) || (ovrB - ovrA) || a.id.localeCompare(b.id);
+        case 'val_desc': return (valB - valA) || (ovrB - ovrA) || a.id.localeCompare(b.id);
+        case 'val_asc': return (valA - valB) || (ovrB - ovrA) || a.id.localeCompare(b.id);
+        case 'wage_desc': return (wageB - wageA) || (ovrB - ovrA) || a.id.localeCompare(b.id);
+        default: return (ovrB - ovrA) || (potB - potA) || a.id.localeCompare(b.id);
       }
     });
 
@@ -2020,9 +2030,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
               {/* Interest Gauge */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-400">{tx('加入関心度', 'Club Interest', 'Interés')}</span>
+                  <span className="text-slate-400">{tx('初期関心度（交渉前）', 'Initial Interest', 'Interés Inicial')}</span>
                   <span className="font-mono font-bold text-emerald-400 tabular-nums">
-                    {tr(interest.level)} · {interest.score}/100 ({interest.acquisitionProbability}%)
+                    {tr(interest.level)} · {interest.score}/100 ({tx(`交渉前推定 ${interest.acquisitionProbability}%`, `Base ${interest.acquisitionProbability}%`, `Base ${interest.acquisitionProbability}%`)})
                   </span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
@@ -2173,10 +2183,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-400 tabular-nums">
-                          {tx('関心度:', 'Interest:', 'Interés:')}{' '}
+                          {tx('初期関心度:', 'Initial Interest:', 'Interés Inicial:')}{' '}
                           <strong className="text-slate-200">{tr(interest.level)} ({interest.score}/100)</strong>
                           {' · '}
-                          {tx('獲得可能性', 'Sign Prob.', 'Prob. Fichaje')}{' '}
+                          {tx('交渉前推定', 'Base Prob.', 'Prob. Base')}{' '}
                           <strong className="text-emerald-400">{interest.acquisitionProbability}%</strong>
                           {' · '}
                           {tx('市場価値', 'Value', 'Valor')} €{(p.marketValue / 1000000).toFixed(1)}M
@@ -2325,9 +2335,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
                           {tx('現所属:', 'Current Club:', 'Club actual:')} {currentClub?.name ? tr(currentClub.name) : tx('フリー', 'Free Agent', 'Agente Libre')}
                           {' · '}
-                          {tx('関心度:', 'Interest:', 'Interés:')} {tr(neg.interestTier || interest.level)}
+                          {tx('初期関心度:', 'Initial Interest:', 'Interés Inicial:')} {tr(neg.interestTier || interest.level)} ({interest.score}/100)
                           {' · '}
-                          {tx('獲得可能性:', 'Sign Prob.:', 'Prob. Fichaje:')}{' '}
+                          {tx('交渉成立確率（提示条件反映）:', 'Success Prob. (Offer):', 'Prob. Éxito (Oferta):')}{' '}
                           <strong className="text-slate-200">{neg.acquisitionProbability ?? interest.acquisitionProbability}%</strong>
                           {neg.negotiationDeadline && ` · ${tx('交渉期限:', 'Deadline:', 'Límite:')} ${neg.negotiationDeadline}`}
                         </div>
@@ -2977,7 +2987,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       <span className="font-bold text-white">{tx(`${activeNegotiation.contractYearsOffered}年`, `${activeNegotiation.contractYearsOffered}y`, `${activeNegotiation.contractYearsOffered}a`)} · {tr(activeNegotiation.squadRoleOffered)}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block">{tx('推定成立確率', 'Est. Success', 'Prob. Éxito')}</span>
+                      <span className="text-slate-400 block">{tx('交渉成立確率（提示条件反映）', 'Success Prob. (Offer)', 'Prob. Éxito (Oferta)')}</span>
                       <span className="font-mono font-bold text-cyan-400">{activeNegotiation.acquisitionProbability ?? 85}%</span>
                     </div>
                   </div>

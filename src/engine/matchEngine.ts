@@ -843,14 +843,14 @@ export function generateGoalDetail(
 
 // Requirement 1, 13 & 14: Check whether a fixture requires a decider (ET / PK)
 export function isMatchRequiringDecider(fixture: MatchFixture): { requiresDecider: boolean; isTwoLeggedSecondLeg: boolean } {
-  if (fixture.needsDecider) {
-    return { requiresDecider: true, isTwoLeggedSecondLeg: false };
+  if (fixture.competition === 'pre-season' || fixture.competitionType === 'preseason') {
+    return { requiresDecider: false, isTwoLeggedSecondLeg: false };
   }
   if (['premier-league', 'championship', 'laliga', 'segunda-division', 'serie-a', 'serie-b', 'bundesliga', '2-bundesliga', 'ligue-1', 'ligue-2', 'j1-league', 'j2-league', 'j3-league', 'super-lig', 'primeira-liga', 'eredivisie', 'pro-league'].includes(fixture.competition)) {
     return { requiresDecider: false, isTwoLeggedSecondLeg: false };
   }
-  if (fixture.competition === 'pre-season' || fixture.competitionType === 'preseason') {
-    return { requiresDecider: false, isTwoLeggedSecondLeg: false };
+  if (fixture.needsDecider) {
+    return { requiresDecider: true, isTwoLeggedSecondLeg: false };
   }
   // League phase of European competitions or matchday fixtures
   if (fixture.round?.includes('リーグフェーズ') || fixture.round?.includes('League Phase') || (fixture.round && /第\d+節/.test(fixture.round))) {
@@ -4046,7 +4046,8 @@ export function fastForwardRemainingMatch(
   const rng = createPRNG(effectiveSeed + 17);
 
   if (!isTiedForDecider) {
-    // Ensure no stale pre-simulated PK result or PK event remains if match was decided in 90'/120'
+    // Ensure no stale pre-simulated ET/PK result or PK event remains if match was decided in 90'
+    extraTimePlayed = false;
     penaltyShootout = undefined;
     allFinalEvents = allFinalEvents.filter(e => !(e.type === 'penalty' && e.description?.includes('PK戦')));
   } else if (!penaltyShootout) {

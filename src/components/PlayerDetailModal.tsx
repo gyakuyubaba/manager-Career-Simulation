@@ -1490,13 +1490,13 @@ export const PlayerDetailModal: React.FC<Props> = ({
           return (
             <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-white">{tx('自クラブへの加入関心度 (5段階)', 'Interest in Joining Your Club', 'Interés en Unirse al Club')}</span>
+                <span className="text-xs font-bold text-white">{tx('自クラブへの初期関心度 (5段階・交渉前)', 'Initial Interest in Joining (Pre-Offer)', 'Interés Inicial (Pre-Oferta)')}</span>
                 <div className="flex items-center gap-2 text-xs font-bold tabular-nums">
                   <span className={tierColorClass}>{tr(interest.level)}</span>
                   <span className="text-slate-600">·</span>
                   <span className="text-slate-300 font-mono">{interest.score}/100</span>
                   <span className="text-slate-600">·</span>
-                  <span className="text-slate-300 font-mono">{tx('獲得可能性', 'Sign Chance', 'Probabilidad')} {interest.acquisitionProbability}%</span>
+                  <span className="text-slate-300 font-mono">{tx('交渉前推定', 'Base Chance', 'Base')} {interest.acquisitionProbability}%</span>
                 </div>
               </div>
 

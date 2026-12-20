@@ -468,15 +468,13 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
   const topScorers = useMemo(() => {
     return [...filteredPlayers]
       .filter(p => p.position !== 'GK')
-      .sort((a, b) => (b.currentScopedStats.goals || 0) - (a.currentScopedStats.goals || 0) || (b.currentScopedStats.avgRating || 0) - (a.currentScopedStats.avgRating || 0))
-      .slice(0, 30);
+      .sort((a, b) => (b.currentScopedStats.goals || 0) - (a.currentScopedStats.goals || 0) || (b.currentScopedStats.avgRating || 0) - (a.currentScopedStats.avgRating || 0));
   }, [filteredPlayers]);
 
   const topAssists = useMemo(() => {
     return [...filteredPlayers]
       .filter(p => p.position !== 'GK')
-      .sort((a, b) => (b.currentScopedStats.assists || 0) - (a.currentScopedStats.assists || 0) || (b.currentScopedStats.avgRating || 0) - (a.currentScopedStats.avgRating || 0))
-      .slice(0, 30);
+      .sort((a, b) => (b.currentScopedStats.assists || 0) - (a.currentScopedStats.assists || 0) || (b.currentScopedStats.avgRating || 0) - (a.currentScopedStats.avgRating || 0));
   }, [filteredPlayers]);
 
   const topGKs = useMemo(() => {
@@ -495,21 +493,18 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
           derivedConcededRate: concededPerMatch
         };
       })
-      .sort((a, b) => (b.currentScopedStats.cleanSheets || 0) - (a.currentScopedStats.cleanSheets || 0) || b.derivedSaves - a.derivedSaves)
-      .slice(0, 30);
+      .sort((a, b) => (b.currentScopedStats.cleanSheets || 0) - (a.currentScopedStats.cleanSheets || 0) || b.derivedSaves - a.derivedSaves);
   }, [filteredPlayers]);
 
   const topRatings = useMemo(() => {
     return [...filteredPlayers]
       .filter(p => (p.currentScopedStats.appearances || 0) >= 1)
-      .sort((a, b) => (b.currentScopedStats.avgRating || 0) - (a.currentScopedStats.avgRating || 0))
-      .slice(0, 30);
+      .sort((a, b) => (b.currentScopedStats.avgRating || 0) - (a.currentScopedStats.avgRating || 0));
   }, [filteredPlayers]);
 
   const topMinutes = useMemo(() => {
     return [...filteredPlayers]
-      .sort((a, b) => (b.currentScopedStats.minutes || 0) - (a.currentScopedStats.minutes || 0))
-      .slice(0, 30);
+      .sort((a, b) => (b.currentScopedStats.minutes || 0) - (a.currentScopedStats.minutes || 0));
   }, [filteredPlayers]);
 
   const topCards = useMemo(() => {
@@ -519,8 +514,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
         totalCardsScore: (p.currentScopedStats.redCards || 0) * 3 + (p.currentScopedStats.yellowCards || 0)
       }))
       .filter(p => p.totalCardsScore > 0)
-      .sort((a, b) => b.totalCardsScore - a.totalCardsScore)
-      .slice(0, 30);
+      .sort((a, b) => b.totalCardsScore - a.totalCardsScore);
   }, [filteredPlayers]);
 
   // Ballon d'Or Candidates
