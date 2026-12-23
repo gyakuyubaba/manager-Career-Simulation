@@ -1,4 +1,4 @@
-import { GameWorldState, MatchFixture, MatchEvent, StandingsRow, LeagueKey, NewsItem, Player, Club, DEFAULT_DIFFICULTY_SETTINGS, PeriodSummary, SeasonStatsHistory, CompetitionCategory, PendingTransfer, PenaltyShootoutResult, SeasonSummaryAwardPlayer, SeasonSummaryData, FinancialLedgerEntry } from '../types/game';
+import { GameWorldState, MatchFixture, MatchEvent, StandingsRow, LeagueKey, NewsItem, Player, Club, TeamTactics, DEFAULT_DIFFICULTY_SETTINGS, PeriodSummary, SeasonStatsHistory, CompetitionCategory, PendingTransfer, PenaltyShootoutResult, SeasonSummaryAwardPlayer, SeasonSummaryData, FinancialLedgerEntry } from '../types/game';
 import { ENABLE_J_LEAGUE } from '../data/clubsData';
 import { simulateFullMatch, calculatePlayerInjuryRisk, INJURY_VARIETIES, getRandomWeightedInjury } from './matchEngine';
 import { simulateAITransfers, processShortlistCompetingOffers, terminatePlayerContract, calculateContractTerminationFee } from './transferEngine';
@@ -57,33 +57,121 @@ import { calculatePlayerPositionProficiency } from '../data/playerPositionsHelpe
 import { romanizeKnownJapaneseEntities } from '../i18n/jpEntityRomanizer';
 import { deduplicateClubShirtNumbers } from '../data/official2026_27RosterPatch';
 
-// Deduplicate identical news events (same id, or same normalized headline/player/category within 7 days)
+// Deduplicate identical news events globally across all dates (same id, same normalized headline/event, or same normalized body)
 export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
   if (!Array.isArray(items) || items.length <= 1) return items || [];
   const seenIds = new Set<string>();
-  const seenKeys = new Map<string, string>(); // key -> earliest/most recent kept date
+  const seenHeadKeys = new Set<string>();
+  const seenBodies = new Set<string>();
   const result: NewsItem[] = [];
   for (const item of items) {
     if (!item) continue;
     if (item.id && seenIds.has(item.id)) continue;
     const normHead = (item.headline || '')
-      .replace(/[\s　・、。!！?？\(\)（）【】\[\]「」]/g, '')
+      .replace(/[\s　・、。!！?？\(\)（）【】\[\]「」:：]/g, '')
       .toLowerCase();
-    const key = `${item.category || ''}|${item.relatedPlayerId || ''}|${normHead}`;
-    const prevDate = seenKeys.get(key);
-    if (prevDate && item.date) {
-      const diff = Math.abs(
-        (Date.parse(prevDate) - Date.parse(item.date)) / 86400000
-      );
-      if (Number.isFinite(diff) && diff <= 7) {
-        continue;
-      }
+    const headKey = `${item.category || ''}|${item.relatedPlayerId || ''}|${normHead}`;
+    const normHeadOnly = normHead ? `H|${normHead}` : '';
+    const normBody = (item.body || '')
+      .replace(/[\s　・、。!！?？\(\)（）【】\[\]「」:：]/g, '')
+      .toLowerCase();
+    if (normHead && (seenHeadKeys.has(headKey) || seenHeadKeys.has(normHeadOnly))) {
+      continue;
+    }
+    if (normBody.length >= 24 && seenBodies.has(normBody)) {
+      continue;
     }
     if (item.id) seenIds.add(item.id);
-    if (normHead) seenKeys.set(key, item.date || '');
+    if (normHead) {
+      seenHeadKeys.add(headKey);
+      seenHeadKeys.add(normHeadOnly);
+    }
+    if (normBody.length >= 24) {
+      seenBodies.add(normBody);
+    }
     result.push(item);
   }
   return result;
+}
+
+// Purge departed/retired/expired/non-member players from a TeamTactics object (starters, bench, reserves)
+function purgeDepartedPlayersFromTactics(
+  tactics: TeamTactics | undefined,
+  clubId: string,
+  clubPlayerIds: string[],
+  players: Record<string, Player>
+): TeamTactics | undefined {
+  if (!tactics || !tactics.lineup) return tactics;
+  const memberSet = new Set(clubPlayerIds);
+  const isEligible = (id: string | undefined): boolean => {
+    if (!id || !memberSet.has(id)) return false;
+    const p = players[id];
+    return Boolean(p && p.clubId === clubId && !p.isRetired);
+  };
+
+  const nextStarters = (tactics.lineup.starters || []).map(s => ({ ...s }));
+  let nextBench = (tactics.lineup.bench || []).filter(isEligible);
+  let nextReserves = (tactics.lineup.reserves || []).filter(isEligible);
+  const usedIds = new Set<string>(nextStarters.map(s => s.playerId).filter(isEligible));
+
+  const pickReplacement = (slotPos: Player['position']): string => {
+    const candidates = [
+      ...nextBench.filter(id => !usedIds.has(id)),
+      ...nextReserves.filter(id => !usedIds.has(id)),
+      ...clubPlayerIds.filter(id => !usedIds.has(id) && isEligible(id))
+    ];
+    const exactMatch = candidates.find(id => players[id]?.position === slotPos);
+    const chosen = exactMatch || candidates.sort((a, b) => (players[b]?.ovr || 0) - (players[a]?.ovr || 0))[0] || '';
+    if (chosen) {
+      usedIds.add(chosen);
+      nextBench = nextBench.filter(id => id !== chosen);
+      nextReserves = nextReserves.filter(id => id !== chosen);
+    }
+    return chosen;
+  };
+
+  let changed =
+    nextBench.length !== (tactics.lineup.bench || []).length ||
+    nextReserves.length !== (tactics.lineup.reserves || []).length;
+
+  for (let i = 0; i < nextStarters.length; i++) {
+    const sid = nextStarters[i].playerId;
+    if (!isEligible(sid)) {
+      changed = true;
+      nextStarters[i].playerId = pickReplacement(nextStarters[i].position);
+    }
+  }
+
+  // Deduplicate bench and reserves against starters and each other
+  const starterSet = new Set(nextStarters.map(s => s.playerId).filter(Boolean));
+  const seenBench = new Set<string>();
+  nextBench = nextBench.filter(id => {
+    if (starterSet.has(id) || seenBench.has(id)) {
+      changed = true;
+      return false;
+    }
+    seenBench.add(id);
+    return true;
+  });
+  const seenRes = new Set<string>();
+  nextReserves = nextReserves.filter(id => {
+    if (starterSet.has(id) || seenBench.has(id) || seenRes.has(id)) {
+      changed = true;
+      return false;
+    }
+    seenRes.add(id);
+    return true;
+  });
+
+  if (!changed) return tactics;
+  return {
+    ...tactics,
+    lineup: {
+      starters: nextStarters,
+      bench: nextBench,
+      reserves: nextReserves
+    }
+  };
 }
 
 // Get competition category for isolated disciplinary suspensions
@@ -192,7 +280,7 @@ export function calculateDailyFatigueRecovery(
   // Monotonically accelerating recovery curve (days 1..7 post-match)
   // After 25..30 drain (70..75% stamina): 4-day match interval -> ~85%, 7-day match interval -> 100%
   const restDays = player.lastMatchDate ? daysBetweenDates(player.lastMatchDate, currentDate) : 7;
-  const DAILY_BASE_CURVE = [3.8, 4.2, 4.6, 5.1, 5.7, 6.4, 7.2];
+  const DAILY_BASE_CURVE = [4.0, 4.4, 4.8, 5.3, 6.0, 6.8, 7.6];
   const curveIdx = Math.max(0, Math.min(DAILY_BASE_CURVE.length - 1, restDays - 1));
 
   const focusMult =
@@ -212,14 +300,20 @@ export function calculateDailyFatigueRecovery(
     Math.min(1.15, 1 + (stamina - 75) * 0.004 + (physical - 75) * 0.002 + ageDelta)
   );
 
-  let baseRecovery = DAILY_BASE_CURVE[curveIdx] * focusMult * indivScale;
+  // Physiological rebound when heavily fatigued (e.g. stamina <= 70% / fatigue > 30) so players recover meaningfully faster than +3/day
+  const currentFatigue = Math.max(0, Math.min(100, player.fatigue || 0));
+  const deepFatigueRebound = currentFatigue > 30
+    ? 1 + Math.min(0.65, (currentFatigue - 30) * 0.025)
+    : 1.0;
+
+  let baseRecovery = DAILY_BASE_CURVE[curveIdx] * focusMult * indivScale * deepFatigueRebound;
 
   const recentMatches6d = (player.recentMatchDates || []).filter(d => {
     const diff = daysBetweenDates(d, currentDate);
     return diff >= 0 && diff <= 6;
   }).length;
   if (recentMatches6d >= 2) {
-    baseRecovery *= 0.88;
+    baseRecovery *= 0.90;
   }
 
   baseRecovery *= settingMult;
@@ -2420,6 +2514,11 @@ export function advanceOneDay(
         curPlayer.loanOptionBuyFee = undefined;
         curPlayer.squadStatus = 'OUT_OF_SQUAD';
 
+        loanClub.tactics = purgeDepartedPlayersFromTactics(loanClub.tactics, loanClub.id, loanClub.playerIds, updatedPlayers);
+        if (userClubId && loanClub.id === userClubId) {
+          state.tactics = purgeDepartedPlayersFromTactics(state.tactics, loanClub.id, loanClub.playerIds, updatedPlayers) || state.tactics;
+        }
+
         if (!state.transferHistory) state.transferHistory = [];
         const appointmentDate = state.managerAppointmentDate || state.manager?.managerAppointmentDate;
         const timingTag: 'pre_appointment' | 'post_appointment' =
@@ -4455,7 +4554,7 @@ export function processSeasonEndPromotionsAndRelegations(
 
   // Summary news across all 6 countries
   const summaryBody = [
-    '【2026/27シーズン公式昇格・降格結果発表（全6大リーグ）】',
+    `【${state.season}シーズン公式昇格・降格結果発表（全6大リーグ）】`,
     `■ イングランド (プレミアリーグ ⇄ チャンピオンシップ)`,
     `  ・昇格: ${champPromoted.map(nameOf).join('、') || '該当クラブ'}`,
     `  ・降格: ${plRelegated.map(nameOf).join('、') || '該当クラブ'}`,
@@ -4615,9 +4714,23 @@ export function processSeasonEndPromotionsAndRelegations(
       : null;
 
     const nextContractYears = Math.max(0, (p.contractYears ?? 2) - 1);
+    const nextAge = p.birthDate ? calculateAge(p.birthDate, nextDate) : p.age + 1;
+    let rolledExactOvr = p.exactOvr ?? p.ovr;
+    let rolledOvr = Math.round(rolledExactOvr);
+    let rolledPace = p.pace;
+    let rolledPhysical = p.physical;
+    let rolledPotential = p.potential;
+    let shouldRetire = Boolean(p.isRetired);
+
+    // Check retirement intent BEFORE expiration so a retiring+expiring player is classified strictly once as '引退'
+    const wantsToRetire =
+      !shouldRetire &&
+      (p.retirementAnnounced || ((p.clubId === 'free_agent' || nextContractYears <= 0) && nextAge >= 41) || nextAge >= 43);
+
     const canExpireUserPlayer =
       Boolean(uClubId && uClubObj) &&
       isUserPlayer &&
+      !wantsToRetire &&
       !p.isLoaned &&
       !p.id.startsWith('youth_') &&
       nextContractYears <= 0 &&
@@ -4636,39 +4749,9 @@ export function processSeasonEndPromotionsAndRelegations(
       if (p.position === 'GK') uGkCount -= 1;
       uClubObj.playerIds = uClubObj.playerIds.filter(id => id !== pId);
       uClubObj.currentWageSpend = Math.max(0, (uClubObj.currentWageSpend || 0) - (p.wage || 0));
-
-      if (updatedSeasonTactics) {
-        const sIdx = updatedSeasonTactics.lineup.starters.findIndex(s => s.playerId === pId);
-        if (sIdx !== -1) {
-          const slotPos = updatedSeasonTactics.lineup.starters[sIdx].position;
-          const replacementId =
-            updatedSeasonTactics.lineup.bench.find(id => id !== pId && state.players[id]?.position === slotPos)
-            || updatedSeasonTactics.lineup.reserves.find(id => id !== pId && state.players[id]?.position === slotPos)
-            || uClubObj.playerIds.find(id => !updatedSeasonTactics!.lineup.starters.some(s => s.playerId === id))
-            || '';
-          updatedSeasonTactics.lineup.starters[sIdx] = {
-            ...updatedSeasonTactics.lineup.starters[sIdx],
-            playerId: replacementId
-          };
-          if (replacementId) {
-            updatedSeasonTactics.lineup.bench = updatedSeasonTactics.lineup.bench.filter(id => id !== replacementId);
-            updatedSeasonTactics.lineup.reserves = updatedSeasonTactics.lineup.reserves.filter(id => id !== replacementId);
-          }
-        }
-        updatedSeasonTactics.lineup.bench = updatedSeasonTactics.lineup.bench.filter(id => id !== pId);
-        updatedSeasonTactics.lineup.reserves = updatedSeasonTactics.lineup.reserves.filter(id => id !== pId);
-      }
     }
 
-    const nextAge = p.birthDate ? calculateAge(p.birthDate, nextDate) : p.age + 1;
-    let rolledExactOvr = p.exactOvr ?? p.ovr;
-    let rolledOvr = Math.round(rolledExactOvr);
-    let rolledPace = p.pace;
-    let rolledPhysical = p.physical;
-    let rolledPotential = p.potential;
-    let shouldRetire = Boolean(p.isRetired);
-
-    if (!shouldRetire && (p.retirementAnnounced || (finalClubId === 'free_agent' && nextAge >= 41) || nextAge >= 43)) {
+    if (!shouldRetire && (wantsToRetire || (finalClubId === 'free_agent' && nextAge >= 41) || nextAge >= 43)) {
       const clubRef = finalClubId !== 'free_agent' ? clubs[finalClubId] : null;
       const clubPlayersCount = clubRef ? clubRef.playerIds.length : 99;
       const clubGkCount = clubRef ? clubRef.playerIds.filter(id => state.players[id]?.position === 'GK').length : 99;
@@ -4753,6 +4836,7 @@ export function processSeasonEndPromotionsAndRelegations(
       physical: rolledPhysical,
       seasonStartOvr: rolledOvr,
       seasonStartExactOvr: rolledExactOvr,
+      lastSeasonGrowthDelta: Math.round(((p.exactOvr ?? p.ovr) - (p.seasonStartExactOvr ?? p.seasonStartOvr ?? p.exactOvr ?? p.ovr)) * 10) / 10,
       ovrGrowthProgress: 0,
       recentMatchDates: undefined,
       lastFatigueAppliedFixtureId: undefined,
@@ -4978,13 +5062,36 @@ export function processSeasonEndPromotionsAndRelegations(
 
   deduplicateClubShirtNumbers(updatedPlayers);
 
-  // Build exact season departure list & reconciliation audit (prev + arrivals - departures === current)
+  // Purge any departed/retired/expired players from user tactics AND every club's stored tactics
+  if (uClubId && uClubObj) {
+    updatedSeasonTactics = purgeDepartedPlayersFromTactics(
+      updatedSeasonTactics,
+      uClubId,
+      uClubObj.playerIds,
+      updatedPlayers
+    ) || updatedSeasonTactics;
+    uClubObj.tactics = purgeDepartedPlayersFromTactics(
+      uClubObj.tactics,
+      uClubId,
+      uClubObj.playerIds,
+      updatedPlayers
+    );
+  }
+  Object.values(clubs).forEach(c => {
+    if (c && c.id !== 'free_agent' && c.tactics) {
+      c.tactics = purgeDepartedPlayersFromTactics(c.tactics, c.id, c.playerIds || [], updatedPlayers);
+    }
+  });
+
+  // Build exact season departure list & reconciliation audit (excluding prior season's July 1 rollover expiration/retirement records)
   const seasonTransferOuts = (state.transferHistory || [])
     .filter(
       t =>
         uClubId &&
         t.sellerClubId === uClubId &&
         t.buyerClubId !== uClubId &&
+        !t.id.startsWith('tr_exp_') &&
+        !t.id.startsWith('tr_ret_') &&
         t.date >= `${currentYear}-07-01` &&
         t.date <= `${nextYear}-06-30`
     )
@@ -4993,7 +5100,7 @@ export function processSeasonEndPromotionsAndRelegations(
       playerName: t.playerName || state.players[t.playerId]?.name || t.playerId,
       position: state.players[t.playerId]?.position || '-',
       age: state.players[t.playerId]?.age || 0,
-      reason: (t.buyerClubId === 'free_agent' ? '契約解除' : '移籍') as '移籍' | '契約解除',
+      reason: (t.type === 'loan_return' ? 'レンタル満了' : t.buyerClubId === 'free_agent' ? '契約解除' : '移籍') as '移籍' | '契約解除' | 'レンタル満了',
       destinationName: clubs[t.buyerClubId]?.name || t.buyerClubId,
       date: t.date
     }));
@@ -5005,7 +5112,12 @@ export function processSeasonEndPromotionsAndRelegations(
       t.date >= `${currentYear}-07-01` &&
       t.date <= `${nextYear}-06-30`
   ).length;
-  const allSeasonDepartures = [...rolloverDepartures, ...seasonTransferOuts];
+  const depSeenIds = new Set<string>();
+  const allSeasonDepartures = [...rolloverDepartures, ...seasonTransferOuts].filter(d => {
+    if (depSeenIds.has(d.playerId)) return false;
+    depSeenIds.add(d.playerId);
+    return true;
+  });
   const uFinalCount = uClubObj ? uClubObj.playerIds.length : 0;
   const expectedFinal = uPreRolloverCount + rescuedCount - rolloverDepartures.length;
   endingSeasonSummary.departures = allSeasonDepartures;
@@ -5195,7 +5307,8 @@ export function processSeasonEndPromotionsAndRelegations(
       estimatedFee: 0,
       transferTypeLabel: '契約満了・自由移籍',
       transferEventKey: `contract_exp:${expPlayer.id}:${nextDate}`,
-      isMajorStory: true
+      isMajorStory: true,
+      skipNewsFeedItem: true
     });
   }
 
@@ -5240,24 +5353,34 @@ function pickBestXi(
   const picked = new Set<string>();
   const xi: SeasonSummaryAwardPlayer[] = [];
 
-  const takeByGroup = (positions: string[], count: number) => {
-    for (const c of sorted) {
-      if (xi.length >= 11 || count <= 0) break;
-      if (picked.has(c.player.id)) continue;
-      if (positions.includes(c.player.position)) {
-        picked.add(c.player.id);
-        xi.push(toSeasonAwardPlayer(c.player, clubs, c));
-        count--;
+  const takeSlot = (primary: string[], fallbacks: string[] = []): boolean => {
+    for (const group of [primary, fallbacks]) {
+      if (group.length === 0) continue;
+      for (const c of sorted) {
+        if (xi.length >= 11) return true;
+        if (picked.has(c.player.id)) continue;
+        if (group.includes(c.player.position)) {
+          picked.add(c.player.id);
+          xi.push(toSeasonAwardPlayer(c.player, clubs, c));
+          return true;
+        }
       }
     }
+    return false;
   };
 
-  takeByGroup(['GK'], 1);
-  takeByGroup(['CB'], 2);
-  takeByGroup(['LB', 'LWB'], 1);
-  takeByGroup(['RB', 'RWB'], 1);
-  takeByGroup(['CDM', 'CM', 'CAM', 'LM', 'RM'], 3);
-  takeByGroup(['ST', 'CF', 'LW', 'RW'], 3);
+  // Strict 4-3-3 slot selection: GK, CBx2, LB, RB, CDM, CM, CAM, LW, RW, ST
+  takeSlot(['GK']);
+  takeSlot(['CB'], ['CDM']);
+  takeSlot(['CB'], ['LB', 'RB']);
+  takeSlot(['LB'], ['LWB', 'CB']);
+  takeSlot(['RB'], ['RWB', 'CB']);
+  takeSlot(['CDM'], ['CM']);
+  takeSlot(['CM'], ['CDM', 'CAM']);
+  takeSlot(['CAM'], ['CM', 'CF']);
+  takeSlot(['LW'], ['LM', 'ST', 'CF']);
+  takeSlot(['RW'], ['RM', 'ST', 'CF']);
+  takeSlot(['ST'], ['CF', 'LW', 'RW']);
 
   for (const c of sorted) {
     if (xi.length >= 11) break;

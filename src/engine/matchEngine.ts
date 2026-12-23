@@ -843,7 +843,20 @@ export function generateGoalDetail(
 
 // Requirement 1, 13 & 14: Check whether a fixture requires a decider (ET / PK)
 export function isMatchRequiringDecider(fixture: MatchFixture): { requiresDecider: boolean; isTwoLeggedSecondLeg: boolean } {
-  if (fixture.competition === 'pre-season' || fixture.competitionType === 'preseason') {
+  const compLower = (fixture.competition || '').toLowerCase();
+  const compNameLower = (fixture.competitionName || '').toLowerCase();
+  if (
+    compLower === 'pre-season' ||
+    compLower === 'preseason' ||
+    compLower === 'international_friendly' ||
+    compLower === 'friendly' ||
+    compLower.includes('friendly') ||
+    fixture.competitionType === 'preseason' ||
+    (fixture.competitionType as string) === 'friendly' ||
+    compNameLower.includes('friendly') ||
+    (fixture.competitionName || '').includes('親善') ||
+    (fixture.round || '').includes('親善')
+  ) {
     return { requiresDecider: false, isTwoLeggedSecondLeg: false };
   }
   if (['premier-league', 'championship', 'laliga', 'segunda-division', 'serie-a', 'serie-b', 'bundesliga', '2-bundesliga', 'ligue-1', 'ligue-2', 'j1-league', 'j2-league', 'j3-league', 'super-lig', 'primeira-liga', 'eredivisie', 'pro-league'].includes(fixture.competition)) {
@@ -1314,7 +1327,10 @@ export function finalizeMatchResultAndPlayerStats(params: {
       const outId = e.subOutPlayerId || e.playerId;
       const inId = e.subInPlayerId;
       let inheritedPos: Position | undefined;
-      if (outId && participants[outId]) {
+      if (outId) {
+        if (!participants[outId]) {
+          initParticipant(outId, e.clubId, true, 0);
+        }
         participants[outId].exitedMinute = Math.min(matchEndMinute, Math.max(participants[outId].enteredMinute + 1, e.minute));
         inheritedPos = participants[outId].playedPosition;
       }
@@ -1967,12 +1983,18 @@ export function simulateFullMatch(
   if (homeSanitized.updatedTactics) effectiveHomeTactics = homeSanitized.updatedTactics;
   if (awaySanitized.updatedTactics) effectiveAwayTactics = awaySanitized.updatedTactics;
 
-  const initialHomeStarterIds = options?.initialHomeStarterIds
-    ? [...options.initialHomeStarterIds]
-    : [...homePitchPlayers];
-  const initialAwayStarterIds = options?.initialAwayStarterIds
-    ? [...options.initialAwayStarterIds]
-    : [...awayPitchPlayers];
+  const initialHomeStarterIds =
+    startMinute === 0
+      ? [...homePitchPlayers]
+      : options?.initialHomeStarterIds
+        ? [...options.initialHomeStarterIds]
+        : [...homePitchPlayers];
+  const initialAwayStarterIds =
+    startMinute === 0
+      ? [...awayPitchPlayers]
+      : options?.initialAwayStarterIds
+        ? [...options.initialAwayStarterIds]
+        : [...awayPitchPlayers];
 
   const homeStartersList = homePitchPlayers.map(id => tempPlayers[id]).filter(Boolean);
   const awayStartersList = awayPitchPlayers.map(id => tempPlayers[id]).filter(Boolean);

@@ -209,6 +209,7 @@ export interface Player {
   initialOvr?: number; // Starting OVR to track season net growth (+1, +2, etc.)
   seasonStartOvr?: number; // OVR at start of current season to cap annual growth
   seasonStartExactOvr?: number; // Continuous fractional OVR at start of current season
+  lastSeasonGrowthDelta?: number; // Previous season's net fractional OVR change preserved across July 1 rollover
   exactOvr?: number; // Continuous fractional OVR (e.g. 78.2) for long-term growth
   ovrGrowthProgress?: number;
   matchRatingsHistory?: number[];
@@ -1949,7 +1950,7 @@ export interface SeasonSummaryData {
     playerName: string;
     position: string;
     age: number;
-    reason: '移籍' | '契約満了' | '契約解除' | '引退';
+    reason: '移籍' | '契約満了' | '契約解除' | '引退' | 'レンタル満了';
     destinationName: string;
     date: string;
   }>;

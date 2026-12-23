@@ -148,11 +148,15 @@ export function ensureInternationalWindowsForDate(
 ): InternationalMatchWindow[] {
   const seasonStart = getSeasonStartYearForDate(dateStr);
   const byId = new Map<string, InternationalMatchWindow>();
+  const seasonFloor = `${seasonStart}-07-01`;
   (existing || []).forEach(w => {
-    byId.set(w.id, w);
+    if (w && w.endDate >= seasonFloor) {
+      byId.set(w.id, w);
+    }
   });
-  for (const yr of [seasonStart - 1, seasonStart, seasonStart + 1]) {
+  for (const yr of [seasonStart, seasonStart + 1]) {
     for (const w of getInternationalMatchWindowsForSeason(yr)) {
+      if (w.endDate < seasonFloor) continue;
       const prev = byId.get(w.id);
       if (!prev) {
         byId.set(w.id, w);

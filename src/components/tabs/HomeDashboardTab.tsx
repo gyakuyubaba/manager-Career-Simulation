@@ -1009,13 +1009,19 @@ export const HomeDashboardTab: React.FC<Props> = ({
                 const initOvr = p.initialOvr ?? p.ovr;
                 const exactOvr = p.exactOvr ?? p.ovr;
                 const seasonBase = p.seasonStartExactOvr ?? p.seasonStartOvr ?? exactOvr;
-                const seasonDelta = Math.round((exactOvr - seasonBase) * 10) / 10;
+                const rawSeasonDelta = Math.round((exactOvr - seasonBase) * 10) / 10;
+                const showPrevSeason =
+                  rawSeasonDelta === 0 &&
+                  (p.stats?.appearances || 0) === 0 &&
+                  typeof p.lastSeasonGrowthDelta === 'number' &&
+                  p.lastSeasonGrowthDelta !== 0;
+                const seasonDelta = showPrevSeason ? (p.lastSeasonGrowthDelta as number) : rawSeasonDelta;
                 const cumDelta = Math.round((exactOvr - initOvr) * 10) / 10;
-                return { player: p, seasonDelta, cumDelta };
+                return { player: p, seasonDelta, cumDelta, showPrevSeason };
               })
               .sort((a, b) => (b.seasonDelta - a.seasonDelta) || (b.cumDelta - a.cumDelta))
               .slice(0, 4)
-              .map(({ player: p, seasonDelta, cumDelta }) => (
+              .map(({ player: p, seasonDelta, cumDelta, showPrevSeason }) => (
                 <div 
                   key={p.id}
                   onClick={() => onNavigateTab('tactics')}
@@ -1036,7 +1042,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                               : 'bg-slate-900 text-slate-400'
                         }`}
                       >
-                        {tx('今季', 'Ssn', 'Tmp')} {seasonDelta > 0 ? `+${seasonDelta.toFixed(1)}` : seasonDelta < 0 ? `${seasonDelta.toFixed(1)}` : '±0.0'}
+                        {showPrevSeason ? tx('前季', 'Prev', 'Ant') : tx('今季', 'Ssn', 'Tmp')} {seasonDelta > 0 ? `+${seasonDelta.toFixed(1)}` : seasonDelta < 0 ? `${seasonDelta.toFixed(1)}` : '±0.0'}
                       </span>
                       {cumDelta !== seasonDelta && (
                         <span className="text-[10px] font-mono text-slate-400 px-1 py-0.5 rounded bg-slate-900 border border-slate-800">

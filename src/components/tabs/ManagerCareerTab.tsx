@@ -1114,58 +1114,81 @@ export const ManagerCareerTab: React.FC<Props> = ({
                       {(() => {
                         const isDismissedSameSeason = isClubDismissedInSeason(state, offer.clubId);
                         return (
-                          <button
-                            type="button"
-                            disabled={isDismissedSameSeason}
-                            onClick={() => {
-                              if (isDismissedSameSeason) return;
-                              const targetClubObj = state.clubs[offer.clubId];
-                              const nextClubs = { ...state.clubs };
-                              if (state.userClubId && nextClubs[state.userClubId]) {
-                                nextClubs[state.userClubId] = { ...nextClubs[state.userClubId], isUserClub: false };
-                              }
-                              if (targetClubObj) {
-                                nextClubs[offer.clubId] = { ...targetClubObj, isUserClub: true };
-                              }
-                              const nextTactics = targetClubObj
-                                ? getPhilosophyAlignedTacticsForClub(targetClubObj, state.players, state.manager)
-                                : state.tactics;
-                              const appointmentNews: NewsItem = {
-                                id: `news_app_${Date.now()}`,
-                                headline: `【新監督就任】${offer.clubName}が新指揮官に${state.manager.name}氏の就任を発表！`,
-                                body: `${offer.clubName}は本日、新指揮官として${state.manager.name}監督と正式契約を結んだことを発表しました。目標である「${offer.seasonTarget || offer.target || '上位進出'}」に向けて手腕が期待されます。`,
-                                date: state.currentDate,
-                                category: 'press',
-                                importance: 'high'
-                              };
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isDismissedSameSeason}
+                              onClick={() => {
+                                if (isDismissedSameSeason) return;
+                                const targetClubObj = state.clubs[offer.clubId];
+                                const nextClubs = { ...state.clubs };
+                                if (state.userClubId && nextClubs[state.userClubId]) {
+                                  nextClubs[state.userClubId] = { ...nextClubs[state.userClubId], isUserClub: false };
+                                }
+                                if (targetClubObj) {
+                                  nextClubs[offer.clubId] = { ...targetClubObj, isUserClub: true };
+                                }
+                                const nextTactics = targetClubObj
+                                  ? getPhilosophyAlignedTacticsForClub(targetClubObj, state.players, state.manager)
+                                  : state.tactics;
+                                const appointmentNews: NewsItem = {
+                                  id: `news_app_${Date.now()}`,
+                                  headline: `【新監督就任】${offer.clubName}が新指揮官に${state.manager.name}氏の就任を発表！`,
+                                  body: `${offer.clubName}は本日、新指揮官として${state.manager.name}監督と正式契約を結んだことを発表しました。目標である「${offer.seasonTarget || offer.target || '上位進出'}」に向けて手腕が期待されます。`,
+                                  date: state.currentDate,
+                                  category: 'press',
+                                  importance: 'high'
+                                };
 
-                              onUpdateState({
-                                ...state,
-                                userClubId: offer.clubId,
-                                clubs: nextClubs,
-                                tactics: nextTactics,
-                                isManagerFreeAgent: false,
-                                managerJobOffers: [],
-                                boardConfidence: calculateAppointmentInitialConfidence(state.manager, targetClubObj),
-                                fanApproval: Math.max(54, Math.min(70, 56 + Math.round(((state.manager.reputation || 50) - 50) * 0.25))),
-                                consecutiveLosses: 0,
-                                consecutiveWinless: 0,
-                                boardWarningIssued: false,
-                                boardWarningMatchCount: 0,
-                                boardConfidenceRollingLog: [],
-                                news: [appointmentNews, ...state.news]
-                              });
-                            }}
-                            className={`w-full py-2.5 rounded-xl font-black text-xs transition-all shadow-md whitespace-nowrap ${
-                              isDismissedSameSeason
-                                ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                                : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
-                            }`}
-                          >
-                            {isDismissedSameSeason
-                              ? tx('同一シーズン内は再就任不可', 'Cannot Rejoin Same Season', 'No disponible esta temporada')
-                              : tx('このクラブの監督に就任する (受諾)', 'Accept Offer & Join Club', 'Aceptar y Unirse al Club')}
-                          </button>
+                                onUpdateState({
+                                  ...state,
+                                  userClubId: offer.clubId,
+                                  clubs: nextClubs,
+                                  tactics: nextTactics,
+                                  isManagerFreeAgent: false,
+                                  managerJobOffers: [],
+                                  boardConfidence: calculateAppointmentInitialConfidence(state.manager, targetClubObj),
+                                  fanApproval: Math.max(54, Math.min(70, 56 + Math.round(((state.manager.reputation || 50) - 50) * 0.25))),
+                                  consecutiveLosses: 0,
+                                  consecutiveWinless: 0,
+                                  boardWarningIssued: false,
+                                  boardWarningMatchCount: 0,
+                                  boardConfidenceRollingLog: [],
+                                  news: [appointmentNews, ...state.news]
+                                });
+                              }}
+                              className={`flex-1 py-2.5 rounded-xl font-black text-xs transition-all shadow-md whitespace-nowrap ${
+                                isDismissedSameSeason
+                                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                                  : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
+                              }`}
+                            >
+                              {isDismissedSameSeason
+                                ? tx('同一シーズン内は再就任不可', 'Cannot Rejoin Same Season', 'No disponible esta temporada')
+                                : tx('このクラブの監督に就任する (受諾)', 'Accept Offer & Join Club', 'Aceptar y Unirse al Club')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const declineNews: NewsItem = {
+                                  id: `news_dec_${Date.now()}_${offer.clubId}`,
+                                  headline: `【オファー辞退】${state.manager.name}監督、${offer.clubName}の監督就任要請を辞退`,
+                                  body: `${state.manager.name}監督は${offer.clubName}からの監督就任オファーを丁重に辞退しました。`,
+                                  date: state.currentDate,
+                                  category: 'press',
+                                  importance: 'low'
+                                };
+                                onUpdateState({
+                                  ...state,
+                                  managerJobOffers: (state.managerJobOffers || []).filter((o: any) => o.id !== offer.id),
+                                  news: [declineNews, ...state.news]
+                                });
+                              }}
+                              className="px-4 py-2.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-rose-950/70 hover:text-rose-200 hover:border-rose-500/50 border border-slate-700 text-slate-300 transition-all cursor-pointer whitespace-nowrap"
+                            >
+                              {tx('辞退', 'Decline', 'Rechazar')}
+                            </button>
+                          </div>
                         );
                       })()}
                     </div>
