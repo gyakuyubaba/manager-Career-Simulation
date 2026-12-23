@@ -72,11 +72,11 @@ export const FastForwardProgressModal: React.FC<Props> = ({
       aria-modal="true"
       aria-labelledby="fastforward-progress-title"
     >
-      <div className="w-full max-w-md bg-slate-900 border border-emerald-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+      <div className="w-full max-w-md bg-[#121926] border border-blue-500/40 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4">
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-blue-500/30 flex items-center justify-center shrink-0">
               <FastForward className="w-5 h-5 text-emerald-400 animate-pulse" />
             </div>
             <div className="min-w-0">
@@ -92,14 +92,14 @@ export const FastForwardProgressModal: React.FC<Props> = ({
 
         {/* Date & Day Progress Metrics */}
         <div className="grid grid-cols-2 gap-2.5 text-xs">
-          <div className="bg-slate-950/80 border border-slate-800 rounded-2xl px-3 py-2">
+          <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl px-3 py-2">
             <span className="text-slate-400 block">{tx('現在の日付', 'Current Date', 'Fecha Actual')}</span>
             <span className="font-mono font-bold text-white tabular-nums mt-0.5 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <span className="truncate">{fmtDate(currentDate)}</span>
             </span>
           </div>
-          <div className="bg-slate-950/80 border border-slate-800 rounded-2xl px-3 py-2">
+          <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl px-3 py-2">
             <span className="text-slate-400 block">{tx('目的の日付', 'Target Date', 'Fecha Objetivo')}</span>
             <span className="font-mono font-bold text-emerald-300 tabular-nums mt-0.5 block truncate">
               {targetDate ? fmtDate(targetDate) : tx('目標イベント到達', 'Target Event', 'Evento Objetivo')}
@@ -128,7 +128,7 @@ export const FastForwardProgressModal: React.FC<Props> = ({
         </div>
 
         {/* Recent Events Feed */}
-        <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 space-y-2 min-h-[112px] max-h-44 overflow-y-auto">
+        <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-3 space-y-2 min-h-[112px] max-h-44 overflow-y-auto">
           {recentLogs.length === 0 ? (
             <div className="text-xs text-slate-400 text-center py-6">
               {tx('トレーニング・コンディション回復・他会場の試合を処理中...', 'Processing training, recovery, and league fixtures...', 'Procesando entrenamientos, recuperación y partidos...')}

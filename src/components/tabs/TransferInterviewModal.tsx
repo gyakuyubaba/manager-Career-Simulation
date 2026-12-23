@@ -87,9 +87,9 @@ export const TransferInterviewModal: React.FC<Props> = ({
       aria-modal="true"
       aria-labelledby="transfer-interview-title"
     >
-      <div className="w-full max-w-2xl bg-slate-950 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[90vh]">
+      <div className="w-full max-w-2xl bg-[#0b0f17] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="px-5 py-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 bg-[#121926] border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <div id="transfer-interview-title" className="flex items-center gap-2 text-xs sm:text-sm text-sky-400 font-bold">
               <Mic className="w-4 h-4 shrink-0" />
@@ -114,7 +114,7 @@ export const TransferInterviewModal: React.FC<Props> = ({
           {!resultView ? (
             <>
               {/* Fact-Check Context Strip */}
-              <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-1.5 text-xs">
+              <div className="p-3.5 rounded-2xl bg-[#121926]/90 border border-white/[0.08] space-y-1.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <span className="font-bold text-slate-200">{tr(interview.scenarioLabel)}</span>
                   <div className="flex items-center gap-2 font-mono">
@@ -143,7 +143,7 @@ export const TransferInterviewModal: React.FC<Props> = ({
               </div>
 
               {/* Journalist Question */}
-              <div className="p-4 rounded-2xl bg-slate-900 border border-slate-700/80 space-y-2">
+              <div className="p-4 rounded-2xl bg-[#121926] border border-white/[0.10] space-y-2">
                 <div className="text-[11px] font-bold text-sky-400">
                   {tx(
                     `${interview.mediaSource}（${interview.reporterRole}）からの質問`,
@@ -176,7 +176,7 @@ export const TransferInterviewModal: React.FC<Props> = ({
                       className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer space-y-1.5 min-h-[44px] ${
                         isPicked
                           ? 'bg-slate-800/95 border-emerald-500/60'
-                          : 'bg-slate-900/90 hover:bg-slate-800/80 border-slate-800 hover:border-emerald-500/40'
+                          : 'bg-[#121926]/90 hover:bg-slate-800/80 border-white/[0.08] hover:border-blue-500/40'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -193,7 +193,7 @@ export const TransferInterviewModal: React.FC<Props> = ({
               </div>
 
               {/* Optional Custom Free Comment */}
-              <div className="pt-2 border-t border-slate-800/80 space-y-2">
+              <div className="pt-2 border-t border-white/[0.07] space-y-2">
                 <label className="text-[11px] font-bold text-slate-400 block">
                   {tx(
                     'または自由コメントで補足して回答する（上のスタンスと組み合わせ可）',
@@ -211,7 +211,7 @@ export const TransferInterviewModal: React.FC<Props> = ({
                       'e.g., We are assessing the market calmly and will act if the right deal emerges.',
                       'Ej.: Analizamos el mercado con calma y actuaremos si surge la oportunidad.'
                     )}
-                    className="flex-1 min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    className="flex-1 min-h-[44px] bg-[#121926] border border-white/[0.10] rounded-xl px-3 text-xs text-white focus:outline-none focus:border-blue-500"
                   />
                   <button
                     type="button"
@@ -228,7 +228,7 @@ export const TransferInterviewModal: React.FC<Props> = ({
           ) : (
             /* Post-Answer Immediate Media & SNS Reaction View */
             <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 space-y-2">
+              <div className="p-4 rounded-2xl bg-blue-950/35 border border-blue-500/40 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
@@ -270,7 +270,7 @@ export const TransferInterviewModal: React.FC<Props> = ({
                 </div>
 
                 {resultView.reactiveComments.map(cmt => (
-                  <div key={cmt.id} className="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-1.5">
+                  <div key={cmt.id} className="p-3 rounded-2xl bg-[#121926] border border-white/[0.08] space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className={`w-7 h-7 rounded-full flex items-center justify-center text-sm shrink-0 ${cmt.avatar?.bgClass || 'bg-slate-800 text-slate-300'}`}>
@@ -303,7 +303,7 @@ export const TransferInterviewModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[44px] px-6 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer"
+                  className="min-h-[44px] px-6 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer"
                 >
                   {tx('確認して閉じる', 'Acknowledge & Close', 'Confirmar y Cerrar')}
                 </button>

@@ -20,12 +20,12 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
   const [settings, setSettings] = useState<DifficultySettings>({ ...initialSettings });
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 my-8 animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 bg-[#0b0f17]/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-[#121926] border border-white/[0.08] rounded-2xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 my-8 animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className="flex items-center gap-3.5 border-b border-slate-800 pb-4">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30">
+        <div className="flex items-center gap-3.5 border-b border-white/[0.08] pb-4">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-blue-500/30">
             <Sliders className="w-6 h-6" />
           </div>
           <div>
@@ -49,7 +49,7 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
         <div className="space-y-4">
           
           {/* 1. Transfer Difficulty */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <div className="bg-[#0e1420]/75 border border-white/[0.08] rounded-2xl p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -82,7 +82,7 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
                   onClick={() => setSettings({ ...settings, transferDifficulty: opt.id as any })}
                   className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     settings.transferDifficulty === opt.id
-                      ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                      ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                   }`}
                 >
@@ -93,7 +93,7 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
           </div>
 
           {/* 2. Injury Frequency */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <div className="bg-[#0e1420]/75 border border-white/[0.08] rounded-2xl p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <HeartPulse className="w-4 h-4 text-rose-400" />
@@ -130,7 +130,7 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
           </div>
 
           {/* 3. Player Growth Rate */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <div className="bg-[#0e1420]/75 border border-white/[0.08] rounded-2xl p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-sky-400" />
@@ -167,7 +167,7 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
           </div>
 
           {/* 4. AI Transfer Activity */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <div className="bg-[#0e1420]/75 border border-white/[0.08] rounded-2xl p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <RefreshCw className="w-4 h-4 text-purple-400" />
@@ -204,7 +204,7 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
           </div>
 
           {/* 5. Match Goal Rate */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <div className="bg-[#0e1420]/75 border border-white/[0.08] rounded-2xl p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Target className="w-4 h-4 text-amber-400" />
@@ -241,7 +241,7 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
           </div>
 
           {/* 6. Board Patience / Job Difficulty */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <div className="bg-[#0e1420]/75 border border-white/[0.08] rounded-2xl p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <UserCheck className="w-4 h-4 text-cyan-400" />
@@ -280,7 +280,7 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-800">
+        <div className="flex items-center justify-between gap-3 pt-3 border-t border-white/[0.08]">
           <button
             type="button"
             onClick={onBack}
@@ -291,7 +291,7 @@ export const CareerDifficultySetupModal: React.FC<CareerDifficultySetupModalProp
           <button
             type="button"
             onClick={() => onConfirm(settings)}
-            className="min-h-[40px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs sm:text-sm font-black flex items-center gap-2 shadow-lg shadow-emerald-500/20 cursor-pointer transition-all whitespace-nowrap"
+            className="min-h-[40px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs sm:text-sm font-black flex items-center gap-2 shadow-lg shadow-blue-600/20 cursor-pointer transition-all whitespace-nowrap"
           >
             <span>{tx('この設定でクラブ選定へ進む', 'Continue to Club Selection', 'Continuar a Selección de Club')}</span>
             <ArrowRight className="w-4 h-4" />

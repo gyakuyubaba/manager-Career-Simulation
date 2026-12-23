@@ -119,10 +119,10 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
       role="dialog"
       aria-modal="true"
     >
-      <div className="relative w-full max-w-5xl bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-8 shadow-2xl text-white my-6 overflow-hidden">
+      <div className="relative w-full max-w-5xl bg-[#121926] border border-white/[0.08] rounded-2xl p-5 sm:p-8 shadow-2xl text-white my-6 overflow-hidden">
         
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-4 mb-6">
+        <div className="flex items-center justify-between border-b border-white/[0.08] pb-4 mb-6">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
               <CalendarIcon className="w-6 h-6" />
@@ -162,7 +162,7 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
-            <span className="text-lg font-black font-mono px-3 py-1 bg-slate-950 border border-slate-800 rounded-xl text-white">
+            <span className="text-lg font-black font-mono px-3 py-1 bg-[#0b0f17] border border-white/[0.08] rounded-xl text-white">
               {formatMonthYear(year, month)}
             </span>
             <button
@@ -193,8 +193,8 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
           {/* Calendar Grid (7 columns) */}
-          <div className="lg:col-span-7 bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
-            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-mono font-bold text-slate-400 pb-2 border-b border-slate-800 mb-2">
+          <div className="lg:col-span-7 bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-4">
+            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-mono font-bold text-slate-400 pb-2 border-b border-white/[0.08] mb-2">
               <span className="text-rose-400">{tx('日', 'Sun', 'Dom')}</span>
               <span>{tx('月', 'Mon', 'Lun')}</span>
               <span>{tx('火', 'Tue', 'Mar')}</span>
@@ -207,7 +207,7 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
             <div className="grid grid-cols-7 gap-1.5">
               {daysArray.map((dayNum, idx) => {
                 if (dayNum === null) {
-                  return <div key={`empty_${idx}`} className="h-16 rounded-xl bg-slate-900/20" />;
+                  return <div key={`empty_${idx}`} className="h-16 rounded-xl bg-[#121926]/20" />;
                 }
 
                 const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
@@ -230,8 +230,8 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                       isSelected
                         ? 'bg-indigo-600/30 border-indigo-400 ring-2 ring-indigo-500/40 shadow-lg'
                         : isToday
-                        ? 'bg-emerald-950/40 border-emerald-500/60'
-                        : 'bg-slate-900/60 hover:bg-slate-800/80 border-slate-800/80'
+                        ? 'bg-blue-950/35 border-emerald-500/60'
+                        : 'bg-[#121926]/60 hover:bg-slate-800/80 border-white/[0.07]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -283,15 +283,15 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
           </div>
 
           {/* Day Inspector & Fixtures List */}
-          <div className="lg:col-span-5 bg-slate-950/80 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
+          <div className="lg:col-span-5 bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-5 flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3 mb-4">
                 <div>
                   <span className="text-[10px] text-slate-400 font-mono uppercase block">{tx('選択日付', 'SELECTED DATE', 'FECHA SELECCIONADA')}</span>
                   <h3 className="text-lg font-black text-white flex items-center gap-2">
                     {formatLocalizedDate(selectedDate)}
                     {selectedDate === state.currentDate && (
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold border border-emerald-500/30">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold border border-blue-500/30">
                         {tx('本日', 'Today', 'Hoy')}
                       </span>
                     )}
@@ -346,7 +346,7 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                     <div className="flex-1 font-bold text-sm text-white">
                       {state.clubs[selectedUserFixture.homeClubId]?.name || selectedUserFixture.homeClubId}
                     </div>
-                    <div className="px-3 py-1 font-mono font-black text-lg text-emerald-400 bg-slate-950 rounded-xl border border-slate-800">
+                    <div className="px-3 py-1 font-mono font-black text-lg text-emerald-400 bg-[#0b0f17] rounded-xl border border-white/[0.08]">
                       {selectedUserFixture.status === 'finished'
                         ? `${selectedUserFixture.homeScore} - ${selectedUserFixture.awayScore}`
                         : 'VS'}
@@ -366,7 +366,7 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                   </div>
                 </div>
               ) : (
-                <div className="text-xs text-slate-400 mb-4 p-3 rounded-xl bg-slate-900/60 border border-slate-800">
+                <div className="text-xs text-slate-400 mb-4 p-3 rounded-xl bg-[#121926]/60 border border-white/[0.08]">
                   {tx('この日、自クラブの公式戦予定はありません。', 'No scheduled official match for your club on this date.', 'No hay partidos oficiales programados para tu club en esta fecha.')}
                 </div>
               )}
@@ -392,11 +392,11 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                           className={`p-2.5 rounded-xl border flex items-center justify-between text-xs ${
                             isUserGame
                               ? 'bg-indigo-950/40 border-indigo-500/40 font-bold'
-                              : 'bg-slate-900/70 border-slate-850 text-slate-300'
+                              : 'bg-[#121926]/70 border-slate-850 text-slate-300'
                           }`}
                         >
                           <span className="truncate max-w-[130px]">{hName}</span>
-                          <span className="font-mono font-bold text-emerald-400 px-2 py-0.5 rounded bg-slate-950">
+                          <span className="font-mono font-bold text-emerald-400 px-2 py-0.5 rounded bg-[#0b0f17]">
                             {f.status === 'finished' ? `${f.homeScore} - ${f.awayScore}` : 'VS'}
                           </span>
                           <span className="truncate max-w-[130px] text-right">{aName}</span>
@@ -408,7 +408,7 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-800 mt-4 text-right">
+            <div className="pt-4 border-t border-white/[0.08] mt-4 text-right">
               <button
                 type="button"
                 onClick={onClose}

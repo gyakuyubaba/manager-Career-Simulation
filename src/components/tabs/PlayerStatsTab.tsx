@@ -61,14 +61,14 @@ const StatsRankTable: React.FC<StatsRankTableProps> = ({
   }, [players, highlight]);
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-      <div className="p-4 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between text-xs font-bold text-slate-300">
+    <div className="bg-[#121926] border border-white/[0.08] rounded-2xl overflow-hidden shadow-xl">
+      <div className="p-4 bg-[#0e1420]/65 border-b border-white/[0.08] flex items-center justify-between text-xs font-bold text-slate-300">
         <span>{title}</span>
         <span className="text-slate-500 font-mono">{subtitle || tx('選手をクリックして詳細プロフィール表示', 'Click player for profile', 'Clic para ver perfil')}</span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-xs text-left">
-          <thead className="bg-slate-950/40 text-slate-400 font-mono text-[11px] border-b border-slate-800">
+          <thead className="bg-[#0b0f17]/40 text-slate-400 font-mono text-[11px] border-b border-white/[0.08]">
             <tr>
               <th className="py-3 px-2 text-center w-12">{tx('順位', 'Rank', 'Pos')}</th>
               <th className="py-3 px-3">{tx('選手名', 'Player', 'Jugador')}</th>
@@ -529,7 +529,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
     <div className="space-y-5 pb-20">
       
       {/* Header & Controls */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-400" />
@@ -552,7 +552,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={tx('選手名・クラブ名で検索...', 'Search player or club...', 'Buscar jugador o club...')}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            className="w-full bg-[#0b0f17] border border-white/[0.08] rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
           />
           {searchQuery && (
             <button
@@ -567,7 +567,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
       </div>
 
       {/* Competition Scopes */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-md space-y-2.5">
+      <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-3.5 shadow-md space-y-2.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-xs font-bold text-slate-400 mr-1 shrink-0">{tx('大会別成績:', 'Competition:', 'Competición:')}</span>
@@ -588,8 +588,8 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
                 onClick={() => setCompetitionScope(tab.key as CompetitionScope)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
                   competitionScope === tab.key
-                    ? 'bg-emerald-500 text-slate-950 shadow-md ring-1 ring-emerald-400'
-                    : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+                    ? 'bg-blue-600 text-white shadow-md ring-1 ring-emerald-400'
+                    : 'bg-[#0b0f17] text-slate-400 hover:text-white border border-white/[0.08]'
                 }`}
               >
                 {tab.label}
@@ -603,7 +603,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
               <select
                 value={selectedPastSeason}
                 onChange={(e) => setSelectedPastSeason(e.target.value)}
-                className="bg-slate-950 border border-slate-700 text-white text-xs font-mono font-bold rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
+                className="bg-[#0b0f17] border border-white/[0.10] text-white text-xs font-mono font-bold rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-blue-500"
               >
                 {availablePastSeasons.map(s => (
                   <option key={s} value={s}>{tx(`${s} シーズン`, `Season ${s}`, `Temporada ${s}`)}</option>
@@ -632,7 +632,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
           type="button"
           onClick={() => setActiveCategory('scorers')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeCategory === 'scorers' ? 'bg-emerald-500 text-slate-950 shadow-md' : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
+            activeCategory === 'scorers' ? 'bg-blue-600 text-white shadow-md' : 'bg-[#121926] border border-white/[0.08] text-slate-300 hover:text-white'
           }`}
         >
           ⚽ {tx('得点ランキング', 'Top Scorers', 'Goleadores')}
@@ -641,7 +641,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
           type="button"
           onClick={() => setActiveCategory('assists')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeCategory === 'assists' ? 'bg-emerald-500 text-slate-950 shadow-md' : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
+            activeCategory === 'assists' ? 'bg-blue-600 text-white shadow-md' : 'bg-[#121926] border border-white/[0.08] text-slate-300 hover:text-white'
           }`}
         >
           🎯 {tx('アシスト', 'Assists', 'Asistencias')}
@@ -650,7 +650,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
           type="button"
           onClick={() => setActiveCategory('gk')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeCategory === 'gk' ? 'bg-emerald-500 text-slate-950 shadow-md' : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
+            activeCategory === 'gk' ? 'bg-blue-600 text-white shadow-md' : 'bg-[#121926] border border-white/[0.08] text-slate-300 hover:text-white'
           }`}
         >
           🧤 {tx('GKランキング', 'Goalkeepers', 'Porteros')}
@@ -659,7 +659,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
           type="button"
           onClick={() => setActiveCategory('ratings')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeCategory === 'ratings' ? 'bg-emerald-500 text-slate-950 shadow-md' : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
+            activeCategory === 'ratings' ? 'bg-blue-600 text-white shadow-md' : 'bg-[#121926] border border-white/[0.08] text-slate-300 hover:text-white'
           }`}
         >
           ⭐ {tx('平均評価点', 'Avg Rating', 'Valoración Media')}
@@ -668,7 +668,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
           type="button"
           onClick={() => setActiveCategory('minutes')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeCategory === 'minutes' ? 'bg-emerald-500 text-slate-950 shadow-md' : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
+            activeCategory === 'minutes' ? 'bg-blue-600 text-white shadow-md' : 'bg-[#121926] border border-white/[0.08] text-slate-300 hover:text-white'
           }`}
         >
           ⏱️ {tx('出場時間', 'Minutes Played', 'Minutos')}
@@ -677,7 +677,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
           type="button"
           onClick={() => setActiveCategory('cards')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeCategory === 'cards' ? 'bg-emerald-500 text-slate-950 shadow-md' : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
+            activeCategory === 'cards' ? 'bg-blue-600 text-white shadow-md' : 'bg-[#121926] border border-white/[0.08] text-slate-300 hover:text-white'
           }`}
         >
           🟨🟥 {tx('警告・退場', 'Cards', 'Tarjetas')}
@@ -686,7 +686,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
           type="button"
           onClick={() => setActiveCategory('ballondor')}
           className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
-            activeCategory === 'ballondor' ? 'bg-amber-400 text-slate-950 font-black shadow-lg shadow-amber-500/20' : 'bg-slate-900 border border-amber-500/30 text-amber-300 hover:bg-slate-800'
+            activeCategory === 'ballondor' ? 'bg-amber-400 text-slate-950 font-black shadow-lg shadow-amber-500/20' : 'bg-[#121926] border border-amber-500/30 text-amber-300 hover:bg-slate-800'
           }`}
         >
           <span>🏆</span>
@@ -696,7 +696,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
 
       {/* Sub-Filters: League Selector & Stat Type Toggle (only for stats, not ballondor) */}
       {activeCategory !== 'ballondor' && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/40 p-3 rounded-2xl border border-slate-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0b0f17]/40 p-3 rounded-2xl border border-white/[0.07]">
           {/* League Dropdown/Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
             {STATS_LEAGUES.map(l => (
@@ -706,7 +706,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
                 onClick={() => setSelectedLeague(l.key)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   selectedLeague === l.key
-                    ? 'bg-slate-800 text-emerald-400 border border-emerald-500/40'
+                    ? 'bg-slate-800 text-emerald-400 border border-blue-500/40'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -761,7 +761,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       {activeCategory === 'ballondor' && (
         <div className="space-y-4">
-          <div className="bg-gradient-to-r from-amber-950/40 via-slate-900 to-amber-950/40 border border-amber-500/40 rounded-3xl p-5 shadow-2xl">
+          <div className="bg-gradient-to-r from-amber-950/40 via-slate-900 to-amber-950/40 border border-amber-500/40 rounded-2xl p-5 shadow-2xl">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-3xl shadow-inner">
@@ -799,15 +799,15 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
           </div>
 
           {/* Candidates Table */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-            <div className="p-4 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl overflow-hidden shadow-xl">
+            <div className="p-4 bg-[#0e1420]/65 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-bold text-amber-300">{tx('バロンドール候補者30名一覧（Jリーグ選手は対象外）', '30 Nominees (Top European Leagues)', 'Lista de 30 Nominados al Balón de Oro')}</span>
               <span className="text-slate-400 font-mono">{tx('11月下旬 パリ・シャトレ座にて授賞式開催', 'Ceremony: Late November · Théâtre du Châtelet, Paris', 'Ceremonia: Finales de noviembre · París')}</span>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-950/80 text-slate-400 font-mono text-[11px] border-b border-slate-800">
+                <thead className="bg-[#0e1420]/85 text-slate-400 font-mono text-[11px] border-b border-white/[0.08]">
                   <tr>
                     <th className="py-3 px-3 text-center w-12">{tx('予想順位', 'Rank', 'Pos')}</th>
                     <th className="py-3 px-4">{tx('候補選手', 'Player', 'Jugador')}</th>
@@ -862,7 +862,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
                             <span className="font-mono font-black text-amber-300 text-sm">
                               {c.winProbability}%
                             </span>
-                            <div className="w-16 bg-slate-950 rounded-full h-1.5 overflow-hidden border border-slate-800">
+                            <div className="w-16 bg-[#0b0f17] rounded-full h-1.5 overflow-hidden border border-white/[0.08]">
                               <div
                                 className="bg-amber-400 h-full rounded-full"
                                 style={{ width: `${Math.min(100, c.winProbability * 2.5)}%` }}
@@ -924,8 +924,8 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
       {/* PLAYER DETAIL MODAL */}
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       {inspectingPlayer && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative space-y-4">
+        <div className="fixed inset-0 bg-[#0e1420]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl max-w-lg w-full p-6 shadow-2xl relative space-y-4">
             <button
               type="button"
               onClick={() => setInspectingPlayer(null)}
@@ -968,7 +968,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
             </div>
 
             {/* Attributes Grid */}
-            <div className="grid grid-cols-4 gap-2 bg-slate-950 p-3 rounded-2xl border border-slate-800 text-center font-mono">
+            <div className="grid grid-cols-4 gap-2 bg-[#0b0f17] p-3 rounded-2xl border border-white/[0.08] text-center font-mono">
               <div>
                 <span className="text-[10px] text-slate-500 block">{tx('総合値 (OVR)', 'OVR', 'MED')}</span>
                 <span className="text-base font-black text-emerald-400">{inspectingPlayer.ovr}</span>
@@ -1012,7 +1012,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80 text-xs font-mono">
+                  <div className="grid grid-cols-3 gap-2 bg-[#0e1420]/65 p-3 rounded-xl border border-white/[0.07] text-xs font-mono">
                     <div>
                       <span className="text-slate-500 text-[10px] block">{tx('出場試合', 'Apps', 'PJ')}</span>
                       <span className="font-bold text-white">{curStats.appearances}</span>
@@ -1043,7 +1043,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
 
                   {/* Past Season History Mini Table if present */}
                   {inspectingPlayer.seasonHistory && inspectingPlayer.seasonHistory.length > 0 && (
-                    <div className="mt-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 space-y-1">
+                    <div className="mt-2 bg-[#0b0f17] p-2.5 rounded-xl border border-white/[0.08] space-y-1">
                       <span className="text-[10px] text-slate-400 font-bold block uppercase tracking-wider">{tx('過去シーズン履歴:', 'Past Season History:', 'Historial de Temporadas:')}</span>
                       <div className="max-h-28 overflow-y-auto divide-y divide-slate-800 text-[11px] font-mono">
                         {inspectingPlayer.seasonHistory.map(h => (

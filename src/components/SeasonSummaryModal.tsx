@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { GameWorldState, SeasonSummaryAwardPlayer, SeasonSummaryData } from '../types/game';
-import { Trophy, Award, TrendingUp, Users, DollarSign, Shield, X, Crown } from 'lucide-react';
+import { Trophy, X, Crown } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 
 interface Props {
@@ -17,35 +17,83 @@ const formatMillions = (val: number): string => {
   return `${sign}€${Math.round(abs)}`;
 };
 
-const gradeBadgeColor = (grade: SeasonSummaryData['managerGrade']): string => {
-  if (grade === 'S' || grade === 'A+') return 'bg-amber-500/15 text-amber-300 border-amber-500/40';
-  if (grade === 'A' || grade === 'B+') return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
-  if (grade === 'B') return 'bg-sky-500/15 text-sky-300 border-sky-500/40';
-  return 'bg-rose-500/15 text-rose-300 border-rose-500/40';
-};
-
-export const SeasonSummaryModal: React.FC<Props> = ({ summary, onClose }) => {
+export const SeasonSummaryModal: React.FC<Props> = ({ summary, state, onClose }) => {
   const { tx, tr } = useI18n();
 
-  const renderAwardCard = (label: string, player?: SeasonSummaryAwardPlayer, accentClass = 'text-emerald-400') => {
+  // Compute league finish trend series (real cumulative PPG trajectory -> mapped across 1..N teams)
+  const trendSeries = useMemo(() => {
+    const finish = summary.userLeagueFinish > 0 ? summary.userLeagueFinish : 10;
+    const totalMatches = summary.userLeagueRecord.won + summary.userLeagueRecord.drawn + summary.userLeagueRecord.lost;
+    const clubFixtures = state?.fixtures
+      ? state.fixtures
+          .filter(
+            f =>
+              f.status === 'finished' &&
+              (f.competitionType === 'league' || f.competition === state.clubs[summary.userClubId]?.league) &&
+              (f.homeClubId === summary.userClubId || f.awayClubId === summary.userClubId)
+          )
+          .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+      : [];
+
+    const maxRank = Math.max(20, finish + 2);
+    if (clubFixtures.length >= 4) {
+      let pts = 0;
+      return clubFixtures.map((fx, idx) => {
+        const isHome = fx.homeClubId === summary.userClubId;
+        const gf = isHome ? fx.homeScore ?? 0 : fx.awayScore ?? 0;
+        const ga = isHome ? fx.awayScore ?? 0 : fx.homeScore ?? 0;
+        if (gf > ga) pts += 3;
+        else if (gf === ga) pts += 1;
+        const ppg = pts / (idx + 1);
+        const estRank = Math.max(1, Math.min(maxRank, Math.round(maxRank - (ppg / 2.4) * (maxRank - 1))));
+        return { md: idx + 1, rank: idx === clubFixtures.length - 1 ? finish : estRank };
+      });
+    }
+
+    // Fallback monotonic trend ending at exact final finish
+    const count = Math.max(6, Math.min(12, totalMatches || 8));
+    const startRank = Math.max(1, Math.min(maxRank, Math.round(maxRank * 0.55)));
+    return Array.from({ length: count }, (_, i) => {
+      const ratio = i / (count - 1);
+      const r = Math.round(startRank + (finish - startRank) * ratio);
+      return { md: i + 1, rank: i === count - 1 ? finish : Math.max(1, Math.min(maxRank, r)) };
+    });
+  }, [summary, state]);
+
+  // Top real player growth deltas from current squad
+  const growthHighlights = useMemo(() => {
+    if (!state?.players || !summary.userClubId) return [];
+    return Object.values(state.players)
+      .filter(p => p.clubId === summary.userClubId)
+      .map(p => {
+        const exact = p.exactOvr ?? p.ovr;
+        const prev = typeof p.lastSeasonGrowthDelta === 'number'
+          ? p.lastSeasonGrowthDelta
+          : Math.round((exact - (p.seasonStartExactOvr ?? p.seasonStartOvr ?? exact)) * 10) / 10;
+        return { player: p, delta: prev };
+      })
+      .filter(item => item.delta !== 0)
+      .sort((a, b) => b.delta - a.delta)
+      .slice(0, 6);
+  }, [state, summary.userClubId]);
+
+  const renderAwardRow = (label: string, player?: SeasonSummaryAwardPlayer) => {
     if (!player) return null;
     return (
-      <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-        <div className="text-[11px] font-semibold text-slate-400">{label}</div>
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-sm font-bold text-white truncate">{tr(player.playerName)}</div>
-            <div className="text-[11px] text-slate-400 truncate">
-              {player.position} · {tr(player.clubName)}
-            </div>
+      <div className="p-3.5 rounded-xl bg-[#0e1420] border border-white/[0.06] flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[11px] font-semibold text-blue-400">{label}</div>
+          <div className="text-sm font-bold text-white truncate mt-0.5">{tr(player.playerName)}</div>
+          <div className="text-[11px] text-slate-400 truncate">
+            {player.position} · {tr(player.clubName)}
           </div>
-          <div className="text-right shrink-0 font-mono tabular-nums">
-            <div className={`text-sm font-bold ${accentClass}`}>
-              {player.avgRating > 0 ? player.avgRating.toFixed(2) : `OVR ${player.ovr}`}
-            </div>
-            <div className="text-[10px] text-slate-400">
-              {player.goals}G {player.assists}A · {player.appearances}P
-            </div>
+        </div>
+        <div className="text-right shrink-0 font-mono tabular-nums">
+          <div className="text-base font-bold text-white">
+            {player.avgRating > 0 ? player.avgRating.toFixed(2) : `OVR ${player.ovr}`}
+          </div>
+          <div className="text-[11px] text-slate-400">
+            {player.goals}G {player.assists}A · {player.appearances}P
           </div>
         </div>
       </div>
@@ -76,149 +124,247 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary, onClose }) => {
 
   const cupList = Object.values(summary.cupChampions || {});
   const netTransfer = (summary.financialSummary.transferOutIncome || 0) - (summary.financialSummary.transferInSpend || 0);
+  const opsDelta =
+    (summary.financialSummary.monthlyBudgetImpact || 0) +
+    (summary.financialSummary.otherBudgetDelta || 0) -
+    (summary.financialSummary.severancePaid || 0);
+
+  // SVG chart coordinates
+  const chartW = 560;
+  const chartH = 140;
+  const padX = 28;
+  const padY = 16;
+  const maxRankPlot = Math.max(20, ...trendSeries.map(d => d.rank));
+  const pointsStr = trendSeries
+    .map((d, i) => {
+      const x = padX + (i / Math.max(1, trendSeries.length - 1)) * (chartW - padX * 2);
+      const y = padY + ((d.rank - 1) / Math.max(1, maxRankPlot - 1)) * (chartH - padY * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+  const areaPath = trendSeries.length > 0
+    ? `M ${padX},${chartH - padY} L ${pointsStr.split(' ').join(' L ')} L ${chartW - padX},${chartH - padY} Z`
+    : '';
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm animate-in fade-in"
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="season-summary-title"
     >
       <div className="flex min-h-full items-center justify-center p-3 sm:p-6">
-        <div className="relative w-full max-w-4xl bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden my-auto">
+        <div className="relative w-full max-w-4xl bg-[#121926] border border-white/[0.12] rounded-2xl shadow-2xl overflow-hidden my-auto">
           {/* Header */}
-          <div className="px-5 py-4 sm:px-6 sm:py-5 bg-slate-950 border-b border-slate-800 flex items-start justify-between gap-4">
+          <div className="px-5 py-5 sm:px-7 bg-[#0e1420] border-b border-white/[0.08] flex items-start justify-between gap-4">
             <div className="space-y-1 min-w-0">
-              <div className="flex items-center gap-2 text-amber-400 text-xs font-bold tracking-wider uppercase">
+              <div className="flex items-center gap-2 text-blue-400 text-xs font-bold tracking-wider uppercase font-mono">
                 <Trophy className="w-4 h-4 shrink-0" />
-                <span>{tx(`${summary.season} シーズン総括レポート`, `${summary.season} Season Review`, `Resumen de Temporada ${summary.season}`)}</span>
+                <span>{tx(`${summary.season} シーズン総括`, `${summary.season} Season Review`)}</span>
               </div>
-              <h2 id="season-summary-title" className="text-xl sm:text-2xl font-extrabold text-white truncate">
+              <h2 id="season-summary-title" className="text-xl sm:text-2xl font-black text-white truncate">
                 {tr(summary.userClubName)} — {tr(summary.leagueName)}
               </h2>
               <p className="text-xs text-slate-400 leading-relaxed">{tr(summary.managerComment)}</p>
             </div>
+
             <div className="flex items-center gap-3 shrink-0">
-              <div className={`px-3.5 py-2 rounded-2xl border text-center ${gradeBadgeColor(summary.managerGrade)}`}>
-                <div className="text-[10px] font-semibold uppercase tracking-wider opacity-80">
-                  {tx('総合評価', 'Grade', 'Nota')}
-                </div>
-                <div className="text-xl font-black font-mono tabular-nums leading-tight">{summary.managerGrade}</div>
+              <div className="text-right">
+                <div className="text-[10px] font-semibold text-slate-400 uppercase">{tx('評価', 'Grade')}</div>
+                <div className="text-3xl font-black text-white font-num leading-none">{summary.managerGrade}</div>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label={tx('閉じる', 'Close', 'Cerrar')}
-                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                aria-label={tx('閉じる', 'Close')}
+                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
           </div>
 
-          <div className="p-5 sm:p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-            {/* User Season Record KPI Strip */}
+          <div className="p-5 sm:p-7 space-y-6 max-h-[75vh] overflow-y-auto">
+            {/* Hero Final Finish + Record KPIs */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
-                <span className="text-[11px] text-slate-400 block">{tx('最終順位', 'Final Position', 'Posición Final')}</span>
-                <span className="text-2xl font-black text-white font-mono tabular-nums">
-                  {summary.userLeagueFinish > 0 ? `${summary.userLeagueFinish}位` : '-'}
+              <div className="col-span-2 sm:col-span-1 p-4 rounded-xl bg-[#0e1420] border border-blue-500/35">
+                <span className="text-[11px] text-blue-400 font-semibold block">{tx('最終順位', 'Final Finish')}</span>
+                <span className="text-5xl font-black text-white font-num leading-none mt-1 block">
+                  {summary.userLeagueFinish > 0 ? tx(`${summary.userLeagueFinish}位`, `#${summary.userLeagueFinish}`) : '—'}
                 </span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
-                <span className="text-[11px] text-slate-400 block">{tx('獲得勝点', 'Points', 'Puntos')}</span>
-                <span className="text-2xl font-black text-emerald-400 font-mono tabular-nums">
-                  {summary.userLeaguePoints} <span className="text-xs text-slate-400 font-normal">pts</span>
+              <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06]">
+                <span className="text-[11px] text-slate-400 block">{tx('獲得勝点', 'Points')}</span>
+                <span className="text-3xl font-black text-white font-num mt-1 block">{summary.userLeaguePoints}</span>
+              </div>
+              <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06]">
+                <span className="text-[11px] text-slate-400 block">{tx('勝 / 分 / 敗', 'W / D / L')}</span>
+                <span className="text-xl font-bold text-white font-num mt-1 block">
+                  {summary.userLeagueRecord.won}W {summary.userLeagueRecord.drawn}D {summary.userLeagueRecord.lost}L
                 </span>
               </div>
-              <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
-                <span className="text-[11px] text-slate-400 block">{tx('勝敗記録', 'W / D / L', 'G / E / P')}</span>
-                <span className="text-lg font-bold text-slate-100 font-mono tabular-nums">
-                  {summary.userLeagueRecord.won}勝 {summary.userLeagueRecord.drawn}分 {summary.userLeagueRecord.lost}敗
-                </span>
-              </div>
-              <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
-                <span className="text-[11px] text-slate-400 block">{tx('総得点 / 総失点', 'GF / GA', 'GF / GC')}</span>
-                <span className="text-lg font-bold text-slate-100 font-mono tabular-nums">
+              <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06]">
+                <span className="text-[11px] text-slate-400 block">{tx('得点 / 失点', 'GF / GA')}</span>
+                <span className="text-xl font-bold text-white font-num mt-1 block">
                   {summary.userLeagueRecord.goalsFor} / {summary.userLeagueRecord.goalsAgainst}
                 </span>
               </div>
             </div>
 
-            {/* Emperor's Cup Highlight Section */}
+            {/* League Position Trend SVG Chart */}
+            <section className="rounded-xl bg-[#0e1420] border border-white/[0.06] p-4 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-white">{tx('シーズン順位推移', 'League Position Trend')}</span>
+                <span className="text-[11px] text-slate-400 font-mono">
+                  {tx('1位（上）〜下位（下）', '1st (Top) – Bottom')}
+                </span>
+              </div>
+              <div className="w-full overflow-hidden">
+                <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-36" role="img" aria-label="League position trend">
+                  {[1, Math.round(maxRankPlot / 2), maxRankPlot].map(r => {
+                    const y = padY + ((r - 1) / Math.max(1, maxRankPlot - 1)) * (chartH - padY * 2);
+                    return (
+                      <g key={r}>
+                        <line x1={padX} y1={y} x2={chartW - padX} y2={y} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 4" />
+                        <text x={4} y={y + 4} fill="#64748b" fontSize="10" fontFamily="JetBrains Mono, monospace">
+                          {r}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  <path d={areaPath} fill="rgba(37,99,235,0.16)" />
+                  <polyline fill="none" stroke="#3b82f6" strokeWidth="2.5" strokeLinejoin="round" points={pointsStr} />
+                  {trendSeries.length > 0 && (() => {
+                    const last = trendSeries[trendSeries.length - 1];
+                    const lx = chartW - padX;
+                    const ly = padY + ((last.rank - 1) / Math.max(1, maxRankPlot - 1)) * (chartH - padY * 2);
+                    return <circle cx={lx} cy={ly} r="4.5" fill="#f8fafc" stroke="#2563eb" strokeWidth="2.5" />;
+                  })()}
+                </svg>
+              </div>
+            </section>
+
+            {/* Financial Summary */}
+            <section className="rounded-xl bg-[#0e1420] border border-white/[0.06] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-white/[0.06] pb-2">
+                <span className="font-bold text-white">{tx('財務収支', 'Financial Summary')}</span>
+                <span className="font-mono text-slate-400 tabular-nums">
+                  {tx('期首', 'Start')}: {formatMillions(summary.financialSummary.startingBudget)} → {tx('期末', 'End')}: {formatMillions(summary.financialSummary.endingBudget)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+                <div className="p-3 rounded-lg bg-[#121926] border border-white/[0.06]">
+                  <span className="text-[10px] text-slate-400 block">{tx('移籍支出', 'Transfer Spend')}</span>
+                  <span className="font-mono font-bold text-red-400 tabular-nums mt-0.5 block">
+                    {summary.financialSummary.transferInSpend > 0 ? `-${formatMillions(summary.financialSummary.transferInSpend)}` : formatMillions(0)}
+                  </span>
+                </div>
+                <div className="p-3 rounded-lg bg-[#121926] border border-white/[0.06]">
+                  <span className="text-[10px] text-slate-400 block">{tx('移籍売却収入', 'Transfer Income')}</span>
+                  <span className="font-mono font-bold text-green-400 tabular-nums mt-0.5 block">
+                    {summary.financialSummary.transferOutIncome > 0 ? `+${formatMillions(summary.financialSummary.transferOutIncome)}` : formatMillions(0)}
+                  </span>
+                </div>
+                <div className="p-3 rounded-lg bg-[#121926] border border-white/[0.06]">
+                  <span className="text-[10px] text-slate-400 block">{tx('純移籍収支', 'Net Transfer')}</span>
+                  <span className={`font-mono font-bold tabular-nums mt-0.5 block ${netTransfer >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                    {netTransfer >= 0 ? `+${formatMillions(netTransfer)}` : formatMillions(netTransfer)}
+                  </span>
+                </div>
+                <div className="p-3 rounded-lg bg-[#121926] border border-white/[0.06]">
+                  <span className="text-[10px] text-slate-400 block">{tx('賞金・スポンサー', 'Prize & Sponsor')}</span>
+                  <span className="font-mono font-bold text-white tabular-nums mt-0.5 block">
+                    {summary.financialSummary.prizeAndSponsorIncome >= 0 ? `+${formatMillions(summary.financialSummary.prizeAndSponsorIncome)}` : formatMillions(summary.financialSummary.prizeAndSponsorIncome)}
+                  </span>
+                </div>
+                <div className="p-3 rounded-lg bg-[#121926] border border-white/[0.06]">
+                  <span className="text-[10px] text-slate-400 block">{tx('運営・違約金等', 'Ops / Severance')}</span>
+                  <span className={`font-mono font-bold tabular-nums mt-0.5 block ${opsDelta >= 0 ? 'text-slate-200' : 'text-red-400'}`}>
+                    {opsDelta >= 0 ? `+${formatMillions(opsDelta)}` : formatMillions(opsDelta)}
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* Player Growth Highlights */}
+            {growthHighlights.length > 0 && (
+              <section className="space-y-2.5">
+                <h3 className="text-sm font-bold text-white">{tx('選手成長ハイライト', 'Player Growth Highlights')}</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                  {growthHighlights.map(({ player: p, delta }) => (
+                    <div key={p.id} className="p-3 rounded-xl bg-[#0e1420] border border-white/[0.06] flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-bold text-white truncate">{tr(p.name)}</div>
+                        <div className="text-[11px] text-slate-400 font-mono">{p.position} · {p.age}{tx('歳', 'y')} · OVR {p.ovr}</div>
+                      </div>
+                      <span className={`font-mono font-bold text-sm shrink-0 ${delta > 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        {delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Emperor's Cup Highlight */}
             {(summary.emperorsCupChampion || summary.emperorsCupMvp || (summary.emperorsCupBestXi && summary.emperorsCupBestXi.length > 0)) && (
-              <div className="p-4 rounded-2xl bg-slate-950 border border-amber-500/30 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-                  <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">
-                    <Crown className="w-4 h-4 shrink-0" />
-                    <span>{tx('天皇杯 JFA 全日本サッカー選手権大会 総括', "Emperor's Cup Summary", "Resumen Copa del Emperador")}</span>
+              <section className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2">
+                  <div className="flex items-center gap-2 text-white font-bold text-sm">
+                    <Crown className="w-4 h-4 text-blue-400 shrink-0" />
+                    <span>{tx('天皇杯 総括', "Emperor's Cup Summary")}</span>
                   </div>
                   {summary.emperorsCupChampion && (
-                    <span className="text-xs font-mono font-bold text-white tabular-nums">
-                      {tx('優勝:', 'Winner:', 'Campeón:')} {tr(summary.emperorsCupChampion.clubName)}
+                    <span className="text-xs font-mono font-bold text-slate-200 tabular-nums">
+                      {tx('優勝', 'Winner')}: {tr(summary.emperorsCupChampion.clubName)}
                       {summary.emperorsCupChampion.finalScore ? ` (${summary.emperorsCupChampion.finalScore})` : ''}
-                      {summary.emperorsCupChampion.runnerUpClubName ? ` vs ${tr(summary.emperorsCupChampion.runnerUpClubName)}` : ''}
                     </span>
                   )}
                 </div>
-
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="md:col-span-1">
-                    {renderAwardCard(tx('天皇杯 大会MVP', "Emperor's Cup MVP", "MVP Copa del Emperador"), summary.emperorsCupMvp, 'text-amber-300')}
-                  </div>
+                  <div>{renderAwardRow(tx('大会MVP', 'MVP'), summary.emperorsCupMvp)}</div>
                   {summary.emperorsCupBestXi && summary.emperorsCupBestXi.length > 0 && (
-                    <div className="md:col-span-2 p-3 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-2">
-                      <div className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-amber-400" />
-                        <span>{tx('天皇杯 ベストイレブン', "Emperor's Cup Best XI", "Once Ideal Copa del Emperador")}</span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
-                        {summary.emperorsCupBestXi.map((p, idx) => (
-                          <div key={`${p.playerId}_${idx}`} className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800/70">
-                            <span className="truncate text-slate-200 font-medium">
-                              <span className="text-amber-400 font-mono mr-1.5">{p.position}</span>
-                              {tr(p.playerName)}
-                            </span>
-                            <span className="font-mono text-slate-400 tabular-nums shrink-0">
-                              {p.avgRating > 0 ? p.avgRating.toFixed(1) : p.ovr}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
+                    <div className="md:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
+                      {summary.emperorsCupBestXi.map((p, idx) => (
+                        <div key={`${p.playerId}_${idx}`} className="px-2.5 py-1.5 rounded-lg bg-[#121926] border border-white/[0.06] flex items-center justify-between gap-1">
+                          <span className="truncate text-slate-200">
+                            <span className="text-blue-400 font-mono mr-1">{p.position}</span>
+                            {tr(p.playerName)}
+                          </span>
+                          <span className="font-mono text-slate-400 shrink-0">{p.avgRating > 0 ? p.avgRating.toFixed(1) : p.ovr}</span>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
-              </div>
+              </section>
             )}
 
-            {/* League Individual Awards & Best XI */}
+            {/* League Individual Awards & Best XI (Strict 4-3-3 preserved) */}
             {(summary.leagueMvp || summary.leagueTopScorer || summary.leagueTopAssister || summary.leagueYoungPlayer || (summary.leagueBestXi && summary.leagueBestXi.length > 0)) && (
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-white">
-                  <Award className="w-4 h-4 text-emerald-400" />
-                  <span>{tx('リーグ年間個人賞・ベストイレブン', 'League Awards & Best XI', 'Premios y Once Ideal')}</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {renderAwardCard(tx('年間MVP', 'League MVP', 'MVP de la Liga'), summary.leagueMvp, 'text-amber-300')}
-                  {renderAwardCard(tx('得点王', 'Top Scorer', 'Máximo Goleador'), summary.leagueTopScorer, 'text-emerald-400')}
-                  {renderAwardCard(tx('アシスト王', 'Top Assister', 'Máximo Asistente'), summary.leagueTopAssister, 'text-sky-400')}
-                  {renderAwardCard(tx('最優秀若手賞 (U-21)', 'Young Player Award', 'Mejor Jugador Joven'), summary.leagueYoungPlayer, 'text-purple-300')}
+              <section className="space-y-3">
+                <h3 className="text-sm font-bold text-white">{tx('リーグ個人賞・ベストイレブン', 'League Awards & Best XI')}</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {renderAwardRow(tx('年間MVP', 'MVP'), summary.leagueMvp)}
+                  {renderAwardRow(tx('得点王', 'Top Scorer'), summary.leagueTopScorer)}
+                  {renderAwardRow(tx('アシスト王', 'Top Assister'), summary.leagueTopAssister)}
+                  {renderAwardRow(tx('最優秀若手賞 (U-21)', 'Young Player'), summary.leagueYoungPlayer)}
                 </div>
 
                 {summary.leagueBestXi && summary.leagueBestXi.length > 0 && (
-                  <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
-                    <div className="text-xs font-bold text-slate-300">{tx('リーグ ベストイレブン', 'League Best XI', 'Once Ideal de la Liga')}</div>
+                  <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06] space-y-2.5">
+                    <div className="text-xs font-bold text-slate-300">{tx('ベストイレブン (4-3-3)', 'Best XI (4-3-3)')}</div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 text-xs">
                       {summary.leagueBestXi.map((p, idx) => (
-                        <div key={`${p.playerId}_${idx}`} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800/80">
+                        <div key={`${p.playerId}_${idx}`} className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#121926] border border-white/[0.06]">
                           <div className="min-w-0">
                             <div className="text-white font-semibold truncate">
-                              <span className="font-mono text-emerald-400 mr-1.5">{p.position}</span>
+                              <span className="font-mono text-blue-400 mr-1.5">{p.position}</span>
                               {tr(p.playerName)}
                             </div>
                             <div className="text-[10px] text-slate-400 truncate">{tr(p.clubName)}</div>
                           </div>
-                          <span className="font-mono font-bold text-amber-300 tabular-nums shrink-0">
+                          <span className="font-mono font-bold text-white tabular-nums shrink-0">
                             {p.avgRating > 0 ? p.avgRating.toFixed(2) : p.ovr}
                           </span>
                         </div>
@@ -226,119 +372,58 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary, onClose }) => {
                     </div>
                   </div>
                 )}
-              </div>
+              </section>
             )}
 
-            {/* All League & Continental Champions */}
+            {/* Champions */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2.5">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-200 border-b border-slate-800 pb-2">
-                  <Shield className="w-4 h-4 text-emerald-400" />
-                  <span>{tx('各国主要リーグ優勝クラブ', 'Domestic League Champions', 'Campeones de Liga')}</span>
+              <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06] space-y-2">
+                <div className="text-xs font-bold text-white border-b border-white/[0.06] pb-2">
+                  {tx('主要リーグ優勝', 'League Champions')}
                 </div>
-                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1 text-xs">
+                <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1 text-xs">
                   {orderedLeagueChampions.map(([lk, ch]) => (
-                    <div key={lk} className="flex items-center justify-between gap-2 py-1 border-b border-slate-800/60 last:border-b-0">
+                    <div key={lk} className="flex items-center justify-between gap-2 py-1 border-b border-white/[0.04] last:border-b-0">
                       <span className="text-slate-400 truncate">{tr(ch.leagueName)}</span>
                       <span className="font-bold text-white shrink-0 font-mono tabular-nums">
-                        {tr(ch.clubName)} <span className="text-emerald-400">({ch.points}pts)</span>
+                        {tr(ch.clubName)} <span className="text-slate-400">({ch.points})</span>
                       </span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2.5">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-200 border-b border-slate-800 pb-2">
-                  <Trophy className="w-4 h-4 text-amber-400" />
-                  <span>{tx('欧州大会・カップ戦王者', 'Continental & Cup Winners', 'Campeones de Copa')}</span>
+              <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06] space-y-2">
+                <div className="text-xs font-bold text-white border-b border-white/[0.06] pb-2">
+                  {tx('カップ・大陸大会王者', 'Cup & Continental Winners')}
                 </div>
                 {cupList.length > 0 ? (
-                  <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1 text-xs">
+                  <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1 text-xs">
                     {cupList.map(cup => (
-                      <div key={cup.competitionId} className="flex items-center justify-between gap-2 py-1 border-b border-slate-800/60 last:border-b-0">
+                      <div key={cup.competitionId} className="flex items-center justify-between gap-2 py-1 border-b border-white/[0.04] last:border-b-0">
                         <span className="text-slate-400 truncate">{tr(cup.competitionName)}</span>
-                        <span className="font-bold text-amber-300 shrink-0">{tr(cup.championClubName)}</span>
+                        <span className="font-bold text-white shrink-0">{tr(cup.championClubName)}</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500">{tx('今シーズンの主要カップ戦確定記録はありません。', 'No completed cup finals recorded.', 'No hay finales completadas.')}</p>
+                  <p className="text-xs text-slate-500">{tx('該当する確定記録はありません。', 'No completed cup finals recorded.')}</p>
                 )}
               </div>
-            </div>
-
-            {/* Financial Summary */}
-            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
-              <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-200 border-b border-slate-800 pb-2">
-                <div className="flex items-center gap-2">
-                  <DollarSign className="w-4 h-4 text-emerald-400" />
-                  <span>{tx('クラブ財務収支サマリー', 'Club Financial Summary', 'Resumen Financiero')}</span>
-                </div>
-                <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-                  {tx('期首', 'Start', 'Inicio')}: {formatMillions(summary.financialSummary.startingBudget)} → {tx('期末', 'End', 'Fin')}: {formatMillions(summary.financialSummary.endingBudget)}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-xs">
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">{tx('期首補強予算', 'Start Budget', 'Presup. Inicial')}</span>
-                  <span className="font-mono font-bold text-slate-200 tabular-nums">{formatMillions(summary.financialSummary.startingBudget)}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">{tx('移籍支出', 'Transfer Spend', 'Gasto Fichajes')}</span>
-                  <span className="font-mono font-bold text-rose-400 tabular-nums">{summary.financialSummary.transferInSpend > 0 ? `-${formatMillions(summary.financialSummary.transferInSpend)}` : formatMillions(0)}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">{tx('移籍売却収入', 'Transfer Income', 'Ingresos Ventas')}</span>
-                  <span className="font-mono font-bold text-emerald-400 tabular-nums">{summary.financialSummary.transferOutIncome > 0 ? `+${formatMillions(summary.financialSummary.transferOutIncome)}` : formatMillions(0)}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">{tx('賞金・スポンサー', 'Prize & Sponsor', 'Premios / Patroc.')}</span>
-                  <span className="font-mono font-bold text-sky-400 tabular-nums">{summary.financialSummary.prizeAndSponsorIncome >= 0 ? `+${formatMillions(summary.financialSummary.prizeAndSponsorIncome)}` : formatMillions(summary.financialSummary.prizeAndSponsorIncome)}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">{tx('運営・違約金等', 'Ops / Severance', 'Operac. / Otros')}</span>
-                  {(() => {
-                    const opsDelta =
-                      (summary.financialSummary.monthlyBudgetImpact || 0) +
-                      (summary.financialSummary.otherBudgetDelta || 0) -
-                      (summary.financialSummary.severancePaid || 0);
-                    return (
-                      <span className={`font-mono font-bold tabular-nums ${opsDelta >= 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
-                        {opsDelta >= 0 ? `+${formatMillions(opsDelta)}` : formatMillions(opsDelta)}
-                      </span>
-                    );
-                  })()}
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">{tx('期末補強予算', 'Ending Budget', 'Presupuesto Final')}</span>
-                  <span className="font-mono font-bold text-white tabular-nums">{formatMillions(summary.financialSummary.endingBudget)}</span>
-                </div>
-              </div>
-              {summary.financialSummary.usedLedger && (
-                <div className="text-[11px] text-slate-400 flex flex-wrap gap-x-4 gap-y-1 font-mono tabular-nums pt-0.5">
-                  <span>{tx('純移籍収支', 'Net Transfer', 'Neto Fichajes')}: {netTransfer >= 0 ? `+${formatMillions(netTransfer)}` : formatMillions(netTransfer)}</span>
-                  <span>{tx('月次運営反映', 'Monthly Budget Ops', 'Impacto Mensual')}: {(summary.financialSummary.monthlyBudgetImpact || 0) >= 0 ? `+${formatMillions(summary.financialSummary.monthlyBudgetImpact || 0)}` : formatMillions(summary.financialSummary.monthlyBudgetImpact || 0)}</span>
-                  {(summary.financialSummary.severancePaid || 0) > 0 && (
-                    <span>{tx('解約違約金', 'Severance', 'Finiquitos')}: -{formatMillions(summary.financialSummary.severancePaid || 0)}</span>
-                  )}
-                </div>
-              )}
             </div>
           </div>
 
           {/* Footer CTA */}
-          <div className="px-5 py-3.5 sm:px-6 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-3">
-            <span className="text-[11px] text-slate-400 flex items-center gap-1.5">
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>{tx('この記録は大会・監督キャリア画面からいつでも再閲覧できます。', 'You can revisit this report anytime from Competitions or Career.', 'Puedes volver a consultar este informe cuando quieras.')}</span>
+          <div className="px-5 py-4 sm:px-7 bg-[#0e1420] border-t border-white/[0.08] flex items-center justify-between gap-3">
+            <span className="text-[11px] text-slate-400">
+              {tx('このレポートはサイドバー「総括・記録」からいつでも確認できます。', 'Revisit anytime under Summary & Records.')}
             </span>
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[42px] px-6 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm cursor-pointer whitespace-nowrap shrink-0"
             >
-              {tx('確認して新シーズンへ', 'Continue to New Season', 'Continuar')}
+              {tx('閉じる', 'Continue')}
             </button>
           </div>
         </div>

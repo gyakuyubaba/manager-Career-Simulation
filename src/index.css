@@ -1,50 +1,108 @@
 @import "tailwindcss";
 
-/* 既存のコード（スクロールバーや .pitch-pattern など）はそのまま下に残してOKです */
+:root {
+  --fm-bg: #0b0f17;
+  --fm-surface: #121926;
+  --fm-surface-elevated: #182234;
+  --fm-border: rgba(255, 255, 255, 0.08);
+  --fm-accent: #2563eb;
+  --fm-accent-hover: #3b82f6;
+  --fm-win: #16a34a;
+  --fm-loss: #dc2626;
+  --fm-text: #f8fafc;
+  --fm-text-secondary: #94a3b8;
+  --fm-text-muted: #64748b;
+}
+
 @layer base {
+  html,
   body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    color: #f1f5f9;
-    background-color: #020617;
+    background-color: var(--fm-bg);
+    color: var(--fm-text);
+    font-family: 'Noto Sans JP', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    overflow-x: clip;
   }
 
-  h1, h2, h3, .font-display {
-    font-family: 'Cabinet Grotesk', 'Plus Jakarta Sans', sans-serif;
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: 'Noto Sans JP', 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  .font-num {
+    font-family: 'Barlow Condensed', 'JetBrains Mono', 'Noto Sans JP', sans-serif;
+    font-variant-numeric: tabular-nums;
   }
 
   .font-mono {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: 'JetBrains Mono', 'Noto Sans JP', monospace;
+    font-variant-numeric: tabular-nums;
   }
 }
 
-/* Custom scrollbars for data tables and tactics screens */
+/* Custom calm dark scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(11, 15, 23, 0.8);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(51, 65, 85, 0.8);
+  background: rgba(71, 85, 105, 0.55);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(71, 85, 105, 1);
+  background: rgba(100, 116, 139, 0.85);
 }
 
-/* Grass pitch pattern */
+/* Authentic broadcast turf pitch stripes */
 .pitch-pattern {
-  background-color: #14532d;
+  background-color: #14432a;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.028) 0px,
+      rgba(255, 255, 255, 0.028) 38px,
+      transparent 38px,
+      transparent 76px
+    ),
+    radial-gradient(ellipse at 50% 45%, rgba(34, 112, 69, 0.35), rgba(12, 39, 25, 0.92));
+}
+
+/* Subtle diagonal stripe pattern used on manager portrait card */
+.manager-card-stripes {
+  background-color: #162642;
   background-image: repeating-linear-gradient(
-    0deg,
-    #14532d,
-    #14532d 40px,
-    #15803d 40px,
-    #15803d 80px
+    -52deg,
+    rgba(37, 99, 235, 0.22) 0px,
+    rgba(37, 99, 235, 0.22) 14px,
+    rgba(15, 23, 42, 0.1) 14px,
+    rgba(15, 23, 42, 0.1) 28px
   );
 }
 
+/* Consistent dark surface panel helper */
+.fm-panel {
+  background-color: rgba(18, 25, 38, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.fm-panel-elevated {
+  background-color: #182234;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

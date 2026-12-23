@@ -151,7 +151,7 @@ export const TutorialOverlay: React.FC<Props> = ({
       aria-modal="true"
       aria-labelledby="tutorial-step-title"
     >
-      <div className="w-full max-w-md bg-slate-900 border border-emerald-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+      <div className="w-full max-w-md bg-[#121926] border border-blue-500/40 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4">
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-400">
@@ -207,7 +207,7 @@ export const TutorialOverlay: React.FC<Props> = ({
         </div>
 
         {/* Navigation Footer */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
           <button
             type="button"
             onClick={onSkip}
@@ -231,7 +231,7 @@ export const TutorialOverlay: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setStepIdx(prev => Math.min(TUTORIAL_STEPS.length - 1, prev + 1))}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center gap-1 cursor-pointer"
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-extrabold flex items-center gap-1 cursor-pointer"
               >
                 <span>{tx('次へ', 'Next', 'Siguiente')}</span>
                 <ChevronRight className="w-4 h-4" />
@@ -240,7 +240,7 @@ export const TutorialOverlay: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onComplete}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-extrabold flex items-center gap-1.5 cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>{tx('始める', 'Get Started', 'Comenzar')}</span>

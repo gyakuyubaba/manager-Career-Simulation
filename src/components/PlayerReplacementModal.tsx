@@ -212,12 +212,12 @@ export const PlayerReplacementModal: React.FC<Props> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-slate-900 border border-slate-700/80 rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl animate-in zoom-in-95 duration-200">
+      <div className="bg-[#121926] border border-white/[0.10] rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl animate-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between">
+        <div className="p-4 sm:p-5 border-b border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-blue-500/30 flex items-center justify-center">
               <ArrowLeftRight className="w-5 h-5" />
             </div>
             <div>
@@ -245,11 +245,11 @@ export const PlayerReplacementModal: React.FC<Props> = ({
 
         {/* Current Replaced Player Banner */}
         <div className="px-4 sm:px-5 pt-4">
-          <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 sm:p-3.5 flex items-center justify-between gap-3">
+          <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-3 sm:p-3.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <span className="text-xs text-slate-400 font-bold whitespace-nowrap">{tx('変更対象:', 'Replacing:', 'Sustituir a:')}</span>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-mono font-bold text-xs">
+                <span className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-400 border border-blue-500/30 font-mono font-bold text-xs">
                   {oldPlayer.position}
                 </span>
                 <span className="font-mono text-slate-400 text-xs">#{oldPlayer.shirtNumber}</span>
@@ -300,7 +300,7 @@ export const PlayerReplacementModal: React.FC<Props> = ({
         {/* Filter & Search Bar */}
         <div className="px-4 sm:px-5 pt-3 pb-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
           {/* Position Tabs */}
-          <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 overflow-x-auto">
+          <div className="flex items-center gap-1 bg-[#0b0f17] p-1 rounded-xl border border-white/[0.08] overflow-x-auto">
             {(isOldGk ? (['GK'] as const) : (['ALL', 'DF', 'MF', 'FW'] as const)).map(tab => (
               <button
                 key={tab}
@@ -308,7 +308,7 @@ export const PlayerReplacementModal: React.FC<Props> = ({
                 onClick={() => setSelectedFilter(tab)}
                 className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                   selectedFilter === tab
-                    ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                    ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -325,7 +325,7 @@ export const PlayerReplacementModal: React.FC<Props> = ({
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder={tx('選手名で検索...', 'Search player name...', 'Buscar jugador...')}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              className="w-full bg-[#0b0f17] border border-white/[0.08] rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
             />
           </div>
         </div>
@@ -354,8 +354,8 @@ export const PlayerReplacementModal: React.FC<Props> = ({
                   key={candidate.id}
                   className={`p-3 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     !isSelectable
-                      ? 'bg-slate-950/40 border-slate-800/50 opacity-60'
-                      : 'bg-slate-950/80 border-slate-800 hover:border-emerald-500/50 hover:bg-slate-950'
+                      ? 'bg-[#0b0f17]/40 border-white/[0.08]/50 opacity-60'
+                      : 'bg-[#0e1420]/85 border-white/[0.08] hover:border-blue-500/50 hover:bg-[#0b0f17]'
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -364,7 +364,7 @@ export const PlayerReplacementModal: React.FC<Props> = ({
                     </span>
                     <span className={`w-9 text-center py-0.5 rounded text-xs font-mono font-bold ${
                       isExactPos 
-                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
+                        ? 'bg-emerald-500/20 text-emerald-400 border border-blue-500/30' 
                         : 'bg-slate-800 text-slate-300'
                     }`}>
                       {candidate.position}
@@ -417,7 +417,7 @@ export const PlayerReplacementModal: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => handleSelectCandidate(candidate)}
-                        className="min-h-[36px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 text-xs font-bold shadow-md shadow-emerald-500/20 cursor-pointer transition-all flex items-center gap-1.5 whitespace-nowrap"
+                        className="min-h-[36px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white text-xs font-bold shadow-md shadow-blue-600/20 cursor-pointer transition-all flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <ArrowLeftRight className="w-3.5 h-3.5" />
                         <span>{tx('この選手と交代', 'Swap Player', 'Seleccionar')}</span>
@@ -431,7 +431,7 @@ export const PlayerReplacementModal: React.FC<Props> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+        <div className="p-4 border-t border-white/[0.08] flex items-center justify-between text-xs text-slate-400">
           <span>{tx('※選択と同時にフォーメーションと登録が保存されます。', '* Formation and squad changes are saved immediately.', '* Los cambios se guardan automáticamente.')}</span>
           <button
             type="button"

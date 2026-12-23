@@ -253,9 +253,9 @@ export const NationalTeamTab: React.FC<Props> = ({
   return (
     <div className="space-y-4">
       {/* Top Header & Mode Summary */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-          <div className="w-12 h-12 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-2xl shrink-0">
+          <div className="w-12 h-12 rounded-xl bg-[#0b0f17] border border-white/[0.08] flex items-center justify-center text-2xl shrink-0">
             {isActive ? nm.flag : <Globe className="w-6 h-6 text-sky-400" />}
           </div>
           <div className="min-w-0">
@@ -306,7 +306,7 @@ export const NationalTeamTab: React.FC<Props> = ({
               className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
                 subTab === tab.id
                   ? 'bg-sky-500 text-slate-950'
-                  : 'bg-slate-950 text-slate-300 hover:text-white border border-slate-800'
+                  : 'bg-[#0b0f17] text-slate-300 hover:text-white border border-white/[0.08]'
               }`}
             >
               <span>{tab.label}</span>
@@ -326,7 +326,7 @@ export const NationalTeamTab: React.FC<Props> = ({
           className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 ${
             statusMessage.type === 'warn'
               ? 'bg-amber-950/70 border-amber-500/40 text-amber-200'
-              : 'bg-emerald-950/70 border-emerald-500/40 text-emerald-200'
+              : 'bg-blue-950/50 border-blue-500/40 text-emerald-200'
           }`}
         >
           <span>{statusMessage.text}</span>
@@ -346,8 +346,8 @@ export const NationalTeamTab: React.FC<Props> = ({
           {isActive ? (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {/* Active National Record */}
-              <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div className="lg:col-span-2 bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
                   <div>
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
                       <span>{nm.flag} {localizeNat(nm.nationName)}{tx('代表 監督レポート', ' National Team Report', ' - Informe del Seleccionador')}</span>
@@ -370,7 +370,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                  <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08]">
                     <div className="text-[11px] text-slate-400">{tx('FIFAランク', 'FIFA Rank', 'Ranking FIFA')}</div>
                     <div className="text-xl font-mono font-black text-sky-400 tabular-nums mt-0.5">
                       #{activeRank?.rank ?? '—'}
@@ -379,7 +379,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                       {activeRank ? `${activeRank.points.toFixed(1)} pt` : ''}
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                  <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08]">
                     <div className="text-[11px] text-slate-400">{tx('通算戦績', 'Record', 'Balance')}</div>
                     <div className="text-xl font-mono font-black text-white tabular-nums mt-0.5">
                       {nm.wins}{tx('勝', 'W', 'G')} {nm.draws}{tx('分', 'D', 'E')} {nm.losses}{tx('敗', 'L', 'P')}
@@ -388,14 +388,14 @@ export const NationalTeamTab: React.FC<Props> = ({
                       {tx(`得点 ${nm.goalsFor} / 失点 ${nm.goalsAgainst}`, `GF ${nm.goalsFor} / GA ${nm.goalsAgainst}`, `GF ${nm.goalsFor} / GC ${nm.goalsAgainst}`)}
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                  <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08]">
                     <div className="text-[11px] text-slate-400">{tx('協会信任度', 'FA Trust', 'Confianza')}</div>
                     <div className="text-xl font-mono font-black text-emerald-400 tabular-nums mt-0.5">
                       {nm.boardConfidence}%
                     </div>
                     <div className="text-[11px] text-slate-400">{tx('安定評価', 'Board Rating', 'Evaluación')}</div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                  <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08]">
                     <div className="text-[11px] text-slate-400">{tx('招集状況', 'Call-Up Status', 'Convocatoria')}</div>
                     <div className="text-xl font-mono font-black text-white tabular-nums mt-0.5">
                       {calledUpIds.length}{tx('名', '', '')}
@@ -408,7 +408,7 @@ export const NationalTeamTab: React.FC<Props> = ({
 
                 {/* Next Match Quick Launch */}
                 {upcomingNtFixtures.length > 0 && (
-                  <div className="p-4 rounded-xl bg-slate-950 border border-sky-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="p-4 rounded-xl bg-[#0b0f17] border border-sky-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <div className="text-[11px] font-bold text-sky-300">{tx('次回の代表戦', 'Next International Match', 'Próximo Partido')}</div>
                       <div className="text-sm font-bold text-white mt-0.5">
@@ -423,13 +423,13 @@ export const NationalTeamTab: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => onOpenMatch(upcomingNtFixtures[0])}
-                        className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                        className="min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
                         <Play className="w-4 h-4 fill-current" />
                         <span>{tx('代表戦を指揮する', 'Manage Match', 'Dirigir Partido')}</span>
                       </button>
                     ) : (
-                      <span className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                      <span className="px-3 py-1.5 rounded-lg bg-[#121926] border border-white/[0.08] text-xs font-mono text-slate-300 tabular-nums whitespace-nowrap">
                         {tx('開催まで日程進行してください', 'Advance date to matchday', 'Avanza al día del partido')}
                       </span>
                     )}
@@ -438,8 +438,8 @@ export const NationalTeamTab: React.FC<Props> = ({
               </div>
 
               {/* Representative Achievements & Trophies */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-                <h3 className="text-sm font-bold text-white flex items-center gap-2 border-b border-slate-800 pb-2.5">
+              <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-3">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2 border-b border-white/[0.08] pb-2.5">
                   <Trophy className="w-4 h-4 text-amber-400" />
                   <span>{tx('代表タイトル・主要大会成績', 'Honours & Tournament History', 'Palmarés Internacional')}</span>
                 </h3>
@@ -450,7 +450,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                 ) : (
                   <div className="space-y-2">
                     {nm.trophies.map((titleName, idx) => (
-                      <div key={idx} className="p-2.5 rounded-xl bg-slate-950 border border-amber-500/30 text-xs">
+                      <div key={idx} className="p-2.5 rounded-xl bg-[#0b0f17] border border-amber-500/30 text-xs">
                         <div className="font-bold text-amber-300">{tr(titleName)}</div>
                         <div className="text-[11px] text-slate-400 font-mono tabular-nums">
                           {localizeNat(nm.nationName)}
@@ -461,7 +461,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                 )}
 
                 {((nm.worldCupHistory || []).length > 0 || (nm.continentalHistory || []).length > 0) && (
-                  <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                  <div className="pt-2 border-t border-white/[0.08] space-y-1.5">
                     <div className="text-[11px] font-bold text-slate-400">{tx('主要大会成績', 'Major Tournaments', 'Grandes Torneos')}</div>
                     {nm.worldCupHistory.slice(0, 3).map((hist, idx) => (
                       <div key={`wc_${idx}`} className="text-xs flex items-center justify-between text-slate-300 font-mono tabular-nums">
@@ -480,7 +480,7 @@ export const NationalTeamTab: React.FC<Props> = ({
               </div>
             </div>
           ) : (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-bold text-white">{tx('代表監督オファーについて', 'National Team Job Offers', 'Ofertas de Selección Nacional')}</h3>
@@ -505,8 +505,8 @@ export const NationalTeamTab: React.FC<Props> = ({
 
           {/* Opponent Country Friendly Match Invitations (対戦国申し込み) */}
           {isActive && (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <Globe className="w-4 h-4 text-emerald-400" />
@@ -527,7 +527,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                   </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                  <div className="flex items-center gap-1 bg-[#0b0f17] p-1 rounded-xl border border-white/[0.08]">
                     <button
                       type="button"
                       onClick={() => setInviteTab('active')}
@@ -560,7 +560,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                           : tx('現在募集可能な期間の申し込みはすべて届いています。', 'All available open window requests are already listed.', 'Ya tienes todas las solicitudes disponibles.')
                       );
                     }}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 whitespace-nowrap cursor-pointer"
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/[0.10] text-xs font-bold text-slate-200 whitespace-nowrap cursor-pointer"
                   >
                     {tx('新規申し込み照会', 'Check Requests', 'Buscar Rivales')}
                   </button>
@@ -571,7 +571,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                 const list = inviteTab === 'active' ? activeFriendlyInvitations : historyFriendlyInvitations;
                 if (list.length === 0) {
                   return (
-                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+                    <div className="p-4 rounded-xl bg-[#0b0f17] border border-white/[0.08] text-xs text-slate-400">
                       {inviteTab === 'active'
                         ? tx('現在届いている親善試合の対戦申し込みはありません。「新規申し込み照会」または日程進行で他国からオファーが届きます。', 'No pending friendly invitations right now. Advance days or check for new requests.', 'No hay solicitudes de amistosos pendientes por ahora.')
                         : tx('対応済みの親善試合申し込み履歴はまだありません。', 'No responded friendly invitations yet.', 'Aún no hay historial de solicitudes.')}
@@ -590,7 +590,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                               ? tx('辞退済み', 'Declined', 'Rechazado')
                               : tx('未回答', 'Pending', 'Pendiente');
                       return (
-                        <div key={inv.id} className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+                        <div key={inv.id} className="p-4 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-2.5">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="text-sm font-bold text-white truncate">
@@ -631,7 +631,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                                   onUpdateState(res.state);
                                   showToast('info', tr(res.message));
                                 }}
-                                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold whitespace-nowrap cursor-pointer"
+                                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer"
                               >
                                 {tx('受諾して試合を組む', 'Accept & Schedule', 'Aceptar')}
                               </button>
@@ -672,14 +672,14 @@ export const NationalTeamTab: React.FC<Props> = ({
 
           {/* Pending National Team Offers */}
           {pendingOffers.length > 0 && (
-            <div className="bg-slate-900 border border-sky-500/40 rounded-2xl p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div className="bg-[#121926] border border-sky-500/40 rounded-2xl p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
                 <h3 className="text-sm font-bold text-white">{tx(`届いている代表監督オファー (${pendingOffers.length}件)`, `Incoming National Team Offers (${pendingOffers.length})`, `Ofertas Recibidas (${pendingOffers.length})`)}</h3>
                 <span className="text-[11px] text-sky-300 font-semibold">{tx('クラブ兼任 / 代表専念を選択可能', 'Choose Dual Role or Sole Post', 'Elige Doble Cargo o Exclusiva')}</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {pendingOffers.map(offer => (
-                  <div key={offer.id} className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+                  <div key={offer.id} className="p-4 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="text-sm font-bold text-white">
@@ -703,7 +703,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                             e.stopPropagation();
                             handleAcceptOffer(offer.id, 'dual');
                           }}
-                          className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold whitespace-nowrap cursor-pointer"
+                          className="min-h-[40px] px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer"
                         >
                           {tx('クラブ兼任で就任', 'Accept (Dual Role)', 'Aceptar (Doble Cargo)')}
                         </button>
@@ -738,14 +738,14 @@ export const NationalTeamTab: React.FC<Props> = ({
 
           {/* Pending National Team Interviews */}
           {pendingInterviews.length > 0 && (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-              <div className="flex items-center gap-2 border-b border-slate-800 pb-2.5">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-3">
+              <div className="flex items-center gap-2 border-b border-white/[0.08] pb-2.5">
                 <MessageSquare className="w-4 h-4 text-sky-400" />
                 <h3 className="text-sm font-bold text-white">{tx(`代表公式メディア会見 (${pendingInterviews.length}件)`, `Official NT Press Conferences (${pendingInterviews.length})`, `Ruedas de Prensa (${pendingInterviews.length})`)}</h3>
               </div>
               <div className="space-y-4">
                 {pendingInterviews.map(interview => (
-                  <div key={interview.id} className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+                  <div key={interview.id} className="p-4 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-sky-300">
                         {localizeNat(state.nationalTeams?.[interview.nationCode]?.name || interview.nationCode)} {tx('代表 記者会見', 'Press Conference', 'Rueda de Prensa')}
@@ -762,7 +762,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                             onUpdateState(answerNationalInterview(state, interview.id, choice.id));
                             showToast('info', tx('代表会見への回答がメディアに報道されました。', 'Your press conference response has been published.', 'Tu respuesta ha sido publicada en prensa.'));
                           }}
-                          className="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/40 text-left space-y-1 cursor-pointer transition-colors"
+                          className="p-3 rounded-xl bg-[#121926] hover:bg-slate-800 border border-white/[0.08] hover:border-sky-500/40 text-left space-y-1 cursor-pointer transition-colors"
                         >
                           <div className="text-xs font-bold text-sky-300">{tr(choice.label)}</div>
                           <div className="text-[11px] text-slate-300 leading-snug">{tr(choice.quote)}</div>
@@ -779,14 +779,14 @@ export const NationalTeamTab: React.FC<Props> = ({
 
       {/* SUBTAB 2: NATIONAL SQUAD CALL-UP (23/26 + LOCK + GK WARNING) */}
       {subTab === 'callup' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-4">
           {!isActive || !activeNt ? (
             <div className="text-center py-8 text-xs text-slate-400">
               {tx('代表監督に就任すると、国籍選手プールからの代表メンバー招集（23〜26名）を行えます。', 'Take charge of a national team to select your 23-26 man international squad.', 'Asume el cargo de una selección para convocar a 23-26 jugadores.')}
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2 flex-wrap">
                     <Users className="w-4 h-4 text-sky-400" />
@@ -805,7 +805,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                  <div className="flex items-center gap-1 bg-[#0b0f17] p-1 rounded-xl border border-white/[0.08]">
                     {([23, 26] as const).map(cap => (
                       <button
                         key={cap}
@@ -819,7 +819,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                       </button>
                     ))}
                   </div>
-                  <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono font-bold text-white tabular-nums whitespace-nowrap">
+                  <span className="px-3 py-1.5 rounded-xl bg-[#0b0f17] border border-white/[0.08] text-xs font-mono font-bold text-white tabular-nums whitespace-nowrap">
                     {tx('招集:', 'Selected:', 'Convocados:')} {calledUpIds.length} / {squadMaxSize}
                   </span>
                   {!nm.isSquadAnnounced && (
@@ -834,7 +834,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                         onUpdateState(res.state);
                         showToast(res.gkWarning ? 'warn' : 'info', tr(res.message));
                       }}
-                      className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold whitespace-nowrap cursor-pointer"
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer"
                     >
                       {tx('招集メンバーを公式発表', 'Announce Official Squad', 'Anunciar Convocatoria')}
                     </button>
@@ -850,7 +850,7 @@ export const NationalTeamTab: React.FC<Props> = ({
               )}
 
               {/* Multi-Filter Call-Up Search Controls */}
-              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+              <div className="p-3.5 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -859,7 +859,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                       value={callUpFilters.playerQuery || ''}
                       onChange={e => setCallUpFilters(f => ({ ...f, playerQuery: e.target.value }))}
                       placeholder={tx('選手名 (日/英/西)...', 'Player name (JA/EN/ES)...', 'Nombre jugador...')}
-                      className="w-full min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                      className="w-full min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
                     />
                   </div>
                   <input
@@ -867,12 +867,12 @@ export const NationalTeamTab: React.FC<Props> = ({
                     value={callUpFilters.clubQuery || ''}
                     onChange={e => setCallUpFilters(f => ({ ...f, clubQuery: e.target.value }))}
                     placeholder={tx('所属クラブ名検索...', 'Club name...', 'Buscar club...')}
-                    className="w-full min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                    className="w-full min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
                   />
                   <select
                     value={callUpFilters.clubId || 'ALL'}
                     onChange={e => setCallUpFilters(f => ({ ...f, clubId: e.target.value }))}
-                    className="w-full min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                    className="w-full min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
                   >
                     <option value="ALL">{tx('所属クラブ: すべて', 'Club: All', 'Club: Todos')}</option>
                     {poolClubOptions.map(co => (
@@ -884,7 +884,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                   <select
                     value={callUpFilters.league || 'ALL'}
                     onChange={e => setCallUpFilters(f => ({ ...f, league: e.target.value }))}
-                    className="w-full min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                    className="w-full min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
                   >
                     <option value="ALL">{tx('所属リーグ: すべて', 'League: All', 'Liga: Todas')}</option>
                     <option value="j1-league">{tx('J1リーグ', 'J1 League', 'J1 League')}</option>
@@ -909,7 +909,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                   <select
                     value={callUpFilters.region || 'ALL'}
                     onChange={e => setCallUpFilters(f => ({ ...f, region: e.target.value as LeagueRegionFilter }))}
-                    className="w-full min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                    className="w-full min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
                   >
                     <option value="ALL">{tx('地域区分: すべて', 'Region: All', 'Región: Todas')}</option>
                     <option value="j_league">{tx('Jリーグ所属', 'J.League Only', 'Solo J.League')}</option>
@@ -934,7 +934,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                         maxAge: undefined
                       }))
                     }
-                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                    className="min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
                   >
                     <option value="ALL">{tx('年齢帯: 全て', 'Age: All', 'Edad: Todas')}</option>
                     <option value="u20">{tx('10代', 'Teens (<20)', 'Sub-20')}</option>
@@ -955,7 +955,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                       }))
                     }
                     placeholder={tx('最小年齢', 'Min Age', 'Edad mín.')}
-                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
+                    className="min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
                   />
                   <input
                     type="number"
@@ -970,7 +970,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                       }))
                     }
                     placeholder={tx('最大年齢', 'Max Age', 'Edad máx.')}
-                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
+                    className="min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
                   />
                   <select
                     value={callUpFilters.availability || 'ALL'}
@@ -980,7 +980,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                         availability: e.target.value as NationalCallUpSearchFilters['availability']
                       }))
                     }
-                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                    className="min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
                   >
                     <option value="ALL">{tx('状態: すべて', 'Status: All', 'Estado: Todos')}</option>
                     <option value="callable">{tx('招集可能のみ', 'Callable Only', 'Disponibles')}</option>
@@ -995,7 +995,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                     value={callUpFilters.minOvr ?? ''}
                     onChange={e => setCallUpFilters(f => ({ ...f, minOvr: e.target.value ? Number(e.target.value) : undefined }))}
                     placeholder={tx('最低OVR', 'Min OVR', 'OVR mín.')}
-                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
+                    className="min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
                   />
                   <input
                     type="number"
@@ -1004,12 +1004,12 @@ export const NationalTeamTab: React.FC<Props> = ({
                     value={callUpFilters.minPotential ?? ''}
                     onChange={e => setCallUpFilters(f => ({ ...f, minPotential: e.target.value ? Number(e.target.value) : undefined }))}
                     placeholder={tx('最低POT', 'Min POT', 'POT mín.')}
-                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
+                    className="min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white placeholder-slate-500 font-mono tabular-nums"
                   />
                   <select
                     value={callUpFilters.condition || 'ALL'}
                     onChange={e => setCallUpFilters(f => ({ ...f, condition: e.target.value as NationalCallUpSearchFilters['condition'] }))}
-                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                    className="min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
                   >
                     <option value="ALL">{tx('調子: 全て', 'Form: All', 'Forma: Todas')}</option>
                     <option value="絶好調">{tx('絶好調', 'Peak Form', 'Óptima')}</option>
@@ -1021,7 +1021,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                   <select
                     value={callUpFilters.sortBy || 'ovr'}
                     onChange={e => setCallUpFilters(f => ({ ...f, sortBy: e.target.value as NationalCallUpSearchFilters['sortBy'] }))}
-                    className="min-h-[40px] bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
+                    className="min-h-[40px] bg-[#121926] border border-white/[0.08] rounded-xl px-2.5 py-2 text-xs text-white cursor-pointer"
                   >
                     <option value="ovr">{tx('並替: OVR順', 'Sort: OVR', 'Orden: OVR')}</option>
                     <option value="potential">{tx('並替: 潜在能力', 'Sort: Potential', 'Orden: Potencial')}</option>
@@ -1032,7 +1032,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                 </div>
 
                 {/* Row 3: Granular Positions + Alt Position Toggle + Count & Reset */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/[0.07]">
                   <div className="flex flex-wrap items-center gap-1">
                     {(
                       ['ALL', 'GK', 'CB', 'RSB', 'LSB', 'DMF', 'CMF', 'OMF', 'RMF', 'LMF', 'RWG', 'LWG', 'ST', 'CF'] as GranularNationalPositionFilter[]
@@ -1044,7 +1044,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                         className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold whitespace-nowrap cursor-pointer ${
                           (callUpFilters.position || 'ALL') === pos
                             ? 'bg-sky-500 text-slate-950'
-                            : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                            : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
                         }`}
                       >
                         {pos === 'ALL' ? tx('全POS', 'ALL', 'TODO') : pos}
@@ -1109,8 +1109,8 @@ export const NationalTeamTab: React.FC<Props> = ({
                         isCalled
                           ? 'bg-sky-950/30 border-sky-500/40'
                           : blocked
-                            ? 'bg-slate-950/60 border-slate-800/80 opacity-85'
-                            : 'bg-slate-950 border-slate-800'
+                            ? 'bg-[#0e1420]/65 border-white/[0.07] opacity-85'
+                            : 'bg-[#0b0f17] border-white/[0.08]'
                       }`}
                     >
                       <div className="min-w-0">
@@ -1169,8 +1169,8 @@ export const NationalTeamTab: React.FC<Props> = ({
                               ? 'bg-rose-900/70 text-rose-100 hover:bg-rose-800 border border-rose-500/50 cursor-pointer'
                               : 'bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer'
                             : blocked
-                              ? 'bg-slate-900 text-slate-500 border border-slate-800 cursor-not-allowed'
-                              : 'bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-700 cursor-pointer'
+                              ? 'bg-[#121926] text-slate-500 border border-white/[0.08] cursor-not-allowed'
+                              : 'bg-slate-800 text-slate-200 hover:bg-slate-700 border border-white/[0.10] cursor-pointer'
                         }`}
                       >
                         {isCalled
@@ -1192,7 +1192,7 @@ export const NationalTeamTab: React.FC<Props> = ({
 
       {/* SUBTAB 3: NATIONAL TEAM TACTICS */}
       {subTab === 'tactics' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-4">
           {!isActive || !nm || !nm.tactics ? (
             <div className="text-center py-8 text-xs text-slate-400">
               {tx(
@@ -1212,7 +1212,7 @@ export const NationalTeamTab: React.FC<Props> = ({
 
               return (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
                     <div>
                       <h3 className="text-sm font-bold text-white flex items-center gap-2">
                         <Shield className="w-4 h-4 text-sky-400" />
@@ -1254,7 +1254,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                       <select
                         value={autoMode}
                         onChange={e => setAutoMode(e.target.value as AutoPlacementMode)}
-                        className="min-h-[40px] bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-200 cursor-pointer"
+                        className="min-h-[40px] bg-[#0b0f17] border border-white/[0.10] rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-200 cursor-pointer"
                       >
                         <option value="balanced">{tx('バランス重視', 'Balanced', 'Equilibrado')}</option>
                         <option value="overall">{tx('総合能力重視', 'Best OVR', 'Mejor OVR')}</option>
@@ -1331,7 +1331,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                         ]
                       }
                     ].map(item => (
-                      <div key={item.key} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                      <div key={item.key} className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-1.5">
                         <label className="text-[11px] font-bold text-slate-400 block">{item.label}</label>
                         <select
                           value={(ntTactics.instructions?.[item.key] as string) || item.options[0].value}
@@ -1350,7 +1350,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                               )
                             );
                           }}
-                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white cursor-pointer"
+                          className="w-full bg-[#121926] border border-white/[0.10] rounded-lg px-2 py-1.5 text-xs text-white cursor-pointer"
                         >
                           {item.options.map(opt => (
                             <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -1382,8 +1382,8 @@ export const NationalTeamTab: React.FC<Props> = ({
 
                   {/* Starters & Bench Two-Column */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                      <div className="text-xs font-bold text-emerald-400 border-b border-slate-800 pb-2">
+                    <div className="p-4 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-2">
+                      <div className="text-xs font-bold text-emerald-400 border-b border-white/[0.08] pb-2">
                         {tx('先発メンバー XI（タップで入替）', 'Starting XI (Tap to swap)', 'XI Titular (Toca para cambiar)')}
                       </div>
                       <div className="space-y-1.5">
@@ -1425,7 +1425,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                               className={`w-full p-2.5 rounded-lg border text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                                 isSelected
                                   ? 'bg-amber-950/40 border-amber-400'
-                                  : 'bg-slate-900 border-slate-800 hover:border-slate-600'
+                                  : 'bg-[#121926] border-white/[0.08] hover:border-slate-600'
                               }`}
                             >
                               <div className="flex items-center gap-2 min-w-0">
@@ -1442,8 +1442,8 @@ export const NationalTeamTab: React.FC<Props> = ({
                       </div>
                     </div>
 
-                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                      <div className="text-xs font-bold text-slate-300 border-b border-slate-800 pb-2">
+                    <div className="p-4 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-2">
+                      <div className="text-xs font-bold text-slate-300 border-b border-white/[0.08] pb-2">
                         {tx('ベンチ・招集控えメンバー（タップでスタメンと入替）', 'Bench & Reserves (Tap to swap)', 'Banquillo y reservas (Toca para cambiar)')}
                       </div>
                       <div className="space-y-1.5 max-h-[420px] overflow-y-auto pr-1">
@@ -1486,7 +1486,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                                 className={`w-full p-2.5 rounded-lg border text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                                   isSelected
                                     ? 'bg-amber-950/40 border-amber-400'
-                                    : 'bg-slate-900 border-slate-800 hover:border-slate-600'
+                                    : 'bg-[#121926] border-white/[0.08] hover:border-slate-600'
                                 }`}
                               >
                                 <div className="flex items-center gap-2 min-w-0">
@@ -1511,8 +1511,8 @@ export const NationalTeamTab: React.FC<Props> = ({
       {subTab === 'tournaments' && (
         <div className="space-y-4">
           {/* Cycle Overview & Selector */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-amber-400" />
@@ -1535,7 +1535,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                     className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${
                       selectedTournament?.id === tItem.id
                         ? 'bg-amber-500 text-slate-950'
-                        : 'bg-slate-950 text-slate-300 border border-slate-800 hover:text-white'
+                        : 'bg-[#0b0f17] text-slate-300 border border-white/[0.08] hover:text-white'
                     }`}
                   >
                     {localizeComp(tItem.name)}
@@ -1547,7 +1547,7 @@ export const NationalTeamTab: React.FC<Props> = ({
             {selectedTournament && (
               <div className="space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                  <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08]">
                     <div className="text-slate-400">{tx('大会ステータス', 'Status', 'Estado')}</div>
                     <div className="font-bold text-white mt-0.5">
                       {selectedTournament.status === 'upcoming'
@@ -1563,19 +1563,19 @@ export const NationalTeamTab: React.FC<Props> = ({
                                 : tx('予選進行中', 'Qualifiers', 'Clasificatorias')}
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                  <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08]">
                     <div className="text-slate-400">{tx('開催期間', 'Dates', 'Fechas')}</div>
                     <div className="font-mono font-bold text-emerald-400 tabular-nums mt-0.5">
                       {fmtDate(selectedTournament.startDate)} - {fmtDate(selectedTournament.endDate)}
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                  <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08]">
                     <div className="text-slate-400">{tx('参加国数', 'Participants', 'Participantes')}</div>
                     <div className="font-mono font-bold text-white tabular-nums mt-0.5">
                       {tx(`${selectedTournament.participantNationCodes.length}ヶ国`, `${selectedTournament.participantNationCodes.length} Nations`, `${selectedTournament.participantNationCodes.length} Selecciones`)}
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                  <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08]">
                     <div className="text-slate-400">{tx('優勝国', 'Champion', 'Campeón')}</div>
                     <div className="font-bold text-amber-300 mt-0.5">
                       {selectedTournament.championNationCode
@@ -1587,7 +1587,7 @@ export const NationalTeamTab: React.FC<Props> = ({
 
                 {/* Draw Pots (7-month pre-tournament draw) */}
                 {selectedTournament.drawState?.completed && selectedTournament.drawState.pots.length > 0 && (
-                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+                  <div className="p-4 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-bold text-amber-300">
                         {tx(
@@ -1602,8 +1602,8 @@ export const NationalTeamTab: React.FC<Props> = ({
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                       {selectedTournament.drawState.pots.map(pot => (
-                        <div key={pot.potNumber} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-                          <div className="text-[11px] font-bold text-sky-300 border-b border-slate-800 pb-1">
+                        <div key={pot.potNumber} className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.08] space-y-1">
+                          <div className="text-[11px] font-bold text-sky-300 border-b border-white/[0.08] pb-1">
                             POT {pot.potNumber} ({tx(`${pot.nationCodes.length}ヶ国`, `${pot.nationCodes.length} Nations`, `${pot.nationCodes.length} países`)})
                           </div>
                           <div className="text-[11px] text-slate-300 space-y-0.5 max-h-32 overflow-y-auto">
@@ -1623,8 +1623,8 @@ export const NationalTeamTab: React.FC<Props> = ({
                 {(selectedTournament.groups || []).length > 0 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                     {(selectedTournament.groups || []).map(grp => (
-                      <div key={grp.groupName} className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                        <div className="text-xs font-bold text-white border-b border-slate-800 pb-1.5">
+                      <div key={grp.groupName} className="p-3.5 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-2">
+                        <div className="text-xs font-bold text-white border-b border-white/[0.08] pb-1.5">
                           GROUP {grp.groupName}
                         </div>
                         <div className="space-y-1 text-[11px] font-mono tabular-nums">
@@ -1652,7 +1652,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                     ))}
                   </div>
                 ) : (
-                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+                  <div className="p-4 rounded-xl bg-[#0b0f17] border border-white/[0.08] text-xs text-slate-400">
                     {tx(
                       'この大会のグループ分けはまだ抽選前です。大会開始約7ヶ月前の公式抽選日まで日程を進めると、ポット分けと全グループ組み合わせが確定します。',
                       'Groups for this tournament have not been drawn yet. Advance to the official draw (~7 months before kick-off) to reveal the pots and groups.',
@@ -1667,8 +1667,8 @@ export const NationalTeamTab: React.FC<Props> = ({
           {/* User National Team Fixtures */}
           {isActive && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-                <h3 className="text-sm font-bold text-white border-b border-slate-800 pb-2">
+              <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-3">
+                <h3 className="text-sm font-bold text-white border-b border-white/[0.08] pb-2">
                   {tx(
                     `今後の代表戦スケジュール (${upcomingNtFixtures.length}試合)`,
                     `Upcoming NT Fixtures (${upcomingNtFixtures.length})`,
@@ -1682,7 +1682,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                 ) : (
                   <div className="space-y-2">
                     {upcomingNtFixtures.slice(0, 6).map(fx => (
-                      <div key={fx.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                      <div key={fx.id} className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08] flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-white truncate">
                             {renderNationFlagAndName(fx.homeNationCode || '')} vs {renderNationFlagAndName(fx.awayNationCode || '')}
@@ -1695,7 +1695,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                           <button
                             type="button"
                             onClick={() => onOpenMatch(fx)}
-                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold whitespace-nowrap cursor-pointer"
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer"
                           >
                             {tx('試合開始', 'Kick Off', 'Iniciar')}
                           </button>
@@ -1706,8 +1706,8 @@ export const NationalTeamTab: React.FC<Props> = ({
                 )}
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-                <h3 className="text-sm font-bold text-white border-b border-slate-800 pb-2">
+              <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-3">
+                <h3 className="text-sm font-bold text-white border-b border-white/[0.08] pb-2">
                   {tx(
                     `直近の代表戦結果 (${recentNtFixtures.length}試合)`,
                     `Recent NT Results (${recentNtFixtures.length})`,
@@ -1721,7 +1721,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                 ) : (
                   <div className="space-y-2">
                     {recentNtFixtures.map(fx => (
-                      <div key={fx.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
+                      <div key={fx.id} className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08] flex items-center justify-between gap-2 text-xs">
                         <div className="min-w-0">
                           <div className="font-bold text-white truncate">
                             {renderNationFlagAndName(fx.homeNationCode || '')}{' '}
@@ -1746,8 +1746,8 @@ export const NationalTeamTab: React.FC<Props> = ({
 
       {/* SUBTAB 5: 115-NATION FIFA WORLD RANKINGS */}
       {subTab === 'rankings' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Award className="w-4 h-4 text-sky-400" />
@@ -1764,7 +1764,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                 value={rankingSearch}
                 onChange={e => setRankingSearch(e.target.value)}
                 placeholder={tx('国名・コード検索...', 'Search country or code...', 'Buscar país...')}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full bg-[#0b0f17] border border-white/[0.08] rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
               />
             </div>
           </div>
@@ -1778,7 +1778,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                 className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${
                   rankingConfed === conf
                     ? 'bg-sky-500 text-slate-950'
-                    : 'bg-slate-950 text-slate-300 border border-slate-800 hover:text-white'
+                    : 'bg-[#0b0f17] text-slate-300 border border-white/[0.08] hover:text-white'
                 }`}
               >
                 {conf === 'ALL' ? tx('全連盟', 'All Confederations', 'Todas') : conf}
@@ -1786,9 +1786,9 @@ export const NationalTeamTab: React.FC<Props> = ({
             ))}
           </div>
 
-          <div className="overflow-x-auto max-h-[560px] overflow-y-auto border border-slate-800 rounded-xl">
+          <div className="overflow-x-auto max-h-[560px] overflow-y-auto border border-white/[0.08] rounded-xl">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-950 text-slate-400 border-b border-slate-800 sticky top-0 z-10">
+              <thead className="bg-[#0b0f17] text-slate-400 border-b border-white/[0.08] sticky top-0 z-10">
                 <tr>
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">{t.ntColRank}</th>
                   <th className="py-2.5 px-3 font-bold whitespace-nowrap">{t.ntColPrevRank}</th>
@@ -1814,7 +1814,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                   const prevPts = row.previousPoints ?? row.points;
 
                   return (
-                    <tr key={row.nationCode} className={isManaged ? 'bg-sky-950/30' : 'hover:bg-slate-950/60'}>
+                    <tr key={row.nationCode} className={isManaged ? 'bg-sky-950/30' : 'hover:bg-[#0e1420]/65'}>
                       <td className="py-2 px-3 font-mono font-black text-white tabular-nums">#{row.rank}</td>
                       <td className="py-2 px-3 font-mono text-slate-400 tabular-nums">#{row.previousRank ?? row.rank}</td>
                       <td className="py-2 px-3 font-mono tabular-nums">

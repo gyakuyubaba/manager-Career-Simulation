@@ -201,7 +201,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
   const getToneBadge = (tone: InterviewChoice['tone']) => {
     switch (tone) {
       case 'positive':
-        return { text: tx('称賛・鼓舞', 'Praise & Inspire', 'Elogio y Ánimo'), cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+        return { text: tx('称賛・鼓舞', 'Praise & Inspire', 'Elogio y Ánimo'), cls: 'bg-emerald-500/15 text-emerald-300 border-blue-500/30' };
       case 'tactical':
         return { text: tx('戦術分析', 'Tactical Analysis', 'Análisis Táctico'), cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
       case 'protective':
@@ -213,7 +213,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
       case 'critical':
         return { text: tx('厳しい注文', 'Demanding', 'Exigente'), cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' };
       default:
-        return { text: tx('コメント', 'Comment', 'Comentario'), cls: 'bg-slate-800 text-slate-300 border-slate-700' };
+        return { text: tx('コメント', 'Comment', 'Comentario'), cls: 'bg-slate-800 text-slate-300 border-white/[0.10]' };
     }
   };
 
@@ -225,10 +225,10 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
       className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md"
     >
       <div className="flex min-h-full items-start justify-center p-3 sm:p-6">
-        <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl my-4 sm:my-8 text-left pb-10">
+        <div className="w-full max-w-2xl bg-[#121926] border border-white/[0.08] rounded-2xl overflow-hidden shadow-2xl my-4 sm:my-8 text-left pb-10">
 
           {/* Header Hero with Press Room Asset */}
-          <div className="relative h-44 sm:h-48 w-full bg-slate-950 overflow-hidden">
+          <div className="relative h-44 sm:h-48 w-full bg-[#0b0f17] overflow-hidden">
             <img
               src="/src/assets/images/press_conference_room_1790585065670.jpg"
               alt="Press Room"
@@ -243,7 +243,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>OFFICIAL POST-MATCH PRESS CONFERENCE</span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-slate-950/85 border border-slate-700 text-xs font-mono text-slate-200">
+                <span className="px-2 py-0.5 rounded-full bg-[#0b0f17]/85 border border-white/[0.10] text-xs font-mono text-slate-200">
                   vs {tr(oppClub?.shortName || oppClub?.name || '')} ({scoreStr})
                 </span>
               </div>
@@ -272,10 +272,10 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                         key={q.id}
                         className={`px-2.5 py-1 rounded-lg font-mono font-bold border ${
                           idx === currentQuestionIndex
-                            ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                            ? 'bg-blue-600 text-white border-emerald-400'
                             : idx < qaTranscript.length
-                              ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
-                              : 'bg-slate-950 text-slate-500 border-slate-800'
+                              ? 'bg-blue-950/45 text-emerald-300 border-blue-500/40'
+                              : 'bg-[#0b0f17] text-slate-500 border-white/[0.08]'
                         }`}
                       >
                         Q{idx + 1} · {tr(q.category)}
@@ -289,7 +289,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
 
                 {/* Previous Answers Summary */}
                 {qaTranscript.length > 0 && (
-                  <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 space-y-1.5">
+                  <div className="bg-[#0e1420]/65 border border-white/[0.08] rounded-2xl p-3 space-y-1.5">
                     <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                       {tx('これまでの回答ログ', 'Previous Answers Log', 'Respuestas Anteriores')}
                     </div>
@@ -303,12 +303,12 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
 
                 {/* Journalist Question Box */}
                 {activeQuestion && (
-                  <div className="bg-slate-950/85 border border-emerald-500/30 rounded-2xl p-4 space-y-1.5">
+                  <div className="bg-[#0b0f17]/85 border border-blue-500/30 rounded-2xl p-4 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-bold text-emerald-400 uppercase tracking-wider">
                         {tx(`${activeQuestion.reporterRole}からの質問:`, `Question from ${tr(activeQuestion.reporterRole)}:`, `Pregunta de ${tr(activeQuestion.reporterRole)}:`)}
                       </span>
-                      <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] text-slate-300 font-bold">
+                      <span className="px-2 py-0.5 rounded bg-[#121926] border border-white/[0.10] text-[10px] text-slate-300 font-bold">
                         {tr(activeQuestion.category)}
                       </span>
                     </div>
@@ -340,7 +340,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                             type="button"
                             onClick={() => handleAnswerQuestion(choice.text, choice)}
                             disabled={isSubmitting}
-                            className="w-full text-left p-3 rounded-xl bg-slate-800/65 hover:bg-slate-800 border border-slate-700/70 hover:border-emerald-500/60 transition-all cursor-pointer space-y-1 group"
+                            className="w-full text-left p-3 rounded-xl bg-slate-800/65 hover:bg-slate-800 border border-white/[0.10]/70 hover:border-emerald-500/60 transition-all cursor-pointer space-y-1 group"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-bold text-white group-hover:text-emerald-300 flex items-center gap-1.5">
@@ -376,12 +376,12 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                       'e.g., The players worked relentlessly until the final whistle. Now we focus on the next match.',
                       'Ej.: Los jugadores trabajaron duro hasta el final. Ahora toca preparar el próximo partido.'
                     )}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-2xl p-3 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                    className="w-full bg-[#0b0f17] border border-white/[0.08] rounded-2xl p-3 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
                   />
                 </div>
 
                 {/* Footer Controls */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/[0.08]">
                   <button
                     type="button"
                     onClick={onClose}
@@ -408,7 +408,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                       type="button"
                       onClick={() => handleAnswerQuestion(managerInput)}
                       disabled={!managerInput.trim() || isSubmitting}
-                      className="px-5 py-2.5 min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-all shadow-md shadow-emerald-500/20 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className="px-5 py-2.5 min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Send className="w-3.5 h-3.5" />
                       <span>
@@ -425,7 +425,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
             ) : (
               /* Media Analysis & Newspaper Result Screen */
               <div className="space-y-5 animate-in fade-in">
-                <div className="bg-emerald-950/20 border border-emerald-500/30 rounded-2xl p-4 text-xs text-emerald-300 flex items-center gap-2">
+                <div className="bg-emerald-950/20 border border-blue-500/30 rounded-2xl p-4 text-xs text-emerald-300 flex items-center gap-2">
                   <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>
                     {tx(
@@ -437,8 +437,8 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                 </div>
 
                 {/* Newspaper Clip */}
-                <div className="bg-slate-950 border border-slate-800 rounded-2xl p-5 space-y-3">
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono border-b border-slate-800 pb-2">
+                <div className="bg-[#0b0f17] border border-white/[0.08] rounded-2xl p-5 space-y-3">
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono border-b border-white/[0.08] pb-2">
                     <span>FOOTBALL DAILY NEWSWIRE</span>
                     <span className="text-emerald-400 font-bold">
                       {tx('メディア評価:', 'Media Grade:', 'Nota de Prensa:')} {analysisResult.mediaGrade}
@@ -454,7 +454,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
 
                 {/* Reactions & Morale Impact */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+                  <div className="bg-[#0b0f17] p-3.5 rounded-xl border border-white/[0.08]">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300 mb-1">
                       <ThumbsUp className="w-3.5 h-3.5 text-blue-400" />
                       <span>{tx('サポーター・SNSの反応', 'Supporter & SNS Reaction', 'Reacción de la Afición y Redes')}</span>
@@ -464,7 +464,7 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                     </p>
                   </div>
 
-                  <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+                  <div className="bg-[#0b0f17] p-3.5 rounded-xl border border-white/[0.08]">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300 mb-1">
                       <Activity className="w-3.5 h-3.5 text-emerald-400" />
                       <span>{tx('クラブ内インパクト', 'Club Internal Impact', 'Impacto en el Club')}</span>
@@ -486,11 +486,11 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                   </div>
                 </div>
 
-                <div className="text-right pt-3 border-t border-slate-800">
+                <div className="text-right pt-3 border-t border-white/[0.08]">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="w-full sm:w-auto px-8 py-3 min-h-[44px] rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 cursor-pointer"
+                    className="w-full sm:w-auto px-8 py-3 min-h-[44px] rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm shadow-lg shadow-blue-600/20 cursor-pointer"
                   >
                     {tx('会見を終了してホームに戻る', 'Finish & Return Home', 'Finalizar y Volver al Inicio')}
                   </button>

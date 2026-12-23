@@ -79,7 +79,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
     <div className="space-y-5 pb-20">
       
       {/* Header Banner */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <Compass className="w-5 h-5 text-emerald-400" />
@@ -97,8 +97,8 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
         {/* Monthly Status Badge */}
         <div className={`px-4 py-2 rounded-2xl border flex items-center gap-2 text-xs font-bold whitespace-nowrap shrink-0 ${
           availableThisMonth
-            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-            : 'bg-slate-800 border-slate-700 text-slate-400'
+            ? 'bg-emerald-500/10 border-blue-500/30 text-emerald-400'
+            : 'bg-slate-800 border-white/[0.10] text-slate-400'
         }`}>
           {availableThisMonth ? (
             <>
@@ -115,7 +115,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
       </div>
 
       {actionMessage && (
-        <div className="bg-emerald-950/40 border border-emerald-500/40 text-emerald-300 p-4 rounded-2xl text-xs flex items-center justify-between">
+        <div className="bg-blue-950/35 border border-blue-500/40 text-emerald-300 p-4 rounded-2xl text-xs flex items-center justify-between">
           <span>{actionMessage}</span>
           <button
             type="button"
@@ -128,19 +128,19 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
       )}
 
       {/* Region Selector Grid */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
+      <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <MapPin className="w-4 h-4 text-emerald-400" />
             <h3 className="text-sm font-bold text-white">{tx('派遣対象地域を選択', 'Select Scouting Region', 'Elegir Región de Ojeo')}</h3>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-950 rounded-xl border border-slate-800 text-xs overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 bg-[#0b0f17] rounded-xl border border-white/[0.08] text-xs overflow-x-auto">
             <button
               type="button"
               onClick={() => setSelectedCategory('japan')}
               className={`min-h-[34px] px-3 py-1 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
-                selectedCategory === 'japan' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                selectedCategory === 'japan' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
               🇯🇵 {tx('国内高校・ユース', 'Domestic Youth & High School', 'Cantera Nacional (JP)')}
@@ -149,7 +149,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
               type="button"
               onClick={() => setSelectedCategory('overseas')}
               className={`min-h-[34px] px-3 py-1 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
-                selectedCategory === 'overseas' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                selectedCategory === 'overseas' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
               🌍 {tx('海外アカデミー', 'Overseas Academies', 'Academias Extranjeras')}
@@ -164,8 +164,8 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
               onClick={() => setSelectedRegionId(region.id)}
               className={`p-3.5 rounded-2xl border transition-all cursor-pointer text-xs ${
                 selectedRegionId === region.id
-                  ? 'bg-emerald-950/30 border-emerald-500 text-emerald-300 shadow-md ring-1 ring-emerald-500/50'
-                  : 'bg-slate-950/50 border-slate-800 hover:border-slate-700 text-slate-300'
+                  ? 'bg-blue-950/25 border-emerald-500 text-emerald-300 shadow-md ring-1 ring-emerald-500/50'
+                  : 'bg-[#0b0f17]/50 border-white/[0.08] hover:border-white/[0.10] text-slate-300'
               }`}
             >
               <div className="flex items-center justify-between mb-1.5 font-bold">
@@ -185,7 +185,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
         </div>
 
         {/* Dispatch Action Button */}
-        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-800/80">
+        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-white/[0.07]">
           <div className="text-xs text-slate-400">
             {tx('選択地域:', 'Selected Region:', 'Región Elegida:')} <strong className="text-white">{tr(activeRegion.name)}</strong>
           </div>
@@ -196,7 +196,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
             onClick={handleDispatch}
             className={`min-h-[40px] px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 whitespace-nowrap ${
               availableThisMonth
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 hover:brightness-110 shadow-lg shadow-emerald-500/20 cursor-pointer'
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 hover:brightness-110 shadow-lg shadow-blue-600/20 cursor-pointer'
                 : 'bg-slate-800 text-slate-500 cursor-not-allowed'
             }`}
           >
@@ -230,10 +230,10 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
               return (
                 <div
                   key={prospect.id}
-                  className={`p-5 rounded-3xl border transition-all relative flex flex-col justify-between ${
+                  className={`p-5 rounded-2xl border transition-all relative flex flex-col justify-between ${
                     isGenerational
                       ? 'bg-gradient-to-br from-amber-950/40 via-slate-900 to-amber-950/50 border-amber-400 shadow-xl shadow-amber-500/20'
-                      : 'bg-slate-900 border-slate-800 hover:border-slate-700 shadow-lg'
+                      : 'bg-[#121926] border-white/[0.08] hover:border-white/[0.10] shadow-lg'
                   }`}
                 >
                   {isGenerational && (
@@ -250,7 +250,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                         <button
                           type="button"
                           onClick={() => setInspectedProspect(prospect)}
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-blue-400"
                           title={tx(`${prospect.name}の詳細を見る`, `Inspect ${prospect.name}`, `Ver ${prospect.name}`)}
                           aria-label={tx(`${prospect.name}の詳細を見る`, `Inspect ${prospect.name}`, `Ver ${prospect.name}`)}
                         >
@@ -287,7 +287,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                     <OvrPotBar ovr={prospect.ovr} potential={prospect.potential} compact />
 
                     {/* Compact 6-Axis Radar */}
-                    <div className="flex justify-center bg-slate-950/60 border border-slate-800/80 rounded-2xl py-1.5">
+                    <div className="flex justify-center bg-[#0e1420]/65 border border-white/[0.07] rounded-2xl py-1.5">
                       <AbilityRadarChart
                         axes={buildPlayerRadarAxes(prospect as any, true)}
                         size={170}
@@ -304,9 +304,9 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                   </div>
 
                   {/* Actions */}
-                  <div className="mt-4 pt-3 border-t border-slate-800/80">
+                  <div className="mt-4 pt-3 border-t border-white/[0.07]">
                     {isSigned ? (
-                      <div className="w-full py-2 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded-xl text-center text-xs font-bold flex items-center justify-center gap-1.5">
+                      <div className="w-full py-2 bg-emerald-500/20 text-emerald-400 border border-blue-500/40 rounded-xl text-center text-xs font-bold flex items-center justify-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4" />
                         <span>{tx('獲得・契約済み', 'Signed', 'Fichado')}</span>
                       </div>
@@ -325,7 +325,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                           className={`flex-1 min-h-[36px] py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                             isGenerational
                               ? 'bg-amber-400 text-slate-950 hover:bg-amber-300 font-black'
-                              : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                              : 'bg-blue-600 text-white hover:bg-emerald-400'
                           }`}
                         >
                           {tx('プロ契約する', 'Sign Pro Contract', 'Contrato Pro')}
@@ -357,9 +357,9 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
       {/* PROSPECT DETAIL MODAL */}
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       {inspectedProspect && (
-        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+        <div className="fixed inset-0 bg-[#0b0f17]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] pb-3">
               <div className="flex items-center gap-3 min-w-0">
                 <AbstractPlayerAvatar
                   position={inspectedProspect.position}
@@ -393,7 +393,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
 
             <OvrPotBar ovr={inspectedProspect.ovr} potential={inspectedProspect.potential} />
 
-            <div className="flex justify-center bg-slate-950/70 border border-slate-800 rounded-2xl py-3">
+            <div className="flex justify-center bg-[#0e1420]/75 border border-white/[0.08] rounded-2xl py-3">
               <AbilityRadarChart
                 axes={buildPlayerRadarAxes(inspectedProspect as any, true)}
                 size={210}
@@ -401,7 +401,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2 bg-slate-950/60 border border-slate-800 rounded-2xl p-3">
+            <div className="grid grid-cols-2 gap-2 bg-[#0e1420]/65 border border-white/[0.08] rounded-2xl p-3">
               <StatBar label="PACE" value={(inspectedProspect as any).pace ?? Math.round(inspectedProspect.ovr)} />
               <StatBar label="SHO" value={(inspectedProspect as any).shooting ?? Math.round(inspectedProspect.ovr)} />
               <StatBar label="PAS" value={(inspectedProspect as any).passing ?? Math.round(inspectedProspect.ovr)} />
@@ -410,7 +410,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
               <StatBar label="PHY" value={(inspectedProspect as any).physical ?? Math.round(inspectedProspect.ovr)} />
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/50 border border-slate-800/80 rounded-2xl p-3">
+            <p className="text-xs text-slate-300 leading-relaxed bg-[#0b0f17]/50 border border-white/[0.07] rounded-2xl p-3">
               {tr(inspectedProspect.scoutReport)}
             </p>
 
@@ -431,7 +431,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                     setSigningModalProspect(p);
                     setAsType2Registration(false);
                   }}
-                  className="min-h-[40px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer"
+                  className="min-h-[40px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer"
                 >
                   {tx('契約画面へ', 'Proceed to Sign', 'Ir a fichar')}
                 </button>
@@ -445,10 +445,10 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
       {/* SIGNING CONFIRMATION MODAL */}
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       {signingModalProspect && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 bg-[#0e1420]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-2xl">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-blue-500/40 flex items-center justify-center text-2xl">
                 ✍️
               </div>
               <div>
@@ -463,7 +463,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
               </div>
             </div>
 
-            <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-2 text-xs">
+            <div className="p-4 bg-[#0b0f17] rounded-2xl border border-white/[0.08] space-y-2 text-xs">
               <div className="flex justify-between">
                 <span className="text-slate-400">{tx('総合値 / 潜在能力:', 'OVR / Potential:', 'MED / Potencial:')}</span>
                 <span className="font-mono font-bold text-emerald-400">
@@ -507,7 +507,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
               <button
                 type="button"
                 onClick={handleConfirmSign}
-                className="min-h-[38px] px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-bold shadow-lg shadow-emerald-500/20 cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-blue-600/20 cursor-pointer whitespace-nowrap"
               >
                 {tx('契約を正式締結する', 'Confirm & Sign', 'Confirmar Fichaje')}
               </button>

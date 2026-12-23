@@ -2287,7 +2287,7 @@ export const MatchSimulationView: React.FC<Props> = ({
   if (!homeClub || !awayClub) {
     return (
       <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 text-slate-100">
-        <div className="max-w-md w-full bg-slate-900 border border-rose-500/40 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+        <div className="max-w-md w-full bg-[#121926] border border-rose-500/40 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
           <AlertTriangle className="w-10 h-10 text-rose-400 mx-auto" />
           <h3 className="text-base font-bold text-white">
             {tx('試合データの読み込みに問題が発生しました', 'Match data unavailable', 'Datos de partido no disponibles')}
@@ -2298,7 +2298,7 @@ export const MatchSimulationView: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer"
+            className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer"
           >
             {tx('ホームへ戻る', 'Return Home', 'Volver al inicio')}
           </button>
@@ -2335,89 +2335,87 @@ export const MatchSimulationView: React.FC<Props> = ({
       )}
       
       {/* MATCH HEADER SCOREBOARD */}
-      <div className="sticky top-0 z-40 bg-slate-900/95 border-b border-slate-800 shadow-2xl backdrop-blur-md px-4 py-3">
+      <div className="sticky top-0 z-40 bg-[#0e1420]/95 border-b border-white/[0.08] shadow-xl backdrop-blur-md px-3 sm:px-6 py-3">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 sm:gap-6">
           
           {/* Home Club */}
           <div className="flex items-center gap-2 sm:gap-3 flex-1 justify-end text-right min-w-0">
             <div className="min-w-0">
-              <div className="text-sm sm:text-base font-bold text-white truncate flex items-center gap-1.5 justify-end">
-                <span>{homeClub?.name}</span>
-                {isUserHome && <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold px-1 rounded">YOU</span>}
+              <div className="text-xs sm:text-base font-bold text-white truncate flex items-center gap-1.5 justify-end">
+                <span className="truncate">{homeClub?.name}</span>
+                {isUserHome && <span className="text-[10px] bg-blue-600 text-white font-bold px-1.5 py-0.5 rounded shrink-0">YOU</span>}
               </div>
-              {/* Home Goalscorers */}
-              <div className="text-[10px] text-emerald-400 font-mono truncate">
+              <div className="text-[10px] text-slate-300 font-mono truncate">
                 {homeGoals.map(g => `${g.playerName} ${g.minute}'`).join(', ')}
               </div>
             </div>
             <div 
-              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center font-black text-sm shrink-0 border border-white/20 shadow-md"
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg flex items-center justify-center font-black text-xs sm:text-sm shrink-0 border border-white/20"
               style={{ backgroundColor: homeClub?.primaryColor, color: getContrastInkColor(homeClub?.primaryColor) }}
             >
               {homeClub?.shortName}
             </div>
           </div>
 
-          {/* Score & Match Clock Centerpiece (00:00, 05:00... time display) */}
-          <div className="flex flex-col items-center justify-center px-3 py-1.5 rounded-2xl bg-slate-950 border border-slate-800 shrink-0 min-w-[130px] sm:min-w-[150px]">
-            <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-white flex items-center gap-2">
-              <span className={currentScore[0] > currentScore[1] ? 'text-emerald-400' : 'text-white'}>{currentScore[0]}</span>
-              <span className="text-slate-500 text-lg">-</span>
-              <span className={currentScore[1] > currentScore[0] ? 'text-emerald-400' : 'text-white'}>{currentScore[1]}</span>
+          {/* Score & Match Clock Centerpiece */}
+          <div className="flex flex-col items-center justify-center px-3 sm:px-4 py-1.5 rounded-xl bg-[#0b0f17] border border-white/[0.1] shrink-0 min-w-[116px] sm:min-w-[152px]">
+            <div className="text-3xl sm:text-4xl font-black font-num tracking-tight text-white flex items-center gap-2 leading-none">
+              <span className="text-white">{currentScore[0]}</span>
+              <span className="text-slate-500 text-xl">-</span>
+              <span className="text-white">{currentScore[1]}</span>
             </div>
             
-            {/* Penalty Shootout Score Centerpiece Display (ONLY during PK shootout or finished matches that went to PK) */}
             {matchPhase === 'penalty_shootout' ? (
-              <div className="text-xs font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-500/40 my-0.5 shadow-xs">
-                (PK {pkState.homeScore} - {pkState.awayScore})
+              <div className="text-[11px] font-bold text-amber-300 font-mono mt-0.5">
+                PK {pkState.homeScore} - {pkState.awayScore}
               </div>
             ) : matchPhase === 'finished' && completedFinalFixtureRef.current?.penaltyShootout ? (
-              <div className="text-xs font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-500/40 my-0.5 shadow-xs">
-                (PK {completedFinalFixtureRef.current.penaltyShootout.homeScore} - {completedFinalFixtureRef.current.penaltyShootout.awayScore})
+              <div className="text-[11px] font-bold text-amber-300 font-mono mt-0.5">
+                PK {completedFinalFixtureRef.current.penaltyShootout.homeScore} - {completedFinalFixtureRef.current.penaltyShootout.awayScore}
               </div>
             ) : null}
 
-            {/* 2-Legged Aggregate / 1st Leg Display */}
             {simulatedResult?.fixture?.firstLegScore && (
-              <div className="text-[10px] text-cyan-400 font-mono font-bold mt-0.5">
-                (1st: {simulatedResult.fixture.firstLegScore} / {tx('合計', 'Agg', 'Global')}: {simulatedResult.fixture.aggregateScore})
+              <div className="text-[10px] text-blue-300 font-mono font-bold mt-0.5">
+                1st {simulatedResult.fixture.firstLegScore} · {tx('合計', 'Agg')} {simulatedResult.fixture.aggregateScore}
               </div>
             )}
 
-            <div className="flex items-center gap-1.5 text-[11px] font-mono mt-0.5">
-              <Clock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="font-extrabold text-emerald-400 tracking-wider">
+            <div className="flex items-center gap-1.5 text-[11px] font-mono mt-1 text-slate-300">
+              <Clock className="w-3 h-3 text-blue-400 shrink-0" />
+              <span className="font-bold text-blue-400 tabular-nums">
                 {String(minute).padStart(2, '0')}:00
               </span>
-              <span className="text-slate-500">·</span>
+              <span className="text-slate-600">·</span>
+              <span className="truncate max-w-[90px] sm:max-w-none">
                 {matchPhase === 'pre' ? t.matchDay : 
                  matchPhase === 'halftime' ? t.halftime : 
-                 matchPhase === 'fulltime_pause' ? tx('90分終了 (延長戦)', 'Full Time (Extra Time)', 'Fin 90\' (Prórroga)') :
-                 matchPhase === 'extra_first' ? tx('延長前半', 'ET 1st Half', 'Prórroga 1.ª P') :
-                 matchPhase === 'et_halftime' ? tx('延長ハーフタイム', 'ET Halftime', 'Descanso Prórroga') :
-                 matchPhase === 'extra_second' ? tx('延長後半', 'ET 2nd Half', 'Prórroga 2.ª P') :
-                 matchPhase === 'et_fulltime' ? tx('延長120分終了 (PK前)', 'After ET 120\' (Penalties)', 'Fin Prórroga (Penaltis)') :
-                 matchPhase === 'penalty_shootout' ? tx('PK戦 (PENALTIES)', 'PENALTY SHOOTOUT', 'TANDA DE PENALTIS') :
+                 matchPhase === 'fulltime_pause' ? tx('90分終了', 'FT 90\'') :
+                 matchPhase === 'extra_first' ? tx('延長前半', 'ET 1H') :
+                 matchPhase === 'et_halftime' ? tx('延長HT', 'ET HT') :
+                 matchPhase === 'extra_second' ? tx('延長後半', 'ET 2H') :
+                 matchPhase === 'et_fulltime' ? tx('延長終了', 'AET') :
+                 matchPhase === 'penalty_shootout' ? tx('PK戦', 'PEN') :
                  matchPhase === 'finished' ? t.matchFinished : 
-                 minute <= 45 ? tx('前半', '1st Half', '1.ª Parte') : tx('後半', '2nd Half', '2.ª Parte')}
+                 minute <= 45 ? tx('前半', '1H') : tx('後半', '2H')}
+              </span>
             </div>
           </div>
 
           {/* Away Club */}
           <div className="flex items-center gap-2 sm:gap-3 flex-1 justify-start text-left min-w-0">
             <div 
-              className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center font-black text-sm shrink-0 border border-white/20 shadow-md"
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg flex items-center justify-center font-black text-xs sm:text-sm shrink-0 border border-white/20"
               style={{ backgroundColor: awayClub?.primaryColor, color: getContrastInkColor(awayClub?.primaryColor) }}
             >
               {awayClub?.shortName}
             </div>
             <div className="min-w-0">
-              <div className="text-sm sm:text-base font-bold text-white truncate flex items-center gap-1.5">
-                <span>{awayClub?.name}</span>
-                {!isUserHome && <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold px-1 rounded">YOU</span>}
+              <div className="text-xs sm:text-base font-bold text-white truncate flex items-center gap-1.5">
+                <span className="truncate">{awayClub?.name}</span>
+                {!isUserHome && <span className="text-[10px] bg-blue-600 text-white font-bold px-1.5 py-0.5 rounded shrink-0">YOU</span>}
               </div>
-              {/* Away Goalscorers */}
-              <div className="text-[10px] text-emerald-400 font-mono truncate">
+              <div className="text-[10px] text-slate-300 font-mono truncate">
                 {awayGoals.map(g => `${g.playerName} ${g.minute}'`).join(', ')}
               </div>
             </div>
@@ -2508,12 +2506,12 @@ export const MatchSimulationView: React.FC<Props> = ({
       {/* BLOCKING MID-MATCH RESUME INTERSTITIAL (Prevents silent reset & accidental reload exploit) */}
       {showResumeInterstitial && matchPhase !== 'pre' && (matchPhase as string) !== 'finished' && (
         <div
-          className="fixed inset-0 z-[70] bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-[70] bg-[#0b0f17]/92 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
           aria-labelledby="mid-match-resume-title"
         >
-          <div className="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-3xl p-6 sm:p-7 shadow-2xl text-center space-y-6">
+          <div className="w-full max-w-md bg-[#121926] border border-white/[0.10] rounded-2xl p-6 sm:p-7 shadow-2xl text-center space-y-6">
             <div className="space-y-2">
               <h2 id="mid-match-resume-title" className="text-xl sm:text-2xl font-black text-white tracking-tight">
                 {tx('試合が途中で止まっています', 'Match Interrupted', 'Partido Interrumpido')}
@@ -2524,7 +2522,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               </p>
             </div>
 
-            <div className="py-5 px-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+            <div className="py-5 px-4 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] space-y-3">
               <div className="flex items-center justify-center gap-4 sm:gap-5">
                 <span className="text-sm sm:text-base font-bold text-slate-200 truncate max-w-[34%]">
                   {tr(homeClub?.shortName || homeClub?.name || '')}
@@ -2571,7 +2569,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                   setIsPlaying(true);
                 }
               }}
-              className="w-full min-h-[48px] px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-black text-sm sm:text-base shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
+              className="w-full min-h-[48px] px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-black text-sm sm:text-base shadow-lg shadow-blue-600/25 transition-all cursor-pointer"
             >
               {tx('続きから再開する', 'Resume Match', 'Reanudar Partido')}
             </button>
@@ -2640,7 +2638,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={handleAutoReplaceIneligible}
-                      className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 cursor-pointer shrink-0 whitespace-nowrap transition-colors"
+                      className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-white/[0.10] cursor-pointer shrink-0 whitespace-nowrap transition-colors"
                     >
                       <span>{tx('自動最適化', 'Auto-Fix Lineup', 'Auto-optimizar')}</span>
                     </button>
@@ -2743,7 +2741,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       if (!p) return null;
                       const isStarting = starterSet.has(prom.playerId);
                       return (
-                        <div key={prom.id} className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                        <div key={prom.id} className="flex flex-wrap items-center justify-between gap-2 bg-[#0e1420]/85 border border-white/[0.08] rounded-xl px-3 py-2 text-xs">
                           <div className="min-w-0">
                             <span className="font-bold text-white">{p.name}</span>
                             <span className="text-slate-400 ml-2 font-mono">{p.position} · OVR {p.ovr}</span>
@@ -2758,7 +2756,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                             </div>
                           </div>
                           {isStarting ? (
-                            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold whitespace-nowrap shrink-0">
+                            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-blue-500/30 text-emerald-300 text-[11px] font-bold whitespace-nowrap shrink-0">
                               ✓ {tx('先発メンバー入り済', 'In Starting XI')}
                             </span>
                           ) : (
@@ -2785,7 +2783,7 @@ export const MatchSimulationView: React.FC<Props> = ({
           <div className="bg-gradient-to-r from-emerald-950/75 via-slate-900 to-slate-900 border-2 border-emerald-500/60 rounded-2xl p-4 shadow-lg space-y-3 animate-in fade-in duration-200">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 font-mono font-black text-sm shrink-0 tabular-nums">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-blue-500/40 flex items-center justify-center text-emerald-300 font-mono font-black text-sm shrink-0 tabular-nums">
                   45:00
                 </div>
                 <div>
@@ -2793,7 +2791,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400">
                       {tx('HALF TIME · ハーフタイム', 'HALF TIME', 'DESCANSO')}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-xs font-mono font-bold text-white tabular-nums">
+                    <span className="px-2 py-0.5 rounded bg-[#0b0f17] border border-white/[0.08] text-xs font-mono font-bold text-white tabular-nums">
                       {homeClub?.shortName} {currentScore[0]} - {currentScore[1]} {awayClub?.shortName}
                     </span>
                   </div>
@@ -2810,14 +2808,14 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setActiveTab('subs')}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/[0.10] text-slate-200 text-xs font-bold cursor-pointer whitespace-nowrap"
                 >
                   {tx('選手交代・ベンチ', 'Subs & Bench', 'Cambios')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('tactics')}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/[0.10] text-slate-200 text-xs font-bold cursor-pointer whitespace-nowrap"
                 >
                   {tx('戦術指示', 'Tactics', 'Tácticas')}
                 </button>
@@ -2827,7 +2825,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         )}
 
         {/* Speed & Timeline Playback Controls (Requirement 3) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-3 shadow-md">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-[#121926] border border-white/[0.08] rounded-2xl p-3 shadow-md">
           {/* Play / Pause / Kickoff Button */}
           <div className="flex flex-wrap items-center gap-2">
             {matchPhase === 'pre' && (
@@ -2837,10 +2835,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                 disabled={fixture.date > state.currentDate || (eligibilityResult !== null && !eligibilityResult.isEligible)}
                 className={`min-h-[40px] px-5 py-2 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   fixture.date > state.currentDate || (eligibilityResult !== null && !eligibilityResult.isEligible)
-                    ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
+                    ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-white/[0.10]'
                     : matchViewMode === 'instant_result'
                     ? 'bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 shadow-sky-500/20'
-                    : 'bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 shadow-emerald-500/20'
+                    : 'bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white shadow-blue-600/20'
                 }`}
               >
                 {matchViewMode === 'instant_result' ? <Zap className="w-4 h-4 fill-current shrink-0" /> : <Play className="w-4 h-4 fill-current shrink-0" />}
@@ -2863,7 +2861,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 className={`min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-all whitespace-nowrap shrink-0 ${
                   isPlaying 
                     ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20' 
-                    : 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                    : 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
                 }`}
               >
                 {isPlaying ? <Pause className="w-4 h-4 shrink-0" /> : <Play className="w-4 h-4 fill-current shrink-0" />}
@@ -2876,7 +2874,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => handleResumeSecondHalf(true)}
-                  className="min-h-[40px] px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/20 whitespace-nowrap shrink-0"
+                  className="min-h-[40px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-blue-600/20 whitespace-nowrap shrink-0"
                 >
                   <Play className="w-4 h-4 fill-current shrink-0" />
                   <span>
@@ -2889,7 +2887,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => handleResumeSecondHalf(false)}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/[0.10] font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Play className="w-3.5 h-3.5 shrink-0" />
                     <span>{tx('後半を通常進行', 'Play 2nd Half Live', 'Jugar 2.ª parte en vivo')}</span>
@@ -2969,8 +2967,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                 }}
                 className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer border whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 transition-colors ${
                   autoSubEnabled
-                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
-                    : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                    ? 'bg-emerald-500/20 border-blue-500/50 text-emerald-300'
+                    : 'bg-slate-800 border-white/[0.10] text-slate-300 hover:text-white'
                 }`}
                 title={tx('この試合の自動交代ON/OFFを切り替えます', 'Toggle automatic substitutions for this match', 'Activar/desactivar cambios automáticos para este partido')}
               >
@@ -2985,7 +2983,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => handleInstantSkip()}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer border border-slate-700 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer border border-white/[0.10] flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                 title={t.speedInstant}
               >
                 <FastForward className="w-3.5 h-3.5 text-blue-400 shrink-0" />
@@ -2998,7 +2996,7 @@ export const MatchSimulationView: React.FC<Props> = ({
           <div className="flex flex-wrap items-center gap-2">
             {/* Match Viewing Mode (Normal / Highlights Only / Instant Result) */}
             {matchPhase !== 'finished' && (
-              <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full">
+              <div className="flex items-center gap-1 bg-[#0b0f17] p-1 rounded-xl border border-white/[0.08] overflow-x-auto max-w-full">
                 {(
                   [
                     { id: 'normal', label: tx('通常', 'Full Live') },
@@ -3023,7 +3021,7 @@ export const MatchSimulationView: React.FC<Props> = ({
             )}
 
             {/* Simulation Speed Toggles: 1x (Normal), 2x (Fast), 4x (Very Fast) */}
-            <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full">
+            <div className="flex items-center gap-1 bg-[#0b0f17] p-1 rounded-xl border border-white/[0.08] overflow-x-auto max-w-full">
               <span className="text-[10px] text-slate-500 font-semibold px-2 whitespace-nowrap shrink-0">{t.speed}:</span>
               {[
                 { val: 1, label: t.speedNormal },
@@ -3036,7 +3034,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                   onClick={() => setSimSpeed(s.val)}
                   className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     simSpeed === s.val
-                      ? 'bg-emerald-500 text-slate-950'
+                      ? 'bg-blue-600 text-white'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -3050,14 +3048,14 @@ export const MatchSimulationView: React.FC<Props> = ({
         {/* PRE-MATCH PREPARATION WORKSPACE (Requirement 9) */}
         {matchPhase === 'pre' && (
           <div className="space-y-4">
-            <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
+            <div className="flex items-center gap-2 border-b border-white/[0.08] pb-2 overflow-x-auto">
               <button
                 type="button"
                 onClick={() => setPreMatchTab('formation')}
                 className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
                   preMatchTab === 'formation'
-                    ? 'bg-emerald-500 text-slate-950 shadow-md'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
                 }`}
               >
                 <span>🏟️ {t.matchTabFormations}</span>
@@ -3067,8 +3065,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                 onClick={() => setPreMatchTab('squad')}
                 className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
                   preMatchTab === 'squad'
-                    ? 'bg-emerald-500 text-slate-950 shadow-md'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
                 }`}
               >
                 <span>📋 {t.matchTabSquadCondition}</span>
@@ -3078,8 +3076,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                 onClick={() => setPreMatchTab('tactics')}
                 className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
                   preMatchTab === 'tactics'
-                    ? 'bg-emerald-500 text-slate-950 shadow-md'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
                 }`}
               >
                 <span>⚙️ {tx('チーム戦術情報', 'Team Tactics', 'Táctica del equipo')}</span>
@@ -3089,8 +3087,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                 onClick={() => setPreMatchTab('analysis')}
                 className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
                   preMatchTab === 'analysis'
-                    ? 'bg-emerald-500 text-slate-950 shadow-md'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
                 }`}
               >
                 <span>🔍 {t.matchOpponentAnalysisBtn}</span>
@@ -3100,8 +3098,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                 onClick={() => setPreMatchTab('preview')}
                 className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${
                   preMatchTab === 'preview'
-                    ? 'bg-emerald-500 text-slate-950 shadow-md'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
                 }`}
               >
                 <span>ℹ️ {tx('試合・会場情報', 'Match Info', 'Información del partido')}</span>
@@ -3121,7 +3119,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               if (!isFormerClub) return null;
 
               return (
-                <div className="bg-gradient-to-r from-purple-950/40 via-slate-900 to-indigo-950/40 border border-purple-500/40 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3 animate-in fade-in">
+                <div className="bg-gradient-to-r from-purple-950/40 via-slate-900 to-indigo-950/40 border border-purple-500/40 rounded-2xl p-4 sm:p-5 shadow-xl space-y-3 animate-in fade-in">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="text-xl">🎙️</span>
@@ -3147,7 +3145,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setFormerClubInterviewAnswer(1)}
-                        className="p-3 rounded-2xl bg-slate-950/80 hover:bg-purple-950/50 border border-slate-800 hover:border-purple-500/50 text-left cursor-pointer transition-all space-y-1"
+                        className="p-3 rounded-2xl bg-[#0e1420]/85 hover:bg-purple-950/50 border border-white/[0.08] hover:border-purple-500/50 text-left cursor-pointer transition-all space-y-1"
                       >
                         <div className="text-xs font-bold text-purple-300">
                           {tx('① 恩義と全力勝負', '1. Respect & Full Effort', '1. Respeto y entrega total')}
@@ -3166,7 +3164,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setFormerClubInterviewAnswer(2)}
-                        className="p-3 rounded-2xl bg-slate-950/80 hover:bg-purple-950/50 border border-slate-800 hover:border-purple-500/50 text-left cursor-pointer transition-all space-y-1"
+                        className="p-3 rounded-2xl bg-[#0e1420]/85 hover:bg-purple-950/50 border border-white/[0.08] hover:border-purple-500/50 text-left cursor-pointer transition-all space-y-1"
                       >
                         <div className="text-xs font-bold text-purple-300">
                           {tx('② 闘志と集中力', '2. Fierce Focus', '2. Máxima ambición')}
@@ -3187,7 +3185,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         onClick={() => {
                           setFormerClubInterviewAnswer(3);
                         }}
-                        className="p-3 rounded-2xl bg-slate-950/80 hover:bg-purple-950/50 border border-slate-800 hover:border-purple-500/50 text-left cursor-pointer transition-all space-y-1"
+                        className="p-3 rounded-2xl bg-[#0e1420]/85 hover:bg-purple-950/50 border border-white/[0.08] hover:border-purple-500/50 text-left cursor-pointer transition-all space-y-1"
                       >
                         <div className="text-xs font-bold text-purple-300">
                           {tx('③ 冷静沈着', '3. Calm & Composed', '3. Calma profesional')}
@@ -3225,7 +3223,7 @@ export const MatchSimulationView: React.FC<Props> = ({
             {/* PRE-MATCH TAB 1: DUAL FORMATIONS + FORMATION/AUTO-PLACEMENT + FREE PLACEMENT */}
             {preMatchTab === 'formation' && (
               <div className="space-y-4">
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
+                <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-3.5 sm:p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold text-slate-300">
@@ -3247,7 +3245,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                             )
                           );
                         }}
-                        className="bg-slate-800 border border-emerald-500/50 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none cursor-pointer"
+                        className="bg-slate-800 border border-blue-500/50 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none cursor-pointer"
                       >
                         {(Object.keys(FORMATION_TEMPLATES) as FormationName[]).map(f => (
                           <option key={f} value={f}>{tr(f)}</option>
@@ -3259,7 +3257,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       <select
                         value={autoPlacementMode}
                         onChange={e => setAutoPlacementMode(e.target.value as AutoPlacementMode)}
-                        className="bg-slate-950 border border-blue-500/40 rounded-lg px-2 py-1.5 text-xs font-bold text-cyan-200 cursor-pointer"
+                        className="bg-[#0b0f17] border border-blue-500/40 rounded-lg px-2 py-1.5 text-xs font-bold text-cyan-200 cursor-pointer"
                       >
                         <option value="overall">{tx('総合能力重視', 'Best OVR', 'Mejor OVR')}</option>
                         <option value="tactical">{tx('戦術適性重視', 'Tactical Fit', 'Ajuste táctico')}</option>
@@ -3309,8 +3307,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                   </div>
 
                   {/* Pre-Match Placement Mode Bar (フォーメーション配置 / 自由配置 / リセット) */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
-                    <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 overflow-x-auto max-w-full">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.07]">
+                    <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0b0f17] border border-white/[0.08] overflow-x-auto max-w-full">
                       <button
                         type="button"
                         onClick={() => {
@@ -3323,7 +3321,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         }}
                         className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                           (tactics.placementMode || 'formation') === 'formation'
-                            ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                            ? 'bg-blue-600 text-white shadow-sm'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
@@ -3375,7 +3373,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                             )
                           );
                         }}
-                        className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-slate-700 whitespace-nowrap shrink-0"
+                        className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-white/[0.10] whitespace-nowrap shrink-0"
                         title={tx('標準フォーメーション座標にリセット', 'Reset to standard formation coordinates', 'Restablecer posiciones estándar')}
                       >
                         <RotateCcw className="w-3.5 h-3.5 shrink-0" />
@@ -3385,7 +3383,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                   </div>
 
                   {/* Pre-Match Lineup Separation Banner (A: Permanent Squad vs B: Match-Specific Squad) */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.07] text-xs">
                     <span className="text-slate-400">
                       {tx(
                         '※ここでの配置変更はこの試合専用（通常編成には自動上書きされません）',
@@ -3404,7 +3402,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                               tx('通常のチーム編成（基本設定）に戻しました', 'Restored permanent team lineup', 'Alineación habitual restaurada')
                             );
                           }}
-                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer border border-slate-700 whitespace-nowrap"
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer border border-white/[0.10] whitespace-nowrap"
                         >
                           {tx('通常編成に戻す', 'Restore Permanent', 'Restaurar habitual')}
                         </button>
@@ -3421,7 +3419,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                             }}
                             className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border whitespace-nowrap transition-colors ${
                               savedPreMatchFormation
-                                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                                ? 'bg-blue-950/45 text-emerald-300 border-blue-500/40'
                                 : 'bg-cyan-950/50 hover:bg-cyan-900/60 text-cyan-300 border-cyan-500/40'
                             }`}
                           >
@@ -3434,7 +3432,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     </div>
 
                     {preMatchToast && (
-                      <div className="text-xs font-bold text-emerald-300 bg-emerald-950/60 border border-emerald-500/40 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
+                      <div className="text-xs font-bold text-emerald-300 bg-blue-950/45 border border-blue-500/40 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
                         <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                         <span>{preMatchToast}</span>
                       </div>
@@ -3447,19 +3445,19 @@ export const MatchSimulationView: React.FC<Props> = ({
                       const isEditableHome = isUserHome;
                       const isFree = isEditableHome && tactics.placementMode === 'free';
                       return (
-                        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3">
-                          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                        <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
+                          <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                             <div className="flex items-center gap-2">
                               <div className="w-4 h-4 rounded-full" style={{ backgroundColor: homeClub?.primaryColor }} />
                               <span className="font-bold text-white text-sm">{homeClub?.name}</span>
-                              {isUserHome && <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold px-1 rounded">YOU</span>}
+                              {isUserHome && <span className="text-[10px] bg-blue-600 text-white font-bold px-1 rounded">YOU</span>}
                               {isFree && (
                                 <span className="text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold px-1.5 py-0.5 rounded">
                                   {tx('自由配置中', 'Free Mode', 'Libre')}
                                 </span>
                               )}
                             </div>
-                            <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-500/30">
+                            <span className="text-xs font-mono font-bold text-emerald-400 bg-blue-950/45 px-2 py-0.5 rounded-lg border border-blue-500/30">
                               {homeTactics.formation}
                             </span>
                           </div>
@@ -3490,10 +3488,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                             isFree ? 'border-indigo-500/60' : 'border-emerald-600/40'
                           } overflow-hidden shadow-inner select-none`}
                         >
-                          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-emerald-500/30 pointer-events-none" />
-                          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-emerald-500/30 pointer-events-none" />
-                          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-emerald-500/30 pointer-events-none" />
-                          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
+                          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-blue-500/30 pointer-events-none" />
+                          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-blue-500/30 pointer-events-none" />
+                          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-blue-500/30 pointer-events-none" />
+                          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-blue-500/30 pointer-events-none" />
                           <TacticalOverlaySVG
                             instructions={homeTactics.instructions}
                             starterCoords={homeStartersList.map(st => ({ x: st.pitchX, y: st.pitchY, position: st.position }))}
@@ -3608,10 +3606,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                               >
                                 {isEditableHome && fit && (
                                   <div className="flex items-center gap-0.5 mb-0.5 shadow-sm">
-                                    <span className="px-1 rounded-l text-[8px] font-black bg-slate-950/95 text-emerald-400 border-l border-y border-slate-700">
+                                    <span className="px-1 rounded-l text-[8px] font-black bg-[#0b0f17]/95 text-emerald-400 border-l border-y border-white/[0.10]">
                                       {s.position}
                                     </span>
-                                    <span className={`px-1 rounded-r text-[8px] font-black border-r border-y border-slate-700 ${
+                                    <span className={`px-1 rounded-r text-[8px] font-black border-r border-y border-white/[0.10] ${
                                       fit.fitGrade === 'S' ? 'bg-emerald-600 text-white' :
                                       fit.fitGrade === 'A' ? 'bg-blue-600 text-white' :
                                       fit.fitGrade === 'B' ? 'bg-amber-600 text-white' :
@@ -3629,7 +3627,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                                   showPositionBadge={false}
                                   isSelected={isSelected || isDraggingThis}
                                 />
-                                <div className="bg-slate-950/90 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 mt-0.5 truncate max-w-[68px] text-center">
+                                <div className="bg-[#0b0f17]/90 text-white text-[9px] font-bold px-1 rounded border border-white/[0.10] mt-0.5 truncate max-w-[68px] text-center">
                                   {formatPlayerShortName(p.name, language)}
                                 </div>
                                 <div className="w-11 mt-0.5">
@@ -3648,12 +3646,12 @@ export const MatchSimulationView: React.FC<Props> = ({
                     const isEditableAway = !isUserHome;
                     const isFree = isEditableAway && tactics.placementMode === 'free';
                     return (
-                      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3">
-                        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                      <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
+                        <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                           <div className="flex items-center gap-2">
                             <div className="w-4 h-4 rounded-full" style={{ backgroundColor: awayClub?.primaryColor }} />
                             <span className="font-bold text-white text-sm">{awayClub?.name}</span>
-                            {!isUserHome && <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold px-1 rounded">YOU</span>}
+                            {!isUserHome && <span className="text-[10px] bg-blue-600 text-white font-bold px-1 rounded">YOU</span>}
                             {isFree && (
                               <span className="text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold px-1.5 py-0.5 rounded">
                                 {tx('自由配置中', 'Free Mode', 'Libre')}
@@ -3691,10 +3689,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                             isFree ? 'border-indigo-500/60' : 'border-emerald-600/40'
                           } overflow-hidden shadow-inner select-none`}
                         >
-                          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-emerald-500/30 pointer-events-none" />
-                          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-emerald-500/30 pointer-events-none" />
-                          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-emerald-500/30 pointer-events-none" />
-                          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
+                          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-blue-500/30 pointer-events-none" />
+                          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-blue-500/30 pointer-events-none" />
+                          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-blue-500/30 pointer-events-none" />
+                          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-blue-500/30 pointer-events-none" />
                           <TacticalOverlaySVG
                             instructions={awayTactics.instructions}
                             starterCoords={awayStartersList.map(st => ({ x: st.pitchX, y: st.pitchY, position: st.position }))}
@@ -3809,10 +3807,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                               >
                                 {isEditableAway && fit && (
                                   <div className="flex items-center gap-0.5 mb-0.5 shadow-sm">
-                                    <span className="px-1 rounded-l text-[8px] font-black bg-slate-950/95 text-emerald-400 border-l border-y border-slate-700">
+                                    <span className="px-1 rounded-l text-[8px] font-black bg-[#0b0f17]/95 text-emerald-400 border-l border-y border-white/[0.10]">
                                       {s.position}
                                     </span>
-                                    <span className={`px-1 rounded-r text-[8px] font-black border-r border-y border-slate-700 ${
+                                    <span className={`px-1 rounded-r text-[8px] font-black border-r border-y border-white/[0.10] ${
                                       fit.fitGrade === 'S' ? 'bg-emerald-600 text-white' :
                                       fit.fitGrade === 'A' ? 'bg-blue-600 text-white' :
                                       fit.fitGrade === 'B' ? 'bg-amber-600 text-white' :
@@ -3830,7 +3828,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                                   showPositionBadge={false}
                                   isSelected={isSelected || isDraggingThis}
                                 />
-                                <div className="bg-slate-950/90 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 mt-0.5 truncate max-w-[68px] text-center">
+                                <div className="bg-[#0b0f17]/90 text-white text-[9px] font-bold px-1 rounded border border-white/[0.10] mt-0.5 truncate max-w-[68px] text-center">
                                   {formatPlayerShortName(p.name, language)}
                                 </div>
                                 <div className="w-11 mt-0.5">
@@ -3851,8 +3849,8 @@ export const MatchSimulationView: React.FC<Props> = ({
             {preMatchTab === 'squad' && (
               <div className="space-y-4">
                 {/* Starters */}
-                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-6 shadow-xl space-y-3">
+                  <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
                       <span>⚽ {isUserHome ? homeClub?.name : awayClub?.name} {tx('先発メンバー (11名)', 'Starting XI (11)', 'Once Inicial (11)')}</span>
                     </h3>
@@ -3865,7 +3863,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       const isNtAway = calledUpNationalIdsSet.has(p.id);
 
                       return (
-                        <div key={p.id} className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
+                        <div key={p.id} className="p-3 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="text-[10px] text-slate-500 font-mono">#{p.shirtNumber}</span>
@@ -3893,7 +3891,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                               <button
                                 type="button"
                                 onClick={() => setManualReplaceTarget(p)}
-                                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700 cursor-pointer whitespace-nowrap"
+                                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-white/[0.10] cursor-pointer whitespace-nowrap"
                               >
                                 {tx('変更', 'Swap', 'Cambiar')}
                               </button>
@@ -3914,8 +3912,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
 
                 {/* Bench */}
-                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-6 shadow-xl space-y-3">
+                  <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
                       <span>💺 {tx(`ベンチ入りメンバー (${userBench.length}名)`, `Bench (${userBench.length})`, `Banquillo (${userBench.length})`)}</span>
                     </h3>
@@ -3928,7 +3926,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       const isNtAway = calledUpNationalIdsSet.has(p.id);
 
                       return (
-                        <div key={p.id} className="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2">
+                        <div key={p.id} className="p-3 rounded-2xl bg-[#0e1420]/65 border border-white/[0.08] space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="text-[10px] text-slate-500 font-mono">#{p.shirtNumber}</span>
@@ -3956,7 +3954,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                               <button
                                 type="button"
                                 onClick={() => setManualReplaceTarget(p)}
-                                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700 cursor-pointer whitespace-nowrap"
+                                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-white/[0.10] cursor-pointer whitespace-nowrap"
                               >
                                 {tx('変更', 'Swap', 'Cambiar')}
                               </button>
@@ -3981,8 +3979,8 @@ export const MatchSimulationView: React.FC<Props> = ({
             {/* PRE-MATCH TAB 3: TACTICS INFO & INTERACTIVE PRE-MATCH ANALYSIS */}
             {preMatchTab === 'tactics' && (
               <div className="space-y-4">
-                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
-                  <div className="border-b border-slate-800 pb-2">
+                <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-4">
+                  <div className="border-b border-white/[0.08] pb-2">
                     <h3 className="text-sm font-bold text-white">
                       {tx('チーム戦術詳細比較', 'Team Tactical Comparison', 'Comparativa Táctica de Equipos')}
                     </h3>
@@ -3996,21 +3994,21 @@ export const MatchSimulationView: React.FC<Props> = ({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* Home Club */}
-                    <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
-                      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <div className="p-4 rounded-2xl bg-[#0b0f17] border border-white/[0.08] space-y-3">
+                      <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                         <span className="font-bold text-white text-sm">{homeClub?.name}</span>
                         <span className="text-xs font-mono font-bold text-emerald-400">{homeTactics.formation}</span>
                       </div>
                       <div className="space-y-2 text-xs">
-                        <div className="flex justify-between py-1 border-b border-slate-800/40">
+                        <div className="flex justify-between py-1 border-b border-white/[0.08]/40">
                           <span className="text-slate-400">{t.attackingStyle}</span>
                           <span className="font-bold text-slate-200">{localizeTactic(homeTactics.instructions?.attackingStyle || 'ポゼッション・パス')}</span>
                         </div>
-                        <div className="flex justify-between py-1 border-b border-slate-800/40">
+                        <div className="flex justify-between py-1 border-b border-white/[0.08]/40">
                           <span className="text-slate-400">{t.defensiveStyle}</span>
                           <span className="font-bold text-slate-200">{localizeTactic(homeTactics.instructions?.defensiveStyle || 'ハイプレス')}</span>
                         </div>
-                        <div className="flex justify-between py-1 border-b border-slate-800/40">
+                        <div className="flex justify-between py-1 border-b border-white/[0.08]/40">
                           <span className="text-slate-400">{t.pressIntensity}</span>
                           <span className="font-bold text-slate-200">{localizeTactic(homeTactics.instructions?.pressIntensity || '非常に激しい')}</span>
                         </div>
@@ -4022,21 +4020,21 @@ export const MatchSimulationView: React.FC<Props> = ({
                     </div>
 
                     {/* Away Club */}
-                    <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
-                      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <div className="p-4 rounded-2xl bg-[#0b0f17] border border-white/[0.08] space-y-3">
+                      <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                         <span className="font-bold text-white text-sm">{awayClub?.name}</span>
                         <span className="text-xs font-mono font-bold text-blue-400">{awayTactics.formation}</span>
                       </div>
                       <div className="space-y-2 text-xs">
-                        <div className="flex justify-between py-1 border-b border-slate-800/40">
+                        <div className="flex justify-between py-1 border-b border-white/[0.08]/40">
                           <span className="text-slate-400">{t.attackingStyle}</span>
                           <span className="font-bold text-slate-200">{localizeTactic(awayTactics.instructions?.attackingStyle || 'ダイレクト・カウンター')}</span>
                         </div>
-                        <div className="flex justify-between py-1 border-b border-slate-800/40">
+                        <div className="flex justify-between py-1 border-b border-white/[0.08]/40">
                           <span className="text-slate-400">{t.defensiveStyle}</span>
                           <span className="font-bold text-slate-200">{localizeTactic(awayTactics.instructions?.defensiveStyle || 'ミドルブロック')}</span>
                         </div>
-                        <div className="flex justify-between py-1 border-b border-slate-800/40">
+                        <div className="flex justify-between py-1 border-b border-white/[0.08]/40">
                           <span className="text-slate-400">{t.pressIntensity}</span>
                           <span className="font-bold text-slate-200">{localizeTactic(awayTactics.instructions?.pressIntensity || '標準的')}</span>
                         </div>
@@ -4066,8 +4064,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                   const activeOption = analysisOptions.find(o => o.id === selectedAnalysisId) || analysisOptions[0];
 
                   return (
-                    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                    <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
                         <div>
                           <h3 className="text-sm font-bold text-white flex items-center gap-2">
                             <Sparkles className="w-4 h-4 text-emerald-400" />
@@ -4088,7 +4086,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                           </p>
                         </div>
                         {preMatchToast && (
-                          <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+                          <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-blue-500/40 text-emerald-300 text-xs font-bold">
                             {preMatchToast}
                           </span>
                         )}
@@ -4105,7 +4103,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                               className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
                                 isSelected
                                   ? 'bg-emerald-500/20 border-emerald-400 text-white shadow-sm'
-                                  : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                                  : 'bg-[#0e1420]/75 border-white/[0.08] text-slate-300 hover:border-slate-600'
                               }`}
                             >
                               <span className="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">
@@ -4118,15 +4116,15 @@ export const MatchSimulationView: React.FC<Props> = ({
                       </div>
 
                       {activeOption && (
-                        <div className="rounded-2xl bg-slate-950/90 border border-emerald-500/30 p-4 space-y-3">
+                        <div className="rounded-2xl bg-[#0b0f17]/90 border border-blue-500/30 p-4 space-y-3">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold text-emerald-400">{tr(activeOption.questionPrompt)}</span>
-                            <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold shrink-0">
+                            <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-blue-500/30 text-[10px] font-bold shrink-0">
                               {tr(activeOption.badge)}
                             </span>
                           </div>
                           <p className="text-xs text-slate-200 leading-relaxed">{tr(activeOption.analysisReport)}</p>
-                          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.07]">
                             <div className="text-xs text-slate-300">
                               {tx('推奨戦術プラン', 'Recommended Plan', 'Plan Recomendado')}: <strong className="text-amber-300">{tr(activeOption.tacticalProposalLabel)}</strong>
                             </div>
@@ -4150,7 +4148,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                                     )
                                   );
                                 }}
-                                className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer shadow-sm whitespace-nowrap"
+                                className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold cursor-pointer shadow-sm whitespace-nowrap"
                               >
                                 {tx('この提案を戦術に反映', 'Apply Plan to Tactics', 'Aplicar a la táctica')}
                               </button>
@@ -4166,8 +4164,8 @@ export const MatchSimulationView: React.FC<Props> = ({
 
             {/* PRE-MATCH TAB 4: OPPONENT TACTICAL SCOUTING REPORT (6 SECTIONS, NO PREDICTED XI) */}
             {preMatchTab === 'analysis' && opponentAnalysis && (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
                   <div>
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
                       <span>{t.oaTitle} · {opponentAnalysis.opponentName}</span>
@@ -4175,10 +4173,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                     <p className="text-xs text-slate-400 mt-0.5">{t.oaSubtitle}</p>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="px-2.5 py-1 rounded bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-emerald-400 tabular-nums">
+                    <span className="px-2.5 py-1 rounded bg-[#0b0f17] border border-white/[0.10] text-xs font-mono font-bold text-emerald-400 tabular-nums">
                       {tx('分析信頼度', 'Report Confidence', 'Fiabilidad del informe')}: {opponentAnalysis.confidenceScore}% ({opponentAnalysis.confidenceLabel})
                     </span>
-                    <span className="px-2.5 py-1 rounded bg-slate-950 border border-slate-700 text-xs font-mono text-cyan-300">
+                    <span className="px-2.5 py-1 rounded bg-[#0b0f17] border border-white/[0.10] text-xs font-mono text-cyan-300">
                       {opponentAnalysis.confirmedInfo?.[1] || `${t.oaRecentFormLabel}: ${opponentAnalysis.updatedDate}`}
                     </span>
                   </div>
@@ -4186,27 +4184,27 @@ export const MatchSimulationView: React.FC<Props> = ({
 
                 {/* 1 & 2: Basic Tactics + Attack Analysis */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="p-4 rounded-xl bg-slate-950/80 border border-emerald-500/30 space-y-2.5">
+                  <div className="p-4 rounded-xl bg-[#0e1420]/85 border border-blue-500/30 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-bold text-emerald-400">{t.oaSecBasicTactics}</div>
-                      <span className="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/30 text-[10px] font-mono text-emerald-300">
+                      <span className="px-2 py-0.5 rounded bg-emerald-950/80 border border-blue-500/30 text-[10px] font-mono text-emerald-300">
                         {(opponentAnalysis.basicTactics?.possessionVsDirect || '').split('（')[0].split(' (')[0] || 'Tactical Profile'}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-[11px]">
-                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="p-2 rounded-lg bg-[#121926] border border-white/[0.08]">
                         <span className="text-slate-500 block text-[10px]">{t.attackingStyle}</span>
                         <span className="text-white font-semibold">{opponentAnalysis.basicTactics?.attackingStyle}</span>
                       </div>
-                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="p-2 rounded-lg bg-[#121926] border border-white/[0.08]">
                         <span className="text-slate-500 block text-[10px]">{t.defensiveStyle}</span>
                         <span className="text-white font-semibold">{opponentAnalysis.basicTactics?.defensiveStyle}</span>
                       </div>
-                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="p-2 rounded-lg bg-[#121926] border border-white/[0.08]">
                         <span className="text-slate-500 block text-[10px]">{t.tempo}</span>
                         <span className="text-white font-semibold">{opponentAnalysis.basicTactics?.transitionTendency}</span>
                       </div>
-                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="p-2 rounded-lg bg-[#121926] border border-white/[0.08]">
                         <span className="text-slate-500 block text-[10px]">{t.defensiveLine}</span>
                         <span className="text-white font-semibold">{opponentAnalysis.basicTactics?.defensiveLineHeight}</span>
                       </div>
@@ -4214,7 +4212,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     <p className="text-xs text-slate-300 leading-relaxed">{opponentAnalysis.basicTactics?.summary}</p>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-slate-950/80 border border-cyan-500/30 space-y-2.5">
+                  <div className="p-4 rounded-xl bg-[#0e1420]/85 border border-cyan-500/30 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-bold text-cyan-300">{t.oaSecAttackAnalysis}</div>
                       <span className="px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/30 text-[10px] font-mono text-cyan-200 max-w-[60%] truncate">
@@ -4241,7 +4239,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                           ))}
                         </ul>
                       </div>
-                      <div className="pt-1 border-t border-slate-800/80 text-slate-400">
+                      <div className="pt-1 border-t border-white/[0.07] text-slate-400">
                         {tx('クロス・裏狙い傾向', 'Cross & Direct Threat', 'Centros y juego directo')}: {opponentAnalysis.attackAnalysis?.crossFrequency}
                       </div>
                     </div>
@@ -4250,7 +4248,7 @@ export const MatchSimulationView: React.FC<Props> = ({
 
                 {/* 3 & 4: Defense Analysis + In-Match Tactical Shifts */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="p-4 rounded-xl bg-slate-950/80 border border-amber-500/30 space-y-2.5">
+                  <div className="p-4 rounded-xl bg-[#0e1420]/85 border border-amber-500/30 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-bold text-amber-300">{t.oaSecDefenseAnalysis}</div>
                       <span className="px-2 py-0.5 rounded bg-amber-950/80 border border-amber-500/30 text-[10px] font-mono text-amber-200 max-w-[60%] truncate">
@@ -4284,23 +4282,23 @@ export const MatchSimulationView: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-slate-950/80 border border-indigo-500/30 space-y-2.5">
+                  <div className="p-4 rounded-xl bg-[#0e1420]/85 border border-indigo-500/30 space-y-2.5">
                     <div className="text-xs font-bold text-indigo-300">{t.oaSecInMatchShifts}</div>
                     <div className="space-y-2 text-[11px] text-slate-300">
-                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="p-2 rounded-lg bg-[#121926] border border-white/[0.08]">
                         <span className="text-rose-300 font-bold block">{t.oaTrailingPlan}</span>
                         <span>{opponentAnalysis.inMatchTacticalShifts?.whenTrailing}</span>
                       </div>
-                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="p-2 rounded-lg bg-[#121926] border border-white/[0.08]">
                         <span className="text-emerald-300 font-bold block">{t.oaLeadingPlan}</span>
                         <span>{opponentAnalysis.inMatchTacticalShifts?.whenLeading}</span>
                       </div>
-                      <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="p-2 rounded-lg bg-[#121926] border border-white/[0.08]">
                         <span className="text-sky-300 font-bold block">{t.oaBalancedPlan}</span>
                         <span>{opponentAnalysis.inMatchTacticalShifts?.balanceChanges}</span>
                       </div>
                       {opponentAnalysis.inMatchTacticalShifts?.secondHalfPressShift && (
-                        <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
+                        <div className="p-2 rounded-lg bg-[#121926] border border-white/[0.08] text-slate-300">
                           {opponentAnalysis.inMatchTacticalShifts.secondHalfPressShift}
                         </div>
                       )}
@@ -4310,7 +4308,7 @@ export const MatchSimulationView: React.FC<Props> = ({
 
                 {/* 5 & 6: Second-Half Sub Predictions + Weaknesses & Counters */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="p-4 rounded-xl bg-slate-950/80 border border-purple-500/30 space-y-2.5">
+                  <div className="p-4 rounded-xl bg-[#0e1420]/85 border border-purple-500/30 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-bold text-purple-300">{t.oaSecSecondHalfSubs}</div>
                       <span className="px-2 py-0.5 rounded bg-purple-950/80 border border-purple-500/30 text-[10px] font-mono text-purple-200 shrink-0">
@@ -4328,7 +4326,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         </li>
                       ))}
                     </ul>
-                    <div className="pt-1.5 border-t border-slate-800 text-[10px] text-slate-400">
+                    <div className="pt-1.5 border-t border-white/[0.08] text-[10px] text-slate-400">
                       {opponentAnalysis.secondHalfSubPredictions?.fatigueCoverTendency}
                     </div>
                     <div className="p-2 rounded-lg bg-purple-950/30 border border-purple-500/20 text-[10px] text-purple-200/90">
@@ -4336,7 +4334,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-slate-950/80 border border-emerald-500/40 space-y-2.5">
+                  <div className="p-4 rounded-xl bg-[#0e1420]/85 border border-blue-500/40 space-y-2.5">
                     <div className="text-xs font-bold text-emerald-300">{t.oaSecWeaknessesCounters}</div>
                     <div>
                       <span className="text-[11px] font-bold text-rose-300 block mb-1">
@@ -4365,7 +4363,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         ))}
                       </ul>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-emerald-950/40 border border-emerald-500/30 text-[11px] text-emerald-200 space-y-1">
+                    <div className="p-2.5 rounded-lg bg-blue-950/35 border border-blue-500/30 text-[11px] text-emerald-200 space-y-1">
                       <strong className="block text-[10px] text-emerald-400">{t.oaMatchupFocus}</strong>
                       {(opponentAnalysis.weaknessesAndCounters?.defensivePrecautions || []).map((p, idx) => (
                         <div key={idx}>• {p}</div>
@@ -4378,14 +4376,14 @@ export const MatchSimulationView: React.FC<Props> = ({
 
             {/* PRE-MATCH TAB 5: MATCH PREVIEW */}
             {preMatchTab === 'preview' && (
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
-                <div className="border-b border-slate-800 pb-2">
+              <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-4">
+                <div className="border-b border-white/[0.08] pb-2">
                   <h3 className="text-sm font-bold text-white">
                     {tx('試合・会場インフォメーション', 'Match & Venue Information', 'Información del Partido y Estadio')}
                   </h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-1">
+                  <div className="p-3 bg-[#0b0f17] rounded-2xl border border-white/[0.08] space-y-1">
                     <span className="text-slate-500 font-mono text-[11px] block">
                       {tx('大会 / ラウンド', 'Competition / Round', 'Competición / Ronda')}
                     </span>
@@ -4393,13 +4391,13 @@ export const MatchSimulationView: React.FC<Props> = ({
                       {localizeComp(fixture.competitionName || fixture.competition)} · {fixture.round ? tr(fixture.round) : tx('公式戦', 'Official Match', 'Partido Oficial')}
                     </span>
                   </div>
-                  <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-1">
+                  <div className="p-3 bg-[#0b0f17] rounded-2xl border border-white/[0.08] space-y-1">
                     <span className="text-slate-500 font-mono text-[11px] block">
                       {tx('試合日程', 'Kickoff Schedule', 'Fecha y Hora')}
                     </span>
                     <span className="text-emerald-400 font-mono font-bold">{fixture.date} ({fixture.time || '15:00'})</span>
                   </div>
-                  <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-1">
+                  <div className="p-3 bg-[#0b0f17] rounded-2xl border border-white/[0.08] space-y-1">
                     <span className="text-slate-500 font-mono text-[11px] block">
                       {tx('スタジアム / 会場', 'Stadium / Venue', 'Estadio / Sede')}
                     </span>
@@ -4409,7 +4407,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         : (homeClub?.stadiumName || tx(`${homeClub?.name} スタジアム`, `${homeClub?.name} Stadium`, `Estadio ${homeClub?.name}`))}
                     </span>
                   </div>
-                  <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-1">
+                  <div className="p-3 bg-[#0b0f17] rounded-2xl border border-white/[0.08] space-y-1">
                     <span className="text-slate-500 font-mono text-[11px] block">
                       {tx('天候 / 主審', 'Weather / Referee', 'Clima / Árbitro')}
                     </span>
@@ -4425,14 +4423,14 @@ export const MatchSimulationView: React.FC<Props> = ({
 
         {/* In-Match View Switcher Tabs: Pitch Lineup / Events Log / Live Stats / Substitutions */}
         {matchPhase !== 'pre' && (
-          <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
+          <div className="flex items-center gap-2 border-b border-white/[0.08] pb-2 overflow-x-auto">
             <button
               type="button"
               onClick={() => setActiveTab('formation')}
               className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'formation'
-                  ? 'bg-emerald-500 text-slate-950 shadow-md'
-                  : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                  ? 'bg-blue-600 text-white shadow-md'
+                  : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
               }`}
             >
               <span>🏟️ {t.matchNavFormation}</span>
@@ -4442,8 +4440,8 @@ export const MatchSimulationView: React.FC<Props> = ({
               onClick={() => setActiveTab('pitch')}
               className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'pitch'
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
               }`}
             >
               <span>📋 {t.matchNavPlayersFatigue}</span>
@@ -4453,8 +4451,8 @@ export const MatchSimulationView: React.FC<Props> = ({
               onClick={() => setActiveTab('events')}
               className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 relative ${
                 activeTab === 'events'
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
               }`}
             >
               <span>⏱️ {t.matchNavEvents} ({revealedEvents.length})</span>
@@ -4464,8 +4462,8 @@ export const MatchSimulationView: React.FC<Props> = ({
               onClick={() => setActiveTab('stats')}
               className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeTab === 'stats'
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
               }`}
             >
               <span>📊 {t.matchNavStats}</span>
@@ -4476,8 +4474,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                 onClick={() => setActiveTab('subs')}
                 className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                   activeTab === 'subs'
-                    ? 'bg-emerald-500 text-slate-950'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
                 }`}
               >
                 <span>🔄 {t.matchNavSubs} ({subCount}/5)</span>
@@ -4489,8 +4487,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                 onClick={() => setActiveTab('tactics')}
                 className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                   activeTab === 'tactics'
-                    ? 'bg-emerald-500 text-slate-950 shadow-md'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    ? 'bg-blue-600 text-white shadow-md'
+                    : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
                 }`}
               >
                 <span>⚙️ {t.matchNavTactics}</span>
@@ -4502,12 +4500,12 @@ export const MatchSimulationView: React.FC<Props> = ({
         {/* IN-MATCH TAB 0: REAL-TIME DUAL FORMATIONS + LIVE FREE PLACEMENT */}
         {activeTab === 'formation' && matchPhase !== 'pre' && (
           <div className="space-y-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <span>🏟️ {tx('試合中フォーメーション・自由配置', 'Live Formations & Free Placement')}</span>
-                    <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+                    <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-blue-500/30 whitespace-nowrap">
                       {minute}&apos; {tx('リアルタイム連動', 'Live')}
                     </span>
                   </h3>
@@ -4525,7 +4523,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTab('subs')}
-                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-all cursor-pointer shadow-md flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all cursor-pointer shadow-md flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
                     <span>{tx('選手交代リストを開く', 'Open Sub List')}</span>
@@ -4534,8 +4532,8 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
 
               {matchPhase !== 'finished' && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 overflow-x-auto max-w-full">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.07]">
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0b0f17] border border-white/[0.08] overflow-x-auto max-w-full">
                     <button
                       type="button"
                       onClick={() => {
@@ -4544,7 +4542,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       }}
                       className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
                         livePitchInteractionMode === 'sub'
-                          ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                          ? 'bg-blue-600 text-white shadow-sm'
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
@@ -4615,7 +4613,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         );
                         setTimeout(() => setInMatchTacticsToast(null), 3000);
                       }}
-                      className="bg-slate-800 border border-emerald-500/40 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+                      className="bg-slate-800 border border-blue-500/40 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white cursor-pointer"
                     >
                       {(Object.keys(FORMATION_TEMPLATES) as FormationName[]).map(f => (
                         <option key={f} value={f}>{tr(f)}</option>
@@ -4637,7 +4635,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         );
                         setTimeout(() => setInMatchTacticsToast(null), 3000);
                       }}
-                      className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-slate-700 whitespace-nowrap shrink-0"
+                      className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-white/[0.10] whitespace-nowrap shrink-0"
                       title={tx('現在フォーメーションの標準位置へリセット', 'Reset to default formation coordinates', 'Restablecer posiciones estándar')}
                     >
                       <RotateCcw className="w-3.5 h-3.5 shrink-0" />
@@ -4662,12 +4660,12 @@ export const MatchSimulationView: React.FC<Props> = ({
                 const isFree = isEditableHome && livePitchInteractionMode === 'free';
                 const isSwap = isEditableHome && livePitchInteractionMode === 'swap';
                 return (
-                  <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
+                    <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                       <div className="flex items-center gap-2">
                         <div className="w-4 h-4 rounded-full" style={{ backgroundColor: homeClub?.primaryColor }} />
                         <span className="font-bold text-white text-sm">{homeClub?.name}</span>
-                        {isUserHome && <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold px-1 rounded">YOU</span>}
+                        {isUserHome && <span className="text-[10px] bg-blue-600 text-white font-bold px-1 rounded">YOU</span>}
                         {isFree && (
                           <span className="text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold px-1.5 py-0.5 rounded">
                             {tx('自由配置', 'Free', 'Libre')}
@@ -4677,7 +4675,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                           {tx(`${homeStartersList.length}人`, `${homeStartersList.length}`, `${homeStartersList.length}`)}
                         </span>
                       </div>
-                      <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-500/30">
+                      <span className="text-xs font-mono font-bold text-emerald-400 bg-blue-950/45 px-2 py-0.5 rounded-lg border border-blue-500/30">
                         {homeTactics.formation}
                       </span>
                     </div>
@@ -4706,10 +4704,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                         isFree ? 'border-indigo-500/60' : 'border-emerald-600/40'
                       } overflow-hidden shadow-inner select-none`}
                     >
-                      <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-emerald-500/30 pointer-events-none" />
-                      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-emerald-500/30 pointer-events-none" />
-                      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-emerald-500/30 pointer-events-none" />
-                      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
+                      <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-blue-500/30 pointer-events-none" />
+                      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-blue-500/30 pointer-events-none" />
+                      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-blue-500/30 pointer-events-none" />
+                      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-blue-500/30 pointer-events-none" />
                       <TacticalOverlaySVG
                         instructions={homeTactics.instructions}
                         starterCoords={homeStartersList.map(st => ({ x: st.pitchX, y: st.pitchY, position: st.position }))}
@@ -4862,10 +4860,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                             >
                               {isEditableHome && fit && (
                                 <div className="flex items-center gap-0.5 mb-0.5 shadow-sm">
-                                  <span className="px-1 rounded-l text-[8px] font-black bg-slate-950/95 text-emerald-400 border-l border-y border-slate-700">
+                                  <span className="px-1 rounded-l text-[8px] font-black bg-[#0b0f17]/95 text-emerald-400 border-l border-y border-white/[0.10]">
                                     {s.position}
                                   </span>
-                                  <span className={`px-1 rounded-r text-[8px] font-black border-r border-y border-slate-700 ${
+                                  <span className={`px-1 rounded-r text-[8px] font-black border-r border-y border-white/[0.10] ${
                                     fit.fitGrade === 'S' ? 'bg-emerald-600 text-white' :
                                     fit.fitGrade === 'A' ? 'bg-blue-600 text-white' :
                                     fit.fitGrade === 'B' ? 'bg-amber-600 text-white' :
@@ -4892,13 +4890,13 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 )}
                               </div>
                               <div className="flex items-center gap-0.5 mt-0.5">
-                                <div className="bg-slate-950/95 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 truncate max-w-[60px] text-center shadow-xs">
+                                <div className="bg-[#0b0f17]/95 text-white text-[9px] font-bold px-1 rounded border border-white/[0.10] truncate max-w-[60px] text-center shadow-xs">
                                   {formatPlayerShortName(p.name, language)}
                                 </div>
                                 {liveMatchRatings[p.id] !== undefined && (
                                   <span className={`px-1 rounded text-[8px] font-mono font-black tabular-nums border ${
                                     liveMatchRatings[p.id] >= 7.5
-                                      ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                      ? 'bg-blue-600 text-white border-emerald-400'
                                       : liveMatchRatings[p.id] >= 6.5
                                         ? 'bg-sky-600 text-white border-sky-500'
                                         : liveMatchRatings[p.id] >= 5.8
@@ -4932,12 +4930,12 @@ export const MatchSimulationView: React.FC<Props> = ({
                 const isFree = isEditableAway && livePitchInteractionMode === 'free';
                 const isSwap = isEditableAway && livePitchInteractionMode === 'swap';
                 return (
-                  <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
+                    <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                       <div className="flex items-center gap-2">
                         <div className="w-4 h-4 rounded-full" style={{ backgroundColor: awayClub?.primaryColor }} />
                         <span className="font-bold text-white text-sm">{awayClub?.name}</span>
-                        {!isUserHome && <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold px-1 rounded">YOU</span>}
+                        {!isUserHome && <span className="text-[10px] bg-blue-600 text-white font-bold px-1 rounded">YOU</span>}
                         {isFree && (
                           <span className="text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold px-1.5 py-0.5 rounded">
                             {tx('自由配置', 'Free', 'Libre')}
@@ -4976,10 +4974,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                         isFree ? 'border-indigo-500/60' : 'border-emerald-600/40'
                       } overflow-hidden shadow-inner select-none`}
                     >
-                      <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-emerald-500/30 pointer-events-none" />
-                      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-emerald-500/30 pointer-events-none" />
-                      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-emerald-500/30 pointer-events-none" />
-                      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-emerald-500/30 pointer-events-none" />
+                      <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-blue-500/30 pointer-events-none" />
+                      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border border-blue-500/30 pointer-events-none" />
+                      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-14 border-b border-x border-blue-500/30 pointer-events-none" />
+                      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-14 border-t border-x border-blue-500/30 pointer-events-none" />
                       <TacticalOverlaySVG
                         instructions={awayTactics.instructions}
                         starterCoords={awayStartersList.map(st => ({ x: st.pitchX, y: st.pitchY, position: st.position }))}
@@ -5132,10 +5130,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                           >
                             {isEditableAway && fit && (
                               <div className="flex items-center gap-0.5 mb-0.5 shadow-sm">
-                                <span className="px-1 rounded-l text-[8px] font-black bg-slate-950/95 text-emerald-400 border-l border-y border-slate-700">
+                                <span className="px-1 rounded-l text-[8px] font-black bg-[#0b0f17]/95 text-emerald-400 border-l border-y border-white/[0.10]">
                                   {s.position}
                                 </span>
-                                <span className={`px-1 rounded-r text-[8px] font-black border-r border-y border-slate-700 ${
+                                <span className={`px-1 rounded-r text-[8px] font-black border-r border-y border-white/[0.10] ${
                                   fit.fitGrade === 'S' ? 'bg-emerald-600 text-white' :
                                   fit.fitGrade === 'A' ? 'bg-blue-600 text-white' :
                                   fit.fitGrade === 'B' ? 'bg-amber-600 text-white' :
@@ -5162,13 +5160,13 @@ export const MatchSimulationView: React.FC<Props> = ({
                               )}
                             </div>
                             <div className="flex items-center gap-0.5 mt-0.5">
-                              <div className="bg-slate-950/95 text-white text-[9px] font-bold px-1 rounded border border-slate-700/80 truncate max-w-[60px] text-center shadow-xs">
+                              <div className="bg-[#0b0f17]/95 text-white text-[9px] font-bold px-1 rounded border border-white/[0.10] truncate max-w-[60px] text-center shadow-xs">
                                 {formatPlayerShortName(p.name, language)}
                               </div>
                               {liveMatchRatings[p.id] !== undefined && (
                                 <span className={`px-1 rounded text-[8px] font-mono font-black tabular-nums border ${
                                   liveMatchRatings[p.id] >= 7.5
-                                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                    ? 'bg-blue-600 text-white border-emerald-400'
                                     : liveMatchRatings[p.id] >= 6.5
                                       ? 'bg-sky-600 text-white border-sky-500'
                                       : liveMatchRatings[p.id] >= 5.8
@@ -5201,8 +5199,8 @@ export const MatchSimulationView: React.FC<Props> = ({
 
         {/* TAB 1: PITCH & SQUAD FATIGUE GAUGES (Requirements 6 & 7) */}
         {activeTab === 'pitch' && matchPhase !== 'pre' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
               <div>
                 <h3 className="text-sm font-bold text-white">
                   {tx('出場選手のスタミナ・疲労・回復状態一覧', 'Player Stamina, Fatigue & Recovery Status', 'Resistencia, Fatiga y Recuperación')}
@@ -5231,7 +5229,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 const recState = localizeRecoveryState(p.recoveryState || deriveRecoveryStateLabel(dynamicFatigue), language);
 
                 return (
-                  <div key={p.id} className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
+                  <div key={p.id} className="p-3 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-[10px] text-slate-500 font-mono">
@@ -5250,7 +5248,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       <span>{t.naturalStaminaLabel}: <strong className="text-slate-200">{naturalSta}</strong></span>
                       <span>{t.remainingStaminaLabel}: <strong className={getStaminaTier(remainingStamina).textColor}>{remainingStamina}%</strong></span>
                       <span>{t.preMatchStaminaLabel} {preStamina}% → {remainingStamina}%</span>
-                      <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">{recState}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#121926] border border-white/[0.08] text-slate-300">{recState}</span>
                     </div>
 
                     <FatigueGauge 
@@ -5267,8 +5265,8 @@ export const MatchSimulationView: React.FC<Props> = ({
 
         {/* TAB 2: DETAILED MATCH EVENT TIMELINE & LOGS (Requirements 4 & 5) */}
         {activeTab === 'events' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <span>⏱️ {t.liveTimeline}</span>
               </h3>
@@ -5290,16 +5288,16 @@ export const MatchSimulationView: React.FC<Props> = ({
                       key={idx}
                       className={`p-3 rounded-2xl border transition-all text-xs flex items-start gap-3 ${
                         e.type === 'goal'
-                          ? 'bg-emerald-950/40 border-emerald-500/60 shadow-md shadow-emerald-500/10'
+                          ? 'bg-blue-950/35 border-emerald-500/60 shadow-md shadow-emerald-500/10'
                           : e.type === 'red_card'
                           ? 'bg-red-950/40 border-red-500/60'
                           : e.type === 'yellow_card'
                           ? 'bg-amber-950/30 border-amber-500/40'
-                          : 'bg-slate-950/60 border-slate-800'
+                          : 'bg-[#0e1420]/65 border-white/[0.08]'
                       }`}
                     >
                       {/* Minute badge */}
-                      <span className="font-mono font-extrabold text-xs text-emerald-400 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800 shrink-0">
+                      <span className="font-mono font-extrabold text-xs text-emerald-400 bg-[#121926] px-2 py-1 rounded-lg border border-white/[0.08] shrink-0">
                         {e.minute}&apos;
                       </span>
 
@@ -5409,8 +5407,8 @@ export const MatchSimulationView: React.FC<Props> = ({
           const liveAwayFouls = finalStats?.fouls?.[1] ?? Math.max(awayCards * 2, fullStats?.fouls?.[1] !== undefined ? Math.round(fullStats.fouls[1] * progress) : Math.round(progress * 7) + awayCards);
 
           return (
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
-              <h3 className="text-sm font-bold text-white pb-2 border-b border-slate-800">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
+              <h3 className="text-sm font-bold text-white pb-2 border-b border-white/[0.08]">
                 📊 {tx('試合統計 (Match Statistics)', 'Match Statistics', 'Estadísticas del Partido')}
               </h3>
 
@@ -5429,28 +5427,28 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
 
                 {/* Shots on Target */}
-                <div className="flex justify-between items-center py-2 border-b border-slate-800/80 tabular-nums">
+                <div className="flex justify-between items-center py-2 border-b border-white/[0.07] tabular-nums">
                   <span className="font-mono font-bold text-white text-sm">{liveHomeOnTarget}</span>
                   <span className="text-slate-400">{t.shotsOnTarget}</span>
                   <span className="font-mono font-bold text-white text-sm">{liveAwayOnTarget}</span>
                 </div>
 
                 {/* Total Shots */}
-                <div className="flex justify-between items-center py-2 border-b border-slate-800/80 tabular-nums">
+                <div className="flex justify-between items-center py-2 border-b border-white/[0.07] tabular-nums">
                   <span className="font-mono font-bold text-white text-sm">{liveHomeShots}</span>
                   <span className="text-slate-400">{t.shots}</span>
                   <span className="font-mono font-bold text-white text-sm">{liveAwayShots}</span>
                 </div>
 
                 {/* Expected Goals (xG) */}
-                <div className="flex justify-between items-center py-2 border-b border-slate-800/80 tabular-nums">
+                <div className="flex justify-between items-center py-2 border-b border-white/[0.07] tabular-nums">
                   <span className="font-mono font-bold text-emerald-400 text-sm">{liveHomeXg.toFixed(2)}</span>
                   <span className="text-slate-400">{t.expectedGoals}</span>
                   <span className="font-mono font-bold text-emerald-400 text-sm">{liveAwayXg.toFixed(2)}</span>
                 </div>
 
                 {/* Corners */}
-                <div className="flex justify-between items-center py-2 border-b border-slate-800/80 tabular-nums">
+                <div className="flex justify-between items-center py-2 border-b border-white/[0.07] tabular-nums">
                   <span className="font-mono font-bold text-white text-sm">{liveHomeCorners}</span>
                   <span className="text-slate-400">{t.corners}</span>
                   <span className="font-mono font-bold text-white text-sm">{liveAwayCorners}</span>
@@ -5469,8 +5467,8 @@ export const MatchSimulationView: React.FC<Props> = ({
 
         {/* TAB 4: IN-MATCH SUBSTITUTIONS */}
         {activeTab === 'subs' && matchPhase !== 'finished' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
               <div>
                 <h3 className="text-sm font-bold text-white">
                   {tx('戦術介入・選手交代 (Substitutions)', 'Tactical Substitutions', 'Sustituciones Tácticas')}
@@ -5509,7 +5507,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         className={`w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-red-950/60 border-red-500 ring-1 ring-red-500/40'
-                            : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                            : 'bg-[#0e1420]/65 border-white/[0.08] hover:border-white/[0.10]'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -5547,10 +5545,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                         onClick={() => setSubPlayerOnId(p.id)}
                         className={`w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
                           isSelected
-                            ? 'bg-emerald-950/60 border-emerald-500 ring-1 ring-emerald-500/40'
+                            ? 'bg-blue-950/45 border-emerald-500 ring-1 ring-blue-500/40'
                             : isUnavailable
-                            ? 'opacity-40 bg-slate-950 border-slate-900 cursor-not-allowed'
-                            : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                            ? 'opacity-40 bg-[#0b0f17] border-slate-900 cursor-not-allowed'
+                            : 'bg-[#0e1420]/65 border-white/[0.08] hover:border-white/[0.10]'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -5589,7 +5587,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 type="button"
                 onClick={handleExecuteSub}
                 disabled={!subPlayerOffId || !subPlayerOnId || subCount >= 5}
-                className="min-h-[40px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer shadow-lg shadow-emerald-500/20 whitespace-nowrap"
+                className="min-h-[40px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer shadow-lg shadow-blue-600/20 whitespace-nowrap"
               >
                 {tx('交代を実行する', 'Confirm Substitution', 'Confirmar cambio')}
               </button>
@@ -5599,12 +5597,12 @@ export const MatchSimulationView: React.FC<Props> = ({
 
         {/* IN-MATCH TAB 5: REAL-TIME TACTICS & FORMATION ADJUSTMENT */}
         {activeTab === 'tactics' && matchPhase !== 'pre' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-800 gap-3">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-xl space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-white/[0.08] gap-3">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2 flex-wrap">
                   <span>⚙️ {tx('試合中戦術・フォーメーション即時変更', 'Live Match Tactics & Formation', 'Tácticas y Formación en Vivo')}</span>
-                  <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+                  <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-blue-500/30 whitespace-nowrap">
                     {minute}&apos; {tx('リアルタイム反映', 'Live Sync', 'Tiempo real')}
                   </span>
                 </h3>
@@ -5619,7 +5617,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('formation')}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700/80 transition-colors flex items-center gap-1.5 self-start sm:self-auto cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-white/[0.10] transition-colors flex items-center gap-1.5 self-start sm:self-auto cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>🏟️ {tx('ピッチ配置を確認', 'View Pitch', 'Ver campo')}</span>
               </button>
@@ -5633,13 +5631,13 @@ export const MatchSimulationView: React.FC<Props> = ({
             )}
 
             {/* Formation Selector & Quick Presets */}
-            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+            <div className="p-4 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-slate-300">
                     {tx('フォーメーション変更:', 'Formation:', 'Formación:')}
                   </span>
-                  <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-500/30">
+                  <span className="text-xs font-mono font-bold text-emerald-400 bg-blue-950/45 px-2 py-0.5 rounded-lg border border-blue-500/30">
                     {tx('現在:', 'Current:', 'Actual:')} {tr(tactics.formation)}
                   </span>
                 </div>
@@ -5661,16 +5659,16 @@ export const MatchSimulationView: React.FC<Props> = ({
                     );
                     setTimeout(() => setInMatchTacticsToast(null), 3000);
                   }}
-                  className="bg-slate-800 border border-emerald-500/50 hover:border-emerald-400 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none cursor-pointer"
+                  className="bg-slate-800 border border-blue-500/50 hover:border-emerald-400 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none cursor-pointer"
                 >
-                  <optgroup label={tx('名将モデル・現代戦術系', 'Modern Masterclass Systems', 'Sistemas Modernos')} className="bg-slate-900 text-slate-300 font-bold">
+                  <optgroup label={tx('名将モデル・現代戦術系', 'Modern Masterclass Systems', 'Sistemas Modernos')} className="bg-[#121926] text-slate-300 font-bold">
                     <option value="3-2-2-3 (WM・ボックスMF)">{tx('3-2-2-3 (WM・ボックスMF / シティ型)', '3-2-2-3 (Box Midfield / WM)', '3-2-2-3 (Cuadrado en medio / WM)')}</option>
                     <option value="4-3-3 偽9番 (ゼロトップ)">{tx('4-3-3 偽9番 (ゼロトップ / スペイン流動型)', '4-3-3 False 9 (Fluid Zero-Top)', '4-3-3 Falso 9 (Fluido)')}</option>
                     <option value="4-2-4 電撃カウンター型">{tx('4-2-4 電撃カウンター型 (超攻撃2トップ)', '4-2-4 Blitz Counter (Ultra Attack)', '4-2-4 Contra Relámpago')}</option>
                     <option value="5-2-1-2 堅守速攻 (カテナチオ)">{tx('5-2-1-2 堅守速攻 (カテナチオ / 5バック堅守)', '5-2-1-2 Catenaccio (5-Back Counter)', '5-2-1-2 Catenaccio (5 defensas)')}</option>
                     <option value="3-3-3-1 全方位プレス (ビエルサ流)">{tx('3-3-3-1 全方位プレス (ビエルサ流マンマーク)', '3-3-3-1 Total Press (Man-Oriented)', '3-3-3-1 Presión Total (Marcaje al hombre)')}</option>
                   </optgroup>
-                  <optgroup label={tx('4バック系（標準・バランス）', '4-Back Systems (Balanced)', 'Sistemas de 4 Defensas')} className="bg-slate-900 text-slate-300 font-bold">
+                  <optgroup label={tx('4バック系（標準・バランス）', '4-Back Systems (Balanced)', 'Sistemas de 4 Defensas')} className="bg-[#121926] text-slate-300 font-bold">
                     <option value="4-3-3">{tx('4-3-3（標準・ウイング）', '4-3-3 (Standard Wings)', '4-3-3 (Extremos estándar)')}</option>
                     <option value="4-3-3 Holding">{tx('4-3-3 Holding（ダブルボランチ）', '4-3-3 Holding (Anchor Pivot)', '4-3-3 Contención')}</option>
                     <option value="4-3-3 Attacking">{tx('4-3-3 Attacking（攻撃的インサイドハーフ）', '4-3-3 Attacking (CAM)', '4-3-3 Ofensivo (MCO)')}</option>
@@ -5680,18 +5678,18 @@ export const MatchSimulationView: React.FC<Props> = ({
                     <option value="4-5-1">{tx('4-5-1（中盤密集型）', '4-5-1 (Compact Midfield)', '4-5-1 (Mediocampo compacto)')}</option>
                     <option value="4-2-4">{tx('4-2-4（4トップ急襲型）', '4-2-4 (4-Forward Blitz)', '4-2-4 (Ataque directo)')}</option>
                   </optgroup>
-                  <optgroup label={tx('3バック系（攻撃的・幅広展開）', '3-Back Systems (Wide Attack)', 'Sistemas de 3 Defensas')} className="bg-slate-900 text-slate-300 font-bold">
+                  <optgroup label={tx('3バック系（攻撃的・幅広展開）', '3-Back Systems (Wide Attack)', 'Sistemas de 3 Defensas')} className="bg-[#121926] text-slate-300 font-bold">
                     <option value="3-5-2">{tx('3-5-2（幅広ウイングバック＋2トップ）', '3-5-2 (Wing-Backs + 2 Strikers)', '3-5-2 (Carrileros + 2 Puntas)')}</option>
                     <option value="3-4-3">{tx('3-4-3（ダイナミック3トップ）', '3-4-3 (Dynamic Front 3)', '3-4-3 (Tridente dinámico)')}</option>
                     <option value="3-4-2-1">{tx('3-4-2-1（シャドー2枚）', '3-4-2-1 (Dual #10 Shadows)', '3-4-2-1 (Doble mediapunta)')}</option>
                     <option value="3-2-4-1">{tx('3-2-4-1（中盤4枚支配型）', '3-2-4-1 (Box Midfield Control)', '3-2-4-1 (Dominio interior)')}</option>
                   </optgroup>
-                  <optgroup label={tx('5バック系（堅守速攻・逃げ切り）', '5-Back Systems (Park the Bus)', 'Sistemas de 5 Defensas')} className="bg-slate-900 text-slate-300 font-bold">
+                  <optgroup label={tx('5バック系（堅守速攻・逃げ切り）', '5-Back Systems (Park the Bus)', 'Sistemas de 5 Defensas')} className="bg-[#121926] text-slate-300 font-bold">
                     <option value="5-3-2">{tx('5-3-2（強固な中央封鎖）', '5-3-2 (Central Lockdown)', '5-3-2 (Cerrojo central)')}</option>
                     <option value="5-4-1">{tx('5-4-1（ペナルティエリア鉄壁ブロック）', '5-4-1 (Ultra Low Block)', '5-4-1 (Bloque bajo férreo)')}</option>
                     <option value="5-2-3">{tx('5-2-3（5バック＋3トップ速攻）', '5-2-3 (5-Back Counter Front 3)', '5-2-3 (5 defensas + contragolpe)')}</option>
                   </optgroup>
-                  <optgroup label={tx('変則戦術系', 'Asymmetric / Specialist', 'Sistemas Especiales')} className="bg-slate-900 text-slate-300 font-bold">
+                  <optgroup label={tx('変則戦術系', 'Asymmetric / Specialist', 'Sistemas Especiales')} className="bg-[#121926] text-slate-300 font-bold">
                     <option value="非対称4-3-3">{tx('非対称4-3-3（片側偏重型）', 'Asymmetric 4-3-3 (Flank Overload)', '4-3-3 Asimétrico')}</option>
                     <option value="ダイヤモンド型4-4-2">{tx('ダイヤモンド型4-4-2（中盤中央支配）', '4-4-2 Diamond (Narrow Control)', '4-4-2 en Rombo')}</option>
                   </optgroup>
@@ -5735,8 +5733,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                       }}
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer whitespace-nowrap ${
                         isCurrent
-                          ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-                          : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/60'
+                          ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                          : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/[0.10]/60'
                       }`}
                     >
                       {preset.label}
@@ -5746,7 +5744,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
 
               {/* In-match 4-Mode Auto-Placement on active on-pitch players */}
-              <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+              <div className="pt-2 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-cyan-300">
                   {tx(
                     'ピッチ内メンバー自動最適再配置（現在の出場選手のみ・交代枠消費なし）:',
@@ -5808,7 +5806,7 @@ export const MatchSimulationView: React.FC<Props> = ({
             {/* Tactical Instructions Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {/* Attacking Style */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] space-y-1.5">
                 <label className="text-xs font-bold text-slate-300">{t.attackingStyle}</label>
                 <select
                   value={tactics.instructions.attackingStyle}
@@ -5828,7 +5826,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2 text-xs text-white focus:outline-none focus:border-blue-500"
                 >
                   <option value="ポゼッション・パス">{tx('ポゼッション・パス（ショートパス主体）', 'Possession & Short Passing', 'Posesión y Pase Corto')}</option>
                   <option value="ダイレクト・カウンター">{tx('ダイレクト・カウンター（即座に縦へ）', 'Direct Counter-Attack', 'Contraataque Directo')}</option>
@@ -5842,7 +5840,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
 
               {/* Defensive Style */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] space-y-1.5">
                 <label className="text-xs font-bold text-slate-300">{t.defensiveStyle}</label>
                 <select
                   value={tactics.instructions.defensiveStyle}
@@ -5862,7 +5860,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2 text-xs text-white focus:outline-none focus:border-blue-500"
                 >
                   <option value="ハイプレス">{tx('ハイプレス（敵陣深くからボール狩り）', 'High Press', 'Presión Alta')}</option>
                   <option value="ミドルブロック">{tx('ミドルブロック（中盤で網を張り奪還）', 'Mid Block', 'Bloque Medio')}</option>
@@ -5875,7 +5873,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
 
               {/* Press Intensity */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] space-y-1.5">
                 <label className="text-xs font-bold text-slate-300">{t.pressIntensity}</label>
                 <select
                   value={tactics.instructions.pressIntensity}
@@ -5895,7 +5893,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2 text-xs text-white focus:outline-none focus:border-blue-500"
                 >
                   <option value="非常に激しい">{tx('非常に激しい（スタミナ消費大・球際激突）', 'Extreme (High Stamina Drain)', 'Muy Intensa')}</option>
                   <option value="標準的">{tx('標準的（バランスの取れたプレス管理）', 'Standard (Balanced Press)', 'Estándar')}</option>
@@ -5906,7 +5904,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
 
               {/* Defensive Line */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] space-y-1.5">
                 <label className="text-xs font-bold text-slate-300">{t.defensiveLine}</label>
                 <select
                   value={tactics.instructions.defensiveLine}
@@ -5926,7 +5924,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2 text-xs text-white focus:outline-none focus:border-blue-500"
                 >
                   <option value="ハイライン">{tx('ハイライン（オフサイドトラップ）', 'High Line (Offside Trap)', 'Línea Alta')}</option>
                   <option value="標準">{tx('標準（バランスの取れた位置取り）', 'Standard Line', 'Línea Media')}</option>
@@ -5937,7 +5935,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
 
               {/* Tempo */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] space-y-1.5">
                 <label className="text-xs font-bold text-slate-300">{t.tempo}</label>
                 <select
                   value={tactics.instructions.tempo}
@@ -5957,7 +5955,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2 text-xs text-white focus:outline-none focus:border-blue-500"
                 >
                   <option value="高速テンポ">{tx('高速テンポ（素早いパス・攻守切替最優先）', 'High Tempo (Quick Transitions)', 'Ritmo Alto')}</option>
                   <option value="標準">{tx('標準テンポ', 'Standard Tempo', 'Ritmo Estándar')}</option>
@@ -5968,7 +5966,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
 
               {/* Counter Urgency */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] space-y-1.5">
                 <label className="text-xs font-bold text-slate-300">{t.counterUrgency}</label>
                 <select
                   value={tactics.instructions.counterUrgency}
@@ -5988,7 +5986,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     );
                     setTimeout(() => setInMatchTacticsToast(null), 2500);
                   }}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2 text-xs text-white focus:outline-none focus:border-blue-500"
                 >
                   <option value="ボール奪取時即カウンター">{tx('ボール奪取時即カウンター（前線へ矢の速攻）', 'Immediate Vertical Counter', 'Contraataque Inmediato')}</option>
                   <option value="一度落ち着いて組み立て">{tx('一度落ち着いて組み立て（ボール保持・陣形整備）', 'Calm Regroup & Retain Ball', 'Calma y Posesión')}</option>
@@ -6002,8 +6000,8 @@ export const MatchSimulationView: React.FC<Props> = ({
 
         {/* FINISHED STATE OVERVIEW (Post-match summary, MOTM, Proceed to Press Conference) */}
         {matchPhase === 'finished' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-2xl space-y-5">
-            <div className="text-center pb-4 border-b border-slate-800 space-y-2">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 sm:p-7 shadow-2xl space-y-5">
+            <div className="text-center pb-4 border-b border-white/[0.08] space-y-2">
               <div className="text-xs text-emerald-400 font-bold uppercase tracking-wider">
                 {tx('試合結果 (FULL TIME RESULT)', 'FULL TIME RESULT', 'RESULTADO FINAL')}
               </div>
@@ -6021,7 +6019,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               {completedFinalFixtureRef.current?.penaltyShootout && (() => {
                 const pk = completedFinalFixtureRef.current!.penaltyShootout!;
                 return (
-                <div className="mt-3 p-4 bg-slate-950 rounded-2xl border border-rose-500/40 text-center space-y-2">
+                <div className="mt-3 p-4 bg-[#0b0f17] rounded-2xl border border-rose-500/40 text-center space-y-2">
                   <div className="text-lg sm:text-xl font-black text-rose-400 font-mono">
                     {tx('PK戦：', 'Penalties: ', 'Penaltis: ')}{pk.homeScore} - {pk.awayScore}
                   </div>
@@ -6035,7 +6033,7 @@ export const MatchSimulationView: React.FC<Props> = ({
 
                   {/* Kicker by Kicker Results */}
                   {pk.kickers && pk.kickers.length > 0 && (
-                    <div className="mt-3 pt-3 border-t border-slate-800 text-left max-w-xl mx-auto">
+                    <div className="mt-3 pt-3 border-t border-white/[0.08] text-left max-w-xl mx-auto">
                       <div className="text-xs font-bold text-slate-300 mb-2 flex items-center justify-between">
                         <span>🎯 {tx('PK戦キッカー詳細', 'Penalty Shootout Breakdown', 'Detalle de la Tanda de Penaltis')}</span>
                         <span className="font-mono text-[11px] text-slate-400">
@@ -6044,8 +6042,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                         {/* Home Kickers */}
-                        <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
-                          <div className="font-bold text-slate-200 mb-1.5 flex items-center gap-1.5 border-b border-slate-800 pb-1">
+                        <div className="p-2.5 rounded-xl bg-[#121926]/90 border border-white/[0.08]">
+                          <div className="font-bold text-slate-200 mb-1.5 flex items-center gap-1.5 border-b border-white/[0.08] pb-1">
                             <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: homeClub?.primaryColor }} />
                             <span>{homeClub?.shortName || homeClub?.name}</span>
                           </div>
@@ -6064,8 +6062,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                         </div>
 
                         {/* Away Kickers */}
-                        <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
-                          <div className="font-bold text-slate-200 mb-1.5 flex items-center gap-1.5 border-b border-slate-800 pb-1">
+                        <div className="p-2.5 rounded-xl bg-[#121926]/90 border border-white/[0.08]">
+                          <div className="font-bold text-slate-200 mb-1.5 flex items-center gap-1.5 border-b border-white/[0.08] pb-1">
                             <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: awayClub?.primaryColor }} />
                             <span>{awayClub?.shortName || awayClub?.name}</span>
                           </div>
@@ -6091,7 +6089,7 @@ export const MatchSimulationView: React.FC<Props> = ({
             </div>
 
             {/* Scorer Summary (Requirement 4) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] text-xs">
               <div>
                 <div className="font-bold text-white mb-1.5 flex items-center gap-1.5">
                   <span>⚽ {homeClub?.name} {tx('得点者', 'Scorers', 'Goleadores')}</span>
@@ -6100,7 +6098,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                   <div className="text-slate-500">{tx('得点なし', 'No goals', 'Sin goles')}</div>
                 ) : (
                   homeGoals.map((g, i) => (
-                    <div key={i} className="text-slate-300 py-1 border-b border-slate-800/40 last:border-0">
+                    <div key={i} className="text-slate-300 py-1 border-b border-white/[0.08]/40 last:border-0">
                       <div className="flex items-center gap-1 font-mono">
                         <span className="font-bold text-emerald-400">{g.playerName}</span> ({g.minute}&apos;)
                         {g.assistPlayerName && (
@@ -6125,7 +6123,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                   <div className="text-slate-500">{tx('得点なし', 'No goals', 'Sin goles')}</div>
                 ) : (
                   awayGoals.map((g, i) => (
-                    <div key={i} className="text-slate-300 py-1 border-b border-slate-800/40 last:border-0">
+                    <div key={i} className="text-slate-300 py-1 border-b border-white/[0.08]/40 last:border-0">
                       <div className="flex items-center gap-1 font-mono">
                         <span className="font-bold text-emerald-400">{g.playerName}</span> ({g.minute}&apos;)
                         {g.assistPlayerName && (
@@ -6175,10 +6173,10 @@ export const MatchSimulationView: React.FC<Props> = ({
 
               const standoutItems = [
                 { key: 'motm', item: standouts.motm, label: tx('マン・オブ・ザ・マッチ', 'Man of the Match', 'Jugador del Partido'), tone: 'border-amber-500/40 bg-amber-950/20 text-amber-300' },
-                { key: 'topRated', item: standouts.topRated, label: tx('最高評価選手', 'Highest Rated', 'Mejor Valorado'), tone: 'border-emerald-500/40 bg-emerald-950/20 text-emerald-300' },
+                { key: 'topRated', item: standouts.topRated, label: tx('最高評価選手', 'Highest Rated', 'Mejor Valorado'), tone: 'border-blue-500/40 bg-emerald-950/20 text-emerald-300' },
                 { key: 'attackStandout', item: standouts.attackStandout, label: tx('攻撃のMVP', 'Attack Standout', 'Destacado en Ataque'), tone: 'border-cyan-500/40 bg-cyan-950/20 text-cyan-300' },
                 { key: 'defenseStandout', item: standouts.defenseStandout, label: tx('守備のMVP', 'Defense Standout', 'Destacado en Defensa'), tone: 'border-blue-500/40 bg-blue-950/20 text-blue-300' },
-                { key: 'overperformed', item: standouts.overperformed, label: tx('期待以上の活躍', 'Exceeded Expectations', 'Por Encima de lo Esperado'), tone: 'border-emerald-500/30 bg-slate-950 text-emerald-300' },
+                { key: 'overperformed', item: standouts.overperformed, label: tx('期待以上の活躍', 'Exceeded Expectations', 'Por Encima de lo Esperado'), tone: 'border-blue-500/30 bg-[#0b0f17] text-emerald-300' },
                 { key: 'underperformed', item: standouts.underperformed, label: tx('不発だった選手', 'Below Par', 'Por Debajo del Nivel'), tone: 'border-rose-500/30 bg-rose-950/20 text-rose-300' }
               ].filter(entry => Boolean(entry.item));
 
@@ -6192,8 +6190,8 @@ export const MatchSimulationView: React.FC<Props> = ({
               return (
                 <div className="space-y-4">
                   {standoutItems.length > 0 && (
-                    <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
-                      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <div className="p-4 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] space-y-3">
+                      <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                         <span className="text-xs font-bold text-white flex items-center gap-1.5">
                           <Award className="w-4 h-4 text-amber-400" />
                           <span>{tx('試合選手評価・活躍サマリー', 'Match Performance Awards & Standouts', 'Premios y Destacados del Partido')}</span>
@@ -6207,7 +6205,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                             <div key={entry.key} className={`p-3 rounded-xl border space-y-1 ${entry.tone}`}>
                               <div className="flex items-center justify-between text-[11px] font-bold">
                                 <span>{entry.label}</span>
-                                <span className={`font-mono font-black tabular-nums px-1.5 py-0.5 rounded bg-slate-950/80 ${
+                                <span className={`font-mono font-black tabular-nums px-1.5 py-0.5 rounded bg-[#0e1420]/85 ${
                                   (s.rating ?? 0) >= 9.0 ? 'text-amber-300' : ''
                                 }`}>
                                   {typeof s.rating === 'number' ? s.rating.toFixed(1) : '—'}
@@ -6232,8 +6230,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                       { label: homeClub?.name || 'HOME', list: homeStats, color: homeClub?.primaryColor || '#10b981' },
                       { label: awayClub?.name || 'AWAY', list: awayStats, color: awayClub?.primaryColor || '#3b82f6' }
                     ].map(team => (
-                      <div key={team.label} className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2.5">
-                        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                      <div key={team.label} className="p-4 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] space-y-2.5">
+                        <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                           <div className="flex items-center gap-2">
                             <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: team.color }} />
                             <span className="text-xs font-bold text-white">{team.label} {tx('全選手評価', 'Player Ratings', 'Valoraciones')}</span>
@@ -6251,8 +6249,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                                   isNinePlus
                                     ? 'bg-amber-950/30 border-amber-500/40'
                                     : hasPlayed
-                                      ? 'bg-slate-900/80 border-slate-800'
-                                      : 'bg-slate-950/60 border-slate-800/50 opacity-75'
+                                      ? 'bg-[#121926]/85 border-white/[0.08]'
+                                      : 'bg-[#0e1420]/65 border-white/[0.08]/50 opacity-75'
                                 }`}
                               >
                                 <div className="min-w-0 flex-1">
@@ -6278,7 +6276,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 </div>
                                 <div className={`font-mono font-black text-sm tabular-nums shrink-0 px-2 py-0.5 rounded ${
                                   !hasPlayed
-                                    ? 'text-slate-500 bg-slate-900'
+                                    ? 'text-slate-500 bg-[#121926]'
                                     : ps.rating! >= 9.0
                                       ? 'text-amber-300 bg-amber-500/20 border border-amber-500/40'
                                       : ps.rating! >= 7.5
@@ -6304,7 +6302,7 @@ export const MatchSimulationView: React.FC<Props> = ({
 
             {/* Optional explicit post-match opt-in to save in-match formation to club baseline */}
             {onUpdateTactics && (
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-950/70 border border-slate-800 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] text-xs">
                 <span className="text-slate-400">
                   {tx(
                     `試合中のフォーメーション（${tactics.formation}）はクラブの通常編成には自動上書きされていません。`,
@@ -6321,8 +6319,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                   }}
                   className={`px-3.5 py-1.5 rounded-xl font-bold transition-colors cursor-pointer whitespace-nowrap ${
                     savedPostMatchFormation
-                      ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/40'
-                      : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700'
+                      ? 'bg-blue-950/45 text-emerald-300 border border-blue-500/40'
+                      : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-white/[0.10]'
                   }`}
                 >
                   {savedPostMatchFormation
@@ -6355,7 +6353,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => onOpenPressConference(completedFinalFixtureRef.current || fixture)}
-                className="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-xl shadow-emerald-500/20 cursor-pointer"
+                className="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-xl shadow-blue-600/20 cursor-pointer"
               >
                 <span>{t.proceedToPress}</span>
                 <ArrowRight className="w-5 h-5 stroke-[2.5]" />
@@ -6367,7 +6365,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         {/* UNIFIED IN-MATCH INCIDENT MODAL (Requirement 1: Injury & Red Card Immediate Pause) */}
         {activeIncidentNotice && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border-2 border-red-500/80 rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
+            <div className="bg-[#121926] border-2 border-red-500/80 rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
               
               {/* Header */}
               <div className="flex items-center gap-3 border-b border-red-500/30 pb-3">
@@ -6473,10 +6471,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                             onClick={() => setInjurySubChoiceId(p.id)}
                             className={`w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
                               isSelected
-                                ? 'bg-emerald-950/60 border-emerald-500 ring-2 ring-emerald-500/40'
+                                ? 'bg-blue-950/45 border-emerald-500 ring-2 ring-blue-500/40'
                                 : isInj
-                                ? 'opacity-40 bg-slate-950 border-slate-900 cursor-not-allowed'
-                                : 'bg-slate-950/80 border-slate-800 hover:border-slate-700'
+                                ? 'opacity-40 bg-[#0b0f17] border-slate-900 cursor-not-allowed'
+                                : 'bg-[#0e1420]/85 border-white/[0.08] hover:border-white/[0.10]'
                             }`}
                           >
                             <div className="flex items-center justify-between">
@@ -6502,7 +6500,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       })}
                     </div>
                   ) : (
-                    <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-amber-300">
+                    <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08] text-xs text-amber-300">
                       {tx(
                         '交代枠上限(5枠)に達しているかベンチが不在のため、残り時間を10名で戦います。',
                         'No substitutions remaining or no available bench players — continuing with 10 men.',
@@ -6515,7 +6513,7 @@ export const MatchSimulationView: React.FC<Props> = ({
 
               {/* Opponent injury notice */}
               {activeIncidentNotice.type === 'injury' && !activeIncidentNotice.isUserClub && (
-                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300">
+                <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08] text-xs text-slate-300">
                   {tx(
                     '相手チームのメディカルスタッフがピッチへ入り、負傷選手を搬送しました。相手ベンチは交代カードを切って試合を再開します。',
                     'Opponent medical staff escorted the injured player off the pitch. Their bench prepares a substitution.',
@@ -6541,7 +6539,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => handleConfirmIncident(true)}
-                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer shadow-lg shadow-emerald-500/20 transition-all"
+                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-extrabold text-xs sm:text-sm cursor-pointer shadow-lg shadow-blue-600/20 transition-all"
                   >
                     {tx('内容を確認して試合を再開する', 'Acknowledge & Resume Match', 'Confirmar y reanudar partido')}
                   </button>
@@ -6553,8 +6551,8 @@ export const MatchSimulationView: React.FC<Props> = ({
 
         {/* PK SHOOTOUT ARENA (Requirement 1: 5 kicks + sudden death) */}
         {matchPhase === 'penalty_shootout' && (
-          <div className="bg-slate-900 border-2 border-rose-500/80 rounded-3xl p-5 sm:p-7 shadow-2xl space-y-5 animate-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="bg-[#121926] border-2 border-rose-500/80 rounded-2xl p-5 sm:p-7 shadow-2xl space-y-5 animate-in zoom-in-95">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <div className="flex items-center gap-2">
                 <span className="text-xl">⚽</span>
                 <div>
@@ -6580,7 +6578,7 @@ export const MatchSimulationView: React.FC<Props> = ({
             {/* Scoreboard of kicks */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Home Team Kicks */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold text-white">
                   <span>{homeClub?.name}</span>
                   <span className="font-mono text-emerald-400">
@@ -6596,7 +6594,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                           ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
                           : res === false
                           ? 'bg-rose-500/20 border-rose-500 text-rose-400'
-                          : 'bg-slate-900 border-slate-800 text-slate-600'
+                          : 'bg-[#121926] border-white/[0.08] text-slate-600'
                       }`}
                     >
                       {res === true ? '◯' : res === false ? '✕' : (i + 1)}
@@ -6606,7 +6604,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
 
               {/* Away Team Kicks */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold text-white">
                   <span>{awayClub?.name}</span>
                   <span className="font-mono text-emerald-400">
@@ -6622,7 +6620,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                           ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
                           : res === false
                           ? 'bg-rose-500/20 border-rose-500 text-rose-400'
-                          : 'bg-slate-900 border-slate-800 text-slate-600'
+                          : 'bg-[#121926] border-white/[0.08] text-slate-600'
                       }`}
                     >
                       {res === true ? '◯' : res === false ? '✕' : (i + 1)}
@@ -6647,7 +6645,7 @@ export const MatchSimulationView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleInstantPkShootout}
-                className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm cursor-pointer shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition-transform active:scale-95"
+                className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs sm:text-sm cursor-pointer shadow-lg shadow-blue-600/20 flex items-center gap-2 transition-transform active:scale-95"
               >
                 <span>{tx('PK戦の勝敗を決着させる', 'Simulate Penalty Shootout', 'Resolver tanda de penaltis')}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -6661,7 +6659,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         {/* PAUSE POINT ①: 90 MIN FULLTIME MODAL */}
         {!showResumeInterstitial && showFulltimeModal && matchPhase === 'fulltime_pause' && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border-2 border-amber-500/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
+            <div className="bg-[#121926] border-2 border-amber-500/80 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
               <div className="flex items-center gap-3 border-b border-amber-500/30 pb-3">
                 <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-lg text-amber-400 shrink-0">
                   ⏱️
@@ -6676,7 +6674,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-2">
+              <div className="p-4 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] text-center space-y-2">
                 <div className="text-xs text-slate-400">{tx('90分スコア', 'Score After 90\'', 'Marcador tras 90\'')}</div>
                 <div className="text-3xl font-black font-mono text-white">
                   {homeClub?.shortName} {currentScore[0]} - {currentScore[1]} {awayClub?.shortName}
@@ -6723,7 +6721,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         {/* PAUSE POINT ②: 105 MIN EXTRA TIME HALFTIME MODAL */}
         {!showResumeInterstitial && showEtHalftimeModal && matchPhase === 'et_halftime' && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border-2 border-amber-500/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
+            <div className="bg-[#121926] border-2 border-amber-500/80 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
               <div className="flex items-center gap-3 border-b border-amber-500/30 pb-3">
                 <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-lg text-amber-400 shrink-0">
                   ⏱️
@@ -6738,7 +6736,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-2">
+              <div className="p-4 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] text-center space-y-2">
                 <div className="text-xs text-slate-400">{tx('105分時点スコア', 'Score at 105\'', 'Marcador al 105\'')}</div>
                 <div className="text-3xl font-black font-mono text-white">
                   {homeClub?.shortName} {currentScore[0]} - {currentScore[1]} {awayClub?.shortName}
@@ -6778,7 +6776,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         {/* PAUSE POINT ③: 120 MIN PRE-PK CONFIRMATION MODAL */}
         {!showResumeInterstitial && showEtFulltimeModal && matchPhase === 'et_fulltime' && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border-2 border-rose-500/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
+            <div className="bg-[#121926] border-2 border-rose-500/80 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
               <div className="flex items-center gap-3 border-b border-rose-500/30 pb-3">
                 <div className="w-10 h-10 rounded-2xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-lg text-rose-400 shrink-0">
                   🎯
@@ -6793,7 +6791,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-2">
+              <div className="p-4 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] text-center space-y-2">
                 <div className="text-xs text-slate-400">{tx('120分最終スコア', 'Score After 120\'', 'Marcador tras 120\'')}</div>
                 <div className="text-3xl font-black font-mono text-white">
                   {homeClub?.shortName} {currentScore[0]} - {currentScore[1]} {awayClub?.shortName}
@@ -6831,7 +6829,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         {/* CHAMPIONSHIP VICTORY CELEBRATION MODAL */}
         {showChampionshipCelebration && (
           <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-gradient-to-b from-slate-900 via-slate-900 to-amber-950/30 border-2 border-amber-400 rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl text-center space-y-5 animate-in zoom-in-95 duration-300">
+            <div className="bg-gradient-to-b from-slate-900 via-slate-900 to-amber-950/30 border-2 border-amber-400 rounded-2xl max-w-xl w-full p-6 sm:p-8 shadow-2xl text-center space-y-5 animate-in zoom-in-95 duration-300">
               <div className="w-20 h-20 rounded-full bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center mx-auto text-amber-300 shadow-xl shadow-amber-500/30 animate-bounce">
                 <Trophy className="w-10 h-10" />
               </div>
@@ -6853,7 +6851,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-amber-500/30 space-y-2">
+              <div className="p-4 rounded-2xl bg-[#0e1420]/85 border border-amber-500/30 space-y-2">
                 <div className="text-xs text-slate-400">{tx('決勝戦結果', 'Final Result', 'Resultado de la Final')}</div>
                 <div className="text-2xl font-black font-mono text-white">
                   {homeClub?.name} {currentScore[0]} - {currentScore[1]} {awayClub?.name}
@@ -6865,7 +6863,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
 
                 {/* Season titles count */}
-                <div className="pt-2 border-t border-slate-800 text-xs text-emerald-400 font-bold">
+                <div className="pt-2 border-t border-white/[0.08] text-xs text-emerald-400 font-bold">
                   🏆 {isNationalMatch
                     ? tx('代表チーム主要大会タイトル獲得！歴史的快挙を達成しました！', 'Major international trophy secured! A historic triumph!', '¡Título internacional conquistado! ¡Un triunfo histórico!')
                     : tx(
@@ -6906,7 +6904,7 @@ export const MatchSimulationView: React.FC<Props> = ({
         {/* RUNNER-UP MODAL */}
         {showRunnerUpModal && (
           <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-slate-900 border-2 border-slate-700 rounded-3xl max-w-lg w-full p-6 text-center space-y-4 animate-in zoom-in-95">
+            <div className="bg-[#121926] border-2 border-white/[0.10] rounded-2xl max-w-lg w-full p-6 text-center space-y-4 animate-in zoom-in-95">
               <div className="w-16 h-16 rounded-full bg-slate-800 border-2 border-slate-600 flex items-center justify-center mx-auto text-slate-300">
                 🥈
               </div>

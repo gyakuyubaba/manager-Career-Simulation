@@ -771,7 +771,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
       )}
 
       {/* Header with Sub-tabs & Formation Selector */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg space-y-3">
+      <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-lg space-y-3">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -836,8 +836,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   }}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl border font-bold text-xs transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                     isAutoSubOn
-                      ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-500/50 text-emerald-300'
-                      : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
+                      ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-blue-500/50 text-emerald-300'
+                      : 'bg-slate-800 hover:bg-slate-700 border-white/[0.10] text-slate-300'
                   }`}
                   title={tx('試合中の疲労・イエローカードに応じた自動交代の有効/無効を切り替えます', 'Toggle automatic substitutions for fatigue or yellow cards during matches', 'Activar/desactivar cambios automáticos')}
                 >
@@ -853,10 +853,10 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
             <select
               value={tactics.formation}
               onChange={e => handleFormationChange(e.target.value as FormationName)}
-              className="bg-slate-800 border border-emerald-500/50 hover:border-emerald-400 rounded-xl px-3 py-2 min-h-[44px] text-xs sm:text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all cursor-pointer shadow-md"
+              className="bg-slate-800 border border-blue-500/50 hover:border-emerald-400 rounded-xl px-3 py-2 min-h-[44px] text-xs sm:text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all cursor-pointer shadow-md"
             >
               {FORMATION_GROUPS.map(grp => (
-                <optgroup key={grp.group} label={grp.group} className="bg-slate-900 text-slate-300 font-bold">
+                <optgroup key={grp.group} label={grp.group} className="bg-[#121926] text-slate-300 font-bold">
                   {grp.items.map(f => {
                     const rec = formationRecMap.get(f);
                     return (
@@ -873,7 +873,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
 
         {/* Squad-fit Recommended Formations & Quick Preset Buttons */}
         {topRecommendedFormations.length > 0 && (
-          <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="pt-2 border-t border-white/[0.07] flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-[11px] text-amber-300 shrink-0 font-bold mr-1">
               {tx('おすすめ戦術:', 'Recommended:', 'Recomendadas:')}
             </span>
@@ -902,7 +902,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
         )}
 
         {/* Quick Preset Buttons */}
-        <div className="pt-2 border-t border-slate-800/80 flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
+        <div className="pt-2 border-t border-white/[0.07] flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
           <span className="text-[11px] text-slate-400 shrink-0 font-semibold mr-1">{tx('クイック選択:', 'Presets:', 'Rápidos:')}</span>
           {POPULAR_PRESETS.map(preset => {
             const isCurrent = tactics.formation === preset;
@@ -914,8 +914,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 onClick={() => handleFormationChange(preset)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                   isCurrent
-                    ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 ring-1 ring-emerald-400'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/60 hover:text-white'
+                    ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20 ring-1 ring-emerald-400'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/[0.10]/60 hover:text-white'
                 }`}
               >
                 {isRec ? `★ ${tr(preset)}` : tr(preset)}
@@ -926,13 +926,13 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
       </div>
 
       {/* Sub-tab navigation */}
-      <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-white/[0.08] pb-2 overflow-x-auto">
         <button
           type="button"
           onClick={() => setActiveSubTab('lineup')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'lineup'
-              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+              ? 'bg-emerald-500/20 text-emerald-300 border border-blue-500/30'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -943,7 +943,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
           onClick={() => setActiveSubTab('instructions')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'instructions'
-              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+              ? 'bg-emerald-500/20 text-emerald-300 border border-blue-500/30'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -954,7 +954,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
           onClick={() => setActiveSubTab('roles')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'roles'
-              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+              ? 'bg-emerald-500/20 text-emerald-300 border border-blue-500/30'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -966,7 +966,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
       {activeSubTab === 'lineup' && (
         <div className="space-y-4">
           {nextUserFixture && (
-            <div className="bg-slate-900/95 border border-slate-800 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="bg-[#121926]/95 border border-white/[0.08] rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 flex-wrap">
                 <Activity className="w-4 h-4 text-cyan-400 shrink-0" />
                 <span className="font-bold text-slate-200">
@@ -1002,7 +1002,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           
           {/* Tactical Pitch Board (5 cols on lg) */}
-          <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col">
+          <div className="lg:col-span-6 bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col">
             <div className="flex items-center justify-between text-xs text-slate-400 mb-3 px-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-semibold text-emerald-400 uppercase tracking-wider font-mono">
@@ -1025,14 +1025,14 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   onClick={() => setShowTacticalOverlay(prev => !prev)}
                   className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                     showTacticalOverlay
-                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
-                      : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-white'
+                      ? 'bg-emerald-500/20 border-blue-500/40 text-emerald-300'
+                      : 'bg-[#0e1420]/85 border-white/[0.08] text-slate-400 hover:text-white'
                   }`}
                   title={tx('攻撃ベクトル・守備ブロック表示切替', 'Toggle tactical vectors & defensive block', 'Mostrar vectores tácticos')}
                 >
                   {tx('戦術図', 'Vectors', 'Vectores')} {showTacticalOverlay ? 'ON' : 'OFF'}
                 </button>
-                <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 rounded-xl px-2 py-1 shadow-inner">
+                <div className="flex items-center gap-1 bg-[#0e1420]/85 border border-white/[0.08] rounded-xl px-2 py-1 shadow-inner">
                 <button
                   type="button"
                   onClick={() => setPitchZoom(prev => Math.max(90, prev - 15))}
@@ -1068,14 +1068,14 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
 
             {/* Placement Mode Switcher + Action Controls (フォーメーション配置 / 自由配置 + 保存・破棄・リセット) */}
             <div className="space-y-2 mb-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/80 border border-slate-800 rounded-2xl p-2.5">
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-2.5">
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-[#121926] border border-white/[0.08]">
                   <button
                     type="button"
                     onClick={() => handleSwitchPlacementMode('formation')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                       placementMode === 'formation'
-                        ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                        ? 'bg-blue-600 text-white shadow-sm'
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -1099,7 +1099,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   <select
                     value={autoPlacementMode}
                     onChange={e => setAutoPlacementMode(e.target.value as AutoPlacementMode)}
-                    className="bg-slate-900 border border-blue-500/40 rounded-lg px-2 py-1.5 text-xs font-bold text-cyan-200 focus:outline-none cursor-pointer"
+                    className="bg-[#121926] border border-blue-500/40 rounded-lg px-2 py-1.5 text-xs font-bold text-cyan-200 focus:outline-none cursor-pointer"
                     title={tx('自動配置の基準モードを選択', 'Select auto-pick criteria', 'Seleccionar criterio automático')}
                   >
                     <option value="overall">{tx('総合能力重視', 'Best OVR', 'Mejor OVR')}</option>
@@ -1354,74 +1354,90 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             : 'hover:scale-105 hover:z-20'
                       }`}
                     >
-                      {/* Position Tag + Fit Grade Badge + Growth Indicator */}
-                      <div className="flex items-center gap-0.5 mb-0 sm:mb-0.5 shadow-md leading-none">
-                        <span className="px-1 sm:px-1.5 py-0.2 rounded-l text-[8.5px] sm:text-[10px] font-black uppercase bg-slate-950/95 text-emerald-400 border-l border-y border-slate-700">
-                          {item.position}
-                        </span>
-                        <span 
-                          className={`px-0.5 sm:px-1 py-0.2 text-[8px] sm:text-[9px] font-black border-y border-slate-700 ${
-                            fit.fitGrade === 'S' ? 'bg-emerald-600 text-white' :
-                            fit.fitGrade === 'A' ? 'bg-blue-600 text-white' :
-                            fit.fitGrade === 'B' ? 'bg-amber-600 text-white' :
-                            fit.fitGrade === 'C' ? 'bg-orange-600 text-white' : 'bg-red-700 text-white'
-                          }`} 
-                          title={tx(`適性: ${fit.fitGrade} (実効OVR: ${fit.effectiveOvr})`, `Fit: ${fit.fitGrade} (Eff. OVR: ${fit.effectiveOvr})`, `Ajuste: ${fit.fitGrade} (OVR ef.: ${fit.effectiveOvr})`)}
-                        >
-                          {fit.fitGrade}
-                        </span>
-                        {(seasonDelta !== 0 || growthDelta !== 0) && (
-                          <span 
-                            className={`px-0.5 sm:px-1 py-0.2 rounded-r text-[8px] sm:text-[9px] font-mono font-black border-r border-y border-slate-700 ${
-                              seasonDelta > 0 || (seasonDelta === 0 && growthDelta > 0) ? 'bg-emerald-800 text-emerald-200' : 'bg-rose-800 text-rose-200'
+                      {/* Authentic Card-Style Player Marker (Jersey + Shirt # + Position + Surname + OVR) */}
+                      <div
+                        className={`relative flex flex-col items-center rounded-lg bg-[#0d1422]/95 border px-1.5 py-1 shadow-xl backdrop-blur-sm min-w-[60px] sm:min-w-[82px] transition-colors ${
+                          isSelected
+                            ? 'border-blue-400 ring-2 ring-blue-500/60'
+                            : isUnavailable
+                              ? 'border-red-500/80 opacity-85'
+                              : 'border-white/15'
+                        }`}
+                      >
+                        {/* Top strip: Position tag + OVR */}
+                        <div className="w-full flex items-center justify-between gap-1 text-[9px] sm:text-[10px] leading-none mb-0.5">
+                          <span
+                            className={`font-mono font-black ${
+                              item.position === 'GK'
+                                ? 'text-amber-400'
+                                : ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(item.position)
+                                  ? 'text-blue-400'
+                                  : ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(item.position)
+                                    ? 'text-green-400'
+                                    : 'text-red-400'
                             }`}
-                            title={tx(
-                              `今季: ${seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta} / 累計: ${growthDelta > 0 ? `+${growthDelta}` : growthDelta}`,
-                              `Season: ${seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta} / Total: ${growthDelta > 0 ? `+${growthDelta}` : growthDelta}`,
-                              `Temp: ${seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta} / Total: ${growthDelta > 0 ? `+${growthDelta}` : growthDelta}`
-                            )}
+                          >
+                            {item.position}
+                          </span>
+                          <span
+                            className="font-mono font-black text-white tabular-nums"
+                            title={tx(`適性: ${fit.fitGrade} (実効OVR: ${fit.effectiveOvr})`, `Fit: ${fit.fitGrade} (Eff. OVR: ${fit.effectiveOvr})`)}
+                          >
+                            {fit.effectiveOvr}
+                          </span>
+                        </div>
+
+                        {/* Jersey + Shirt Number */}
+                        <div className="w-7 h-7 sm:w-9 sm:h-9 flex items-center justify-center my-0.5">
+                          <div className="scale-[0.68] sm:scale-[0.82] origin-center">
+                            <AbstractPlayerAvatar
+                              position={item.position}
+                              shirtNumber={p.shirtNumber}
+                              primaryColor={userClub?.primaryColor}
+                              size="pitch"
+                              showPositionBadge={false}
+                              isSelected={isSelected}
+                              isUnavailable={isUnavailable}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Player Name + Condition Dot */}
+                        <div className="flex items-center justify-center gap-0.5 max-w-[66px] sm:max-w-[92px]">
+                          {renderConditionDot(p.condition)}
+                          <span className="text-[9.5px] sm:text-[11px] font-bold text-white truncate leading-tight">
+                            {formatPlayerShortName(p.name, language)}
+                          </span>
+                        </div>
+
+                        {/* Growth Delta Corner Indicator */}
+                        {(seasonDelta !== 0 || growthDelta !== 0) && (
+                          <span
+                            className={`absolute -top-2 -right-2 px-1 py-0.5 rounded text-[8px] font-mono font-black leading-none border border-[#0b0f17] ${
+                              seasonDelta > 0 || (seasonDelta === 0 && growthDelta > 0)
+                                ? 'bg-green-600 text-white'
+                                : 'bg-red-600 text-white'
+                            }`}
                           >
                             {seasonDelta !== 0 ? (seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta) : (growthDelta > 0 ? `+${growthDelta}` : growthDelta)}
                           </span>
                         )}
-                      </div>
 
-                      {/* Abstract Numbered Jersey Avatar (Select/Swap or Free-Drag only; no one-tap details in TacticsSquad) */}
-                      <div className="w-8 h-8 sm:w-auto sm:h-auto sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center rounded-full">
-                        <div className="scale-[0.76] sm:scale-100 origin-center">
-                          <AbstractPlayerAvatar
-                            position={item.position}
-                            shirtNumber={p.shirtNumber}
-                            primaryColor={userClub?.primaryColor}
-                            size="pitch"
-                            showPositionBadge={false}
-                            isSelected={isSelected}
-                            isUnavailable={isUnavailable}
-                          />
+                        {/* Fatigue Gauge */}
+                        <div className="w-full mt-1">
+                          <FatigueGauge fatigue={p.fatigue ?? 0} size="xs" showLabel={false} />
                         </div>
                       </div>
 
-                      {/* Name Badge with Condition & Effective OVR */}
-                      <div className="bg-slate-950/95 border border-slate-700/90 px-1 sm:px-2 py-0 sm:py-0.5 rounded-md sm:rounded-lg mt-0 sm:mt-0.5 text-[9.5px] sm:text-xs leading-tight text-white flex items-center gap-0.5 sm:gap-1.5 shadow-xl whitespace-nowrap">
-                        {renderConditionDot(p.condition)}
-                        <span className="font-bold truncate max-w-[66px] sm:max-w-[110px]">{formatPlayerShortName(p.name, language)}</span>
-                        <span className="text-emerald-400 font-mono font-black">{fit.effectiveOvr}</span>
-                      </div>
-
-                      {/* Fatigue Gauge below name badge */}
-                      <div className="w-9 sm:w-12 mt-0.5">
-                        <FatigueGauge fatigue={p.fatigue ?? 0} size="xs" showLabel={false} />
-                      </div>
-
                       {!isUnavailable && getPlayerStaminaPercent(p) < 60 && (
-                        <span className="text-[9px] bg-amber-500/95 text-slate-950 font-black px-1.5 py-0.2 rounded mt-0.5 shadow whitespace-nowrap">
-                          {tx('体力低下', 'Low STA', 'Fatiga')}
+                        <span className="text-[9px] bg-red-600 text-white font-bold px-1.5 py-0.5 rounded mt-0.5 shadow whitespace-nowrap leading-none">
+                          {tx('疲労', 'Low')} {getPlayerStaminaPercent(p)}%
                         </span>
                       )}
 
                       {isUnavailable && (
-                        <span className="text-[9px] bg-red-600 text-white font-bold px-1.5 py-0.2 rounded mt-0.5 shadow whitespace-nowrap">
-                          {tx('出場不可', 'Unavailable', 'No disp.')}
+                        <span className="text-[9px] bg-red-700 text-white font-bold px-1.5 py-0.5 rounded mt-0.5 shadow whitespace-nowrap leading-none">
+                          {tx('出場不可', 'Out')}
                         </span>
                       )}
                     </div>
@@ -1432,7 +1448,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
 
             {/* Quick Action Bar for selected starter or bench player */}
             {selectedPlayerId && state.players[selectedPlayerId] && (
-              <div className="mt-3 p-3 bg-slate-950 border border-yellow-500/60 rounded-2xl flex flex-wrap items-center justify-between gap-2 shadow-2xl animate-in fade-in">
+              <div className="mt-3 p-3 bg-[#0b0f17] border border-yellow-500/60 rounded-2xl flex flex-wrap items-center justify-between gap-2 shadow-2xl animate-in fade-in">
                 <div className="flex items-center gap-2">
                   <span className="px-2 py-0.5 rounded-lg bg-yellow-400/20 text-yellow-300 font-mono font-bold text-xs">
                     {state.players[selectedPlayerId].position}
@@ -1451,7 +1467,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   <button
                     type="button"
                     onClick={() => setReplacingPlayer(state.players[selectedPlayerId])}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-md shadow-emerald-500/20 transition-all"
+                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-md shadow-blue-600/20 transition-all"
                   >
                     <ArrowLeftRight className="w-3.5 h-3.5" />
                     <span>{tx('一覧から変更', 'Replace', 'Cambiar')}</span>
@@ -1474,7 +1490,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   <button
                     type="button"
                     onClick={() => onSelectPlayer(state.players[selectedPlayerId])}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold whitespace-nowrap cursor-pointer border border-slate-700"
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold whitespace-nowrap cursor-pointer border border-white/[0.10]"
                   >
                     {tx('詳細', 'Details', 'Detalles')}
                   </button>
@@ -1494,8 +1510,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
           <div className="lg:col-span-6 space-y-4">
             
             {/* Starters Table */}
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl">
-              <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-800">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl">
+              <div className="flex items-center justify-between mb-3 pb-2 border-b border-white/[0.08]">
                 <span className="text-xs font-bold text-white uppercase tracking-wider">
                   {tx('先発メンバー (Starting XI)', 'Starting XI', 'XI Titular')}
                 </span>
@@ -1505,7 +1521,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="text-slate-500 border-b border-slate-800 pb-1 whitespace-nowrap">
+                    <tr className="text-slate-500 border-b border-white/[0.08] pb-1 whitespace-nowrap">
                       <th className="py-1.5 px-2">{tx('背番号', 'No.', 'N.º')}</th>
                       <th className="py-1.5 px-2">{tx('位置', 'Pos', 'Pos')}</th>
                       <th className="py-1.5 px-2">{tx('選手名', 'Player', 'Jugador')}</th>
@@ -1668,7 +1684,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             <button
                               type="button"
                               onClick={() => setReplacingPlayer(p)}
-                              className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 text-[10px] font-bold border border-emerald-500/40 cursor-pointer transition-colors flex items-center gap-1 mx-auto whitespace-nowrap"
+                              className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 text-[10px] font-bold border border-blue-500/40 cursor-pointer transition-colors flex items-center gap-1 mx-auto whitespace-nowrap"
                             >
                               <ArrowLeftRight className="w-2.5 h-2.5" />
                               <span>{tx('変更', 'Swap', 'Cambiar')}</span>
@@ -1683,7 +1699,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
             </div>
 
             {/* Bench Table (Strict 9-player maximum: Requirement 11) */}
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl">
               {benchLimitError && (
                 <div className="mb-3 p-3 bg-red-950/80 border border-red-500 rounded-2xl flex items-center justify-between text-xs text-red-200 animate-in fade-in">
                   <div className="flex items-center gap-2">
@@ -1696,7 +1712,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 </div>
               )}
 
-              <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-800">
+              <div className="flex items-center justify-between mb-3 pb-2 border-b border-white/[0.08]">
                 <div>
                   <span className="text-xs font-bold text-white uppercase tracking-wider">
                     {tx(
@@ -1758,8 +1774,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                         isSelected 
                           ? 'border-yellow-400 bg-yellow-950/30' 
                           : selectedPlayerId
-                            ? 'border-emerald-500/60 hover:bg-emerald-950/30'
-                            : 'border-slate-800 hover:border-slate-700 bg-slate-950/50'
+                            ? 'border-emerald-500/60 hover:bg-blue-950/25'
+                            : 'border-white/[0.08] hover:border-white/[0.10] bg-[#0b0f17]/50'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1819,7 +1835,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t border-slate-800/70 sm:border-t-0">
+                      <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t border-white/[0.06] sm:border-t-0">
                         <div className="flex items-center gap-2 shrink-0">
                           {renderConditionDot(p.condition)}
                           <span className="text-xs font-mono font-bold text-white tabular-nums">{p.ovr}</span>
@@ -1852,7 +1868,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                         {selectedPlayerId && selectedPlayerId !== p.id ? (
                           <button
                             type="button"
-                            className="min-h-[34px] px-2.5 py-1 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold whitespace-nowrap"
+                            className="min-h-[34px] px-2.5 py-1 rounded bg-blue-600 text-white text-[10px] font-bold whitespace-nowrap"
                           >
                             {tx('入替', 'Swap', 'Cambiar')}
                           </button>
@@ -1861,14 +1877,14 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); onSelectPlayer(p); }}
-                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] border border-slate-700 cursor-pointer whitespace-nowrap"
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] border border-white/[0.10] cursor-pointer whitespace-nowrap"
                             >
                               {tx('詳細', 'Info', 'Info')}
                             </button>
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); setReplacingPlayer(p); }}
-                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 text-[10px] font-bold border border-emerald-500/40 cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 text-[10px] font-bold border border-blue-500/40 cursor-pointer flex items-center gap-1 whitespace-nowrap"
                               title={tx('別の選手と入れ替える', 'Replace with another player', 'Reemplazar jugador')}
                             >
                               <ArrowLeftRight className="w-2.5 h-2.5" />
@@ -1877,7 +1893,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); handleDemoteToOutOfSquad(p.id); }}
-                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-red-300 text-[10px] border border-slate-700 whitespace-nowrap"
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-red-300 text-[10px] border border-white/[0.10] whitespace-nowrap"
                               title={tx('ベンチ外へ移動', 'Move to Reserves', 'Enviar a reservas')}
                             >
                               {tx('外す', 'Drop', 'Bajar')}
@@ -1892,8 +1908,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
             </div>
 
             {/* Bench-Out (OUT_OF_SQUAD / 登録外・リザーブ) (Requirements 4, 5: 拡大・詳細情報表示) */}
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl">
-              <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-800">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl">
+              <div className="flex items-center justify-between mb-3 pb-2 border-b border-white/[0.08]">
                 <div>
                   <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
                     {tx('ベンチ外メンバー (Out of Squad / Reserves)', 'Reserves (Out of Matchday Squad)', 'Reservas (Fuera de convocatoria)')}
@@ -1962,7 +1978,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             ? 'border-yellow-400 bg-yellow-950/30'
                             : selectedPlayerId && !isInjured && !isSuspended
                               ? 'border-yellow-500/50 hover:bg-yellow-950/20'
-                              : 'border-slate-800/80 bg-slate-950/40 hover:border-slate-700'
+                              : 'border-white/[0.07] bg-[#0b0f17]/40 hover:border-white/[0.10]'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -2032,7 +2048,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t border-slate-800/70 sm:border-t-0">
+                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t border-white/[0.06] sm:border-t-0">
                           <div className="flex items-center gap-2 shrink-0">
                             {renderConditionDot(p.condition)}
                             <span className="text-xs font-mono font-bold text-slate-200 tabular-nums">{p.ovr}</span>
@@ -2044,7 +2060,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                               className={`min-h-[34px] px-2.5 py-1 rounded text-[10px] font-bold whitespace-nowrap ${
                                 isInjured || isSuspended 
                                   ? 'bg-slate-800 text-slate-600 cursor-not-allowed' 
-                                  : 'bg-emerald-500 text-slate-950'
+                                  : 'bg-blue-600 text-white'
                               }`}
                             >
                               {tx('入替', 'Swap', 'Cambiar')}
@@ -2054,14 +2070,14 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                               <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); onSelectPlayer(p); }}
-                                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] border border-slate-700 cursor-pointer whitespace-nowrap"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] border border-white/[0.10] cursor-pointer whitespace-nowrap"
                               >
                                 {tx('詳細', 'Info', 'Info')}
                               </button>
                               <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); setReplacingPlayer(p); }}
-                                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 text-[10px] font-bold border border-emerald-500/40 cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 text-[10px] font-bold border border-blue-500/40 cursor-pointer flex items-center gap-1 whitespace-nowrap"
                                 title={tx('別の選手と入れ替える', 'Replace with another player', 'Reemplazar jugador')}
                               >
                                 <ArrowLeftRight className="w-2.5 h-2.5" />
@@ -2073,8 +2089,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                                 onClick={(e) => { e.stopPropagation(); handlePromoteToBench(p.id); }}
                                 className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[10px] border font-semibold whitespace-nowrap ${
                                   isInjured || isSuspended
-                                    ? 'bg-slate-900 text-slate-600 border-slate-800 cursor-not-allowed'
-                                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-emerald-400 border-slate-700'
+                                    ? 'bg-[#121926] text-slate-600 border-white/[0.08] cursor-not-allowed'
+                                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-emerald-400 border-white/[0.10]'
                                 }`}
                               >
                                 {isInjured ? tx('負傷中', 'Injured', 'Lesión') : isSuspended ? tx('出場停止', 'Susp.', 'Sanc.') : tx('ベンチへ', 'To Bench', 'Al banquillo')}
@@ -2097,8 +2113,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
 
       {/* TAB 2: TACTICAL INSTRUCTIONS */}
       {activeSubTab === 'instructions' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-6">
-          <div className="border-b border-slate-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-xl space-y-6">
+          <div className="border-b border-white/[0.08] pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-base font-bold text-white">
@@ -2106,7 +2122,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 </h3>
                 <span className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
                   tactics.philosophyAligned !== false && !tactics.isCustomTactics
-                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    ? 'bg-emerald-500/15 text-emerald-300 border border-blue-500/30'
                     : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
                 }`}>
                   {tactics.philosophyAligned !== false && !tactics.isCustomTactics
@@ -2151,7 +2167,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   );
                   setTimeout(() => setToastMessage(null), 3000);
                 }}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold border border-emerald-500/30 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold border border-blue-500/30 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>{tx('監督哲学に戻す', 'Reset to Philosophy', 'Restaurar filosofía')}</span>
@@ -2161,7 +2177,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Live Tactical Diagram Preview Pitch */}
-            <div className="lg:col-span-4 bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+            <div className="lg:col-span-4 bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-3.5 space-y-2.5">
               <div className="flex items-center justify-between text-[11px] font-mono">
                 <span className="font-bold text-emerald-400 uppercase tracking-wider">
                   {tx('戦術連動プレビュー', 'LIVE TACTICAL PREVIEW', 'VISTA TÁCTICA EN VIVO')}
@@ -2227,7 +2243,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   isCustomTactics: true,
                   instructions: { ...tactics.instructions, attackingStyle: e.target.value as any }
                 })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-blue-500"
               >
                 <option value="ポゼッション・パス">{tx('ポゼッション・パス（ショートパスでじっくり崩す）', 'Possession Passing (Patient short build-up)', 'Posesión y toque (Elaboración en corto)')}</option>
                 <option value="ダイレクト・カウンター">{tx('ダイレクト・カウンター（ボール奪取時即座に縦へ）', 'Direct Counter (Fast vertical transitions)', 'Contraataque directo (Transición rápida)')}</option>
@@ -2253,7 +2269,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   isCustomTactics: true,
                   instructions: { ...tactics.instructions, defensiveStyle: e.target.value as any }
                 })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-blue-500"
               >
                 <option value="ハイプレス">{tx('ハイプレス（敵陣深くからボール狩り）', 'High Press (Hunt high up the pitch)', 'Presión alta (Robo en campo rival)')}</option>
                 <option value="ミドルブロック">{tx('ミドルブロック（中盤で網を張りパスカット）', 'Mid Block (Compact midfield trap)', 'Bloque medio (Cierre en medular)')}</option>
@@ -2278,7 +2294,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   isCustomTactics: true,
                   instructions: { ...tactics.instructions, pressIntensity: e.target.value as any }
                 })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-blue-500"
               >
                 <option value="非常に激しい">{tx('非常に激しい（スタミナを消費して球際激突）', 'Very Intense (High stamina drain, aggressive duels)', 'Muy intensa (Alto desgaste físico)')}</option>
                 <option value="標準的">{tx('標準的（バランスの取れたプレス管理）', 'Balanced (Measured pressing)', 'Equilibrada (Presión medida)')}</option>
@@ -2301,7 +2317,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   isCustomTactics: true,
                   instructions: { ...tactics.instructions, defensiveLine: e.target.value as any }
                 })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-blue-500"
               >
                 <option value="ハイライン">{tx('ハイライン（オフサイドトラップ、コンパクト陣形）', 'High Line (Compact shape & offside trap)', 'Línea alta (Bloque compacto)')}</option>
                 <option value="標準">{tx('標準（バランスの取れた位置取り）', 'Standard (Balanced depth)', 'Estándar (Profundidad equilibrada)')}</option>
@@ -2324,7 +2340,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   isCustomTactics: true,
                   instructions: { ...tactics.instructions, tempo: e.target.value as any }
                 })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-blue-500"
               >
                 <option value="高速テンポ">{tx('高速テンポ（素早いパス回し、攻守の切り替え最優先）', 'Fast Tempo (Quick passing & transitions)', 'Ritmo alto (Pase y transición rápidos)')}</option>
                 <option value="標準">{tx('標準テンポ', 'Standard Tempo', 'Ritmo estándar')}</option>
@@ -2347,7 +2363,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   isCustomTactics: true,
                   instructions: { ...tactics.instructions, counterUrgency: e.target.value as any }
                 })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-blue-500"
               >
                 <option value="ボール奪取時即カウンター">{tx('ボール奪取時即カウンター（前線へ矢のような速攻）', 'Counter Immediately (Direct forward thrust)', 'Contraataque inmediato')}</option>
                 <option value="一度落ち着いて組み立て">{tx('一度落ち着いて組み立て（ボールを保持し陣形を整える）', 'Hold & Regroup (Keep possession first)', 'Calmar y reorganizar')}</option>
@@ -2362,8 +2378,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
 
       {/* TAB 3: ROLES & SET PIECES */}
       {activeSubTab === 'roles' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-5">
-          <div className="border-b border-slate-800 pb-3">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-xl space-y-5">
+          <div className="border-b border-white/[0.08] pb-3">
             <h3 className="text-base font-bold text-white">
               {tx('キャプテン & セットプレーキッカー指名', 'Captain & Set-Piece Takers', 'Capitán y Lanzadores')}
             </h3>
@@ -2385,7 +2401,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   ...tactics,
                   roles: { ...tactics.roles, captainId: e.target.value }
                 })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white"
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white"
               >
                 {starters.map(({ player: p }) => p && (
                   <option key={p.id} value={p.id}>{tr(p.name)} ({p.position}, OVR {p.ovr})</option>
@@ -2401,7 +2417,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   ...tactics,
                   roles: { ...tactics.roles, penaltyTakerId: e.target.value }
                 })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white"
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white"
               >
                 {starters.map(({ player: p }) => p && (
                   <option key={p.id} value={p.id}>{tr(p.name)} (SHO {p.shooting})</option>
@@ -2417,7 +2433,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   ...tactics,
                   roles: { ...tactics.roles, freeKickTakerId: e.target.value }
                 })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white"
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white"
               >
                 {starters.map(({ player: p }) => p && (
                   <option key={p.id} value={p.id}>{tr(p.name)} (PAS {p.passing})</option>
@@ -2433,7 +2449,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   ...tactics,
                   roles: { ...tactics.roles, cornerTakerId: e.target.value }
                 })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-xs text-white"
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white"
               >
                 {starters.map(({ player: p }) => p && (
                   <option key={p.id} value={p.id}>{tr(p.name)} (PAS {p.passing})</option>
@@ -2459,8 +2475,8 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
       {/* SHIRT NUMBER EDIT MODAL */}
       {editingShirtPlayer && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-left">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
+          <div className="w-full max-w-md bg-[#121926] border border-white/[0.08] rounded-2xl p-6 shadow-2xl text-left">
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.08] mb-4">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <span>{tx('背番号編集', 'Edit Shirt Number', 'Editar Dorsal')}</span>
@@ -2537,7 +2553,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                       max={99}
                       value={shirtInputNumber}
                       onChange={e => setShirtInputNumber(Math.max(1, Math.min(99, Number(e.target.value) || 1)))}
-                      className="w-24 bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-center text-xl font-mono font-bold text-white focus:outline-none focus:border-emerald-500"
+                      className="w-24 bg-slate-800 border border-white/[0.10] rounded-xl px-3.5 py-2.5 text-center text-xl font-mono font-bold text-white focus:outline-none focus:border-blue-500"
                     />
                     <span className="text-xs text-slate-400">{tx('番', '', '')}</span>
                   </div>
@@ -2547,7 +2563,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   <button
                     type="button"
                     onClick={() => handleShirtNumberChange(editingShirtPlayer.id, shirtInputNumber, false)}
-                    className="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-all shadow-md shadow-emerald-500/20 cursor-pointer"
+                    className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 cursor-pointer"
                   >
                     {tx('決定して保存', 'Save Number', 'Guardar')}
                   </button>

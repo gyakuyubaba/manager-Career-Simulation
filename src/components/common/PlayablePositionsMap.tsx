@@ -35,9 +35,9 @@ export const PlayablePositionsMap: React.FC<Props> = ({ player, compact = false 
   playableList.forEach(item => positionGradeMap.set(item.position, item));
 
   return (
-    <div className={`bg-slate-950/80 border border-slate-800 rounded-2xl ${compact ? 'p-3 space-y-3' : 'p-4 space-y-4'}`}>
+    <div className={`bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl ${compact ? 'p-3 space-y-3' : 'p-4 space-y-4'}`}>
       {/* Title Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-2 border-b border-slate-800/80">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 pb-2 border-b border-white/[0.07]">
         <div className="flex items-center gap-2">
           <Shield className="w-4 h-4 text-emerald-400" />
           <h4 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
@@ -61,7 +61,7 @@ export const PlayablePositionsMap: React.FC<Props> = ({ player, compact = false 
       <div className={`grid grid-cols-1 ${compact ? 'sm:grid-cols-12' : 'md:grid-cols-12'} gap-3 items-center`}>
         
         {/* Tactical Mini Pitch */}
-        <div className={`${compact ? 'sm:col-span-5 max-w-[170px]' : 'md:col-span-5 max-w-[240px]'} relative w-full aspect-[4/5] mx-auto rounded-xl border border-emerald-500/30 bg-emerald-950/40 p-2 shadow-inner overflow-hidden select-none`}>
+        <div className={`${compact ? 'sm:col-span-5 max-w-[170px]' : 'md:col-span-5 max-w-[240px]'} relative w-full aspect-[4/5] mx-auto rounded-xl border border-blue-500/30 bg-blue-950/35 p-2 shadow-inner overflow-hidden select-none`}>
           {/* Pitch lines SVG */}
           <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-25" xmlns="http://www.w3.org/2000/svg">
             <rect x="6%" y="5%" width="88%" height="90%" fill="none" stroke="#fff" strokeWidth="1.5" />
@@ -89,12 +89,12 @@ export const PlayablePositionsMap: React.FC<Props> = ({ player, compact = false 
                 }}
                 className={`transition-all duration-200 z-10 flex items-center justify-center ${
                   isPrimary
-                    ? `${compact ? 'w-6 h-6 text-[8px]' : 'w-7 h-7 text-[10px]'} rounded-full bg-emerald-500 text-slate-950 font-black shadow-lg shadow-emerald-500/50 ring-2 ring-emerald-300 scale-110`
+                    ? `${compact ? 'w-6 h-6 text-[8px]' : 'w-7 h-7 text-[10px]'} rounded-full bg-blue-600 text-white font-black shadow-lg shadow-emerald-500/50 ring-2 ring-emerald-300 scale-110`
                     : isSecondary
                       ? `${compact ? 'w-5 h-5 text-[7px]' : 'w-6 h-6 text-[9px]'} rounded-full bg-cyan-500 text-slate-950 font-black shadow-md shadow-cyan-500/40 ring-1 ring-cyan-200`
                       : isRelated
                         ? `${compact ? 'w-4 h-4 text-[7px]' : 'w-5 h-5 text-[8px]'} rounded-full bg-amber-500/90 text-slate-950 font-bold opacity-90 ring-1 ring-amber-300`
-                        : 'w-3.5 h-3.5 rounded-full bg-slate-800/40 text-slate-600 font-mono text-[6px] border border-slate-700/30'
+                        : 'w-3.5 h-3.5 rounded-full bg-slate-800/40 text-slate-600 font-mono text-[6px] border border-white/[0.10]/30'
                 }`}
                 title={gradeInfo ? `${pos}: ${tr(gradeInfo.label)}` : pos}
               >
@@ -120,7 +120,7 @@ export const PlayablePositionsMap: React.FC<Props> = ({ player, compact = false 
               const effectiveOvr = Math.max(40, Math.round(player.ovr * profValue));
 
               const badgeColor = item.grade === 'S'
-                ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                ? 'bg-emerald-500/20 border-blue-500/40 text-emerald-300'
                 : item.grade === 'A'
                   ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
                   : 'bg-amber-500/20 border-amber-500/40 text-amber-300';
@@ -130,10 +130,10 @@ export const PlayablePositionsMap: React.FC<Props> = ({ player, compact = false 
                   key={item.position}
                   className={`p-2.5 rounded-xl border flex flex-col gap-1.5 text-xs transition-colors ${
                     item.grade === 'S'
-                      ? 'bg-emerald-950/30 border-emerald-500/40'
+                      ? 'bg-blue-950/25 border-blue-500/40'
                       : item.grade === 'A'
-                        ? 'bg-slate-900 border-cyan-500/30'
-                        : 'bg-slate-900/70 border-slate-800'
+                        ? 'bg-[#121926] border-cyan-500/30'
+                        : 'bg-[#121926]/70 border-white/[0.08]'
                   }`}
                 >
                   <div className="flex items-center justify-between">

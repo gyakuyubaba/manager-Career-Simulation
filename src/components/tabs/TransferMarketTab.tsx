@@ -1777,21 +1777,32 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   <div
                     key={p.id}
                     onClick={() => setInspectedPlayerId(p.id)}
-                    className={`py-3 px-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl transition-colors cursor-pointer ${
+                    className={`py-3 px-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl transition-colors cursor-pointer ${
                       isInspected
-                        ? 'bg-emerald-950/30 ring-1 ring-inset ring-emerald-500/45'
-                        : 'hover:bg-slate-800/40'
+                        ? 'bg-blue-600/15 ring-1 ring-inset ring-blue-500/50'
+                        : 'hover:bg-white/[0.03]'
                     }`}
                   >
-                    {/* Left: Abstract Kit Avatar + Core Info + OVR/POT mini bar */}
+                    {/* Left: Extra-Large OVR + Kit Avatar + Core Info */}
                     <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div
+                        className="w-11 text-center shrink-0 border-r border-white/[0.08] pr-2.5"
+                        title={`OVR ${p.ovr} / POT ${potentialVal}`}
+                      >
+                        <div className="text-3xl font-black text-white font-num leading-none tracking-tight">
+                          {p.ovr}
+                        </div>
+                        <div className="text-[9px] text-slate-500 font-mono leading-none mt-0.5">
+                          POT {potentialVal}
+                        </div>
+                      </div>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectPlayer(p);
                         }}
-                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                        className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-blue-400"
                         title={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
                         aria-label={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
                       >
@@ -1811,18 +1822,18 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                               e.stopPropagation();
                               onSelectPlayer(p);
                             }}
-                            className="font-bold text-sm text-white hover:text-emerald-300 transition-colors text-left cursor-pointer truncate"
+                            className="font-bold text-sm text-white hover:text-blue-300 transition-colors text-left cursor-pointer truncate"
                           >
                             {tr(p.name)}
                           </button>
                           <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-                            {p.position} · {tx(`${p.age}歳`, `${p.age}y`, `${p.age}a`)}
+                            <span className="text-blue-400 font-bold">{p.position}</span> · {tx(`${p.age}歳`, `${p.age}y`, `${p.age}a`)}
                           </span>
                           {p.transferListed && (
                             <span className="text-[10px] text-amber-300 font-semibold">{tx('移籍リスト', 'Listed', 'Transf.')}</span>
                           )}
                           {p.loanListed && (
-                            <span className="text-[10px] text-purple-300 font-semibold">{tx('レンタル可', 'Loan', 'Cesión')}</span>
+                            <span className="text-[10px] text-blue-300 font-semibold">{tx('レンタル可', 'Loan', 'Cesión')}</span>
                           )}
                           {(p.clubId === 'free_agent' || !p.clubId) && (
                             <span className="text-[10px] text-amber-300 font-bold">{tx('無所属', 'FREE', 'LIBRE')}</span>
@@ -1830,15 +1841,15 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         </div>
 
                         <div className="flex items-center gap-3 flex-wrap">
-                          <div className="w-28 sm:w-32 shrink-0">
+                          <div className="w-24 sm:w-28 shrink-0">
                             <OvrPotBar ovr={p.ovr} potential={potentialVal} compact />
                           </div>
                           <span className="text-[11px] text-slate-400 truncate">
                             {p.clubId === 'free_agent' || !p.clubId ? tx('フリー', 'Free Agent', 'Libre') : tr(club?.shortName || club?.name || '')}
                           </span>
                           {p.rareSkills && p.rareSkills.length > 0 && (
-                            <span className="text-[10px] font-bold text-amber-300 bg-amber-950/60 border border-amber-500/40 rounded px-1.5 py-0.5 truncate max-w-[180px]">
-                              ★ {p.rareSkills.map(rs => tr(getSkillDefinition(rs.id)?.name || rs.id)).join(' · ')}
+                            <span className="text-[10px] font-semibold text-slate-200 truncate max-w-[180px]">
+                              {p.rareSkills.map(rs => tr(getSkillDefinition(rs.id)?.name || rs.id)).join(' · ')}
                             </span>
                           )}
                         </div>
@@ -1848,7 +1859,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     {/* Right: Valuation, Shortlist Star & Make Bid Button */}
                     <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
                       <div className="text-right tabular-nums mr-1">
-                        <div className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
+                        <div className={`text-sm sm:text-base font-bold font-mono ${p.marketValue > (userClub?.transferBudget ?? Infinity) ? 'text-red-400' : 'text-white'}`}>
                           €{(p.marketValue / 1000000).toFixed(1)}M
                         </div>
                         <div className="text-[10px] text-slate-500 font-mono">

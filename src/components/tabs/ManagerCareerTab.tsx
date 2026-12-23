@@ -297,7 +297,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
     <div className="space-y-5 pb-20">
       
       {/* Header with Career Banner */}
-      <div className="relative rounded-3xl overflow-hidden border border-slate-800 shadow-2xl bg-slate-900">
+      <div className="relative rounded-2xl overflow-hidden border border-white/[0.08] shadow-2xl bg-[#121926]">
         <img
           src="/src/assets/images/trophy_celebration_1790585081399.jpg"
           alt="Trophy Celebration"
@@ -325,13 +325,13 @@ export const ManagerCareerTab: React.FC<Props> = ({
       </div>
 
       {/* Sub navigation buttons */}
-      <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-white/[0.08] pb-2 overflow-x-auto">
         <button
           type="button"
           onClick={() => setSubSection('academy_training')}
           className={`min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             subSection === 'academy_training'
-              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+              ? 'bg-emerald-500/20 text-emerald-300 border border-blue-500/30'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -342,7 +342,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
           onClick={() => setSubSection('career_trophies')}
           className={`min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             subSection === 'career_trophies'
-              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+              ? 'bg-emerald-500/20 text-emerald-300 border border-blue-500/30'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -353,7 +353,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
           onClick={() => setSubSection('finance_board')}
           className={`min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             subSection === 'finance_board'
-              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+              ? 'bg-emerald-500/20 text-emerald-300 border border-blue-500/30'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -378,8 +378,8 @@ export const ManagerCareerTab: React.FC<Props> = ({
         <div className="space-y-5">
           
           {/* Weekly Training Focus — Visual Tactical Selector + Inspector */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <div className="flex items-center gap-2">
                 <Dumbbell className="w-4 h-4 text-emerald-400" />
                 <h3 className="text-sm font-bold text-white uppercase tracking-wider">
@@ -403,8 +403,8 @@ export const ManagerCareerTab: React.FC<Props> = ({
                       onClick={() => onUpdateState({ ...state, trainingFocus: opt.id })}
                       className={`text-left p-3 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between min-h-[108px] ${
                         isActive
-                          ? 'bg-emerald-950/45 border-emerald-500 ring-1 ring-emerald-500/35 text-white'
-                          : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                          ? 'bg-emerald-950/45 border-emerald-500 ring-1 ring-blue-500/35 text-white'
+                          : 'bg-[#0e1420]/65 border-white/[0.08] text-slate-300 hover:border-white/[0.10]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -421,9 +421,9 @@ export const ManagerCareerTab: React.FC<Props> = ({
               </div>
 
               {/* Right: Selected Training Telemetry & Impact Panel */}
-              <div className="lg:col-span-5 bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-3.5">
-                <div className="flex items-center gap-3 pb-3 border-b border-slate-800/80">
-                  <div className="p-2 rounded-xl bg-slate-900 border border-slate-800 shrink-0">
+              <div className="lg:col-span-5 bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-4 space-y-3.5">
+                <div className="flex items-center gap-3 pb-3 border-b border-white/[0.07]">
+                  <div className="p-2 rounded-xl bg-[#121926] border border-white/[0.08] shrink-0">
                     <TrainingFocusDiagram focus={activeTrainingOpt.id} active className="w-14 h-11" />
                   </div>
                   <div className="min-w-0">
@@ -442,7 +442,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-1.5">
                     {activeTrainingOpt.boostedAttrs.map(attr => (
-                      <div key={attr.name} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800/90 text-xs font-mono">
+                      <div key={attr.name} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#121926] border border-white/[0.08]/90 text-xs font-mono">
                         <span className="font-bold text-slate-200">{attr.name}</span>
                         <span className="text-emerald-400 font-black tracking-tighter">
                           {'▲'.repeat(attr.level)}
@@ -453,7 +453,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                 </div>
 
                 {/* Fatigue & Injury Risk Meters + Target Group */}
-                <div className="grid grid-cols-2 gap-3 pt-1 border-t border-slate-800/80 text-[11px]">
+                <div className="grid grid-cols-2 gap-3 pt-1 border-t border-white/[0.07] text-[11px]">
                   <div>
                     <div className="flex items-center justify-between text-slate-400 mb-1">
                       <span>{tx('疲労負荷', 'Fatigue Load', 'Carga Fatiga')}</span>
@@ -493,7 +493,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-800/80">
+                <div className="flex items-center justify-between text-[11px] pt-1 border-t border-white/[0.07]">
                   <span className="text-slate-400">{tx('重点対象', 'Target Group', 'Grupo Objetivo')}</span>
                   <span className="font-semibold text-sky-300">{activeTrainingOpt.targetGroup}</span>
                 </div>
@@ -502,8 +502,8 @@ export const ManagerCareerTab: React.FC<Props> = ({
           </div>
 
           {/* Youth Academy Dashboard — Master-Detail Split Layout */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-white/[0.08]">
               <div className="flex items-center gap-2">
                 <GraduationCap className="w-5 h-5 text-blue-400" />
                 <div>
@@ -544,7 +544,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
               {/* Left Column: Compact Prospect Rows */}
-              <div className="lg:col-span-7 divide-y divide-slate-800/70 bg-slate-950/50 border border-slate-800/80 rounded-2xl overflow-hidden">
+              <div className="lg:col-span-7 divide-y divide-slate-800/70 bg-[#0b0f17]/50 border border-white/[0.07] rounded-2xl overflow-hidden">
                 {state.youthAcademy.map(prospect => {
                   const isSelected = selectedProspect?.id === prospect.id;
                   const growth = getYouthGrowthBadge(prospect);
@@ -597,7 +597,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                               e.stopPropagation();
                               onPromoteYouth(prospect);
                             }}
-                            className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/35 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                            className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-blue-500/35 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
                           >
                             {tx('昇格', 'Promote', 'Subir')}
                           </button>
@@ -615,9 +615,9 @@ export const ManagerCareerTab: React.FC<Props> = ({
                 const youthTrainingActive = state.trainingFocus === '若手重点育成';
 
                 return (
-                  <div className="lg:col-span-5 bg-slate-950/85 border border-slate-800 rounded-2xl p-4 space-y-4 lg:sticky lg:top-20">
+                  <div className="lg:col-span-5 bg-[#0b0f17]/85 border border-white/[0.08] rounded-2xl p-4 space-y-4 lg:sticky lg:top-20">
                     {/* Profile Header */}
-                    <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-800/80">
+                    <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/[0.07]">
                       <div className="flex items-center gap-3 min-w-0">
                         <AbstractPlayerAvatar
                           position={selectedProspect.position}
@@ -663,7 +663,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                     </div>
 
                     {/* 6-Axis Radar Chart (Current vs Potential Ceiling) */}
-                    <div className="flex flex-col items-center bg-slate-900/70 border border-slate-800/80 rounded-2xl py-2 px-3">
+                    <div className="flex flex-col items-center bg-[#121926]/70 border border-white/[0.07] rounded-2xl py-2 px-3">
                       <div className="w-full flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1">
                         <span>{tx('能力レーダー (現在 vs 潜在)', 'Radar (Now vs Potential)', 'Radar (Actual vs Pot.)')}</span>
                         <span className="text-sky-400">--- POT</span>
@@ -673,7 +673,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
 
                     {/* Training Synergy & Concise Note */}
                     <div className="space-y-2 text-[11px]">
-                      <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 border border-slate-800/80">
+                      <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#121926] border border-white/[0.07]">
                         <span className="text-slate-400">{tx('週間育成連動', 'Training Synergy', 'Sinergia Entreno')}</span>
                         <span className={`font-bold ${youthTrainingActive ? 'text-emerald-400' : 'text-slate-300'}`}>
                           {activeTrainingOpt.label} {youthTrainingActive ? '▲▲' : ''}
@@ -694,7 +694,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => onPromoteYouth(selectedProspect)}
-                        className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 text-xs sm:text-sm font-extrabold transition-all shadow-md shadow-emerald-500/20 cursor-pointer"
+                        className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white text-xs sm:text-sm font-extrabold transition-all shadow-md shadow-blue-600/20 cursor-pointer"
                       >
                         {tx('トップチームへ昇格させる', 'Promote to First Team', 'Subir al Primer Equipo')}
                       </button>
@@ -712,18 +712,18 @@ export const ManagerCareerTab: React.FC<Props> = ({
       {subSection === 'career_trophies' && (
         <div className="space-y-5">
           {/* Career Record Summary */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
-            <div className="flex items-center gap-2 mb-4 pb-2 border-b border-slate-800">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl">
+            <div className="flex items-center gap-2 mb-4 pb-2 border-b border-white/[0.08]">
               <Trophy className="w-4 h-4 text-amber-400" />
               <h3 className="text-sm font-bold text-white uppercase tracking-wider">{tx('通算監督キャリア戦績', 'Career Managerial Record', 'Historial de Carrera')}</h3>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">
                 <span className="text-xs text-slate-500 block">{tx('指揮試合数', 'Matches Managed', 'Partidos Dirigidos')}</span>
                 <span className="text-xl font-bold text-white font-mono">{state.manager.matchesManaged}</span>
               </div>
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">
                 <span className="text-xs text-slate-500 block">{tx('勝敗 (勝/分/敗)', 'Record (W/D/L)', 'Balance (G/E/P)')}</span>
                 <span className="text-base sm:text-lg font-bold text-emerald-400 font-mono">
                   {tx(
@@ -733,7 +733,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                   )}
                 </span>
               </div>
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">
                 <span className="text-xs text-slate-500 block">{tx('通算勝率', 'Win Rate', '% Victorias')}</span>
                 <span className="text-xl font-bold text-white font-mono">
                   {state.manager.matchesManaged > 0 
@@ -741,7 +741,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                     : 0}%
                 </span>
               </div>
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">
                 <span className="text-xs text-slate-500 block">{tx('獲得メジャートロフィー', 'Major Trophies', 'Títulos Mayores')}</span>
                 <span className="text-xl font-bold text-amber-300 font-mono">{state.manager.careerTrophies}</span>
               </div>
@@ -750,8 +750,8 @@ export const ManagerCareerTab: React.FC<Props> = ({
 
           {/* Season Summary Archive */}
           {onOpenSeasonSummary && state.seasonSummaries && Object.keys(state.seasonSummaries).length > 0 && (
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3">
-              <div className="flex items-center gap-2 pb-2 border-b border-slate-800">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-3">
+              <div className="flex items-center gap-2 pb-2 border-b border-white/[0.08]">
                 <Award className="w-4 h-4 text-amber-400" />
                 <h3 className="text-sm font-bold text-white uppercase tracking-wider">
                   {tx('シーズン総括アーカイブ', 'Season Summary Archive', 'Archivo de Resúmenes de Temporada')}
@@ -768,7 +768,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                         key={seasonId}
                         type="button"
                         onClick={() => onOpenSeasonSummary(seasonId)}
-                        className="p-3.5 rounded-2xl bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-amber-500/40 text-left transition-all cursor-pointer flex items-center justify-between gap-3"
+                        className="p-3.5 rounded-2xl bg-[#0b0f17] hover:bg-[#121926] border border-white/[0.08] hover:border-amber-500/40 text-left transition-all cursor-pointer flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
                           <div className="text-sm font-bold text-white font-mono">{seasonId}</div>
@@ -789,8 +789,8 @@ export const ManagerCareerTab: React.FC<Props> = ({
           )}
 
           {/* National Team Management Status */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-3">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
               <div className="flex items-center gap-2">
                 <Globe className="w-4 h-4 text-sky-400" />
                 <h3 className="text-sm font-bold text-white uppercase tracking-wider">
@@ -807,7 +807,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
             </div>
 
             {state.nationalManager?.status === 'active' ? (
-              <div className="bg-slate-950 border border-sky-500/35 rounded-2xl p-4 space-y-2 text-xs">
+              <div className="bg-[#0b0f17] border border-sky-500/35 rounded-2xl p-4 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-base font-bold text-white">
                     {state.nationalManager.flag} {localizeNat(state.nationalManager.nationName)} {tx('代表', 'National Team', 'Selección')}
@@ -832,7 +832,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                 </div>
               </div>
             ) : (state.nationalOffers || []).some(o => o.status === 'pending') ? (
-              <div className="bg-slate-950 border border-emerald-500/40 rounded-2xl p-4 space-y-2 text-xs">
+              <div className="bg-[#0b0f17] border border-blue-500/40 rounded-2xl p-4 space-y-2 text-xs">
                 <div className="font-bold text-emerald-300">
                   {tx(
                     `${(state.nationalOffers || []).filter(o => o.status === 'pending').length}件の代表監督オファーが届いています`,
@@ -849,7 +849,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                 </p>
               </div>
             ) : (
-              <div className="text-xs text-slate-400 bg-slate-950 p-4 rounded-2xl border border-slate-800 leading-relaxed">
+              <div className="text-xs text-slate-400 bg-[#0b0f17] p-4 rounded-2xl border border-white/[0.08] leading-relaxed">
                 {tx(
                   '代表監督のオファーは、タイトル獲得・上位進出・欧州大会出場などの監督実績を積むことで約5ヶ月周期で届きます（実績0の状態ではオファーは届きません）。',
                   'National team offers arrive roughly every 5 months once you build managerial achievements such as trophies, top finishes, or continental runs.',
@@ -865,32 +865,32 @@ export const ManagerCareerTab: React.FC<Props> = ({
       {subSection === 'finance_board' && (
         <div className="space-y-5">
           {/* Financial Breakdown */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
-            <div className="flex items-center gap-2 mb-4 pb-2 border-b border-slate-800">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl">
+            <div className="flex items-center gap-2 mb-4 pb-2 border-b border-white/[0.08]">
               <ShieldAlert className="w-4 h-4 text-purple-400" />
               <h3 className="text-sm font-bold text-white uppercase tracking-wider">{tx('クラブ財務・給与状況', 'Club Finances & Payroll', 'Finanzas y Salarios')}</h3>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">
                 <span className="text-slate-500 block mb-1">{tx('移籍補強残高', 'Transfer Budget', 'Presupuesto Fichajes')}</span>
                 <span className="text-base sm:text-lg font-bold text-white font-mono">
                   €{((userClub?.transferBudget || 0) / 1000000).toFixed(1)}M
                 </span>
               </div>
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">
                 <span className="text-slate-500 block mb-1">{tx('週給予算枠', 'Wage Budget', 'Presupuesto Salarial')}</span>
                 <span className="text-base sm:text-lg font-bold text-white font-mono">
                   €{((userClub?.wageBudget || 0) / 1000).toFixed(0)}k {tx('/週', '/wk', '/sem')}
                 </span>
               </div>
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">
                 <span className="text-slate-500 block mb-1">{tx('現在の選手給与総額', 'Current Wage Spend', 'Gasto Salarial Actual')}</span>
                 <span className="text-base sm:text-lg font-bold text-slate-300 font-mono">
                   €{((userClub?.currentWageSpend || 0) / 1000).toFixed(0)}k {tx('/週', '/wk', '/sem')}
                 </span>
               </div>
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">
                 {(() => {
                   const boardBreakdown = getBoardConfidenceBreakdown(state);
                   return (
@@ -917,7 +917,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                   : `${v < 0 ? '-' : ''}€${(Math.abs(v) / 1000).toFixed(0)}k`;
 
               return (
-                <div className="mt-4 pt-4 border-t border-slate-800/80 space-y-3">
+                <div className="mt-4 pt-4 border-t border-white/[0.07] space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
                       {tx('月次収支キャッシュフロー内訳', 'Monthly Cashflow Breakdown', 'Desglose Mensual de Caja')}
@@ -929,19 +929,19 @@ export const ManagerCareerTab: React.FC<Props> = ({
                   {latest ? (
                     <>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                        <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+                        <div className="bg-[#0e1420]/85 p-3 rounded-xl border border-white/[0.08]">
                           <span className="text-slate-500 block mb-0.5">{tx('入場料収入', 'Gate Receipts', 'Taquilla')}</span>
                           <span className="font-mono font-bold text-emerald-400">+{fmtEur(latest.gateReceipts)}</span>
                         </div>
-                        <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+                        <div className="bg-[#0e1420]/85 p-3 rounded-xl border border-white/[0.08]">
                           <span className="text-slate-500 block mb-0.5">{tx('放映権・協賛金', 'TV & Sponsors', 'TV y Patrocinio')}</span>
                           <span className="font-mono font-bold text-sky-400">+{fmtEur(latest.tvAndSponsor)}</span>
                         </div>
-                        <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+                        <div className="bg-[#0e1420]/85 p-3 rounded-xl border border-white/[0.08]">
                           <span className="text-slate-500 block mb-0.5">{tx('月間選手給与支出', 'Monthly Wages', 'Salarios Mes')}</span>
                           <span className="font-mono font-bold text-rose-400">-{fmtEur(latest.wagesPaid)}</span>
                         </div>
-                        <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+                        <div className="bg-[#0e1420]/85 p-3 rounded-xl border border-white/[0.08]">
                           <span className="text-slate-500 block mb-0.5">{tx('月次純収支', 'Net Cashflow', 'Flujo Neto')}</span>
                           <span className={`font-mono font-bold ${latest.netCashflow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                             {latest.netCashflow >= 0 ? `+${fmtEur(latest.netCashflow)}` : fmtEur(latest.netCashflow)}
@@ -956,7 +956,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                       {history.length > 1 && (
                         <div className="flex flex-wrap gap-2 text-[11px] font-mono text-slate-400">
                           {history.slice(0, 4).map(row => (
-                            <span key={row.month} className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800/80">
+                            <span key={row.month} className="px-2 py-1 rounded-lg bg-[#0b0f17] border border-white/[0.07]">
                               {row.month}: <span className={row.netCashflow >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{row.netCashflow >= 0 ? `+${fmtEur(row.netCashflow)}` : fmtEur(row.netCashflow)}</span>
                             </span>
                           ))}
@@ -973,7 +973,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
             })()}
 
             {/* Manager Resignation Action */}
-            <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="mt-4 pt-4 border-t border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-3">
               <div>
                 <h4 className="text-xs font-bold text-white">{tx('監督ポストの辞任', 'Resign from Club', 'Dimitir del Club')}</h4>
                 <p className="text-[11px] text-slate-400">
@@ -1061,13 +1061,13 @@ export const ManagerCareerTab: React.FC<Props> = ({
 
           {/* Free Agent Manager Job Offers (Requirement 18) */}
           {(state.isManagerFreeAgent || !state.userClubId) && (
-            <div className="bg-slate-900 border border-emerald-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b border-slate-800">
+            <div className="bg-[#121926] border border-blue-500/40 rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4">
+              <div className="flex items-center gap-2 pb-2 border-b border-white/[0.08]">
                 <Globe className="w-5 h-5 text-emerald-400" />
                 <div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2 flex-wrap">
                     <span>💼 {tx('新監督就任打診・オファー一覧', 'Managerial Job Offers', 'Ofertas de Entrenador')}</span>
-                    <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
+                    <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300 border border-blue-500/30 whitespace-nowrap">
                       {tx('フリーエージェント中', 'Free Agent', 'Agente Libre')}
                     </span>
                   </h3>
@@ -1085,7 +1085,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                 {(state.managerJobOffers || []).map((offer: any) => {
                   const targetClub = state.clubs[offer.clubId];
                   return (
-                    <div key={offer.id} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
+                    <div key={offer.id} className="p-4 rounded-2xl bg-[#0b0f17] border border-white/[0.08] space-y-3">
                       <div className="flex items-center justify-between">
                         <div>
                           <h4 className="text-sm font-bold text-white">{tr(offer.clubName || '')}</h4>
@@ -1096,7 +1096,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                         </span>
                       </div>
 
-                      <div className="space-y-1 text-xs text-slate-300 border-t border-slate-800/60 pt-2">
+                      <div className="space-y-1 text-xs text-slate-300 border-t border-white/[0.08]/60 pt-2">
                         <div className="flex justify-between">
                           <span className="text-slate-400">{tx('理事会目標:', 'Board Target:', 'Objetivo:') }</span>
                           <span className="font-semibold text-amber-300">{tr(offer.seasonTarget || offer.target || targetClub?.target || '上位進出')}</span>
@@ -1160,7 +1160,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                               className={`flex-1 py-2.5 rounded-xl font-black text-xs transition-all shadow-md whitespace-nowrap ${
                                 isDismissedSameSeason
                                   ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                                  : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
+                                  : 'bg-blue-600 hover:bg-blue-500 text-white cursor-pointer'
                               }`}
                             >
                               {isDismissedSameSeason
@@ -1184,7 +1184,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                                   news: [declineNews, ...state.news]
                                 });
                               }}
-                              className="px-4 py-2.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-rose-950/70 hover:text-rose-200 hover:border-rose-500/50 border border-slate-700 text-slate-300 transition-all cursor-pointer whitespace-nowrap"
+                              className="px-4 py-2.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-rose-950/70 hover:text-rose-200 hover:border-rose-500/50 border border-white/[0.10] text-slate-300 transition-all cursor-pointer whitespace-nowrap"
                             >
                               {tx('辞退', 'Decline', 'Rechazar')}
                             </button>
@@ -1199,7 +1199,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
           )}
 
           {/* Save & Reset Controls */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
               <h4 className="text-sm font-bold text-white">{tx('キャリアセーブ管理', 'Career Save Management', 'Gestión de Guardado')}</h4>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -1215,7 +1215,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleManualSave}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{saveSuccess ? tx('セーブ完了！', 'Saved!', '¡Guardado!') : tx('キャリアを手動保存', 'Save Career Now', 'Guardar Carrera')}</span>

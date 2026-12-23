@@ -80,11 +80,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
         <div
           className={
             this.props.fullScreen
-              ? 'min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4'
+              ? 'min-h-screen bg-[#0b0f17] text-slate-100 flex items-center justify-center p-4'
               : 'my-4'
           }
         >
-          <div className="bg-slate-900 border border-rose-500/40 rounded-3xl p-6 text-center space-y-4 shadow-2xl max-w-md w-full mx-auto">
+          <div className="bg-[#121926] border border-rose-500/40 rounded-2xl p-6 text-center space-y-4 shadow-2xl max-w-md w-full mx-auto">
             <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center mx-auto text-rose-400">
               <AlertTriangle className="w-6 h-6" />
             </div>
@@ -104,7 +104,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleRecover}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{this.props.resetLabel || defaultResetLabel}</span>

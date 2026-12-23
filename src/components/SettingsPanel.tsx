@@ -358,7 +358,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       default:
         return {
           label: tx('日次自動', 'Daily Auto', 'Auto Diario'),
-          badgeClass: 'bg-slate-800 text-slate-300 border-slate-700'
+          badgeClass: 'bg-slate-800 text-slate-300 border-white/[0.10]'
         };
     }
   };
@@ -393,17 +393,17 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     checked: boolean,
     onToggle: (next: boolean) => void
   ) => (
-    <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/90">
+    <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08]/90">
       <div className="min-w-0">
         <div className="text-xs sm:text-sm font-bold text-white">{label}</div>
         <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{description}</div>
       </div>
-      <div className="flex items-center gap-1 shrink-0 bg-slate-900 p-1 rounded-xl border border-slate-800">
+      <div className="flex items-center gap-1 shrink-0 bg-[#121926] p-1 rounded-xl border border-white/[0.08]">
         <button
           type="button"
           onClick={() => onToggle(true)}
           className={`px-3 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
-            checked ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+            checked ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
           }`}
         >
           {t.onLabel}
@@ -428,12 +428,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     options: Array<{ value: T; label: string }>,
     onChange: (val: T) => void
   ) => (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/90">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08]/90">
       <div className="min-w-0">
         <div className="text-xs sm:text-sm font-bold text-white">{label}</div>
         <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{description}</div>
       </div>
-      <div className="flex items-center gap-1 shrink-0 bg-slate-900 p-1 rounded-xl border border-slate-800 overflow-x-auto">
+      <div className="flex items-center gap-1 shrink-0 bg-[#121926] p-1 rounded-xl border border-white/[0.08] overflow-x-auto">
         {options.map(opt => (
           <button
             key={String(opt.value)}
@@ -455,8 +455,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   return (
     <div className="space-y-5">
       {/* Header + Live Saved Feedback */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+      <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
           <div>
             <h3 className="text-base font-extrabold text-white tracking-tight flex items-center gap-2">
               <Sliders className="w-4 h-4 text-blue-400" />
@@ -473,7 +473,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <button
             type="button"
             onClick={() => setConfirmSettingsReset(true)}
-            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/[0.10] text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
             <span>{t.settingsResetOnlyBtn}</span>
@@ -490,7 +490,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               className={`min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-all cursor-pointer ${
                 activeCat === tab.id
                   ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
-                  : 'bg-slate-950/70 text-slate-400 border border-slate-800 hover:text-white'
+                  : 'bg-[#0e1420]/75 text-slate-400 border border-white/[0.08] hover:text-white'
               }`}
             >
               {tab.icon}
@@ -554,8 +554,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
       {/* Category 1: Game Settings */}
       {activeCat === 'game' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3">
-          <h4 className="text-sm font-bold text-white uppercase tracking-wider border-b border-slate-800 pb-2">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-3">
+          <h4 className="text-sm font-bold text-white uppercase tracking-wider border-b border-white/[0.08] pb-2">
             1. {t.settingsCatGame}
           </h4>
           {renderSegmentedRow(
@@ -587,7 +587,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             val => updateGame('autoSaveEnabled', val)
           )}
           {onReplayTutorial && (
-            <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/90">
+            <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08]/90">
               <div className="min-w-0">
                 <div className="text-xs sm:text-sm font-bold text-white">
                   {tx('初回チュートリアル・監督ガイド', 'First-Week Tutorial Guide', 'Tutorial de Primera Semana')}
@@ -599,7 +599,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <button
                 type="button"
                 onClick={onReplayTutorial}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-blue-500/40 text-emerald-300 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
                 {tx('チュートリアルを見る', 'Replay Tutorial', 'Ver Tutorial')}
               </button>
@@ -610,8 +610,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
       {/* Category 2: Match Settings */}
       {activeCat === 'match' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3">
-          <h4 className="text-sm font-bold text-white uppercase tracking-wider border-b border-slate-800 pb-2">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-3">
+          <h4 className="text-sm font-bold text-white uppercase tracking-wider border-b border-white/[0.08] pb-2">
             2. {t.settingsCatMatch}
           </h4>
           {renderSegmentedRow<1 | 2 | 4>(
@@ -654,8 +654,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
       {/* Category 3: Career Settings */}
       {activeCat === 'career' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3">
-          <h4 className="text-sm font-bold text-white uppercase tracking-wider border-b border-slate-800 pb-2">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-3">
+          <h4 className="text-sm font-bold text-white uppercase tracking-wider border-b border-white/[0.08] pb-2">
             3. {t.settingsCatCareer}
           </h4>
           {renderSegmentedRow(
@@ -751,8 +751,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
       {/* Category 4: Notifications */}
       {activeCat === 'notifications' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3">
-          <h4 className="text-sm font-bold text-white uppercase tracking-wider border-b border-slate-800 pb-2">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-3">
+          <h4 className="text-sm font-bold text-white uppercase tracking-wider border-b border-white/[0.08] pb-2">
             4. {t.settingsCatNotifications}
           </h4>
           {renderToggleRow(
@@ -790,8 +790,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
       {/* Category 5: Language */}
       {activeCat === 'language' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
-          <div className="flex items-center gap-2.5 pb-2 border-b border-slate-800">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-4">
+          <div className="flex items-center gap-2.5 pb-2 border-b border-white/[0.08]">
             <Languages className="w-4 h-4 text-blue-400" />
             <h4 className="text-sm font-bold text-white uppercase tracking-wider">
               5. {t.languageSelect}
@@ -817,7 +817,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
                   language === item.code
                     ? 'bg-blue-950/50 border-blue-500 text-white shadow-md shadow-blue-500/10 ring-1 ring-blue-500/40'
-                    : 'bg-slate-950/50 border-slate-800 text-slate-300 hover:border-slate-700'
+                    : 'bg-[#0b0f17]/50 border-white/[0.08] text-slate-300 hover:border-white/[0.10]'
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -834,8 +834,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       {/* Category 6: Data & Saves */}
       {activeCat === 'data' && (
         <div className="space-y-5">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
               <div className="flex items-center gap-2.5">
                 <Database className="w-5 h-5 text-emerald-400 shrink-0" />
                 <div>
@@ -851,22 +851,22 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-800/80 text-[11px] text-emerald-400 font-mono font-bold shrink-0">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-950/45 border border-emerald-800/80 text-[11px] text-emerald-400 font-mono font-bold shrink-0">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 {tx('整合性保護ON', 'Integrity Active', 'Integridad Activa')}
               </span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-              <div className="bg-slate-950 p-3 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3 rounded-2xl border border-white/[0.08]">
                 <span className="text-slate-500 block text-[10px]">{tx('収録クラブ', 'Clubs', 'Clubes')}</span>
                 <span className="text-white font-bold text-sm mt-0.5 block">{Object.keys(state.clubs).length}</span>
               </div>
-              <div className="bg-slate-950 p-3 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3 rounded-2xl border border-white/[0.08]">
                 <span className="text-slate-500 block text-[10px]">{tx('登録選手数', 'Players', 'Jugadores')}</span>
                 <span className="text-white font-bold text-sm mt-0.5 block">{Object.keys(state.players).length}</span>
               </div>
-              <div className="bg-slate-950 p-3 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3 rounded-2xl border border-white/[0.08]">
                 <span className="text-slate-500 block text-[10px]">{tx('スキーマ', 'Schema', 'Esquema')}</span>
                 <span className="text-white font-bold text-sm mt-0.5 block">
                   v{CURRENT_SCHEMA_VERSION} · App {APP_CODE_VERSION}
@@ -875,7 +875,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   {state.rosterDataVersion || CURRENT_ROSTER_DATA_VERSION}
                 </span>
               </div>
-              <div className="bg-slate-950 p-3 rounded-2xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3 rounded-2xl border border-white/[0.08]">
                 <span className="text-slate-500 block text-[10px]">{tx('ゲーム日付', 'Game Date', 'Fecha del Juego')}</span>
                 <span className="text-emerald-400 font-bold text-sm mt-0.5 block">{state.currentDate}</span>
                 <span className="text-[10px] text-slate-400 block">{state.season}</span>
@@ -887,7 +887,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 type="button"
                 onClick={handleManualSave}
                 disabled={isSaving}
-                className="min-h-[40px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-black shadow-lg shadow-emerald-500/20 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap"
+                className="min-h-[40px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-black shadow-lg shadow-blue-600/20 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap"
               >
                 {isSaving ? (
                   <RefreshCw className="w-4 h-4 animate-spin text-slate-950" />
@@ -908,7 +908,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <button
                 type="button"
                 onClick={handleExportSave}
-                className="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/[0.10] text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-4 h-4 text-blue-400" />
                 <span>{tx('JSONエクスポート', 'Export JSON Backup', 'Exportar Respaldo JSON')}</span>
@@ -917,7 +917,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/[0.10] text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Upload className="w-4 h-4 text-amber-400" />
                 <span>{tx('JSONインポート復元', 'Import JSON Backup', 'Importar Respaldo JSON')}</span>
@@ -933,8 +933,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </div>
 
           {/* Structured Backup Manager */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
               <div className="flex items-center gap-2.5">
                 <History className="w-5 h-5 text-blue-400 shrink-0" />
                 <div>
@@ -954,7 +954,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 type="button"
                 onClick={() => void refreshBackupsList()}
                 disabled={isLoadingBackups}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/[0.10] text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoadingBackups ? 'animate-spin' : ''}`} />
                 <span>{tx('一覧を更新', 'Refresh', 'Actualizar')}</span>
@@ -969,7 +969,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 onChange={e => setManualBackupNote(e.target.value)}
                 maxLength={48}
                 placeholder={tx('任意のラベル（例：CL決勝前、夏の大型補強前）', 'Optional label (e.g., Before UCL Final)', 'Etiqueta opcional (ej. Antes de la Final)')}
-                className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0b0f17] border border-white/[0.10] text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
               />
               <button
                 type="button"
@@ -988,7 +988,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
             {/* Backup List */}
             {backups.length === 0 ? (
-              <div className="p-5 rounded-2xl bg-slate-950/60 border border-slate-800 text-center text-xs text-slate-400">
+              <div className="p-5 rounded-2xl bg-[#0e1420]/65 border border-white/[0.08] text-center text-xs text-slate-400">
                 {tx('保存済みの構造化バックアップはまだありません。ゲーム進行または上のボタンから作成できます。', 'No structured backups recorded yet.', 'Aún no hay respaldos estructurados.')}
               </div>
             ) : (
@@ -999,7 +999,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   return (
                     <div
                       key={entry.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 hover:border-slate-700 transition-colors"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] hover:border-white/[0.10] transition-colors"
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -1024,7 +1024,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => setRestoreConfirmTarget(entry)}
-                          className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold cursor-pointer transition-colors"
+                          className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-blue-500/40 text-emerald-300 text-xs font-bold cursor-pointer transition-colors"
                         >
                           {tx('復元', 'Restore', 'Restaurar')}
                         </button>
@@ -1032,7 +1032,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                           type="button"
                           onClick={() => void handleDeleteBackupItem(entry)}
                           aria-label={tx('削除', 'Delete', 'Eliminar')}
-                          className="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-slate-900 hover:bg-rose-950/60 border border-slate-800 hover:border-rose-700/60 text-slate-400 hover:text-rose-300 flex items-center justify-center cursor-pointer transition-colors"
+                          className="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-[#121926] hover:bg-rose-950/60 border border-white/[0.08] hover:border-rose-700/60 text-slate-400 hover:text-rose-300 flex items-center justify-center cursor-pointer transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1046,8 +1046,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
           {/* System Diagnostics Test Runner (DEV only so testSuite is tree-shaken in prod builds) */}
           {import.meta.env.DEV && (
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-800">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-white/[0.08]">
                 <div className="flex items-center gap-2.5">
                   <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
                   <div>
@@ -1077,7 +1077,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
               {testResults && (
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                  <div className="flex items-center justify-between bg-emerald-950/40 border border-emerald-500/40 p-3 rounded-2xl text-xs font-bold text-emerald-300">
+                  <div className="flex items-center justify-between bg-blue-950/35 border border-blue-500/40 p-3 rounded-2xl text-xs font-bold text-emerald-300">
                     <span>
                       {testResults.filter(r => r.passed).length} / {testResults.length} PASS
                     </span>
@@ -1091,7 +1091,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         key={r.id}
                         className={`p-2.5 rounded-xl border text-xs ${
                           r.passed
-                            ? 'bg-slate-950/80 border-slate-800 text-slate-300'
+                            ? 'bg-[#0e1420]/85 border-white/[0.08] text-slate-300'
                             : 'bg-red-950/60 border-red-800 text-red-200'
                         }`}
                       >
@@ -1118,7 +1118,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           )}
 
           {/* Isolated Career Reset Danger Zone ("危険な操作") */}
-          <div className="bg-gradient-to-br from-red-950/45 via-slate-900 to-slate-900 border border-red-800/70 rounded-3xl p-5 sm:p-6 shadow-xl space-y-3.5">
+          <div className="bg-gradient-to-br from-red-950/45 via-slate-900 to-slate-900 border border-red-800/70 rounded-2xl p-5 sm:p-6 shadow-xl space-y-3.5">
             <div className="flex items-center gap-2.5 text-red-400">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <h4 className="text-sm sm:text-base font-extrabold text-white tracking-wide">
@@ -1158,8 +1158,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       {/* Pre-Restore Comparison Confirmation Modal */}
       {restoreConfirmTarget && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+          <div className="bg-[#121926] border border-white/[0.10] rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] pb-3">
               <div>
                 <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider block">
                   {tx('バックアップ復元の確認', 'Confirm Backup Restore', 'Confirmar Restauración')}
@@ -1178,7 +1178,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-[#0b0f17]/90 border border-white/[0.08] space-y-1.5">
                 <div className="text-[11px] font-bold text-slate-400 uppercase">{tx('現在の状況', 'Current Career', 'Estado Actual')}</div>
                 <div className="font-bold text-white text-sm">
                   {state.userClubId ? (state.clubs[state.userClubId]?.name || state.userClubId) : tx('フリー', 'Free Agent', 'Libre')}

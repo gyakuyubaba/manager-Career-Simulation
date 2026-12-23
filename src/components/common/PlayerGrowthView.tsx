@@ -30,7 +30,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
     if (age <= 21) {
       return {
         label: tx('急成長期 (Rapid Growth)', 'Rapid Growth', 'Crecimiento Rápido'),
-        badge: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
+        badge: 'bg-emerald-500/20 text-emerald-400 border-blue-500/30',
         icon: '🚀',
         desc: tx(
           '試合出場と好パフォーマンスにより爆発的に能力が伸長する黄金期です。',
@@ -98,9 +98,9 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
   const diffOvr = currentOvr - initialOvr;
 
   return (
-    <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 text-left">
+    <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-4 sm:p-5 space-y-4 text-left">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/[0.07]">
         <div className="flex items-center gap-2">
           <TrendingUp className="w-5 h-5 text-emerald-400" />
           <h4 className="text-sm font-bold text-white uppercase tracking-wider">
@@ -116,7 +116,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
       {/* Main Growth Metrics Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {/* Initial -> Current OVR Card */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 space-y-2">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-xl p-3.5 space-y-2">
           <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
             {tx('総合値（OVR）推移', 'OVR Progression', 'Evolución de OVR')}
           </span>
@@ -135,7 +135,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
                   ? 'bg-emerald-950 text-emerald-300 border-emerald-700/70'
                   : seasonDeltaExact < 0
                     ? 'bg-rose-950 text-rose-300 border-rose-700/70'
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                    : 'bg-slate-800 text-slate-400 border-white/[0.10]'
               }`}
             >
               {tx('今季', 'Season', 'Temp.')} {seasonDeltaExact > 0 ? `+${seasonDeltaExact.toFixed(1)}` : seasonDeltaExact.toFixed(1)}
@@ -146,7 +146,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
                   ? 'bg-cyan-950 text-cyan-300 border-cyan-700/70'
                   : isDeclining
                     ? 'bg-rose-950 text-rose-300 border-rose-700/70'
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                    : 'bg-slate-800 text-slate-400 border-white/[0.10]'
               }`}
             >
               {tx('累計', 'Total', 'Total')} {deltaExact > 0 ? `+${deltaExact.toFixed(1)}` : deltaExact.toFixed(1)}
@@ -158,14 +158,14 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
         </div>
 
         {/* Sub-Integer Progress Gauge to Next OVR */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 space-y-2">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-xl p-3.5 space-y-2">
           <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold">
             <span className="uppercase tracking-wider">{tx('次回昇格への進捗', 'Next OVR Progress', 'Progreso al Siguiente OVR')}</span>
             <span className="font-mono text-emerald-400 font-bold">{subProgress}%</span>
           </div>
           
           {/* Progress Bar */}
-          <div className="w-full bg-slate-950 h-3 rounded-full overflow-hidden p-0.5 border border-slate-800">
+          <div className="w-full bg-[#0b0f17] h-3 rounded-full overflow-hidden p-0.5 border border-white/[0.08]">
             <div 
               className="bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-400 h-full rounded-full transition-all duration-500 shadow-sm shadow-emerald-500/50"
               style={{ width: `${subProgress}%` }}
@@ -179,7 +179,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
         </div>
 
         {/* Potential Ceiling Card */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 space-y-2">
+        <div className="bg-[#121926] border border-white/[0.08] rounded-xl p-3.5 space-y-2">
           <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold">
             <span className="uppercase tracking-wider">{tx('潜在ポテンシャル', 'Potential Ceiling', 'Potencial Máximo')}</span>
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
@@ -203,7 +203,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
       </div>
 
       {/* Growth Trajectory Curve */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
+      <div className="bg-[#121926]/90 border border-white/[0.08] rounded-xl p-3.5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-300">
           <span>{tx('キャリアOVR成長曲線（実績 & 将来予測）', 'OVR Growth Trajectory (Realized & Projected)', 'Curva de Progresión de OVR')}</span>
           <div className="flex items-center gap-3 text-[10px] font-mono text-slate-400">
@@ -228,7 +228,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
       </div>
 
       {/* Match Ratings & Recent Form Influence */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+      <div className="bg-[#121926]/90 border border-white/[0.08] rounded-xl p-3.5 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
             <Activity className="w-4 h-4 text-cyan-400" />
@@ -243,7 +243,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
 
         {ratings.length > 0 ? (
           <div className="space-y-2.5">
-            <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5">
+            <div className="bg-[#0e1420]/75 border border-white/[0.07] rounded-xl p-2.5">
               <MatchRatingSparkline ratings={ratings} />
             </div>
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -258,7 +258,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
                         ? 'bg-emerald-950/80 text-emerald-300 border-emerald-700/80' 
                         : isPoor
                           ? 'bg-rose-950/80 text-rose-300 border-rose-700/80'
-                          : 'bg-slate-950 text-slate-300 border-slate-800'
+                          : 'bg-[#0b0f17] text-slate-300 border-white/[0.08]'
                     }`}
                     title={tx(`第${idx + 1}試合: 評価点 ${score.toFixed(1)}`, `Match ${idx + 1}: Rating ${score.toFixed(1)}`, `Partido ${idx + 1}: Nota ${score.toFixed(1)}`)}
                   >
@@ -276,7 +276,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
             </p>
           </div>
         ) : (
-          <div className="text-xs text-slate-400 bg-slate-950/60 p-2.5 rounded-lg border border-slate-800/80">
+          <div className="text-xs text-slate-400 bg-[#0e1420]/65 p-2.5 rounded-lg border border-white/[0.07]">
             {tx(
               '公式戦の採点データがまだ蓄積されていません。試合に出場させて活躍させることで、OVRが実戦経験を通じて上昇します。',
               'No official match ratings recorded yet. Playing well in competitive fixtures will grow his OVR.',
@@ -287,7 +287,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
       </div>
 
       {/* Attributes Growth Delta */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+      <div className="bg-[#121926]/90 border border-white/[0.08] rounded-xl p-3.5 space-y-2.5">
         <div className="flex items-center justify-between text-xs font-bold text-slate-300">
           <div className="flex items-center gap-1.5">
             <Target className="w-4 h-4 text-emerald-400" />
@@ -321,7 +321,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
 
       {/* Skill Progression & Market Value History Summary */}
       {(player.skillHistory && player.skillHistory.length > 0) && (
-        <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
+        <div className="bg-[#121926]/90 border border-white/[0.08] rounded-xl p-3.5 space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300">
             <div className="flex items-center gap-1.5">
               <Award className="w-4 h-4 text-purple-400" />
@@ -331,7 +331,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
           </div>
           <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
             {player.skillHistory.slice(0, 6).map((sh, idx) => (
-              <div key={idx} className="flex items-center justify-between gap-2 text-[11px] p-2 rounded-lg bg-slate-950 border border-slate-800/80">
+              <div key={idx} className="flex items-center justify-between gap-2 text-[11px] p-2 rounded-lg bg-[#0b0f17] border border-white/[0.07]">
                 <div className="min-w-0">
                   <span className={`font-bold ${
                     sh.action === 'declined' ? 'text-rose-400' : sh.action === 'acquired' ? 'text-emerald-400' : 'text-cyan-300'
@@ -348,7 +348,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
       )}
 
       {(player.marketValueHistory && player.marketValueHistory.length > 0) && (
-        <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
+        <div className="bg-[#121926]/90 border border-white/[0.08] rounded-xl p-3.5 space-y-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-300">
             <div className="flex items-center gap-1.5">
               <Star className="w-4 h-4 text-emerald-400" />
@@ -360,7 +360,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
           </div>
           <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
             {player.marketValueHistory.slice(-5).reverse().map((mv, idx) => (
-              <div key={idx} className="flex items-center justify-between text-[11px] p-2 rounded-lg bg-slate-950 border border-slate-800/80">
+              <div key={idx} className="flex items-center justify-between text-[11px] p-2 rounded-lg bg-[#0b0f17] border border-white/[0.07]">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-[10px] font-mono text-slate-500 shrink-0 tabular-nums">{mv.date}</span>
                   <span className="text-slate-300 truncate">{tr(mv.reason)}</span>
@@ -375,7 +375,7 @@ export const PlayerGrowthView: React.FC<Props> = ({ player }) => {
       )}
 
       {/* Coaching Advice */}
-      <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-xl flex items-start gap-2.5">
+      <div className="p-3 bg-[#121926]/60 border border-white/[0.07] rounded-xl flex items-start gap-2.5">
         <Zap className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
         <div className="text-xs text-slate-300 space-y-1">
           <span className="font-bold text-amber-300 block">{tx('監督・育成スタッフ寸評:', 'Coaching Staff Report:', 'Informe del Cuerpo Técnico:')}</span>

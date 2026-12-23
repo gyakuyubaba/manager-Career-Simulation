@@ -124,7 +124,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
     <div className="space-y-5 pb-20">
       
       {/* Header & View Mode Switcher */}
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-400" />
@@ -140,12 +140,12 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
         </div>
 
         {/* View mode toggle */}
-        <div className="flex items-center gap-1 p-1 bg-slate-950 rounded-xl border border-slate-800 self-start sm:self-auto flex-wrap">
+        <div className="flex items-center gap-1 p-1 bg-[#0b0f17] rounded-xl border border-white/[0.08] self-start sm:self-auto flex-wrap">
           <button
             type="button"
             onClick={() => setViewMode('standings')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              viewMode === 'standings' ? 'bg-emerald-500 text-slate-950 shadow-sm' : 'text-slate-400 hover:text-white'
+              viewMode === 'standings' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
             }`}
           >
             {t.standings}
@@ -154,7 +154,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
             type="button"
             onClick={() => setViewMode('player_stats')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              viewMode === 'player_stats' ? 'bg-emerald-500 text-slate-950 shadow-sm' : 'text-slate-400 hover:text-white'
+              viewMode === 'player_stats' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
             }`}
           >
             {tx('個人成績 (Stats)', 'Player Stats', 'Estadísticas')}
@@ -181,7 +181,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
             type="button"
             onClick={() => setViewMode('fixtures')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              viewMode === 'fixtures' ? 'bg-emerald-500 text-slate-950 shadow-sm' : 'text-slate-400 hover:text-white'
+              viewMode === 'fixtures' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
             }`}
           >
             {t.fixtures}
@@ -220,8 +220,8 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                 onClick={() => setSelectedLeague(lKey)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   selectedLeague === lKey
-                    ? 'bg-slate-800 text-emerald-400 border border-emerald-500/40 shadow-sm'
-                    : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
+                    ? 'bg-slate-800 text-emerald-400 border border-blue-500/40 shadow-sm'
+                    : 'bg-[#121926] border border-white/[0.08] text-slate-400 hover:text-white'
                 }`}
               >
                   {localizeComp(lKey)}
@@ -230,8 +230,8 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
           </div>
 
           {/* Standings Table Card */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-            <div className="p-4 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl overflow-hidden shadow-xl">
+            <div className="p-4 bg-[#0e1420]/65 border-b border-white/[0.08] flex items-center justify-between">
               <span className="text-sm font-bold text-slate-200">
                 {localizeComp(selectedLeague)} {t.standings}
               </span>
@@ -242,7 +242,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-950/40 text-slate-400 uppercase font-mono text-[11px] border-b border-slate-800">
+                <thead className="bg-[#0b0f17]/40 text-slate-400 uppercase font-mono text-[11px] border-b border-white/[0.08]">
                   <tr>
                     <th className="py-3 px-3 text-center w-12">{tx('順位', 'Pos', 'Pos')}</th>
                     <th className="py-3 px-4">{tx('クラブ', 'Club', 'Club')}</th>
@@ -381,7 +381,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                       <tr
                         key={row.clubId}
                         className={`transition-colors ${zoneBg} ${
-                          isUserClub ? 'bg-emerald-950/30 text-emerald-300 font-bold' : 'hover:bg-slate-800/30 text-slate-300'
+                          isUserClub ? 'bg-blue-950/25 text-emerald-300 font-bold' : 'hover:bg-slate-800/30 text-slate-300'
                         }`}
                       >
                         <td className="py-3 px-3 text-center font-mono font-bold">
@@ -396,9 +396,9 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                               zoneBadge === 'UCL' ? 'bg-blue-500/20 text-blue-400 border border-blue-500/40' :
                               zoneBadge === 'EL' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40' :
                               zoneBadge === 'ECL' ? 'bg-teal-500/20 text-teal-400 border border-teal-500/40' :
-                              zoneBadge === '自動昇格' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+                              zoneBadge === '自動昇格' ? 'bg-emerald-500/20 text-emerald-400 border border-blue-500/30' :
                               zoneBadge === 'PO進出' || zoneBadge === '入替戦' ? 'bg-sky-500/20 text-sky-400 border border-sky-500/30' :
-                              zoneBadge === '上位' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+                              zoneBadge === '上位' ? 'bg-emerald-500/20 text-emerald-400 border border-blue-500/30' :
                               'bg-rose-500/20 text-rose-400 border border-rose-500/30'
                             }`}>
                               {zoneBadge === 'UCL' || zoneBadge === 'EL' || zoneBadge === 'ECL'
@@ -417,7 +417,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                             </span>
                           )}
                           {isUserClub && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-blue-500/40">
                               {tx('自クラブ', 'You', 'Tu Club')}
                             </span>
                           )}
@@ -465,7 +465,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
             </div>
 
             {/* Standings Legend */}
-            <div className="p-3 bg-slate-950/80 border-t border-slate-800 flex items-center gap-4 text-[11px] text-slate-400 flex-wrap">
+            <div className="p-3 bg-[#0e1420]/85 border-t border-white/[0.08] flex items-center gap-4 text-[11px] text-slate-400 flex-wrap">
               <span className="font-bold text-slate-300">{tx('凡例:', 'Legend:', 'Leyenda:')}</span>
               {['premier-league', 'laliga', 'serie-a', 'bundesliga', 'ligue-1'].includes(selectedLeague) && (
                 <>
@@ -526,7 +526,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                 className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5 cursor-pointer ${
                   selectedCup === c.id
                     ? 'bg-amber-400 text-slate-950 font-bold shadow-md'
-                    : 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white'
+                    : 'bg-[#121926] border border-white/[0.08] text-slate-300 hover:text-white'
                 }`}
               >
                 <span>{c.logo}</span>
@@ -537,7 +537,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
           </div>
 
           {/* Cup Header Card */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-2xl shrink-0">
                 {currentCupMeta.logo}
@@ -549,7 +549,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                     cupStatusInfo.status === 'not_started' 
                       ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' 
                       : cupStatusInfo.status === 'in_progress'
-                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                      ? 'bg-emerald-500/20 text-emerald-400 border border-blue-500/40'
                       : 'bg-blue-500/20 text-blue-400 border border-blue-500/40'
                   }`}>
                     {tr(cupStatusInfo.statusLabel)}
@@ -565,7 +565,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
 
             {/* Sub-mode for European Cups */}
             {isEuroCup && (
-              <div className="flex items-center gap-1 p-1 bg-slate-950 rounded-xl border border-slate-800">
+              <div className="flex items-center gap-1 p-1 bg-[#0b0f17] rounded-xl border border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => setEuroSubMode('league_phase')}
@@ -590,8 +590,8 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
 
           {/* EUROPEAN LEAGUE PHASE STANDINGS */}
           {isEuroCup && euroSubMode === 'league_phase' && (
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-              <div className="p-3.5 bg-slate-950/70 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl overflow-hidden shadow-xl">
+              <div className="p-3.5 bg-[#0e1420]/75 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                 <span className="font-bold text-amber-300 flex items-center gap-2">
                   <Shield className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>{tx('36クラブ リーグフェーズ (上位8クラブが直接ベスト16、9〜24位がプレーオフ進出)', '36-Club League Phase (Top 8 to R16, 9th–24th to Play-offs)', 'Fase de Liga 36 clubes (Top 8 a Octavos, 9.º–24.º a Play-offs)')}</span>
@@ -605,7 +605,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
 
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-950/90 sticky top-0 text-slate-400 uppercase font-mono text-[11px] border-b border-slate-800 z-10">
+                  <thead className="bg-[#0b0f17]/90 sticky top-0 text-slate-400 uppercase font-mono text-[11px] border-b border-white/[0.08] z-10">
                     <tr>
                       <th className="py-3 px-3 text-center w-10 sm:w-12">{tx('順位', 'Pos', 'Pos')}</th>
                       <th className="py-3 px-4 min-w-[140px]">{tx('クラブ', 'Club', 'Club')}</th>
@@ -647,7 +647,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                         <tr
                           key={row.clubId}
                           className={`transition-colors ${borderClass} ${
-                            isUserClub ? 'bg-emerald-950/30 text-emerald-300 font-bold' : 'hover:bg-slate-800/30 text-slate-300'
+                            isUserClub ? 'bg-blue-950/25 text-emerald-300 font-bold' : 'hover:bg-slate-800/30 text-slate-300'
                           }`}
                         >
                           <td className={`py-3 px-3 text-center font-mono font-bold ${rankTextColor}`}>
@@ -658,14 +658,14 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                               {tr(clubObj?.name || row.clubName || '')}
                             </span>
                             <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
-                              idx < 8 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' :
+                              idx < 8 ? 'bg-emerald-500/20 text-emerald-400 border border-blue-500/40' :
                               idx < 24 ? 'bg-sky-500/20 text-sky-400 border border-sky-500/40' :
                               'bg-rose-500/20 text-rose-400 border border-rose-500/30'
                             }`}>
                               {statusBadge}
                             </span>
                             {isUserClub && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-bold shrink-0">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-blue-500/40 font-bold shrink-0">
                                 {tx('自クラブ', 'You', 'Tu Club')}
                               </span>
                             )}
@@ -713,7 +713,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
               </div>
 
               {/* European League Phase Standings Legend */}
-              <div className="p-3.5 bg-slate-950/80 border-t border-slate-800 flex items-center gap-4 text-[11px] text-slate-400 flex-wrap">
+              <div className="p-3.5 bg-[#0e1420]/85 border-t border-white/[0.08] flex items-center gap-4 text-[11px] text-slate-400 flex-wrap">
                 <span className="font-bold text-slate-300">{tx('凡例:', 'Legend:', 'Leyenda:')}</span>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>
@@ -734,7 +734,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
           {/* TOURNAMENT BRACKET TREE */}
           {(!isEuroCup || euroSubMode === 'bracket') && (
             <div className="space-y-4">
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl">
+              <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl">
                 <div className="flex items-center gap-2 mb-4">
                   <Swords className="w-5 h-5 text-amber-400" />
                   <h3 className="text-sm font-bold text-white">{tx('決勝トーナメント表', 'Tournament Bracket', 'Cuadro del Torneo')}</h3>
@@ -743,7 +743,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4 overflow-x-auto pb-4">
                   {bracketRounds.map((round, rIdx) => (
                     <div key={rIdx} className="space-y-3 min-w-[240px]">
-                      <div className="bg-slate-950 px-3 py-2 rounded-xl border border-slate-800 text-center font-bold text-xs text-amber-300">
+                      <div className="bg-[#0b0f17] px-3 py-2 rounded-xl border border-white/[0.08] text-center font-bold text-xs text-amber-300">
                         {tr(round.roundName)}
                       </div>
 
@@ -757,8 +757,8 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                               key={mIdx}
                               className={`p-3 rounded-2xl border transition-all text-xs ${
                                 isUserMatch
-                                  ? 'bg-emerald-950/30 border-emerald-500/60 shadow-md'
-                                  : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                                  ? 'bg-blue-950/25 border-emerald-500/60 shadow-md'
+                                  : 'bg-[#0e1420]/65 border-white/[0.08] hover:border-white/[0.10]'
                               }`}
                             >
                               <div className="flex items-center justify-between text-[10px] text-slate-500 mb-2 font-mono">
@@ -794,7 +794,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
 
                               {/* Details (2-Legged, PK, Aggregate) */}
                               {match.isTwoLegged && (match.firstLegScore || match.secondLegScore || match.aggregateScore) && (
-                                <div className="mt-2 pt-2 border-t border-slate-800/80 space-y-1 text-[10px] font-mono text-slate-400">
+                                <div className="mt-2 pt-2 border-t border-white/[0.07] space-y-1 text-[10px] font-mono text-slate-400">
                                   <div className="flex justify-between">
                                     <span className="text-slate-500">{tx('第1戦:', '1st Leg:', 'Ida:')}</span>
                                     <span>{match.firstLegScore || tx('未実施', 'TBD', 'Pend.')}</span>
@@ -819,7 +819,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                               )}
 
                               {!match.isTwoLegged && isFinished && (
-                                <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
+                                <div className="mt-2 pt-2 border-t border-white/[0.07] flex items-center justify-between text-[10px] text-slate-400">
                                   {match.penaltyShootout ? (
                                     <span className="text-amber-400 font-bold">
                                       {tx('PK戦:', 'Pens:', 'Pen:')} {match.penaltyShootout.homeScore} - {match.penaltyShootout.awayScore}
@@ -845,7 +845,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
 
               {/* Fixtures list for this cup */}
               {cupFixtures.length > 0 && (
-                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3">
+                <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-3">
                   <h4 className="text-xs font-bold text-slate-300">{tx('大会公式マッチスケジュール', 'Official Competition Schedule', 'Calendario Oficial del Torneo')}</h4>
                   <div className="divide-y divide-slate-800">
                     {cupFixtures.map(f => {
@@ -883,7 +883,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                             <button
                               type="button"
                               onClick={() => onOpenMatch(f)}
-                              className="px-2.5 py-1 bg-emerald-500 text-slate-950 font-bold rounded-lg cursor-pointer whitespace-nowrap"
+                              className="px-2.5 py-1 bg-blue-600 text-white font-bold rounded-lg cursor-pointer whitespace-nowrap"
                             >
                               {tx('試合へ', 'Play', 'Jugar')}
                             </button>
@@ -899,7 +899,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
 
               {/* Past Seasons Cup Winners & PK Records Archive */}
               {archivedSeasonIds.length > 0 && (
-                <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
+                <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-4">
                   <div className="flex items-center gap-2">
                     <Trophy className="w-4 h-4 text-amber-400" />
                     <h4 className="text-xs font-bold text-slate-200">
@@ -917,7 +917,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                           f.status === 'finished'
                       );
                       return (
-                        <div key={sId} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4 space-y-2.5">
+                        <div key={sId} className="rounded-2xl border border-white/[0.08] bg-[#0e1420]/75 p-4 space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-mono text-xs font-bold text-amber-300">{sId}</span>
                             {pastCups.find(c => c.competitionId === selectedCup) && (
@@ -977,8 +977,8 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
       {viewMode === 'preseason' && (
         <div className="space-y-4">
           {state.preSeasonTournament ? (
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 shadow-xl">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-4 shadow-xl">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
                 <div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
                     <Trophy className="w-5 h-5 text-amber-400" />
@@ -996,7 +996,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
               </div>
 
               {state.preSeasonTournament.stage === 'completed' && (
-                <div className="rounded-2xl bg-emerald-950/30 border border-emerald-500/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="rounded-2xl bg-blue-950/25 border border-blue-500/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <div>
                     <div className="font-bold text-emerald-300 text-sm">
                       🏆 {tx('優勝', 'Winner', 'Campeón')}: {tr(state.clubs[state.preSeasonTournament.championClubId || '']?.name || '')} ／ {tx('準優勝', 'Runner-up', 'Subcampeón')}: {tr(state.clubs[state.preSeasonTournament.runnerUpClubId || '']?.name || '')}
@@ -1013,13 +1013,13 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {state.preSeasonTournament.groups.map(grp => (
-                  <div key={grp.groupId} className="rounded-2xl bg-slate-950/80 border border-slate-800 overflow-hidden">
-                    <div className="px-4 py-2.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between text-xs font-bold">
+                  <div key={grp.groupId} className="rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] overflow-hidden">
+                    <div className="px-4 py-2.5 bg-[#0b0f17] border-b border-white/[0.08] flex items-center justify-between text-xs font-bold">
                       <span className="text-white">{tr(grp.groupName)} ({tx('3試合制', '3 matches', '3 partidos')})</span>
                       <span className="text-emerald-400">{tx('1位 → 決勝進出', '1st → Final', '1.º → Final')}</span>
                     </div>
                     <table className="w-full text-xs text-left">
-                      <thead className="text-slate-500 font-mono border-b border-slate-800">
+                      <thead className="text-slate-500 font-mono border-b border-white/[0.08]">
                         <tr>
                           <th className="py-2 px-2 text-center">#</th>
                           <th className="py-2 px-2">{tx('クラブ', 'Club', 'Club')}</th>
@@ -1054,7 +1054,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
               </div>
             </div>
           ) : (
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center text-xs text-slate-400">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-6 text-center text-xs text-slate-400">
               {tx(
                 '今シーズンのサマーツアーは未参加または開始前です。ホーム画面の招待状（毎年7月）から参戦できます。',
                 'You have not joined this season\'s Summer Tour yet. Accept the invitation on the Home tab each July.',
@@ -1064,7 +1064,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
           )}
 
           {Array.isArray(state.preSeasonHistory) && state.preSeasonHistory.length > 0 && (
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 space-y-3">
               <h4 className="text-xs font-bold text-slate-200">{tx('歴代サマーツアー戦績・獲得賞金履歴', 'Summer Tour History & Prizes', 'Historial de Giras de Verano')}</h4>
               <div className="divide-y divide-slate-800 text-xs">
                 {state.preSeasonHistory.map((h, i) => (
@@ -1087,8 +1087,8 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
         <div className="space-y-4">
           {((state.internationalWindows && state.internationalWindows.length > 0) ||
             (state.nationalFixtures && state.nationalFixtures.length > 0)) && (
-            <div className="bg-slate-900 border border-sky-500/30 rounded-3xl overflow-hidden shadow-xl">
-              <div className="p-4 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="bg-[#121926] border border-sky-500/30 rounded-2xl overflow-hidden shadow-xl">
+              <div className="p-4 bg-[#0e1420]/65 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-bold text-sky-300 flex items-center gap-2">
                   <Globe className="w-4 h-4 text-sky-400" />
                   <span>{tx('国際Aマッチウィーク・代表戦スケジュール', 'International Break & National Team Schedule', 'Parón Internacional y Selecciones')}</span>
@@ -1099,7 +1099,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
               </div>
 
               {state.internationalWindows && state.internationalWindows.length > 0 && (
-                <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 border-b border-slate-800/80">
+                <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 border-b border-white/[0.07]">
                   {state.internationalWindows.slice(0, 4).map(win => {
                     const isCurrentWin = state.currentDate >= win.startDate && state.currentDate <= win.endDate;
                     return (
@@ -1108,7 +1108,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                         className={`p-3 rounded-xl border text-xs ${
                           isCurrentWin
                             ? 'bg-sky-950/40 border-sky-500/50 text-sky-100'
-                            : 'bg-slate-950/70 border-slate-800 text-slate-300'
+                            : 'bg-[#0e1420]/75 border-white/[0.08] text-slate-300'
                         }`}
                       >
                         <div className="font-bold text-white truncate">{tr(win.label)}</div>
@@ -1147,7 +1147,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                         </div>
                         <div className="flex items-center justify-center gap-3 text-xs font-bold">
                           <span className="text-white text-right min-w-[110px] truncate">{tr(nf.homeClubName)}</span>
-                          <div className="bg-slate-950 px-3 py-1 rounded-lg border border-slate-800 font-mono text-sm tabular-nums">
+                          <div className="bg-[#0b0f17] px-3 py-1 rounded-lg border border-white/[0.08] font-mono text-sm tabular-nums">
                             {nf.status === 'finished' ? `${nf.homeScore} - ${nf.awayScore}` : 'VS'}
                           </div>
                           <span className="text-white text-left min-w-[110px] truncate">{tr(nf.awayClubName)}</span>
@@ -1175,8 +1175,8 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
             </div>
           )}
 
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-            <div className="p-4 bg-slate-950/60 border-b border-slate-800 flex items-center justify-between">
+          <div className="bg-[#121926] border border-white/[0.08] rounded-2xl overflow-hidden shadow-xl">
+            <div className="p-4 bg-[#0e1420]/65 border-b border-white/[0.08] flex items-center justify-between">
               <span className="text-sm font-bold text-slate-200">
                 {localizeComp(selectedLeague)} {tx('対戦カード・試合結果', 'Fixtures & Results', 'Calendario y Resultados')}
               </span>
@@ -1210,7 +1210,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                       <span className={`text-right w-36 truncate ${state.userClubId && f.homeClubId === state.userClubId ? 'text-emerald-400 font-black' : 'text-white'}`}>
                         {tr(home?.name || '')}
                       </span>
-                      <div className="bg-slate-950 px-3 py-1 rounded-lg border border-slate-800 font-mono text-sm tabular-nums">
+                      <div className="bg-[#0b0f17] px-3 py-1 rounded-lg border border-white/[0.08] font-mono text-sm tabular-nums">
                         {f.status === 'finished' ? (
                           <span>{f.homeScore} - {f.awayScore}</span>
                         ) : (
@@ -1233,7 +1233,7 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                         <button
                           type="button"
                           onClick={() => onOpenMatch(f)}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition-all shadow-sm cursor-pointer whitespace-nowrap"
+                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-sm cursor-pointer whitespace-nowrap"
                         >
                           {tx('試合へ', 'Play', 'Jugar')}
                         </button>

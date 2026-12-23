@@ -300,12 +300,12 @@ export const TeamHubModal: React.FC<Props> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-4xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
+      <div className="w-full max-w-4xl bg-[#121926] border border-white/[0.08] rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
         
         {/* Header */}
-        <div className="bg-slate-950/95 px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="bg-[#0b0f17]/95 px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-blue-500/40 flex items-center justify-center text-emerald-400 shrink-0">
               <Users className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -331,7 +331,7 @@ export const TeamHubModal: React.FC<Props> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {feedbackBanner && (
-            <div className="p-3 rounded-2xl bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 text-xs font-bold flex items-center gap-2">
+            <div className="p-3 rounded-2xl bg-emerald-950/80 border border-blue-500/50 text-emerald-200 text-xs font-bold flex items-center gap-2">
               <Check className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>{feedbackBanner}</span>
             </div>
@@ -340,7 +340,7 @@ export const TeamHubModal: React.FC<Props> = ({
           {negotiatingPlayer ? (
             /* In-Club Contract/Wage/Role Chat View */
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
                 <div>
                   <span className="text-[10px] text-emerald-400 font-mono uppercase font-bold">
                     {tx('クラブ契約・役割交渉', 'CLUB CONTRACT & ROLE NEGOTIATION', 'NEGOCIACIÓN DE CONTRATO Y ROL')}
@@ -387,7 +387,7 @@ export const TeamHubModal: React.FC<Props> = ({
               )}
 
               {/* Chat Dialogue Bubbles */}
-              <div className="space-y-2.5 max-h-56 overflow-y-auto p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
+              <div className="space-y-2.5 max-h-56 overflow-y-auto p-3.5 rounded-2xl bg-[#0b0f17] border border-white/[0.08]">
                 {chatHistory.map((msg, idx) => {
                   const isUser = msg.sender === 'user';
                   return (
@@ -395,8 +395,8 @@ export const TeamHubModal: React.FC<Props> = ({
                       <div
                         className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
                           isUser
-                            ? 'rounded-tr-sm bg-emerald-600/25 border border-emerald-500/40 text-emerald-100'
-                            : 'rounded-tl-sm bg-slate-900 border border-slate-800 text-slate-200'
+                            ? 'rounded-tr-sm bg-emerald-600/25 border border-blue-500/40 text-emerald-100'
+                            : 'rounded-tl-sm bg-[#121926] border border-white/[0.08] text-slate-200'
                         }`}
                       >
                         <span className={`text-[10px] font-bold block mb-0.5 ${isUser ? 'text-emerald-300' : 'text-amber-300'}`}>
@@ -413,7 +413,7 @@ export const TeamHubModal: React.FC<Props> = ({
 
               {/* Proposal Controls */}
               {!negotiationDone && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/70 border border-slate-800 rounded-2xl p-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#0e1420]/75 border border-white/[0.08] rounded-2xl p-4">
                   <div>
                     <label className="text-xs font-semibold text-slate-300 block mb-1">{tx('提示週給 (€)', 'Proposed Wage (€/wk)', 'Salario Propuesto (€/sem)')}</label>
                     <input
@@ -422,7 +422,7 @@ export const TeamHubModal: React.FC<Props> = ({
                       min={1000}
                       value={proposedWage}
                       onChange={e => setProposedWage(Math.max(1000, Number(e.target.value)))}
-                      className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 text-xs font-mono font-bold text-emerald-400 tabular-nums"
+                      className="w-full min-h-[44px] bg-[#121926] border border-white/[0.10] rounded-xl px-3 text-xs font-mono font-bold text-emerald-400 tabular-nums"
                     />
                   </div>
                   <div>
@@ -430,7 +430,7 @@ export const TeamHubModal: React.FC<Props> = ({
                     <select
                       value={proposedYears}
                       onChange={e => setProposedYears(Number(e.target.value))}
-                      className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 text-xs text-white"
+                      className="w-full min-h-[44px] bg-[#121926] border border-white/[0.10] rounded-xl px-3 text-xs text-white"
                     >
                       <option value={1}>{tx('1年', '1 Year', '1 Año')}</option>
                       <option value={2}>{tx('2年', '2 Years', '2 Años')}</option>
@@ -444,7 +444,7 @@ export const TeamHubModal: React.FC<Props> = ({
                     <select
                       value={proposedRole}
                       onChange={e => setProposedRole(e.target.value as Player['squadRole'])}
-                      className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 text-xs text-white"
+                      className="w-full min-h-[44px] bg-[#121926] border border-white/[0.10] rounded-xl px-3 text-xs text-white"
                     >
                       <option value="絶対的主力">{tx('絶対的主力', 'Crucial Starter', 'Titular Indiscutible')}</option>
                       <option value="重要選手">{tx('重要選手', 'Important Player', 'Jugador Importante')}</option>
@@ -457,7 +457,7 @@ export const TeamHubModal: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={handleSubmitContractProposal}
-                      className="min-h-[44px] px-6 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer shadow-md whitespace-nowrap"
+                      className="min-h-[44px] px-6 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer shadow-md whitespace-nowrap"
                     >
                       {tx('新契約条件を提示する', 'Submit Contract Offer', 'Enviar Oferta')}
                     </button>
@@ -466,13 +466,13 @@ export const TeamHubModal: React.FC<Props> = ({
               )}
 
               {(negotiatingPlayer.negotiationHistory || []).length > 0 && (
-                <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+                <div className="bg-[#0e1420]/75 border border-white/[0.08] rounded-2xl p-3.5 space-y-2">
                   <div className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
                     {tx('交渉・約束履歴', 'Negotiation & Promise History', 'Historial de Negociaciones')}
                   </div>
                   <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
                     {(negotiatingPlayer.negotiationHistory || []).slice(0, 6).map(entry => (
-                      <div key={entry.id} className="flex items-center justify-between gap-2 text-[11px] py-1 border-b border-slate-800/70 last:border-b-0">
+                      <div key={entry.id} className="flex items-center justify-between gap-2 text-[11px] py-1 border-b border-white/[0.06] last:border-b-0">
                         <span className="text-slate-300 truncate">{tr(entry.note)}</span>
                         <span className="font-mono text-slate-500 shrink-0 tabular-nums">{entry.date}</span>
                       </div>
@@ -492,15 +492,15 @@ export const TeamHubModal: React.FC<Props> = ({
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
                     placeholder={t.searchPlayers}
-                    className="w-full min-h-[44px] bg-slate-950 border border-slate-800 rounded-2xl pl-10 pr-4 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full min-h-[44px] bg-[#0b0f17] border border-white/[0.08] rounded-2xl pl-10 pr-4 text-xs text-white focus:outline-none focus:border-blue-500"
                   />
                 </div>
-                <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-950 border border-slate-800 shrink-0">
+                <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#0b0f17] border border-white/[0.08] shrink-0">
                   <button
                     type="button"
                     onClick={() => setStatsScope('club')}
                     className={`min-h-[36px] px-3 rounded-xl text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
-                      statsScope === 'club' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                      statsScope === 'club' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
                     }`}
                   >
                     {tx('クラブ成績', 'Club Stats', 'Club')}
@@ -529,14 +529,14 @@ export const TeamHubModal: React.FC<Props> = ({
                   return (
                     <div
                       key={p.id}
-                      className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 flex flex-col justify-between gap-2.5"
+                      className="p-3.5 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] flex flex-col justify-between gap-2.5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-start gap-2.5 min-w-0">
                           <button
                             type="button"
                             onClick={() => onInspectPlayer(p)}
-                            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-blue-400"
                             title={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
                             aria-label={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
                           >
@@ -560,7 +560,7 @@ export const TeamHubModal: React.FC<Props> = ({
                                 </span>
                               )}
                               {p.salaryPromise?.status === 'fulfilled' && (
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold whitespace-nowrap">
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-blue-500/40 text-emerald-300 text-[10px] font-bold whitespace-nowrap">
                                   {tx('履行済み', 'Fulfilled', 'Cumplida')}
                                 </span>
                               )}
@@ -596,7 +596,7 @@ export const TeamHubModal: React.FC<Props> = ({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-5 gap-1.5 py-2 px-2.5 rounded-xl bg-slate-900/80 border border-slate-800/80 text-center text-[10px] font-mono tabular-nums">
+                      <div className="grid grid-cols-5 gap-1.5 py-2 px-2.5 rounded-xl bg-[#121926]/85 border border-white/[0.07] text-center text-[10px] font-mono tabular-nums">
                         <div>
                           <span className="text-slate-500 block">{tx('出場', 'Apps', 'PJ')}</span>
                           <span className="text-white font-bold">{apps} <span className="text-slate-500">({starts}/{subs})</span></span>
@@ -619,7 +619,7 @@ export const TeamHubModal: React.FC<Props> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between text-[11px] text-slate-300 font-mono tabular-nums pt-1 border-t border-slate-800/80">
+                      <div className="flex items-center justify-between text-[11px] text-slate-300 font-mono tabular-nums pt-1 border-t border-white/[0.07]">
                         <span>{t.wage} €{p.wage.toLocaleString()}</span>
                         <span>STA {p.stamina ?? 75} (<span className={`font-bold ${tier.textColor}`}>{remSta}%</span>)</span>
                         <span className="text-slate-400 font-sans text-[10px]">{localizeRecoveryState(p.recoveryState, language)}</span>
@@ -630,7 +630,7 @@ export const TeamHubModal: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => openContractNegotiation(p)}
-                          className="flex-1 min-h-[44px] px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="flex-1 min-h-[44px] px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-blue-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                           <span>{tx('契約・年俸交渉', 'Contract / Role Talk', 'Renovar Contrato')}</span>
@@ -638,7 +638,7 @@ export const TeamHubModal: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => onInspectPlayer(p)}
-                          className="min-h-[44px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                          className="min-h-[44px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/[0.10] text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
                         >
                           <Shield className="w-3.5 h-3.5" />
                           <span>{tx('詳細', 'Details', 'Detalles')}</span>

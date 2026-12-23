@@ -40,7 +40,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
       role="dialog"
       aria-modal="true"
     >
-      <div className="relative w-full max-w-4xl bg-gradient-to-b from-slate-900 via-slate-950 to-black border border-amber-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-amber-500/10 text-white my-8 overflow-hidden">
+      <div className="relative w-full max-w-4xl bg-gradient-to-b from-slate-900 via-slate-950 to-black border border-amber-500/30 rounded-2xl p-6 sm:p-8 shadow-2xl shadow-amber-500/10 text-white my-8 overflow-hidden">
         
         {/* Gold Glow Accents */}
         <div className="absolute -top-24 -left-24 w-72 h-72 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -50,7 +50,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
         <div className="relative flex items-center justify-between border-b border-amber-500/20 pb-5 mb-6">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-600 to-yellow-400 p-0.5 flex items-center justify-center shadow-lg shadow-amber-500/20">
-              <div className="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center">
+              <div className="w-full h-full bg-[#0b0f17] rounded-[14px] flex items-center justify-center">
                 <Trophy className="w-6 h-6 text-amber-400 animate-pulse" />
               </div>
             </div>
@@ -87,7 +87,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
             className={`px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'winner'
                 ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 shadow-lg shadow-amber-500/20'
-                : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
             }`}
           >
             <Sparkles className="w-4 h-4" />
@@ -99,7 +99,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
             className={`px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'rankings'
                 ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 shadow-lg shadow-amber-500/20'
-                : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                : 'bg-[#121926] text-slate-400 hover:text-white border border-white/[0.08]'
             }`}
           >
             <Award className="w-4 h-4" />
@@ -110,7 +110,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
         {/* Tab 1: Winner Announcement Gala */}
         {activeTab === 'winner' && (
           <div className="space-y-6">
-            <div className="relative rounded-3xl p-6 sm:p-8 bg-gradient-to-b from-amber-950/40 via-slate-900/90 to-slate-950 border border-amber-500/30 overflow-hidden text-center">
+            <div className="relative rounded-2xl p-6 sm:p-8 bg-gradient-to-b from-amber-950/40 via-slate-900/90 to-slate-950 border border-amber-500/30 overflow-hidden text-center">
               
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold mb-4">
                 <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
@@ -120,7 +120,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
 
               {/* Big Golden Trophy Icon */}
               <div className="mx-auto w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-gradient-to-tr from-amber-600 via-yellow-400 to-amber-200 p-1 shadow-2xl shadow-amber-500/30 mb-4 flex items-center justify-center">
-                <div className="w-full h-full bg-slate-950 rounded-full flex items-center justify-center border-4 border-amber-400/50">
+                <div className="w-full h-full bg-[#0b0f17] rounded-full flex items-center justify-center border-4 border-amber-400/50">
                   <Trophy className="w-12 h-12 sm:w-14 sm:h-14 text-amber-300 drop-shadow-[0_0_12px_rgba(251,191,36,0.6)]" />
                 </div>
               </div>
@@ -138,7 +138,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
               </p>
 
               {/* Narrative Summary */}
-              <div className="mt-4 max-w-xl mx-auto bg-slate-950/70 border border-slate-800 rounded-2xl p-4 text-xs text-slate-300 leading-relaxed text-left">
+              <div className="mt-4 max-w-xl mx-auto bg-[#0e1420]/75 border border-white/[0.08] rounded-2xl p-4 text-xs text-slate-300 leading-relaxed text-left">
                 {winner.summary
                   ? tr(winner.summary)
                   : tx(
@@ -150,19 +150,19 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
 
               {/* Stats Highlights */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 max-w-2xl mx-auto">
-                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 text-center">
+                <div className="bg-[#121926]/90 border border-white/[0.08] rounded-2xl p-3 text-center">
                   <span className="text-[10px] text-slate-400 block font-mono">GOALS</span>
                   <span className="text-xl font-mono font-black text-emerald-400">{winner.goals}</span>
                 </div>
-                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 text-center">
+                <div className="bg-[#121926]/90 border border-white/[0.08] rounded-2xl p-3 text-center">
                   <span className="text-[10px] text-slate-400 block font-mono">ASSISTS</span>
                   <span className="text-xl font-mono font-black text-blue-400">{winner.assists}</span>
                 </div>
-                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 text-center">
+                <div className="bg-[#121926]/90 border border-white/[0.08] rounded-2xl p-3 text-center">
                   <span className="text-[10px] text-slate-400 block font-mono">AVG RATING</span>
                   <span className="text-xl font-mono font-black text-amber-400">{winner.avgRating?.toFixed(2) || '7.85'}</span>
                 </div>
-                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 text-center">
+                <div className="bg-[#121926]/90 border border-white/[0.08] rounded-2xl p-3 text-center">
                   <span className="text-[10px] text-slate-400 block font-mono">VOTE PROB</span>
                   <span className="text-xl font-mono font-black text-purple-400">{winner.winProbability || 85}%</span>
                 </div>
@@ -181,9 +181,9 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
 
         {/* Tab 2: Rankings Table */}
         {activeTab === 'rankings' && (
-          <div className="bg-slate-950/80 border border-slate-800 rounded-2xl overflow-hidden max-h-[460px] overflow-y-auto">
+          <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl overflow-hidden max-h-[460px] overflow-y-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900 text-slate-400 font-mono uppercase text-[11px] border-b border-slate-800 sticky top-0 z-10">
+              <thead className="bg-[#121926] text-slate-400 font-mono uppercase text-[11px] border-b border-white/[0.08] sticky top-0 z-10">
                 <tr>
                   <th className="py-3 px-3 w-12 text-center">{tx('順位', 'Rank', 'Pos.')}</th>
                   <th className="py-3 px-3">{tx('選手名', 'Player', 'Jugador')}</th>
@@ -202,7 +202,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
                   return (
                     <tr
                       key={c.playerId || `${c.playerName}_${idx}`}
-                      className={`hover:bg-slate-900/70 transition-colors ${
+                      className={`hover:bg-[#121926]/70 transition-colors ${
                         rank === 1
                           ? 'bg-amber-500/10 font-bold'
                           : rank <= 3
@@ -250,7 +250,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
         )}
 
         {/* Footer */}
-        <div className="mt-6 flex items-center justify-between border-t border-slate-800 pt-4">
+        <div className="mt-6 flex items-center justify-between border-t border-white/[0.08] pt-4">
           <div className="text-xs text-slate-400">
             {tx(`${ceremony.date} 発表 • UEFA / France Football 提携アワード`, `Announced ${ceremony.date} • UEFA / France Football Award`, `Anunciado ${ceremony.date} • Premio UEFA / France Football`)}
           </div>

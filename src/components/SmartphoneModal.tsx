@@ -308,10 +308,10 @@ export const SmartphoneModal: React.FC<Props> = ({
       aria-modal="true"
     >
       {/* Smartphone Outer Chassis */}
-      <div className="w-full max-w-md h-[88vh] max-h-[820px] min-h-[540px] bg-slate-950 border-[3px] border-slate-700/90 rounded-[36px] shadow-2xl flex flex-col overflow-hidden relative">
+      <div className="w-full max-w-md h-[88vh] max-h-[820px] min-h-[540px] bg-[#0b0f17] border-[3px] border-white/[0.10]/90 rounded-[36px] shadow-2xl flex flex-col overflow-hidden relative">
         
         {/* Top Phone Status Bar & Speaker Notch */}
-        <div className="bg-slate-900/95 px-5 pt-3 pb-2.5 border-b border-slate-800 shrink-0">
+        <div className="bg-[#121926]/95 px-5 pt-3 pb-2.5 border-b border-white/[0.08] shrink-0">
           <div className="w-20 h-1.5 bg-slate-800 rounded-full mx-auto mb-2.5" />
           <div className="flex items-center justify-between text-xs">
             <div className="flex items-center gap-2 min-w-0">
@@ -361,7 +361,7 @@ export const SmartphoneModal: React.FC<Props> = ({
 
         {/* Action Feedback Banner */}
         {actionBanner && (
-          <div className="mx-3 mt-2.5 px-3 py-2 rounded-xl bg-emerald-950/90 border border-emerald-500/50 text-emerald-200 text-xs font-semibold flex items-center gap-2 shrink-0">
+          <div className="mx-3 mt-2.5 px-3 py-2 rounded-xl bg-emerald-950/90 border border-blue-500/50 text-emerald-200 text-xs font-semibold flex items-center gap-2 shrink-0">
             <Check className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{tr(actionBanner)}</span>
           </div>
@@ -374,7 +374,7 @@ export const SmartphoneModal: React.FC<Props> = ({
           {activeApp === 'launcher' && (
             <div className="space-y-4">
               {/* Mini Club Summary Widget */}
-              <div className="p-3.5 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 border border-slate-800 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 border border-white/[0.08] space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
                   <span>{safeState.manager.name} {tx('監督', 'Manager', 'Mánager')}</span>
                   <span className="font-mono text-emerald-400 font-bold tabular-nums">{t.boardConfidence} {getCanonicalBoardConfidence(safeState)}%</span>
@@ -396,7 +396,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                         setSelectedInterviewId(null);
                         setActiveApp('interviews');
                       }}
-                      className="w-full mt-1.5 min-h-[38px] px-3 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-sky-500/35 flex items-center justify-between text-[11px] text-sky-300 font-bold cursor-pointer transition-colors"
+                      className="w-full mt-1.5 min-h-[38px] px-3 rounded-xl bg-[#0e1420]/85 hover:bg-slate-800 border border-sky-500/35 flex items-center justify-between text-[11px] text-sky-300 font-bold cursor-pointer transition-colors"
                     >
                       <span className="flex items-center gap-1.5">
                         <Mic className="w-3.5 h-3.5" />
@@ -426,7 +426,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                     label: tx('メール', 'Mail', 'Correo'),
                     sub: tx('返信・オファー', 'Inbox & Offers', 'Ofertas'),
                     badge: unreadInboxEmails + pendingJobOffers.length + pendingNtOffers.length,
-                    color: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300',
+                    color: 'bg-emerald-500/15 border-blue-500/35 text-emerald-300',
                     icon: Mail
                   },
                   {
@@ -488,7 +488,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                         setSelectedEmailId(null);
                         setActiveApp(app.id);
                       }}
-                      className="relative min-h-[92px] p-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800/90 border border-slate-800 flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer active:scale-[0.97]"
+                      className="relative min-h-[92px] p-2.5 rounded-2xl bg-[#121926] hover:bg-slate-800/90 border border-white/[0.08] flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer active:scale-[0.97]"
                     >
                       {app.badge > 0 && (
                         <span className="absolute top-1.5 right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-mono font-black flex items-center justify-center tabular-nums">
@@ -512,9 +512,9 @@ export const SmartphoneModal: React.FC<Props> = ({
                       onClose();
                       onOpenTeamHub();
                     }}
-                    className="relative min-h-[92px] p-2.5 rounded-2xl bg-emerald-950/50 hover:bg-emerald-900/50 border border-emerald-500/40 flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer active:scale-[0.97]"
+                    className="relative min-h-[92px] p-2.5 rounded-2xl bg-blue-950/40 hover:bg-emerald-900/50 border border-blue-500/40 flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer active:scale-[0.97]"
                   >
-                    <div className="w-10 h-10 rounded-xl border bg-emerald-500/20 border-emerald-500/40 text-emerald-300 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl border bg-emerald-500/20 border-blue-500/40 text-emerald-300 flex items-center justify-center">
                       <Users className="w-5 h-5" />
                     </div>
                     <span className="text-xs font-bold text-emerald-200 leading-tight">{tx('チームハブ', 'Team Hub', 'Gestión Equipo')}</span>
@@ -546,7 +546,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                       }
                       setActiveApp('interviews');
                     }}
-                    className="w-full min-h-[44px] px-3 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-sky-500/40 flex items-center justify-between text-xs cursor-pointer transition-colors"
+                    className="w-full min-h-[44px] px-3 py-2.5 rounded-2xl bg-[#121926] hover:bg-slate-800 border border-sky-500/40 flex items-center justify-between text-xs cursor-pointer transition-colors"
                   >
                     <span className="flex items-center gap-2 font-bold text-sky-300">
                       <Mic className="w-4 h-4 shrink-0" />
@@ -573,7 +573,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                     className={`min-h-[38px] rounded-xl text-[11px] font-bold border cursor-pointer transition-colors ${
                       newsCategoryFilter === tab.id
                         ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                        : 'bg-[#121926] border-white/[0.08] text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     {tab.label}
@@ -610,8 +610,8 @@ export const SmartphoneModal: React.FC<Props> = ({
                       }}
                       className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer space-y-1.5 ${
                         post.isRead
-                          ? 'bg-slate-900/70 border-slate-800'
-                          : 'bg-slate-900 border-sky-500/40'
+                          ? 'bg-[#121926]/70 border-white/[0.08]'
+                          : 'bg-[#121926] border-sky-500/40'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2.5">
@@ -635,7 +635,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                           <p className="text-[11px] text-slate-400 line-clamp-1">{summaryText}</p>
                         </div>
                         {score && (
-                          <div className="shrink-0 px-2 py-1 rounded-xl bg-slate-950 border border-emerald-500/35 text-center font-mono tabular-nums">
+                          <div className="shrink-0 px-2 py-1 rounded-xl bg-[#0b0f17] border border-blue-500/35 text-center font-mono tabular-nums">
                             <span className="text-[8px] text-slate-500 block uppercase">FT</span>
                             <span className="text-xs font-black text-emerald-400 whitespace-nowrap">
                               {score.home}-{score.away}
@@ -684,7 +684,7 @@ export const SmartphoneModal: React.FC<Props> = ({
 
           {activeApp === 'news' && selectedPost && (
             <div className="space-y-3">
-              <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+              <div className="p-4 rounded-2xl bg-[#121926] border border-white/[0.08] space-y-2">
                 <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
                   <span className="text-sky-400 uppercase font-bold">
                     {selectedPost.isTransferRumor ? tx('移籍SNS報道', 'TRANSFER SNS REPORT', 'REPORTE MERCADO') : localizeNewsCat(selectedPost.category)}
@@ -695,7 +695,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                 <h4 className="text-sm font-bold text-white leading-snug">{tr(selectedPost.title)}</h4>
                 <p className="text-xs text-slate-300 leading-relaxed">{tr(selectedPost.summary)}</p>
                 {selectedPost.isTransferRumor && (
-                  <div className="pt-2 border-t border-slate-800/80 space-y-1.5 text-[11px] font-mono">
+                  <div className="pt-2 border-t border-white/[0.07] space-y-1.5 text-[11px] font-mono">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={selectedPost.hasFormalOffer || selectedPost.transferStatusLabel === '移籍成立' ? 'text-emerald-400 font-bold' : 'text-amber-300 font-semibold'}>
                         {tx('状態', 'Status', 'Estado')}: {selectedPost.transferStatusLabel ? tr(selectedPost.transferStatusLabel) : (selectedPost.hasFormalOffer ? tx('正式オファー／クラブ間協議あり', 'Formal Bid / Club Talks', 'Oferta Formal / Negociación') : tx('正式オファーなし（関心・検討段階）', 'No Formal Bid (Interest Stage)', 'Sin Oferta Formal (Solo Interés)'))}
@@ -774,8 +774,8 @@ export const SmartphoneModal: React.FC<Props> = ({
                     onClick={() => setSnsFilter(f.id)}
                     className={`min-h-[44px] px-2.5 rounded-lg border font-bold whitespace-nowrap cursor-pointer ${
                       snsFilter === f.id
-                        ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                        ? 'bg-emerald-500/20 border-blue-500/50 text-emerald-300'
+                        : 'bg-[#121926] border-white/[0.08] text-slate-400'
                     }`}
                   >
                     {f.label}
@@ -812,13 +812,13 @@ export const SmartphoneModal: React.FC<Props> = ({
                             ? 'text-amber-300'
                             : 'text-sky-400';
                     return (
-                      <div key={cmt.id} className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
+                      <div key={cmt.id} className="p-3 rounded-2xl bg-[#121926]/90 border border-white/[0.08] space-y-2">
                         <div className="flex items-start justify-between gap-2 text-[11px]">
                           <div className="flex items-center gap-2 min-w-0">
                             <span
                               className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${
                                 cmt.sentiment === 'positive'
-                                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
+                                  ? 'bg-emerald-500/15 border-blue-500/35 text-emerald-400'
                                   : cmt.sentiment === 'critical'
                                     ? 'bg-rose-500/15 border-rose-500/35 text-rose-400'
                                     : cmt.sentiment === 'mixed'
@@ -865,7 +865,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                             type="button"
                             onClick={() => handleToggleRepostComment(selectedPost.id, cmt.id)}
                             className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-mono flex items-center gap-1 cursor-pointer transition-colors ${
-                              isReposted ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800/80 text-slate-400 hover:text-slate-200'
+                              isReposted ? 'bg-emerald-500/20 text-emerald-300 border border-blue-500/40' : 'bg-slate-800/80 text-slate-400 hover:text-slate-200'
                             }`}
                           >
                             <Repeat2 className="w-3 h-3" />
@@ -914,7 +914,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                             key={ch.id}
                             type="button"
                             onClick={() => handleAnswerNtInterview(nv.id, ch.id)}
-                            className="w-full text-left min-h-[40px] p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 cursor-pointer"
+                            className="w-full text-left min-h-[40px] p-2 rounded-xl bg-[#0b0f17] hover:bg-slate-800 border border-white/[0.10] cursor-pointer"
                           >
                             <div className="text-[11px] font-bold text-sky-300">{tr(ch.label)}</div>
                             <div className="text-[11px] text-slate-300">{tr(ch.quote)}</div>
@@ -927,7 +927,7 @@ export const SmartphoneModal: React.FC<Props> = ({
               )}
 
               {(safeState.transferInterviews || []).length === 0 && pendingNtInterviews.length === 0 ? (
-                <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-3">
+                <div className="p-5 rounded-2xl bg-[#121926] border border-white/[0.08] text-center space-y-3">
                   <p className="text-xs text-slate-400">{tx('現在待機中の移籍関連メディア取材はありません。', 'No pending transfer media questions.', 'No hay preguntas pendientes.')}</p>
                   <button
                     type="button"
@@ -942,7 +942,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                   .filter(inv => !selectedInterviewId || inv.id === selectedInterviewId)
                   .slice(0, 8)
                   .map(inv => (
-                    <div key={inv.id} className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
+                    <div key={inv.id} className="p-3.5 rounded-2xl bg-[#121926] border border-white/[0.08] space-y-2.5">
                       <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
                         <span className="text-sky-400 font-bold">{tr(inv.mediaSource)} · {tr(inv.scenarioLabel)}</span>
                         <span className="tabular-nums">{inv.createdDate}</span>
@@ -962,7 +962,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                               key={ch.id}
                               type="button"
                               onClick={() => handleAnswerTransferInterview(inv.id, ch.id)}
-                              className="w-full text-left min-h-[44px] p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700/80 hover:border-emerald-500/50 transition-colors cursor-pointer space-y-0.5"
+                              className="w-full text-left min-h-[44px] p-2.5 rounded-xl bg-[#0b0f17] hover:bg-slate-800 border border-white/[0.10] hover:border-blue-500/50 transition-colors cursor-pointer space-y-0.5"
                             >
                               <div className="text-[11px] font-bold text-emerald-300">{tr(ch.label)}</div>
                               <div className="text-[11px] text-slate-300 leading-snug">{tr(ch.text)}</div>
@@ -970,7 +970,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                           ))}
                         </div>
                       ) : (
-                        <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-[11px] space-y-1">
+                        <div className="p-2.5 rounded-xl bg-blue-950/25 border border-blue-500/30 text-[11px] space-y-1">
                           <div className="text-emerald-300 font-bold">✓ {tx('回答済み', 'Answered', 'Respondido')} ({inv.answeredDate})</div>
                           <div className="text-slate-200">「{tr(inv.answerText)}」</div>
                           {inv.linkedNewsPostId && (
@@ -995,7 +995,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedInterviewId(null)}
-                  className="w-full min-h-[40px] rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 font-bold cursor-pointer"
+                  className="w-full min-h-[40px] rounded-xl bg-[#121926] border border-white/[0.08] text-xs text-slate-300 font-bold cursor-pointer"
                 >
                   {tx('すべての取材リストを表示', 'Show All Briefings', 'Mostrar Todas')}
                 </button>
@@ -1031,7 +1031,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                               e.stopPropagation();
                               handleAcceptNtOffer(offer.id, 'dual');
                             }}
-                            className="min-h-[40px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] cursor-pointer"
+                            className="min-h-[40px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] cursor-pointer"
                           >
                             {tx('クラブ兼任', 'Dual Role', 'Doble Cargo')}
                           </button>
@@ -1082,7 +1082,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => handleJobOfferAction(offer.id, 'accept')}
-                          className="min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer"
+                          className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer"
                         >
                           {tx('受諾して就任', 'Accept Job', 'Aceptar')}
                         </button>
@@ -1114,7 +1114,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                   type="button"
                   onClick={() => markAllEmailsRead(activeApp === 'player_dm' ? 'player_dm' : 'mail')}
                   disabled={activeApp === 'player_dm' ? unreadPlayerDms === 0 : unreadInboxEmails === 0}
-                  className="min-h-[34px] px-2.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-emerald-400 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-default whitespace-nowrap shrink-0"
+                  className="min-h-[34px] px-2.5 rounded-lg bg-[#121926] border border-white/[0.08] text-[11px] text-emerald-400 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-default whitespace-nowrap shrink-0"
                 >
                   {tx('すべて既読にする', 'Mark All Read', 'Marcar Todo Leído')}
                 </button>
@@ -1130,15 +1130,15 @@ export const SmartphoneModal: React.FC<Props> = ({
                       onClick={() => markEmailRead(email.id)}
                       className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer flex items-start gap-2.5 ${
                         email.isRead
-                          ? 'bg-slate-900/70 border-slate-800'
-                          : 'bg-slate-900 border-emerald-500/45'
+                          ? 'bg-[#121926]/70 border-white/[0.08]'
+                          : 'bg-[#121926] border-blue-500/45'
                       }`}
                     >
                       <div
                         className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${
                           isPlayerSender
                             ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-                            : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                            : 'bg-emerald-500/15 border-blue-500/35 text-emerald-300'
                         }`}
                         aria-hidden="true"
                       >
@@ -1177,7 +1177,7 @@ export const SmartphoneModal: React.FC<Props> = ({
 
           {(activeApp === 'mail' || activeApp === 'player_dm') && selectedEmail && (
             <div className="space-y-3">
-              <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
+              <div className="p-4 rounded-2xl bg-[#121926] border border-white/[0.08] space-y-2.5">
                 <div className="flex items-center justify-between text-[11px]">
                   <div>
                     <span className="font-bold text-emerald-400 block">{tr(selectedEmail.senderName)}</span>
@@ -1190,7 +1190,7 @@ export const SmartphoneModal: React.FC<Props> = ({
               </div>
 
               {selectedEmail.isReplied && selectedEmail.replyText && (
-                <div className="p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 text-xs space-y-1 ml-4">
+                <div className="p-3.5 rounded-2xl bg-blue-950/25 border border-blue-500/30 text-xs space-y-1 ml-4">
                   <div className="text-[10px] font-bold text-emerald-400">{tx('あなたの返信', 'Your Reply', 'Tu Respuesta')} ({selectedEmail.replyDate})</div>
                   <p className="text-emerald-100 leading-relaxed">{tr(selectedEmail.replyText)}</p>
                 </div>
@@ -1204,7 +1204,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => handleReplyPlayerEmail(selectedEmail.id, opt.id)}
-                      className="w-full min-h-[48px] text-left p-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-emerald-500/30 space-y-1 cursor-pointer transition-colors"
+                      className="w-full min-h-[48px] text-left p-3 rounded-2xl bg-[#121926] hover:bg-slate-800 border border-blue-500/30 space-y-1 cursor-pointer transition-colors"
                     >
                       <div className="text-xs font-bold text-emerald-300">{tr(opt.label)}</div>
                       <div className="text-[11px] text-slate-300">「{tr(opt.replyPreview)}」</div>
@@ -1220,10 +1220,10 @@ export const SmartphoneModal: React.FC<Props> = ({
           {activeApp === 'front_office' && (
             <div className="flex flex-col h-full space-y-2.5">
               {/* Header */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+              <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <strong className="text-xs text-white">{t.frontOfficeTitle}</strong>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-blue-500/30">
                     {tx('6カテゴリ選択式', '6 Categories', '6 Categorías')}
                   </span>
                 </div>
@@ -1244,8 +1244,8 @@ export const SmartphoneModal: React.FC<Props> = ({
                         title={localizedLabel}
                         className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer truncate ${
                           active
-                            ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                            ? 'bg-blue-600 text-white border-emerald-400'
+                            : 'bg-[#0b0f17] border-white/[0.08] text-slate-300 hover:border-white/[0.10]'
                         }`}
                       >
                         {localizedLabel}
@@ -1256,7 +1256,7 @@ export const SmartphoneModal: React.FC<Props> = ({
               </div>
 
               {/* Clickable Template Options for Selected Category */}
-              <div className="space-y-1.5 bg-slate-900/70 border border-slate-800 rounded-2xl p-2.5 max-h-44 overflow-y-auto">
+              <div className="space-y-1.5 bg-[#121926]/70 border border-white/[0.08] rounded-2xl p-2.5 max-h-44 overflow-y-auto">
                 <div className="text-[10px] font-bold text-slate-400 px-1">
                   {t.frontOfficeReplyBtn}:
                 </div>
@@ -1265,7 +1265,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => handleSendFrontOfficeTemplate(opt)}
-                    className="w-full text-left min-h-[42px] p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/50 transition-colors cursor-pointer space-y-0.5"
+                    className="w-full text-left min-h-[42px] p-2.5 rounded-xl bg-[#0b0f17] hover:bg-slate-800 border border-white/[0.08] hover:border-blue-500/50 transition-colors cursor-pointer space-y-0.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold text-emerald-300">{tr(opt.title || opt.label)}</span>
@@ -1277,7 +1277,7 @@ export const SmartphoneModal: React.FC<Props> = ({
               </div>
 
               {/* Communication History Thread */}
-              <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5 rounded-2xl bg-slate-900/70 border border-slate-800 min-h-[180px]">
+              <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5 rounded-2xl bg-[#121926]/70 border border-white/[0.08] min-h-[180px]">
                 {sp.frontOfficeThread.map(msg => {
                   const isUser = msg.sender === 'manager';
                   return (
@@ -1285,8 +1285,8 @@ export const SmartphoneModal: React.FC<Props> = ({
                       <div
                         className={`max-w-[92%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
                           isUser
-                            ? 'rounded-tr-sm bg-emerald-600/25 border border-emerald-500/40 text-emerald-100'
-                            : 'rounded-tl-sm bg-slate-950 border border-slate-800 text-slate-200'
+                            ? 'rounded-tr-sm bg-emerald-600/25 border border-blue-500/40 text-emerald-100'
+                            : 'rounded-tl-sm bg-[#0b0f17] border border-white/[0.08] text-slate-200'
                         }`}
                       >
                         <div className="text-[10px] font-bold text-slate-400 mb-0.5 flex items-center justify-between gap-2">
@@ -1294,7 +1294,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                         </div>
                         <p>{tr(msg.text)}</p>
                         {!isUser && msg.analysisSummary && (
-                          <div className="mt-2 p-2 rounded-xl bg-slate-900/90 border border-slate-800 text-[11px] text-slate-300">
+                          <div className="mt-2 p-2 rounded-xl bg-[#121926]/90 border border-white/[0.08] text-[11px] text-slate-300">
                             <span className="text-[10px] font-bold text-sky-400 block mb-0.5">{tx('現状分析', 'Situation Analysis', 'Análisis')}</span>
                             <span>{tr(msg.analysisSummary)}</span>
                           </div>
@@ -1302,7 +1302,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                         {!isUser && msg.recommendations && msg.recommendations.length > 0 && (
                           <div className="mt-2 space-y-1.5">
                             {msg.recommendations.map((rec, rIdx) => (
-                              <div key={rIdx} className="p-2 rounded-xl bg-slate-900/80 border border-indigo-500/25 text-[11px]">
+                              <div key={rIdx} className="p-2 rounded-xl bg-[#121926]/85 border border-indigo-500/25 text-[11px]">
                                 <div className="flex items-center gap-1.5 font-bold text-indigo-300">
                                   <span className="text-[9px] px-1 py-0.2 rounded bg-indigo-500/20 uppercase font-mono">
                                     {tr(rec.category || rec.position || tx('提案', 'IDEA', 'IDEA'))}
@@ -1315,7 +1315,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                           </div>
                         )}
                         {msg.proposedAction && msg.proposedAction.type !== 'none' && (
-                          <div className="mt-2 pt-2 border-t border-slate-800 space-y-1.5">
+                          <div className="mt-2 pt-2 border-t border-white/[0.08] space-y-1.5">
                             <div className="text-[11px] font-bold text-amber-300">
                               {tx('提案', 'Proposal', 'Propuesta')}: {tr(msg.proposedAction.summary)}
                             </div>
@@ -1327,7 +1327,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                               <button
                                 type="button"
                                 onClick={() => handleApplyProposedAction(msg.id)}
-                                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer"
+                                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer"
                               >
                                 {tx('この提案を承認・実行する', 'Approve & Execute Action', 'Aprobar y Ejecutar')}
                               </button>
@@ -1352,13 +1352,13 @@ export const SmartphoneModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => markAllNotificationsRead(activeApp)}
-                  className="min-h-[36px] px-2.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-emerald-400 font-bold cursor-pointer"
+                  className="min-h-[36px] px-2.5 rounded-lg bg-[#121926] border border-white/[0.08] text-[11px] text-emerald-400 font-bold cursor-pointer"
                 >
                   {tx('すべて既読にする', 'Mark All Read', 'Marcar Leído')}
                 </button>
               </div>
               {(activeApp === 'notices' ? sp.clubNotices : sp.notifications).length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500 bg-slate-900/50 rounded-2xl border border-slate-800">
+                <div className="p-6 text-center text-xs text-slate-500 bg-[#121926]/50 rounded-2xl border border-white/[0.08]">
                   {tx('新しい通知はまだありません。', 'No new notifications yet.', 'Sin notificaciones nuevas.')}
                 </div>
               ) : (
@@ -1366,7 +1366,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                   <div
                     key={item.id}
                     className={`p-3.5 rounded-2xl border space-y-1 ${
-                      item.isRead ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-900 border-emerald-500/40'
+                      item.isRead ? 'bg-[#121926]/60 border-white/[0.08]' : 'bg-[#121926] border-blue-500/40'
                     }`}
                   >
                     <div className="flex items-center justify-between text-[10px] font-mono">
@@ -1386,7 +1386,7 @@ export const SmartphoneModal: React.FC<Props> = ({
             <div className="space-y-3">
               <div className="text-xs font-bold text-white">{tx('最新移籍・オファー動向', 'Latest Transfers & Bids', 'Últimos Fichajes y Ofertas')}</div>
               {(safeState.incomingOffers || []).filter(o => o.status === 'pending').length > 0 && (
-                <div className="p-3 rounded-2xl bg-emerald-950/30 border border-emerald-500/40 space-y-1.5">
+                <div className="p-3 rounded-2xl bg-blue-950/25 border border-blue-500/40 space-y-1.5">
                   <div className="text-xs font-bold text-emerald-300">
                     {tx('届いている獲得オファー（移籍市場タブで回答可能）', 'Incoming Offers (Respond in Transfer Market)', 'Ofertas Recibidas (Ver Mercado)')}
                   </div>
@@ -1406,12 +1406,12 @@ export const SmartphoneModal: React.FC<Props> = ({
               )}
 
               {(safeState.transferHistory || []).length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500 bg-slate-900/50 rounded-2xl border border-slate-800">
+                <div className="p-6 text-center text-xs text-slate-500 bg-[#121926]/50 rounded-2xl border border-white/[0.08]">
                   {tx('成立した移籍取引はまだありません。', 'No completed transfers yet.', 'Sin traspasos completados aún.')}
                 </div>
               ) : (
                 (safeState.transferHistory || []).slice(0, 20).map(trItem => (
-                  <div key={trItem.id} className="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-xs flex items-center justify-between gap-2">
+                  <div key={trItem.id} className="p-3 rounded-2xl bg-[#121926] border border-white/[0.08] text-xs flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-white truncate">{trItem.playerName}</span>
@@ -1435,7 +1435,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                             : tx('完全移籍', 'Permanent', 'Traspaso')}
                         </span>
                         {trItem.timingTag && (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-800 text-slate-300 border border-white/[0.10]">
                             {trItem.timingTag === 'pre_appointment'
                               ? tx('就任前', 'Pre-Appt.', 'Pre-Cargo')
                               : trItem.timingTag === 'preseason_history'
@@ -1462,12 +1462,12 @@ export const SmartphoneModal: React.FC<Props> = ({
             <div className="space-y-3">
               <div className="text-xs font-bold text-white">{tx('直近の試合結果', 'Recent Results', 'Últimos Resultados')}</div>
               {recentPlayedMatches.length === 0 ? (
-                <div className="p-4 text-xs text-slate-500 bg-slate-900/50 rounded-2xl border border-slate-800">
+                <div className="p-4 text-xs text-slate-500 bg-[#121926]/50 rounded-2xl border border-white/[0.08]">
                   {tx('消化済みの公式戦はまだありません。', 'No completed official matches yet.', 'Aún no hay partidos jugados.')}
                 </div>
               ) : (
                 recentPlayedMatches.map(m => (
-                  <div key={m.id} className="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-xs flex items-center justify-between gap-2">
+                  <div key={m.id} className="p-3 rounded-2xl bg-[#121926] border border-white/[0.08] text-xs flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <span className="text-[10px] text-slate-400 font-mono block tabular-nums">{m.date} · {localizeComp(m.competitionName)}</span>
                       <span className="font-bold text-white truncate block">
@@ -1483,7 +1483,7 @@ export const SmartphoneModal: React.FC<Props> = ({
 
               <div className="text-xs font-bold text-white pt-1">{tx('今後の試合予定', 'Upcoming Fixtures', 'Próximos Partidos')}</div>
               {upcomingMatches.map(m => (
-                <div key={m.id} className="p-3 rounded-2xl bg-slate-900/70 border border-slate-800 text-xs flex items-center justify-between gap-2">
+                <div key={m.id} className="p-3 rounded-2xl bg-[#121926]/70 border border-white/[0.08] text-xs flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <span className="text-[10px] text-slate-400 font-mono block tabular-nums">{m.date} · {localizeComp(m.competitionName)}</span>
                     <span className="font-semibold text-slate-200 truncate block">
@@ -1498,7 +1498,7 @@ export const SmartphoneModal: React.FC<Props> = ({
         </div>
 
         {/* Bottom Home Indicator Bar */}
-        <div className="bg-slate-900/95 px-5 py-2.5 border-t border-slate-800 flex items-center justify-around shrink-0">
+        <div className="bg-[#121926]/95 px-5 py-2.5 border-t border-white/[0.08] flex items-center justify-around shrink-0">
           <button
             type="button"
             onClick={() => {

@@ -109,10 +109,10 @@ export const PlayerDetailModal: React.FC<Props> = ({
       aria-modal="true"
     >
       <div className="flex min-h-full items-start justify-center p-3 sm:p-6">
-        <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-7 shadow-2xl my-4 sm:my-8 transition-all text-left pb-10">
+        <div className="w-full max-w-2xl bg-[#121926] border border-white/[0.08] rounded-2xl p-5 sm:p-7 shadow-2xl my-4 sm:my-8 transition-all text-left pb-10">
         
         {/* Header */}
-        <div className="flex items-start justify-between border-b border-slate-800 pb-4 mb-4">
+        <div className="flex items-start justify-between border-b border-white/[0.08] pb-4 mb-4">
           <div className="flex items-center gap-3.5">
             <AbstractPlayerAvatar
               position={player.position}
@@ -149,7 +149,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                         setShirtNumInput(player.shirtNumber >= 1 && player.shirtNumber <= 99 ? player.shirtNumber : 1);
                         setConflict(null);
                       }}
-                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-slate-700 cursor-pointer whitespace-nowrap"
+                      className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 border border-white/[0.10] cursor-pointer whitespace-nowrap"
                     >
                       {tx('背番号変更', 'Change #', 'Cambiar #')}
                     </button>
@@ -162,7 +162,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
               </div>
 
               {isEditingNumber && (
-                <div className="mt-2 p-2.5 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                <div className="mt-2 p-2.5 bg-[#0b0f17] border border-white/[0.08] rounded-xl space-y-2">
                   {conflict ? (
                     <div className="text-[11px] text-amber-300">
                       {tx(`背番号 #${shirtNumInput} は既に ${conflict.name} が着用しています。`, `Shirt #${shirtNumInput} is already worn by ${conflict.name}.`, `El dorsal #${shirtNumInput} ya lo lleva ${conflict.name}.`)}
@@ -191,12 +191,12 @@ export const PlayerDetailModal: React.FC<Props> = ({
                         max={99}
                         value={shirtNumInput}
                         onChange={e => setShirtNumInput(Math.max(1, Math.min(99, Number(e.target.value) || 1)))}
-                        className="w-16 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center"
+                        className="w-16 bg-slate-800 border border-white/[0.10] rounded-lg px-2 py-1 text-xs font-mono font-bold text-white text-center"
                       />
                       <button
                         type="button"
                         onClick={() => handleSaveNumber(false)}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] whitespace-nowrap"
+                        className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-[10px] whitespace-nowrap"
                       >
                         {tx('保存', 'Save', 'Guardar')}
                       </button>
@@ -244,14 +244,14 @@ export const PlayerDetailModal: React.FC<Props> = ({
         </div>
 
         {/* Modal Navigation Tabs */}
-        <div className="flex items-center gap-2 mb-4 border-b border-slate-800 pb-2 overflow-x-auto">
+        <div className="flex items-center gap-2 mb-4 border-b border-white/[0.08] pb-2 overflow-x-auto">
           <button
             type="button"
             onClick={() => setModalTab('positions')}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               modalTab === 'positions'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
-                : 'text-slate-400 hover:text-white bg-slate-950/60 border border-slate-800'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-blue-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-white bg-[#0e1420]/65 border border-white/[0.08]'
             }`}
           >
             <Shield className="w-3.5 h-3.5 text-emerald-400" />
@@ -263,8 +263,8 @@ export const PlayerDetailModal: React.FC<Props> = ({
             onClick={() => setModalTab('growth')}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               modalTab === 'growth'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
-                : 'text-slate-400 hover:text-white bg-slate-950/60 border border-slate-800'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-blue-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-white bg-[#0e1420]/65 border border-white/[0.08]'
             }`}
           >
             <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
@@ -276,8 +276,8 @@ export const PlayerDetailModal: React.FC<Props> = ({
             onClick={() => setModalTab('season_stats')}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               modalTab === 'season_stats'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
-                : 'text-slate-400 hover:text-white bg-slate-950/60 border border-slate-800'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-blue-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-white bg-[#0e1420]/65 border border-white/[0.08]'
             }`}
           >
             <Award className="w-3.5 h-3.5 text-amber-400" />
@@ -292,13 +292,13 @@ export const PlayerDetailModal: React.FC<Props> = ({
         ) : modalTab === 'season_stats' ? (
           <div className="space-y-4 mb-5">
             {/* Season Selector Bar */}
-            <div className="bg-slate-950 p-3 rounded-2xl border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-[#0b0f17] p-3 rounded-2xl border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-slate-300">{tx('表示対象シーズン:', 'Season Scope:', 'Temporada:')}</span>
                 <select
                   value={selectedSeasonScope}
                   onChange={(e) => setSelectedSeasonScope(e.target.value)}
-                  className="bg-slate-900 border border-slate-700 text-white text-xs font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:border-emerald-500"
+                  className="bg-[#121926] border border-white/[0.10] text-white text-xs font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:border-blue-500"
                 >
                   <option value="current">{tx('今季（公式戦記録）', 'Current Season (Official)', 'Temporada Actual (Oficial)')}</option>
                   {(player.seasonHistory || []).map(h => (
@@ -337,8 +337,8 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     onClick={() => setSelectedCompScope(c.id as any)}
                     className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all cursor-pointer text-xs ${
                       selectedCompScope === c.id
-                        ? 'bg-emerald-500 text-slate-950 shadow-md ring-1 ring-emerald-400'
-                        : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+                        ? 'bg-blue-600 text-white shadow-md ring-1 ring-emerald-400'
+                        : 'bg-[#0b0f17] text-slate-400 hover:text-white border border-white/[0.08]'
                     }`}
                   >
                     {c.label}
@@ -496,28 +496,28 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 <div className="space-y-4">
                   {/* Primary Stats Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+                    <div className="bg-[#0b0f17] p-3 rounded-xl border border-white/[0.08] text-center">
                       <span className="text-[10px] text-slate-500 block uppercase font-mono">{tx('出場 (先発/途中)', 'Apps (Start/Sub)', 'PJ (Tit/Sup)')}</span>
                       <span className="text-lg font-bold text-white font-mono tabular-nums">
                         {dispStats.appearances} <span className="text-xs text-slate-400 font-normal">({dispStats.starts}/{Math.max(0, dispStats.appearances - dispStats.starts)})</span>
                       </span>
                     </div>
 
-                    <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+                    <div className="bg-[#0b0f17] p-3 rounded-xl border border-white/[0.08] text-center">
                       <span className="text-[10px] text-slate-500 block uppercase font-mono">{tx('出場時間', 'Minutes', 'Minutos')}</span>
                       <span className="text-lg font-bold text-slate-200 font-mono tabular-nums">
                         {dispStats.minutes.toLocaleString()} <span className="text-xs text-slate-400 font-normal">{tx('分', 'm', 'm')}</span>
                       </span>
                     </div>
 
-                    <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+                    <div className="bg-[#0b0f17] p-3 rounded-xl border border-white/[0.08] text-center">
                       <span className="text-[10px] text-slate-500 block uppercase font-mono">{tx('得点 / アシスト', 'Goals / Assists', 'Goles / Asist')}</span>
                       <span className="text-lg font-bold text-emerald-400 font-mono tabular-nums">
                         {dispStats.goals} <span className="text-xs text-blue-400 font-bold">/ {dispStats.assists}</span>
                       </span>
                     </div>
 
-                    <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+                    <div className="bg-[#0b0f17] p-3 rounded-xl border border-white/[0.08] text-center">
                       <span className="text-[10px] text-slate-500 block uppercase font-mono">{tx('平均評価点 / MOTM', 'Avg Rating / MOTM', 'Media / MVP')}</span>
                       <span className="text-lg font-bold text-amber-400 font-mono tabular-nums">
                         {dispStats.avgRating > 0 ? dispStats.avgRating.toFixed(2) : '-'}
@@ -535,7 +535,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     const assistsPct = gaTotal > 0 ? 100 - goalsPct : 50;
                     return (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1.5">
+                        <div className="bg-[#0b0f17] p-3 rounded-xl border border-white/[0.08] space-y-1.5">
                           <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
                             <span className="text-slate-400 font-semibold">{tx('出場稼働率 (3,420分基準)', 'Minutes Load (3,420m cap)', 'Carga de Minutos')}</span>
                             <span className="text-emerald-400 font-bold">{minsPct}%</span>
@@ -544,7 +544,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                             <div className="h-full rounded-full bg-emerald-500 transition-all duration-300" style={{ width: `${minsPct}%` }} />
                           </div>
                         </div>
-                        <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1.5">
+                        <div className="bg-[#0b0f17] p-3 rounded-xl border border-white/[0.08] space-y-1.5">
                           <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
                             <span className="text-slate-400 font-semibold">{tx('攻撃貢献比 (G vs A)', 'Goal / Assist Share', 'Ratio Goles / Asist.')}</span>
                             <span className="text-slate-200 font-bold">
@@ -568,17 +568,17 @@ export const PlayerDetailModal: React.FC<Props> = ({
 
                   {/* Secondary Details Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                    <div className="bg-[#0b0f17] p-2.5 rounded-xl border border-white/[0.08] text-center">
                       <span className="text-[10px] text-slate-500 block font-mono">{tx('最高 / 最低評価', 'High / Low Rating', 'Val. Máx / Mín')}</span>
                       <span className="text-sm font-bold text-white font-mono tabular-nums">
                         {player.stats?.highestRating ? player.stats.highestRating.toFixed(1) : '-'} / {player.stats?.lowestRating ? player.stats.lowestRating.toFixed(1) : '-'}
                       </span>
                     </div>
-                    <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                    <div className="bg-[#0b0f17] p-2.5 rounded-xl border border-white/[0.08] text-center">
                       <span className="text-[10px] text-slate-500 block font-mono">{tx('クリーンシート', 'Clean Sheets', 'P. Imbatidas')}</span>
                       <span className="text-sm font-bold text-amber-300 font-mono tabular-nums">{dispStats.cleanSheets} {tx('試合', '', '')}</span>
                     </div>
-                    <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                    <div className="bg-[#0b0f17] p-2.5 rounded-xl border border-white/[0.08] text-center">
                       <span className="text-[10px] text-slate-500 block font-mono">{tx('警告 / 退場', 'Yellow / Red', 'Amarillas / Rojas')}</span>
                       <span className="text-sm font-bold text-white font-mono tabular-nums">
                         🟨 {dispStats.yellowCards} · 🟥 {dispStats.redCards}
@@ -586,11 +586,11 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     </div>
                     {player.position === 'GK' && (
                       <>
-                        <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                        <div className="bg-[#0b0f17] p-2.5 rounded-xl border border-white/[0.08] text-center">
                           <span className="text-[10px] text-slate-500 block font-mono">{tx('セーブ数', 'Saves', 'Paradas')}</span>
                           <span className="text-sm font-bold text-cyan-400 font-mono tabular-nums">{dispStats.saves || Math.round(dispStats.appearances * 3.2)}</span>
                         </div>
-                        <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                        <div className="bg-[#0b0f17] p-2.5 rounded-xl border border-white/[0.08] text-center">
                           <span className="text-[10px] text-slate-500 block font-mono">{tx('失点 / 1試合平均', 'Conceded / Match', 'Encajados / PJ')}</span>
                           <span className="text-sm font-bold text-rose-400 font-mono tabular-nums">
                             {dispStats.goalsConceded || Math.max(0, Math.round(dispStats.appearances * 1.1))} ({dispStats.appearances > 0 ? ((dispStats.goalsConceded || Math.round(dispStats.appearances * 1.1)) / dispStats.appearances).toFixed(2) : '0.00'})
@@ -601,7 +601,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   </div>
 
                   {/* National Team vs Club Separate Record */}
-                  <div className="bg-slate-950 p-3.5 rounded-2xl border border-sky-500/25 space-y-2">
+                  <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-sky-500/25 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-bold text-sky-300">{tx('代表通算成績 (A代表キャリア・クラブ通算とは別集計)', 'National Team Career (Separate from Club Stats)', 'Carrera Internacional (Separada del Club)')}</span>
                       <span className="font-mono text-[11px] text-slate-400">
@@ -609,25 +609,25 @@ export const PlayerDetailModal: React.FC<Props> = ({
                       </span>
                     </div>
                     <div className="grid grid-cols-5 gap-2 text-center text-xs font-mono tabular-nums">
-                      <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                      <div className="bg-[#121926]/85 p-2 rounded-lg border border-white/[0.08]">
                         <span className="text-[10px] text-slate-500 block">{tx('キャップ', 'Caps', 'Int.')}</span>
                         <span className="font-bold text-white">{player.nationalStats?.appearances ?? player.nationalCaps ?? 0}</span>
                       </div>
-                      <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                      <div className="bg-[#121926]/85 p-2 rounded-lg border border-white/[0.08]">
                         <span className="text-[10px] text-slate-500 block">{tx('ゴール', 'Goals', 'Goles')}</span>
                         <span className="font-bold text-emerald-400">{player.nationalStats?.goals ?? player.nationalGoals ?? 0}</span>
                       </div>
-                      <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                      <div className="bg-[#121926]/85 p-2 rounded-lg border border-white/[0.08]">
                         <span className="text-[10px] text-slate-500 block">{tx('アシスト', 'Assists', 'Asist.')}</span>
                         <span className="font-bold text-blue-400">{player.nationalStats?.assists ?? 0}</span>
                       </div>
-                      <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                      <div className="bg-[#121926]/85 p-2 rounded-lg border border-white/[0.08]">
                         <span className="text-[10px] text-slate-500 block">{tx('平均評価', 'Rating', 'Val.')}</span>
                         <span className="font-bold text-amber-300">
                           {player.nationalStats?.avgRating ? player.nationalStats.avgRating.toFixed(2) : '-'}
                         </span>
                       </div>
-                      <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
+                      <div className="bg-[#121926]/85 p-2 rounded-lg border border-white/[0.08]">
                         <span className="text-[10px] text-slate-500 block">MOTM</span>
                         <span className="font-bold text-amber-300">{player.nationalStats?.motmAwards ?? 0}</span>
                       </div>
@@ -635,13 +635,13 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   </div>
 
                   {/* Chronological Season History Table */}
-                  <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden">
-                    <div className="p-3 bg-slate-900 border-b border-slate-800 text-xs font-bold text-slate-300">
+                  <div className="bg-[#0b0f17] rounded-2xl border border-white/[0.08] overflow-hidden">
+                    <div className="p-3 bg-[#121926] border-b border-white/[0.08] text-xs font-bold text-slate-300">
                       {tx('歴代シーズン戦績アーカイブ (Season-by-Season History)', 'Season-by-Season History', 'Historial por Temporada')}
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs text-left">
-                        <thead className="bg-slate-950/80 text-slate-400 font-mono text-[10px] uppercase border-b border-slate-800">
+                        <thead className="bg-[#0e1420]/85 text-slate-400 font-mono text-[10px] uppercase border-b border-white/[0.08]">
                           <tr>
                             <th className="py-2.5 px-3">{tx('シーズン', 'Season', 'Temp.')}</th>
                             <th className="py-2.5 px-3">{tx('所属クラブ', 'Club', 'Club')}</th>
@@ -672,7 +672,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
 
                           {/* Past Seasons */}
                           {(player.seasonHistory || []).map(h => (
-                            <tr key={h.seasonId} className="hover:bg-slate-900/40 text-slate-300">
+                            <tr key={h.seasonId} className="hover:bg-[#121926]/40 text-slate-300">
                               <td className="py-2.5 px-3 font-semibold">{h.seasonId}</td>
                               <td className="py-2.5 px-3 font-sans">{h.clubName || h.clubId}</td>
                               <td className="py-2.5 px-2 text-center font-bold text-white">{h.appearances}</td>
@@ -692,8 +692,8 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   </div>
 
                   {/* Suspension Tracking & History Breakdown */}
-                  <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                  <div className="bg-[#0b0f17] p-4 rounded-2xl border border-white/[0.08] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2">
                       <div className="flex items-center gap-2">
                         <AlertTriangle className="w-4 h-4 text-amber-400" />
                         <span className="text-xs font-bold text-white">{tx('大会別出場停止ステータス・処分履歴', 'Suspension Status & History', 'Estado de Sanciones e Historial')}</span>
@@ -704,7 +704,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     </div>
 
                     {/* Active Suspension Alert or Healthy Status */}
-                    <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs">
+                    <div className="p-3 rounded-xl bg-[#121926] border border-white/[0.08] text-xs">
                       {player.suspension && (
                         (player.suspension.matchesRemaining > 0 && player.suspension.isSuspended) ||
                         (player.suspension.competitionSuspensions && Object.values(player.suspension.competitionSuspensions).some(v => (v || 0) > 0))
@@ -745,7 +745,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                         ].map(c => {
                           const remaining = (player.suspension?.competitionSuspensions as any)?.[c.key] || 0;
                           return (
-                            <div key={c.key} className="p-2 rounded-xl bg-slate-900 border border-slate-800">
+                            <div key={c.key} className="p-2 rounded-xl bg-[#121926] border border-white/[0.08]">
                               <span className="text-[10px] text-slate-400 block">{c.label}</span>
                               <span className={`text-xs font-mono font-bold ${remaining > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
                                 {remaining > 0 ? tx(`残${remaining}試合`, `${remaining} left`, `${remaining} rest.`) : tx('出場可', 'Eligible', 'Disponible')}
@@ -762,7 +762,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                         <span className="text-[11px] text-slate-400 font-bold block">{tx('出場停止処分履歴 (今シーズン)', 'Suspension Log (This Season)', 'Historial de Sanciones')}</span>
                         <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
                           {player.suspension.suspensionHistory.map((h, i) => (
-                            <div key={i} className="flex items-center justify-between text-[11px] p-2 rounded-lg bg-slate-900 border border-slate-800/80">
+                            <div key={i} className="flex items-center justify-between text-[11px] p-2 rounded-lg bg-[#121926] border border-white/[0.07]">
                               <div className="flex items-center gap-2">
                                 <span className="text-slate-500 font-mono">{h.date}</span>
                                 <span className="px-1.5 py-0.2 rounded text-[9px] bg-slate-800 text-slate-300 font-bold">
@@ -791,7 +791,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
           <>
             {/* Status Highlights: Individualized Stamina, Fatigue & Condition */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 space-y-2">
+              <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08] space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                   <span>{t.remainingStaminaLabel} / {t.fatigue}</span>
                   <span className="font-mono text-emerald-300 tabular-nums">
@@ -799,7 +799,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   </span>
                 </div>
                 <FatigueGauge fatigue={player.fatigue} size="md" showFraction showLabel />
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-slate-400 font-mono tabular-nums border-t border-slate-800/70">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-slate-400 font-mono tabular-nums border-t border-white/[0.06]">
                   <span>
                     {t.recoveryStateLabel}: <strong className="text-slate-200">{localizeRecoveryState(player.recoveryState, language)}</strong>
                   </span>
@@ -809,7 +809,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 space-y-2">
+              <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08] space-y-2">
                 <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                   {t.condition} (Match Form)
                 </div>
@@ -817,7 +817,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   <ConditionDot condition={player.condition} showLabel />
                 </div>
                 {(player.matchStartStamina !== undefined || player.matchEndStamina !== undefined) && (
-                  <div className="text-[10px] text-slate-400 font-mono tabular-nums pt-1 border-t border-slate-800/70 flex items-center justify-between">
+                  <div className="text-[10px] text-slate-400 font-mono tabular-nums pt-1 border-t border-white/[0.06] flex items-center justify-between">
                     <span>{t.preMatchStaminaLabel}: {Math.round(player.matchStartStamina ?? 100)}%</span>
                     <span className={getStaminaTier(Math.round(player.matchEndStamina ?? getPlayerStaminaPercent(player))).textColor}>
                       {t.postMatchStaminaLabel}: {Math.round(player.matchEndStamina ?? getPlayerStaminaPercent(player))}%
@@ -829,21 +829,21 @@ export const PlayerDetailModal: React.FC<Props> = ({
 
             {/* Contract, Health, and Trust Status Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3 rounded-xl border border-white/[0.08]">
                 <span className="text-[10px] text-slate-500 block">{tx('契約年数・役割', 'Contract & Role', 'Contrato y Rol')}</span>
                 <div className="text-xs font-bold text-white mt-0.5">
                   {tx(`残${player.contractYears}年`, `${player.contractYears}y left`, `${player.contractYears}a rest.`)} · {tr(player.squadRole)}
                 </div>
               </div>
 
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3 rounded-xl border border-white/[0.08]">
                 <span className="text-[10px] text-slate-500 block">{tx('市場価値・週給', 'Market Value & Wage', 'Valor y Salario')}</span>
                 <div className="text-xs font-bold text-emerald-400 font-mono mt-0.5">
                   €{((player.marketValue ?? 0) / 1000000).toFixed(1)}M ({tx(`週給€${((player.wage ?? 0) / 1000).toFixed(0)}k`, `€${((player.wage ?? 0) / 1000).toFixed(0)}k/wk`, `€${((player.wage ?? 0) / 1000).toFixed(0)}k/sem`)})
                 </div>
               </div>
 
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
+              <div className="bg-[#0b0f17] p-3 rounded-xl border border-white/[0.08]">
                 <span className="text-[10px] text-slate-500 block">{tx('健康状態・出場資格', 'Health & Eligibility', 'Salud y Disponibilidad')}</span>
                 <div className="text-xs font-bold mt-0.5">
                   {player.injuryStatus === 'INJURED' || player.injury?.isInjured ? (
@@ -882,7 +882,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
             </div>
 
             {(player.salaryPromise || (player.negotiationHistory && player.negotiationHistory.length > 0)) && (
-              <div className="bg-slate-950/90 border border-slate-800 rounded-2xl p-3.5 mb-4 space-y-2.5">
+              <div className="bg-[#0b0f17]/90 border border-white/[0.08] rounded-2xl p-3.5 mb-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
                     {tx('昇給約束・契約交渉履歴', 'Salary Promise & Contract Log', 'Promesa Salarial e Historial')}
@@ -893,7 +893,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                         player.salaryPromise.status === 'active'
                           ? 'bg-amber-950/70 text-amber-300 border-amber-700/60'
                           : player.salaryPromise.status === 'fulfilled'
-                          ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60'
+                          ? 'bg-blue-950/50 text-emerald-300 border-emerald-700/60'
                           : player.salaryPromise.status === 'expired' || player.salaryPromise.status === 're_demanding'
                           ? 'bg-orange-950/70 text-orange-300 border-orange-700/60'
                           : 'bg-rose-950/70 text-rose-300 border-rose-700/60'
@@ -936,7 +936,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   </div>
                 )}
                 {player.negotiationHistory && player.negotiationHistory.length > 0 && (
-                  <div className="space-y-1.5 pt-2 border-t border-slate-800/80 max-h-36 overflow-y-auto">
+                  <div className="space-y-1.5 pt-2 border-t border-white/[0.07] max-h-36 overflow-y-auto">
                     {player.negotiationHistory.slice(0, 6).map(entry => (
                       <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
                         <span className="text-slate-200">{tr(entry.note)}</span>
@@ -954,8 +954,8 @@ export const PlayerDetailModal: React.FC<Props> = ({
             </div>
 
             {/* Detailed Attributes: Radar + Color-Coded StatBars */}
-            <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 mb-4 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+            <div className="bg-[#0e1420]/75 border border-white/[0.08] rounded-2xl p-4 mb-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2">
                 <div className="text-xs font-bold text-white uppercase tracking-wider">
                   {tx('能力プロファイル・パラメータ詳細', 'Ability Radar & Detailed Attributes', 'Radar y Atributos Detallados')}
                 </div>
@@ -972,7 +972,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                <div className="md:col-span-5 flex flex-col items-center justify-center bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3">
+                <div className="md:col-span-5 flex flex-col items-center justify-center bg-[#121926]/60 border border-white/[0.07] rounded-2xl p-3">
                   <AbilityRadarChart axes={buildPlayerRadarAxes(player, true)} size={215} />
                   <div className="w-full mt-2 px-1">
                     <OvrPotBar ovr={player.ovr} potential={player.potential} compact />
@@ -994,8 +994,8 @@ export const PlayerDetailModal: React.FC<Props> = ({
               const gkAttrs = player.gkAttributes || syncPlayerGkAttributes(player).gkAttributes;
               if (!gkAttrs) return null;
               return (
-                <div className="bg-slate-950/80 border border-cyan-500/30 rounded-2xl p-4 mb-4 space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                <div className="bg-[#0e1420]/85 border border-cyan-500/30 rounded-2xl p-4 mb-4 space-y-4">
+                  <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                     <div className="text-xs font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-1.5">
                       <Shield className="w-4 h-4 text-cyan-400" />
                       <span>{tx('GK専用能力詳細（主要6項目＋補助8項目）', 'Goalkeeper Attributes (6 Core + 8 Secondary)', 'Atributos de Portero')}</span>
@@ -1041,8 +1041,8 @@ export const PlayerDetailModal: React.FC<Props> = ({
             })()}
 
             {/* Player Skills & Rare Skills Section */}
-            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-4 mb-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                 <div className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
                   <Zap className="w-4 h-4 text-amber-400" />
                   <span>{tx('選手スキル・特殊レアスキル', 'Player Skills & Rare Traits', 'Habilidades y Rasgos Especiales')}</span>
@@ -1084,11 +1084,11 @@ export const PlayerDetailModal: React.FC<Props> = ({
                       const def = getSkillDefinition(sk.id);
                       const tierStyle =
                         sk.tier === '卓越' ? 'bg-purple-500/20 text-purple-200 border-purple-500/40' :
-                        sk.tier === '熟練' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' :
+                        sk.tier === '熟練' ? 'bg-emerald-500/20 text-emerald-300 border-blue-500/40' :
                         sk.tier === '成長中' ? 'bg-blue-500/20 text-blue-300 border-blue-500/40' :
-                        'bg-slate-800 text-slate-300 border-slate-700';
+                        'bg-slate-800 text-slate-300 border-white/[0.10]';
                       return (
-                        <div key={sk.id} className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
+                        <div key={sk.id} className="p-2.5 rounded-xl bg-[#121926] border border-white/[0.08] space-y-1">
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <span className="text-[10px] text-slate-500 block font-mono">
@@ -1114,7 +1114,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
             </div>
 
             {/* Dynamic Market Value Breakdown */}
-            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4 space-y-2">
+            <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-4 mb-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-white flex items-center gap-1.5">
                   <DollarSign className="w-4 h-4 text-emerald-400" />
@@ -1127,7 +1127,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
               {player.marketValueHistory && player.marketValueHistory.length > 0 ? (
                 <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
                   {player.marketValueHistory.slice(-4).reverse().map((entry, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800/80">
+                    <div key={idx} className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-[#121926] border border-white/[0.07]">
                       <span className="text-slate-400 font-mono tabular-nums">{entry.date} · {tr(entry.reason)}</span>
                       <span className="font-mono font-bold text-emerald-300 tabular-nums">€{((entry.value ?? 0) / 1000000).toFixed(1)}M</span>
                     </div>
@@ -1146,7 +1146,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
 
             {/* Calibrated OVR Growth Progress & History */}
             {(player.ovrGrowthProgress !== undefined || (player.growthHistory && player.growthHistory.length > 0)) && (
-              <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4 space-y-2.5">
+              <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-4 mb-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-white flex items-center gap-1.5">
                     <TrendingUp className="w-4 h-4 text-sky-400" />
@@ -1156,7 +1156,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     {Math.round(player.ovrGrowthProgress ?? 0)} / 100
                   </span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
+                <div className="w-full h-2 rounded-full bg-[#121926] overflow-hidden border border-white/[0.08]">
                   <div
                     className={`h-full transition-all ${
                       (player.ovrGrowthProgress ?? 0) < 0 ? 'bg-rose-500' : 'bg-sky-400'
@@ -1167,7 +1167,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 {player.growthHistory && player.growthHistory.length > 0 && (
                   <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
                     {player.growthHistory.slice(-4).reverse().map((gh, idx) => (
-                      <div key={idx} className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800/80 gap-2">
+                      <div key={idx} className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-[#121926] border border-white/[0.07] gap-2">
                         <span className="text-slate-400 truncate">{gh.date} · {tr(gh.reason)}</span>
                         <span className={`font-mono font-bold tabular-nums shrink-0 ${gh.delta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                           {gh.fromOvr} → {gh.toOvr} ({gh.delta >= 0 ? `+${gh.delta}` : gh.delta})
@@ -1181,11 +1181,11 @@ export const PlayerDetailModal: React.FC<Props> = ({
 
             {/* Personality & Playstyle */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+              <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08]">
                 <span className="text-[10px] text-slate-500 block">{tx('プレースタイル', 'Playstyle', 'Estilo de Juego')}</span>
                 <span className="text-xs font-bold text-blue-300 mt-0.5 block">{localizeStyle(player.playstyle)}</span>
               </div>
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+              <div className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08]">
                 <span className="text-[10px] text-slate-500 block">{tx('パーソナリティ (性格)', 'Personality', 'Personalidad')}</span>
                 <span className="text-xs font-bold text-purple-300 mt-0.5 block">{tr(player.personality)}</span>
               </div>
@@ -1212,8 +1212,8 @@ export const PlayerDetailModal: React.FC<Props> = ({
               if (mergedTransfers.length === 0) return null;
 
               return (
-                <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4 space-y-2.5">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-4 mb-4 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                     <span className="text-xs font-bold text-white flex items-center gap-1.5">
                       <ArrowRightLeft className="w-4 h-4 text-sky-400" />
                       <span>{tx('移籍履歴・ローン経歴', 'Transfer & Loan History', 'Historial de Traspasos')}</span>
@@ -1242,7 +1242,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                           : 'bg-emerald-950/80 text-emerald-300 border-emerald-800/70';
 
                       return (
-                        <div key={item.id} className="p-2.5 rounded-xl bg-slate-900 border border-slate-800/80 text-[11px] space-y-1">
+                        <div key={item.id} className="p-2.5 rounded-xl bg-[#121926] border border-white/[0.07] text-[11px] space-y-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="font-mono text-[10px] text-slate-400 tabular-nums">{item.date}</span>
@@ -1300,7 +1300,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
 
         {/* Transfer & Loan Listing Operations */}
         {isUserPlayer && (
-          <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4 space-y-3">
+          <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-4 mb-4 space-y-3">
             <div className="text-xs font-bold text-white uppercase tracking-wider flex flex-wrap items-center justify-between gap-2">
               <span>{tx('移籍・レンタル リスト管理', 'Transfer & Loan Listing', 'Lista de Transferibles y Cedibles')}</span>
               <span className="text-[10px] text-slate-400 font-normal">{tx('リスト登録するとAIクラブからオファーが届きやすくなります', 'Listing makes AI clubs more likely to send offers', 'Ponerlo en lista atrae más ofertas')}</span>
@@ -1312,7 +1312,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                   player.isTransferListed
                     ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/[0.10]'
                 }`}
               >
                 {player.isTransferListed ? tx('✓ 移籍リストから除外', '✓ Remove from Transfer List', '✓ Quitar de Transferibles') : tx('＋ 移籍リストに追加', '+ Add to Transfer List', '+ Poner en Transferibles')}
@@ -1324,7 +1324,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                   player.isLoanListed
                     ? 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/[0.10]'
                 }`}
               >
                 {player.isLoanListed ? tx('✓ 期限付き移籍リストから除外', '✓ Remove from Loan List', '✓ Quitar de Cedibles') : tx('＋ 期限付き移籍リストに追加', '+ Add to Loan List', '+ Poner como Cedible')}
@@ -1334,7 +1334,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => onExerciseBuyOption(player)}
-                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shadow-md shadow-emerald-500/20 whitespace-nowrap cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-600/20 whitespace-nowrap cursor-pointer"
                 >
                   {tx(`買取オプションを行使 (€${(player.loanOptionBuyFee / 1000000).toFixed(1)}M)`, `Trigger Buy Option (€${(player.loanOptionBuyFee / 1000000).toFixed(1)}M)`, `Ejecutar Opción de Compra (€${(player.loanOptionBuyFee / 1000000).toFixed(1)}M)`)}
                 </button>
@@ -1356,7 +1356,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   )}
                 </p>
                 {retirementMsg ? (
-                  <div className="p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+                  <div className="p-3 rounded-xl bg-[#121926] border border-white/[0.10] text-xs text-white">
                     {tr(retirementMsg)}
                   </div>
                 ) : (
@@ -1396,7 +1396,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                         : null;
 
               return (
-                <div className="w-full mt-3 p-3.5 bg-slate-950/75 border border-slate-800 rounded-2xl space-y-2">
+                <div className="w-full mt-3 p-3.5 bg-[#0b0f17]/75 border border-white/[0.08] rounded-2xl space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-200">
                       {tx('契約解除・双方合意退団 (フリー移籍)', 'Mutual Contract Termination (Release)', 'Rescisión de Mutuo Acuerdo')}
@@ -1411,7 +1411,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   </div>
 
                   {releaseMsg && (
-                    <div className={`p-2.5 rounded-xl text-xs font-semibold ${releaseMsg.success ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-700/50' : 'bg-rose-950/60 text-rose-300 border border-rose-700/50'}`}>
+                    <div className={`p-2.5 rounded-xl text-xs font-semibold ${releaseMsg.success ? 'bg-blue-950/45 text-emerald-300 border border-emerald-700/50' : 'bg-rose-950/60 text-rose-300 border border-rose-700/50'}`}>
                       {releaseMsg.text}
                     </div>
                   )}
@@ -1488,7 +1488,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
               : 'bg-rose-500';
 
           return (
-            <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-4 space-y-3">
+            <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-4 mb-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-white">{tx('自クラブへの初期関心度 (5段階・交渉前)', 'Initial Interest in Joining (Pre-Offer)', 'Interés Inicial (Pre-Oferta)')}</span>
                 <div className="flex items-center gap-2 text-xs font-bold tabular-nums">
@@ -1522,7 +1522,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                     isShortlisted
                       ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                      : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/[0.10]'
                   }`}
                 >
                   <span>{isShortlisted ? tx('★ お気に入り登録中（解除）', '★ Shortlisted (Remove)', '★ En Favoritos (Quitar)') : tx('☆ お気に入りリストに追加', '☆ Add to Shortlist', '☆ Añadir a Favoritos')}</span>

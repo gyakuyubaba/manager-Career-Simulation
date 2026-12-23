@@ -60,7 +60,7 @@ export function getPosGroupAccent(group: PositionGroup): {
         fill: '#059669',
         text: 'text-emerald-400',
         bgSoft: 'bg-emerald-500/15',
-        borderSoft: 'border-emerald-500/35'
+        borderSoft: 'border-blue-500/35'
       };
     case 'FW':
       return {
@@ -233,7 +233,7 @@ export const AbstractPlayerAvatar: React.FC<AbstractPlayerAvatarProps> = ({
 
       {showPositionBadge && (
         <span
-          className={`absolute -bottom-0.5 -right-0.5 px-1 py-0 rounded bg-slate-950 border ${accent.borderSoft} ${accent.text} text-[8px] font-mono font-black leading-tight`}
+          className={`absolute -bottom-0.5 -right-0.5 px-1 py-0 rounded bg-[#0b0f17] border ${accent.borderSoft} ${accent.text} text-[8px] font-mono font-black leading-tight`}
         >
           {position}
         </span>

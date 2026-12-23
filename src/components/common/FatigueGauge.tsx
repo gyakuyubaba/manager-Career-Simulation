@@ -49,7 +49,7 @@ export function getStaminaTier(staminaPct: number): StaminaTierInfo {
       tier: 'fresh',
       barColor: 'bg-emerald-500',
       textColor: 'text-emerald-400',
-      badgeClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
+      badgeClass: 'bg-emerald-500/15 text-emerald-400 border-blue-500/35'
     };
   }
   if (pct >= 50) {
@@ -162,7 +162,7 @@ export const FatigueGauge: React.FC<Props> = ({
         </div>
       )}
 
-      <div className={`w-full bg-slate-950/95 rounded-full overflow-hidden border border-slate-600/70 shadow-md ${hClass}`}>
+      <div className={`w-full bg-[#0b0f17]/95 rounded-full overflow-hidden border border-slate-600/70 shadow-md ${hClass}`}>
         <div
           className={`h-full rounded-full transition-all duration-300 shadow-sm ${barColor}`}
           style={{ width: `${barWidth}%` }}

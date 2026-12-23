@@ -65,6 +65,9 @@ import {
 } from './engine/preSeasonEngine';
 import { HeaderNav } from './components/HeaderNav';
 import { BottomTabBar, MainTab } from './components/BottomTabBar';
+import { SidebarNav } from './components/SidebarNav';
+import { TitleScreen } from './components/TitleScreen';
+import { InaugurationPressModal, InaugurationConfirmPayload } from './components/InaugurationPressModal';
 import { HomeDashboardTab } from './components/tabs/HomeDashboardTab';
 import { FastForwardProgressModal } from './components/FastForwardProgressModal';
 import { TutorialOverlay, TUTORIAL_STORAGE_KEY } from './components/TutorialOverlay';
@@ -104,6 +107,9 @@ const STOP_IMPORTANT_MATCH_KEY = 'fm_stop_important_match';
 export default function App() {
   const { language, setLanguage, tx } = useI18n();
   const [gameState, setGameState] = useState<GameWorldState | null>(null);
+  const [appPhase, setAppPhase] = useState<'title' | 'create_manager' | 'select_club' | 'inauguration' | 'playing'>('title');
+  const [pendingInaugurationClubId, setPendingInaugurationClubId] = useState<string | null>(null);
+  const [showTitleSettings, setShowTitleSettings] = useState<boolean>(false);
   const [isStorageReady, setIsStorageReady] = useState<boolean>(false);
   const [isWorldBuilding, setIsWorldBuilding] = useState<boolean>(false);
   const [storageToast, setStorageToast] = useState<{ message: string; type: 'info' | 'success' | 'warn' } | null>(null);
@@ -290,6 +296,7 @@ export default function App() {
             if (!alreadyProcessed && !isFinishedInWorld && !clearedSync) {
               loadedState = { ...loadedState, activeLiveMatch: recoveredLive };
               setActiveMatchFixture(liveFixInWorld || recoveredLive.fixture);
+              setAppPhase('playing');
             } else {
               saveActiveLiveMatchSync(null);
               void writeLiveMatchSnapshotToIDB(null);
@@ -354,6 +361,8 @@ export default function App() {
       const { createNewGameWorld } = await import('./engine/worldFactory');
       const newWorld = createNewGameWorld(profile, undefined, startMode);
       setGameState(newWorld);
+      setPendingInaugurationClubId(null);
+      setAppPhase('select_club');
     } finally {
       setIsWorldBuilding(false);
     }
@@ -374,12 +383,33 @@ export default function App() {
       );
       return;
     }
+    setPendingInaugurationClubId(clubId);
+    setAppPhase('inauguration');
+  };
+
+  // Step 3: Inauguration Press Conference Confirmation -> start season on Home
+  const handleConfirmInauguration = async (payload: InaugurationConfirmPayload) => {
+    if (!gameState) return;
     setIsWorldBuilding(true);
     try {
       const { appointUserToClub } = await import('./engine/worldFactory');
-      const updated = appointUserToClub(gameState, clubId);
+      const appointed = appointUserToClub(gameState, payload.clubId);
+      const nextConfidence = Math.max(25, Math.min(90, Math.round((appointed.boardConfidence ?? 55) + payload.confidenceDelta)));
+      const welcomeNews: NewsItem = {
+        id: `news_inauguration_${Date.now()}`,
+        date: appointed.currentDate,
+        ...payload.inaugurationNews
+      };
+      const updated: GameWorldState = {
+        ...appointed,
+        boardConfidence: nextConfidence,
+        news: [welcomeNews, ...appointed.news]
+      };
+      saveGameState(updated);
       setGameState(updated);
+      setPendingInaugurationClubId(null);
       setActiveTab('home');
+      setAppPhase('playing');
     } finally {
       setIsWorldBuilding(false);
     }
@@ -994,6 +1024,8 @@ export default function App() {
     await clearAllGameStorage().catch(err => console.error('Error during storage clear:', err));
     clearGameState();
     setGameState(null);
+    setPendingInaugurationClubId(null);
+    setAppPhase('title');
 
     return { success: true };
   };
@@ -1005,48 +1037,153 @@ export default function App() {
 
   const renderLazyFallback = () => (
     <div className="min-h-[260px] flex items-center justify-center p-8">
-      <div className="w-8 h-8 rounded-full border-2 border-emerald-500/30 border-t-emerald-400 animate-spin" />
+      <div className="w-8 h-8 rounded-full border-2 border-blue-500/30 border-t-blue-400 animate-spin" />
     </div>
   );
 
-  // PHASE 0: STORAGE INITIALIZING (Prevents premature ManagerCreationModal or overwriting existing save)
+  // Compute current league rank & matchday for HUD and Title Screen
+  const userLeagueInfo = (() => {
+    if (!gameState || !gameState.userClubId) return { rank: null as number | null, matchday: null as number | null };
+    const club = gameState.clubs[gameState.userClubId];
+    if (!club) return { rank: null, matchday: null };
+    const rows = gameState.standings[club.league] || [];
+    const idx = rows.findIndex(r => r.clubId === club.id);
+    const rank = idx >= 0 ? idx + 1 : null;
+    const matchday = idx >= 0 ? rows[idx].played : null;
+    return { rank, matchday };
+  })();
+
+  // PHASE 0: STORAGE INITIALIZING
   if (!isStorageReady || isWorldBuilding) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6">
-        <div className="flex flex-col items-center max-w-sm text-center space-y-4 animate-in fade-in">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center">
-            <Database className="w-6 h-6 text-emerald-400 animate-pulse" />
+      <div className="min-h-screen bg-[#0b0f17] text-slate-100 flex flex-col items-center justify-center p-6">
+        <div className="flex flex-col items-center max-w-sm text-center space-y-4">
+          <div className="w-12 h-12 rounded-xl bg-blue-600/15 border border-blue-500/30 flex items-center justify-center">
+            <Database className="w-5 h-5 text-blue-400" />
           </div>
           <div className="space-y-1.5">
             <h2 className="text-base font-bold text-white tracking-wide">
               {isWorldBuilding
-                ? tx('キャリアデータ構築中', 'Preparing Career World', 'Preparando Carrera')
-                : tx('キャリアデータ読み込み中', 'Loading Career Data', 'Cargando Datos de Carrera')}
+                ? tx('キャリアデータ構築中', 'Preparing Career World')
+                : tx('キャリアデータ読み込み中', 'Loading Career Data')}
             </h2>
             <p className="text-xs text-slate-400 leading-relaxed">
               {isWorldBuilding
-                ? tx('2026/27シーズン全クラブ・選手データベースを構築しています...', 'Initializing 2026/27 clubs and official player registry...', 'Inicializando clubes y jugadores oficiales 2026/27...')
-                : tx('IndexedDB永続ストレージおよびセーブバックアップ世代を照会しています...', 'Checking IndexedDB persistent storage and backup snapshots...', 'Verificando almacenamiento IndexedDB y copias de respaldo...')}
+                ? tx('2026/27シーズン全クラブ・選手データを初期化しています...', 'Initializing 2026/27 clubs and player registry...')
+                : tx('セーブデータを確認しています...', 'Checking saved career data...')}
             </p>
           </div>
-          <div className="w-48 h-1 bg-slate-800 rounded-full overflow-hidden">
-            <div className="w-full h-full bg-emerald-500 animate-pulse" />
+          <div className="w-48 h-1 bg-white/[0.08] rounded-full overflow-hidden">
+            <div className="w-1/2 h-full bg-blue-500 rounded-full animate-pulse" />
           </div>
         </div>
       </div>
     );
   }
 
-  // PHASE 1: NO GAME STATE YET -> CREATE MANAGER (User explicitly initiates)
-  if (!gameState) {
+  // TITLE SCREEN (Always accessible first without overwriting existing save)
+  if (appPhase === 'title') {
+    return (
+      <>
+        <TitleScreen
+          savedState={gameState}
+          savedLeagueRank={userLeagueInfo.rank}
+          savedMatchday={userLeagueInfo.matchday}
+          onNewCareer={() => setAppPhase('create_manager')}
+          onContinueCareer={() => {
+            if (!gameState) {
+              setAppPhase('create_manager');
+              return;
+            }
+            if (gameState.isSacked || gameState.userClubId || gameState.isManagerFreeAgent || gameState.nationalManager?.status === 'active') {
+              setAppPhase('playing');
+            } else {
+              setAppPhase('select_club');
+            }
+          }}
+          onOpenSettings={() => setShowTitleSettings(true)}
+        />
+        {showTitleSettings && (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
+            <div className="w-full max-w-md rounded-2xl bg-[#121926] border border-white/[0.12] p-5 sm:p-6 space-y-5 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <h2 className="text-lg font-bold text-white">{tx('設定', 'Settings', 'Ajustes')}</h2>
+                <button
+                  type="button"
+                  onClick={() => setShowTitleSettings(false)}
+                  className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+                  aria-label={tx('閉じる', 'Close')}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-400">{tx('表示言語', 'Language')}</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    { code: 'ja', label: '日本語' },
+                    { code: 'en', label: 'English' },
+                    { code: 'es', label: 'Español' }
+                  ] as const).map(opt => (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      onClick={() => setLanguage(opt.code)}
+                      className={`min-h-[42px] rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                        language === opt.code
+                          ? 'bg-blue-600/20 border-blue-500 text-white'
+                          : 'bg-[#0e1420] border-white/[0.08] text-slate-300 hover:border-white/20'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <div>
+                  <div className="text-sm font-semibold text-white">{tx('重要試合の前で自動停止', 'Pause before key matches')}</div>
+                  <div className="text-xs text-slate-400">{tx('早送り時にダービー・決勝等で止める', 'Stop fast-forward for derbies & finals')}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleToggleStopBeforeImportantMatch(!stopBeforeImportantMatch)}
+                  className={`min-w-[52px] h-7 rounded-full p-1 transition-colors cursor-pointer ${
+                    stopBeforeImportantMatch ? 'bg-blue-600' : 'bg-slate-700'
+                  }`}
+                >
+                  <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${stopBeforeImportantMatch ? 'translate-x-5' : 'translate-x-0'}`} />
+                </button>
+              </div>
+              <div className="text-right pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTitleSettings(false)}
+                  className="min-h-[42px] px-5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold cursor-pointer"
+                >
+                  {tx('完了', 'Done')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  // PHASE 1: CREATE MANAGER
+  if (appPhase === 'create_manager' || !gameState) {
     return (
       <ErrorBoundary
         fullScreen
-        fallbackTitle={tx('監督作成画面の表示中にエラーが発生しました', 'Manager Setup Error', 'Error en Creación de Mánager')}
-        resetLabel={tx('再読み込み', 'Reload View', 'Recargar')}
+        fallbackTitle={tx('監督作成画面の表示中にエラーが発生しました', 'Manager Setup Error')}
+        resetLabel={tx('再読み込み', 'Reload View')}
       >
         <Suspense fallback={renderLazyFallback()}>
-          <ManagerCreationModal onComplete={handleManagerCreated} />
+          <ManagerCreationModal
+            onComplete={handleManagerCreated}
+            onBack={() => setAppPhase('title')}
+          />
         </Suspense>
       </ErrorBoundary>
     );
@@ -1116,16 +1253,38 @@ export default function App() {
     );
   }
 
-  // PHASE 2: MANAGER CREATED, BUT NO CLUB SELECTED -> SHOW 5 OFFERS
-  if (!gameState.userClubId && !gameState.isManagerFreeAgent && gameState.nationalManager?.status !== 'active') {
+  // PHASE 2.5: INAUGURATION PRESS CONFERENCE (STEP 3/3)
+  if (appPhase === 'inauguration' && pendingInaugurationClubId && gameState.clubs[pendingInaugurationClubId]) {
+    return (
+      <ErrorBoundary
+        fullScreen
+        fallbackTitle={tx('就任会見画面の表示中にエラーが発生しました', 'Inauguration Screen Error')}
+        resetLabel={tx('再読み込み', 'Reload View')}
+      >
+        <InaugurationPressModal
+          club={gameState.clubs[pendingInaugurationClubId]}
+          manager={gameState.manager}
+          season={gameState.season}
+          onBack={() => setAppPhase('select_club')}
+          onStartSeason={handleConfirmInauguration}
+        />
+      </ErrorBoundary>
+    );
+  }
+
+  // PHASE 2: MANAGER CREATED, BUT NO CLUB SELECTED -> SHOW OFFERS
+  if (
+    appPhase === 'select_club' ||
+    (!gameState.userClubId && !gameState.isManagerFreeAgent && gameState.nationalManager?.status !== 'active')
+  ) {
     const curSeasonKey = getSeasonKeyFromDate(gameState.currentDate, gameState.season);
     const dismissedThisSeason = gameState.dismissedClubsBySeason?.[curSeasonKey] || [];
     const offers = getInitialClubOffers(gameState.clubs, gameState.manager, undefined, undefined, dismissedThisSeason);
     return (
       <ErrorBoundary
         fullScreen
-        fallbackTitle={tx('クラブ選択画面の表示中にエラーが発生しました', 'Club Selection Error', 'Error en Selección de Club')}
-        resetLabel={tx('再読み込み', 'Reload View', 'Recargar')}
+        fallbackTitle={tx('クラブ選択画面の表示中にエラーが発生しました', 'Club Selection Error')}
+        resetLabel={tx('再読み込み', 'Reload View')}
       >
         <Suspense fallback={renderLazyFallback()}>
           <ClubOfferModal
@@ -1135,82 +1294,127 @@ export default function App() {
             players={gameState.players}
             dismissedClubIds={dismissedThisSeason}
             onSelectClub={handleClubSelected}
-            onBackToManagerCreation={() => {
-              clearGameState();
-              setGameState(null);
-            }}
+            onBackToManagerCreation={() => setAppPhase('create_manager')}
           />
         </Suspense>
       </ErrorBoundary>
     );
   }
 
-  // PHASE 3: MAIN FOOTBALL MANAGER INTERFACE
+  // PHASE 3: MAIN FOOTBALL MANAGER INTERFACE (Desktop Left Sidebar + Top HUD + Mobile Bottom Bar)
+  const latestSummarySeasonId = (() => {
+    const keys = Object.keys(gameState.seasonSummaries || {});
+    return keys.length > 0 ? keys.sort().slice(-1)[0] : null;
+  })();
+
+  const hasMatchTodayShell =
+    gameState.fixtures.some(
+      f =>
+        f.date === gameState.currentDate &&
+        Boolean(gameState.userClubId) &&
+        (f.homeClubId === gameState.userClubId || f.awayClubId === gameState.userClubId) &&
+        f.status === 'upcoming'
+    ) ||
+    Boolean(
+      gameState.nationalManager?.status === 'active' &&
+        (gameState.nationalFixtures || []).some(
+          f =>
+            f.date === gameState.currentDate &&
+            f.status === 'upcoming' &&
+            (f.isUserMatch ||
+              f.homeNationCode === gameState.nationalManager?.activeNationCode ||
+              f.awayNationCode === gameState.nationalManager?.activeNationCode)
+        )
+    );
+
+  const pendingNationalOffersCountShell = (gameState.nationalOffers || []).filter(o => o.status === 'pending').length;
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#0b0f17] text-slate-100 flex">
+      {/* Desktop Persistent Left Sidebar */}
+      <SidebarNav
+        state={gameState}
+        activeTab={activeTab}
+        activeClubSubSection={clubSubSection}
+        onChangeTab={(t) => setActiveTab(t)}
+        onOpenClubSection={(sub) => {
+          setClubSubSection(sub);
+          setActiveTab('club');
+        }}
+        hasLatestSummary={Boolean(latestSummarySeasonId)}
+        onOpenSeasonSummary={
+          latestSummarySeasonId
+            ? () => setGameState(prev => (prev ? { ...prev, pendingSeasonSummarySeasonId: latestSummarySeasonId } : prev))
+            : undefined
+        }
+        hasMatchToday={hasMatchTodayShell}
+        pendingNationalOffersCount={pendingNationalOffersCountShell}
+      />
 
-      {/* Top Bar Navigation */}
-      <ErrorBoundary fallbackTitle={tx('ヘッダー表示エラー', 'Header Display Error', 'Error de Encabezado')} resetLabel={tx('再表示', 'Reload View', 'Recargar')}>
-        <HeaderNav
-          state={gameState}
-          onAdvanceDay={handleAdvanceDay}
-          onFastForward={handleFastForward}
-          onOpenCalendar={() => setShowCalendar(true)}
-          stopBeforeImportantMatch={stopBeforeImportantMatch}
-          onToggleStopBeforeImportantMatch={handleToggleStopBeforeImportantMatch}
-          onAdvanceDeadlineHours={(hours) => {
-            if (!gameState || isSimulating) return;
-            setIsSimulating(true);
-            try {
-              const res = advanceDeadlineHours(gameState, hours);
-              saveGameState(res.updatedState);
-              setGameState(res.updatedState);
-              if (res.isFinished) {
-                enqueueDayAlert(
-                  tx(
-                    '移籍市場のデッドラインデイが終了しました！全移籍ウィンドウがクローズされました。',
-                    'Transfer Deadline Day has ended! All transfer windows are now closed.',
-                    '¡Ha terminado el cierre de mercado! Todas las ventanas están cerradas.'
-                  )
-                );
+      {/* Right Workspace Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar HUD */}
+        <ErrorBoundary fallbackTitle={tx('ヘッダー表示エラー', 'Header Display Error')} resetLabel={tx('再表示', 'Reload View')}>
+          <HeaderNav
+            state={gameState}
+            leagueRank={userLeagueInfo.rank}
+            onAdvanceDay={handleAdvanceDay}
+            onFastForward={handleFastForward}
+            onOpenCalendar={() => setShowCalendar(true)}
+            stopBeforeImportantMatch={stopBeforeImportantMatch}
+            onToggleStopBeforeImportantMatch={handleToggleStopBeforeImportantMatch}
+            onAdvanceDeadlineHours={(hours) => {
+              if (!gameState || isSimulating) return;
+              setIsSimulating(true);
+              try {
+                const res = advanceDeadlineHours(gameState, hours);
+                saveGameState(res.updatedState);
+                setGameState(res.updatedState);
+                if (res.isFinished) {
+                  enqueueDayAlert(
+                    tx(
+                      '移籍市場のデッドラインデイが終了しました！全移籍ウィンドウがクローズされました。',
+                      'Transfer Deadline Day has ended! All transfer windows are now closed.'
+                    )
+                  );
+                }
+              } catch (err) {
+                console.error('advanceDeadlineHours error:', err);
+              } finally {
+                setIsSimulating(false);
               }
-            } catch (err) {
-              console.error('advanceDeadlineHours error:', err);
-            } finally {
-              setIsSimulating(false);
-            }
-          }}
-          isSimulating={isSimulating}
-        />
-      </ErrorBoundary>
+            }}
+            isSimulating={isSimulating}
+          />
+        </ErrorBoundary>
 
-      {/* Storage & Backup Restoration Toast Banner */}
-      {storageToast && (
-        <div className="max-w-7xl mx-auto w-full px-3.5 sm:px-6 pt-3 animate-in fade-in">
-          <div className={`p-3 rounded-2xl border flex items-center justify-between text-xs font-semibold ${
-            storageToast.type === 'warn'
-              ? 'bg-amber-950/70 border-amber-500/50 text-amber-200'
-              : 'bg-emerald-950/70 border-emerald-500/50 text-emerald-200'
-          }`}>
-            <div className="flex items-center gap-2">
-              <Database className="w-4 h-4 shrink-0 text-emerald-400" />
-              <span>{storageToast.message}</span>
+        {/* Storage & Backup Restoration Toast Banner */}
+        {storageToast && (
+          <div className="max-w-[1440px] mx-auto w-full px-3.5 sm:px-6 pt-3">
+            <div className={`p-3 rounded-xl border flex items-center justify-between text-xs font-semibold ${
+              storageToast.type === 'warn'
+                ? 'bg-amber-950/60 border-amber-500/40 text-amber-200'
+                : 'bg-blue-950/60 border-blue-500/40 text-blue-100'
+            }`}>
+              <div className="flex items-center gap-2">
+                <Database className="w-4 h-4 shrink-0 text-blue-400" />
+                <span>{storageToast.message}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStorageToast(null)}
+                className="text-slate-400 hover:text-white px-2 py-0.5 rounded cursor-pointer text-xs"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setStorageToast(null)}
-              className="text-slate-400 hover:text-white px-2 py-0.5 rounded cursor-pointer text-xs"
-            >
-              ✕
-            </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-3.5 sm:px-6 pt-4 pb-20">
-        <ErrorBoundary resetKey={activeTab} onResetView={() => setActiveTab('home')}>
-        <Suspense fallback={renderLazyFallback()}>
+        {/* Main Content Area */}
+        <main className="flex-1 max-w-[1440px] mx-auto w-full px-3.5 sm:px-6 pt-4 pb-24 lg:pb-10">
+          <ErrorBoundary resetKey={activeTab} onResetView={() => setActiveTab('home')}>
+          <Suspense fallback={renderLazyFallback()}>
         {activeTab === 'home' && (
           <HomeDashboardTab
             state={gameState}
@@ -1244,7 +1448,7 @@ export default function App() {
               onOpenTeamHub={() => setShowTeamHub(true)}
             />
           ) : (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-6 text-center space-y-4">
               <h3 className="text-lg font-bold text-white">
                 {tx('現在はクラブ未所属（代表専念監督モード）です', 'Currently Unattached (Full-Time National Team Manager)')}
               </h3>
@@ -1258,14 +1462,14 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('national')}
-                  className="px-4 py-2.5 min-h-[40px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2.5 min-h-[40px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer whitespace-nowrap"
                 >
                   {tx('代表チーム戦術を開く', 'Open National Team Tactics')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('club')}
-                  className="px-4 py-2.5 min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2.5 min-h-[40px] rounded-xl bg-[#182234] hover:bg-[#202d44] text-slate-200 border border-white/[0.08] font-bold text-xs cursor-pointer whitespace-nowrap"
                 >
                   {tx('クラブオファーを確認', 'View Club Offers')}
                 </button>
@@ -1282,7 +1486,7 @@ export default function App() {
               onSelectPlayer={(p) => setInspectingPlayer(p)}
             />
           ) : (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-6 text-center space-y-4">
               <h3 className="text-lg font-bold text-white">
                 {tx('移籍市場はクラブ監督就任中に利用できます', 'Transfer Market Requires a Club Role')}
               </h3>
@@ -1296,7 +1500,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('national')}
-                  className="px-4 py-2.5 min-h-[40px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2.5 min-h-[40px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer whitespace-nowrap"
                 >
                   {tx('代表招集・データベースへ', 'Go to National Squad')}
                 </button>
@@ -1312,7 +1516,7 @@ export default function App() {
               onUpdateState={(ns) => setGameState(ns)}
             />
           ) : (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-6 text-center space-y-4">
               <h3 className="text-lg font-bold text-white">
                 {tx('ユース・高校スカウトはクラブ所属時に利用できます', 'Youth & School Scouting Requires a Club Role')}
               </h3>
@@ -1326,7 +1530,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('national')}
-                  className="px-4 py-2.5 min-h-[40px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2.5 min-h-[40px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer whitespace-nowrap"
                 >
                   {tx('代表チーム画面へ', 'Go to National Team')}
                 </button>
@@ -1765,8 +1969,8 @@ export default function App() {
               >
                 <X className="w-4 h-4" />
               </button>
-              <div className="flex items-center gap-2.5 text-emerald-400 pr-10">
-                <Bell className="w-5 h-5 text-emerald-400 shrink-0" />
+              <div className="flex items-center gap-2.5 text-blue-400 pr-10">
+                <Bell className="w-5 h-5 text-blue-400 shrink-0" />
                 <h4 id="day-alert-title" className="text-base font-bold text-white">
                   {tx('日程進行 注目イベント通知', 'Schedule & Event Update', 'Notificación de Calendario')}
                 </h4>
@@ -1778,7 +1982,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={dismissActiveDayAlert}
-                  className="min-h-[44px] px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer shadow-md shadow-emerald-500/20"
+                  className="min-h-[44px] px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm cursor-pointer"
                 >
                   {tx('確認して再開', 'Acknowledge & Continue', 'Confirmar y Continuar')}
                 </button>
@@ -1917,6 +2121,7 @@ export default function App() {
           </ErrorBoundary>
         )}
 
+      </div>
     </div>
   );
 }

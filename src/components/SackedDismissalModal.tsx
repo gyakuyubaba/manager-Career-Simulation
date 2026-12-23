@@ -22,7 +22,7 @@ export const SackedDismissalModal: React.FC<Props> = ({ state, onProceedToNewOff
       aria-modal="true"
       aria-labelledby="sacked-modal-title"
     >
-      <div className="w-full max-w-lg bg-slate-900 border border-red-500/40 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 text-center">
+      <div className="w-full max-w-lg bg-[#121926] border border-red-500/40 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-5 text-center">
         
         {/* Warning Badge */}
         <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center mx-auto text-red-400">
@@ -47,7 +47,7 @@ export const SackedDismissalModal: React.FC<Props> = ({ state, onProceedToNewOff
         </div>
 
         {/* Dismissal Explanation */}
-        <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-left space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <div className="p-4 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] text-left space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
           <p>
             {tx(
               `「直近の公式戦における成績不振および取締役会信頼度（現在${state.boardConfidence}%）の低下を受け、取締役会は慎重に協議を重ねた結果、本日付で`,
@@ -64,7 +64,7 @@ export const SackedDismissalModal: React.FC<Props> = ({ state, onProceedToNewOff
         </div>
 
         {/* New Opportunity Highlight */}
-        <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 text-left space-y-2">
+        <div className="p-4 rounded-2xl bg-blue-950/35 border border-blue-500/30 text-left space-y-2">
           <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs uppercase tracking-wider">
             <Briefcase className="w-4 h-4 shrink-0" />
             <span>{tx('新たな挑戦の舞台：5クラブから招聘オファー受領', 'New Opportunities: 5 Clubs Ready to Hire', 'Nuevos Destinos: 5 Ofertas Recibidas')}</span>
@@ -97,7 +97,7 @@ export const SackedDismissalModal: React.FC<Props> = ({ state, onProceedToNewOff
           <button
             type="button"
             onClick={onProceedToNewOffers}
-            className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-sm sm:text-base transition-all shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
+            className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-sm sm:text-base transition-all shadow-xl shadow-blue-600/20 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
           >
             <span>{tx('新たな5クラブからのオファーを確認する', 'Review Offers from 5 New Clubs', 'Ver Ofertas de 5 Nuevos Clubes')}</span>
             <ArrowRight className="w-4 h-4 stroke-[2.5]" />
