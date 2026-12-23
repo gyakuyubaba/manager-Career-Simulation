@@ -22,6 +22,7 @@ import { useI18n } from '../../i18n/LanguageContext';
 import { localizeRecoveryState } from '../../i18n/translations';
 import { formatPlayerShortName } from '../../utils/playerNameFormat';
 import { calculateDailyFatigueRecovery, daysBetweenDates } from '../../engine/dateEngine';
+import { getPlayablePositionsWithGrades, calculatePlayerPositionProficiency } from '../../data/playerPositionsHelper';
 
 const formatShirtTag = (n?: number): string => (n && n >= 1 && n <= 99 ? `#${n}` : '--');
 
@@ -1354,80 +1355,103 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             : 'hover:scale-105 hover:z-20'
                       }`}
                     >
-                      {/* Authentic Card-Style Player Marker (Jersey + Shirt # + Position + Surname + OVR) */}
-                      <div
-                        className={`relative flex flex-col items-center rounded-lg bg-[#0d1422]/95 border px-1.5 py-1 shadow-xl backdrop-blur-sm min-w-[60px] sm:min-w-[82px] transition-colors ${
-                          isSelected
-                            ? 'border-blue-400 ring-2 ring-blue-500/60'
-                            : isUnavailable
-                              ? 'border-red-500/80 opacity-85'
-                              : 'border-white/15'
-                        }`}
-                      >
-                        {/* Top strip: Position tag + OVR */}
-                        <div className="w-full flex items-center justify-between gap-1 text-[9px] sm:text-[10px] leading-none mb-0.5">
-                          <span
-                            className={`font-mono font-black ${
-                              item.position === 'GK'
-                                ? 'text-amber-400'
-                                : ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(item.position)
-                                  ? 'text-blue-400'
-                                  : ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(item.position)
-                                    ? 'text-green-400'
-                                    : 'text-red-400'
-                            }`}
-                          >
-                            {item.position}
-                          </span>
-                          <span
-                            className="font-mono font-black text-white tabular-nums"
-                            title={tx(`適性: ${fit.fitGrade} (実効OVR: ${fit.effectiveOvr})`, `Fit: ${fit.fitGrade} (Eff. OVR: ${fit.effectiveOvr})`)}
-                          >
-                            {fit.effectiveOvr}
-                          </span>
-                        </div>
+                      {/* Authentic Card-Style Player Marker (Jersey + Shirt # + Position + Suitability % + Surname + OVR) */}
+                      {(() => {
+                        const fitPct = fit.proficiencyPercent;
+                        const suitTier = fitPct >= 95 ? 'good' : fitPct >= 88 ? 'warn' : 'bad';
+                        const cardBorder = isSelected
+                          ? 'border-blue-400 ring-2 ring-blue-500/70'
+                          : isUnavailable
+                            ? 'border-red-500/85 opacity-85'
+                            : suitTier === 'good'
+                              ? 'border-green-500/75'
+                              : suitTier === 'warn'
+                                ? 'border-amber-400/85'
+                                : 'border-red-500/90';
+                        const badgeClass =
+                          suitTier === 'good'
+                            ? 'bg-green-600/90 text-white'
+                            : suitTier === 'warn'
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'bg-red-600 text-white';
 
-                        {/* Jersey + Shirt Number */}
-                        <div className="w-7 h-7 sm:w-9 sm:h-9 flex items-center justify-center my-0.5">
-                          <div className="scale-[0.68] sm:scale-[0.82] origin-center">
-                            <AbstractPlayerAvatar
-                              position={item.position}
-                              shirtNumber={p.shirtNumber}
-                              primaryColor={userClub?.primaryColor}
-                              size="pitch"
-                              showPositionBadge={false}
-                              isSelected={isSelected}
-                              isUnavailable={isUnavailable}
-                            />
+                        return (
+                          <div
+                            className={`relative flex flex-col items-center rounded-lg bg-[#0d1422]/95 border px-1.5 py-1 shadow-xl backdrop-blur-sm min-w-[62px] sm:min-w-[84px] transition-colors ${cardBorder}`}
+                          >
+                            {/* Top strip: Position tag + OVR */}
+                            <div className="w-full flex items-center justify-between gap-1 text-[9px] sm:text-[10px] leading-none mb-0.5">
+                              <span
+                                className={`font-mono font-black ${
+                                  item.position === 'GK'
+                                    ? 'text-amber-400'
+                                    : ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(item.position)
+                                      ? 'text-blue-400'
+                                      : ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(item.position)
+                                        ? 'text-green-400'
+                                        : 'text-red-400'
+                                }`}
+                              >
+                                {item.position}
+                              </span>
+                              <span
+                                className="font-mono font-black text-white tabular-nums"
+                                title={tx(`適性: ${fit.fitGrade} (${fitPct}%) / 実効OVR: ${fit.effectiveOvr}`, `Fit: ${fit.fitGrade} (${fitPct}%) / Eff. OVR: ${fit.effectiveOvr}`)}
+                              >
+                                {fit.effectiveOvr}
+                              </span>
+                            </div>
+
+                            {/* Suitability % badge (green/yellow/red) */}
+                            <div className="w-full flex items-center justify-center mb-0.5">
+                              <span className={`px-1.5 py-px rounded text-[8px] sm:text-[9px] font-mono font-black leading-none tabular-nums ${badgeClass}`}>
+                                {fitPct}%
+                              </span>
+                            </div>
+
+                            {/* Jersey + Shirt Number */}
+                            <div className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center my-0.5">
+                              <div className="scale-[0.65] sm:scale-[0.78] origin-center">
+                                <AbstractPlayerAvatar
+                                  position={item.position}
+                                  shirtNumber={p.shirtNumber}
+                                  primaryColor={userClub?.primaryColor}
+                                  size="pitch"
+                                  showPositionBadge={false}
+                                  isSelected={isSelected}
+                                  isUnavailable={isUnavailable}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Player Name + Condition Dot */}
+                            <div className="flex items-center justify-center gap-0.5 max-w-[66px] sm:max-w-[92px]">
+                              {renderConditionDot(p.condition)}
+                              <span className="text-[9.5px] sm:text-[11px] font-bold text-white truncate leading-tight">
+                                {formatPlayerShortName(p.name, language)}
+                              </span>
+                            </div>
+
+                            {/* Growth Delta Corner Indicator */}
+                            {(seasonDelta !== 0 || growthDelta !== 0) && (
+                              <span
+                                className={`absolute -top-2 -right-2 px-1 py-0.5 rounded text-[8px] font-mono font-black leading-none border border-[#0b0f17] ${
+                                  seasonDelta > 0 || (seasonDelta === 0 && growthDelta > 0)
+                                    ? 'bg-green-600 text-white'
+                                    : 'bg-red-600 text-white'
+                                }`}
+                              >
+                                {seasonDelta !== 0 ? (seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta) : (growthDelta > 0 ? `+${growthDelta}` : growthDelta)}
+                              </span>
+                            )}
+
+                            {/* Fatigue Gauge */}
+                            <div className="w-full mt-1">
+                              <FatigueGauge fatigue={p.fatigue ?? 0} size="xs" showLabel={false} />
+                            </div>
                           </div>
-                        </div>
-
-                        {/* Player Name + Condition Dot */}
-                        <div className="flex items-center justify-center gap-0.5 max-w-[66px] sm:max-w-[92px]">
-                          {renderConditionDot(p.condition)}
-                          <span className="text-[9.5px] sm:text-[11px] font-bold text-white truncate leading-tight">
-                            {formatPlayerShortName(p.name, language)}
-                          </span>
-                        </div>
-
-                        {/* Growth Delta Corner Indicator */}
-                        {(seasonDelta !== 0 || growthDelta !== 0) && (
-                          <span
-                            className={`absolute -top-2 -right-2 px-1 py-0.5 rounded text-[8px] font-mono font-black leading-none border border-[#0b0f17] ${
-                              seasonDelta > 0 || (seasonDelta === 0 && growthDelta > 0)
-                                ? 'bg-green-600 text-white'
-                                : 'bg-red-600 text-white'
-                            }`}
-                          >
-                            {seasonDelta !== 0 ? (seasonDelta > 0 ? `+${seasonDelta}` : seasonDelta) : (growthDelta > 0 ? `+${growthDelta}` : growthDelta)}
-                          </span>
-                        )}
-
-                        {/* Fatigue Gauge */}
-                        <div className="w-full mt-1">
-                          <FatigueGauge fatigue={p.fatigue ?? 0} size="xs" showLabel={false} />
-                        </div>
-                      </div>
+                        );
+                      })()}
 
                       {!isUnavailable && getPlayerStaminaPercent(p) < 60 && (
                         <span className="text-[9px] bg-red-600 text-white font-bold px-1.5 py-0.5 rounded mt-0.5 shadow whitespace-nowrap leading-none">
@@ -1447,63 +1471,89 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
             </div>
 
             {/* Quick Action Bar for selected starter or bench player */}
-            {selectedPlayerId && state.players[selectedPlayerId] && (
-              <div className="mt-3 p-3 bg-[#0b0f17] border border-yellow-500/60 rounded-2xl flex flex-wrap items-center justify-between gap-2 shadow-2xl animate-in fade-in">
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded-lg bg-yellow-400/20 text-yellow-300 font-mono font-bold text-xs">
-                    {state.players[selectedPlayerId].position}
-                  </span>
-                  <span className="font-mono text-slate-400 text-xs">
-                    {formatShirtTag(state.players[selectedPlayerId].shirtNumber)}
-                  </span>
-                  <span className="font-bold text-white text-xs">
-                    {tr(state.players[selectedPlayerId].name)}
-                  </span>
-                  <span className="text-xs text-emerald-400 font-mono font-bold">
-                    OVR {state.players[selectedPlayerId].ovr}
-                  </span>
+            {selectedPlayerId && state.players[selectedPlayerId] && (() => {
+              const selPlayer = state.players[selectedPlayerId];
+              const playable = getPlayablePositionsWithGrades(selPlayer).slice(0, 6);
+              return (
+                <div className="mt-3 p-3 bg-[#121926] border border-blue-500/50 rounded-2xl space-y-2.5 shadow-2xl">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-lg bg-blue-600/20 text-blue-300 font-mono font-bold text-xs">
+                        {selPlayer.position}
+                      </span>
+                      <span className="font-mono text-slate-400 text-xs">
+                        {formatShirtTag(selPlayer.shirtNumber)}
+                      </span>
+                      <span className="font-bold text-white text-xs sm:text-sm">
+                        {tr(selPlayer.name)}
+                      </span>
+                      <span className="text-xs text-white font-mono font-black">
+                        OVR {selPlayer.ovr}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setReplacingPlayer(selPlayer)}
+                        className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all"
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                        <span>{tx('一覧から変更', 'Replace', 'Cambiar')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingShirtPlayer(selPlayer);
+                          setShirtInputNumber(selPlayer.shirtNumber);
+                          setShirtConflict(null);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-[#0e1420] hover:bg-[#182234] text-slate-200 text-xs font-bold whitespace-nowrap cursor-pointer border border-white/[0.1]"
+                        title={tx('背番号を変更する', 'Edit Shirt Number', 'Cambiar dorsal')}
+                      >
+                        {formatShirtTag(selPlayer.shirtNumber)} {tx('番号変更', 'Shirt #', 'Dorsal')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer(selPlayer)}
+                        className="px-2.5 py-1.5 rounded-xl bg-[#0e1420] hover:bg-[#182234] text-blue-300 text-xs font-bold whitespace-nowrap cursor-pointer border border-blue-500/35"
+                      >
+                        {tx('詳細・適性図', 'Details', 'Detalles')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlayerId(null)}
+                        className="p-1.5 rounded-xl text-slate-400 hover:text-white cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  {/* Position suitability % list */}
+                  <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-white/[0.08]">
+                    <span className="text-[10px] font-semibold text-slate-400 mr-1">
+                      {tx('ポジション適性:', 'Suitability:', 'Adecuación:')}
+                    </span>
+                    {playable.map(item => {
+                      const pct = Math.round(calculatePlayerPositionProficiency(selPlayer, item.position) * 100);
+                      const cls =
+                        pct >= 95
+                          ? 'bg-green-600/20 border-green-500/40 text-green-300'
+                          : pct >= 88
+                            ? 'bg-amber-500/20 border-amber-400/40 text-amber-300'
+                            : 'bg-red-600/20 border-red-500/40 text-red-300';
+                      return (
+                        <span
+                          key={item.position}
+                          className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold tabular-nums ${cls}`}
+                        >
+                          {item.position} {pct}%
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setReplacingPlayer(state.players[selectedPlayerId])}
-                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-md shadow-blue-600/20 transition-all"
-                  >
-                    <ArrowLeftRight className="w-3.5 h-3.5" />
-                    <span>{tx('一覧から変更', 'Replace', 'Cambiar')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const p = state.players[selectedPlayerId];
-                      if (p) {
-                        setEditingShirtPlayer(p);
-                        setShirtInputNumber(p.shirtNumber);
-                        setShirtConflict(null);
-                      }
-                    }}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-yellow-300 text-xs font-bold whitespace-nowrap cursor-pointer border border-yellow-500/40"
-                    title={tx('背番号を変更する', 'Edit Shirt Number', 'Cambiar dorsal')}
-                  >
-                    {formatShirtTag(state.players[selectedPlayerId].shirtNumber)} {tx('番号変更', 'Shirt #', 'Dorsal')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectPlayer(state.players[selectedPlayerId])}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold whitespace-nowrap cursor-pointer border border-white/[0.10]"
-                  >
-                    {tx('詳細', 'Details', 'Detalles')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPlayerId(null)}
-                    className="p-1.5 rounded-xl text-slate-400 hover:text-white cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* Lineup Tables (7 cols on lg) */}

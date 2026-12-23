@@ -16,14 +16,23 @@ interface Props {
 
 const STATS_LEAGUES: { key: LeagueKey | 'all'; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'j1-league', label: 'J1' },
+  { key: 'j2-league', label: 'J2' },
+  { key: 'j3-league', label: 'J3' },
   { key: 'premier-league', label: 'Premier League' },
   { key: 'laliga', label: 'LaLiga' },
   { key: 'bundesliga', label: 'Bundesliga' },
   { key: 'serie-a', label: 'Serie A' },
   { key: 'ligue-1', label: 'Ligue 1' },
-  { key: 'j1-league', label: 'J1' },
-  { key: 'j2-league', label: 'J2' },
-  { key: 'championship', label: 'Championship' }
+  { key: 'super-lig', label: 'Süper Lig' },
+  { key: 'primeira-liga', label: 'Liga Portugal' },
+  { key: 'eredivisie', label: 'Eredivisie' },
+  { key: 'pro-league', label: 'Belgian Pro League' },
+  { key: 'championship', label: 'Championship' },
+  { key: 'segunda-division', label: 'Segunda División' },
+  { key: '2-bundesliga', label: '2. Bundesliga' },
+  { key: 'serie-b', label: 'Serie B' },
+  { key: 'ligue-2', label: 'Ligue 2' }
 ];
 
 export type CompetitionScope = 'total' | 'league' | 'domestic_cup' | 'ucl' | 'uel' | 'uecl' | 'national_team' | 'past' | 'career';
@@ -694,23 +703,38 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
         </button>
       </div>
 
-      {/* Sub-Filters: League Selector & Stat Type Toggle (only for stats, not ballondor) */}
+      {/* Sub-Filters: League Selector (ALL 17 leagues including J3, Süper Lig, Portugal, Netherlands, Belgium, 2nd divisions) */}
       {activeCategory !== 'ballondor' && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0b0f17]/40 p-3 rounded-2xl border border-white/[0.07]">
-          {/* League Dropdown/Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+        <div className="flex flex-col gap-2.5 bg-[#0e1420] p-3 rounded-2xl border border-white/[0.08]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-400 shrink-0">
+              {tx('対象リーグ', 'League', 'Liga')} ({STATS_LEAGUES.length - 1})
+            </span>
+            <select
+              value={selectedLeague}
+              onChange={(e) => setSelectedLeague(e.target.value as LeagueKey | 'all')}
+              className="bg-[#121926] border border-white/[0.1] text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-blue-500 max-w-[230px]"
+            >
+              {STATS_LEAGUES.map(l => (
+                <option key={l.key} value={l.key}>
+                  {l.key === 'all' ? tx('全リーグ', 'All Leagues', 'Todas las Ligas') : localizeComp(l.key)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
             {STATS_LEAGUES.map(l => (
               <button
                 key={l.key}
                 type="button"
                 onClick={() => setSelectedLeague(l.key)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                   selectedLeague === l.key
-                    ? 'bg-slate-800 text-emerald-400 border border-blue-500/40'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-[#121926] border border-white/[0.06] text-slate-400 hover:text-white'
                 }`}
               >
-                {l.key === 'all' ? tx('全クラブ', 'All Clubs', 'Todos') : localizeComp(l.key)}
+                {l.key === 'all' ? tx('全リーグ', 'All', 'Todas') : localizeComp(l.key)}
               </button>
             ))}
           </div>

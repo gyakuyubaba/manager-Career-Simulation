@@ -1,13 +1,33 @@
 import React, { useMemo, useState } from 'react';
-import { ManagerProfile, ManagerStyle, TacticalType, ManagerSpecialty } from '../types/game';
-import { ArrowLeft, ChevronRight, Check } from 'lucide-react';
+import {
+  ManagerProfile,
+  ManagerStyle,
+  TacticalType,
+  ManagerSpecialty,
+  ManagerPersonality,
+  ManagerMediaApproach,
+  ManagerTransferPolicy,
+  ManagerPlayingCareer,
+  ManagerLicenseLevel,
+  ManagerAmbition,
+  ManagerRivalryIntensity
+} from '../types/game';
+import { ArrowLeft, ChevronRight, Check, Star } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
+import { Language } from '../i18n/translations';
 import {
   ManagerAvatarSvg,
-  ManagerAvatarStyleId,
-  MANAGER_AVATAR_STYLES,
+  ManagerAppearanceConfig,
+  ManagerFaceShape,
+  ManagerHairStyle,
+  ManagerBodyBuild,
+  ManagerBeardStyle,
+  DEFAULT_MANAGER_APPEARANCE,
   MANAGER_SUIT_COLORS,
-  encodeManagerAvatar
+  MANAGER_TIE_COLORS,
+  MANAGER_HAIR_COLORS,
+  MANAGER_SKIN_TONES,
+  encodeManagerAppearance
 } from './common/ManagerAvatarSvg';
 
 interface Props {
@@ -16,6 +36,7 @@ interface Props {
 }
 
 type ExperienceLevel = 'rookie' | 'domestic' | 'international';
+type CreationStep = 1 | 2 | 3 | 4;
 
 const NAT_CODES: Record<string, string> = {
   日本: 'JP',
@@ -26,105 +47,251 @@ const NAT_CODES: Record<string, string> = {
   フランス: 'FR',
   オランダ: 'NL',
   ブラジル: 'BR',
-  アルゼンチン: 'AR'
+  アルゼンチン: 'AR',
+  韓国: 'KR',
+  ポルトガル: 'PT'
+};
+
+const FORMATIONS = ['3-1-4-2', '4-2-3-1', '4-4-2', '3-4-2-1', '5-3-2', '4-3-3'] as const;
+
+const FORMATION_DOTS: Record<string, Array<[number, number]>> = {
+  '3-1-4-2': [[9, 31], [24, 15], [22, 31], [24, 47], [40, 31], [55, 10], [56, 23], [56, 39], [55, 52], [80, 22], [80, 40]],
+  '4-2-3-1': [[9, 31], [25, 11], [23, 24], [23, 38], [25, 51], [44, 21], [44, 41], [63, 13], [65, 31], [63, 49], [83, 31]],
+  '4-4-2': [[9, 31], [24, 12], [22, 25], [22, 37], [24, 50], [49, 12], [47, 25], [47, 37], [49, 50], [79, 23], [79, 39]],
+  '3-4-2-1': [[9, 31], [25, 14], [22, 31], [25, 48], [47, 10], [47, 24], [47, 38], [47, 52], [67, 21], [67, 41], [84, 31]],
+  '5-3-2': [[9, 31], [24, 9], [21, 20], [19, 31], [21, 42], [24, 53], [48, 17], [46, 31], [48, 45], [78, 22], [78, 40]],
+  '4-3-3': [[9, 31], [25, 12], [23, 25], [23, 37], [25, 50], [47, 18], [45, 31], [47, 44], [76, 13], [83, 31], [76, 49]]
 };
 
 const MiniFormationPitch: React.FC<{ dots: Array<[number, number]> }> = ({ dots }) => (
   <svg viewBox="0 0 100 62" className="w-full h-14 rounded-md bg-[#123c26] border border-white/10" aria-hidden="true">
-    <rect x="3" y="3" width="94" height="56" rx="2" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
-    <line x1="50" y1="3" x2="50" y2="59" stroke="rgba(255,255,255,0.18)" strokeWidth="0.9" />
-    <circle cx="50" cy="31" r="8" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="0.9" />
-    <rect x="3" y="18" width="12" height="26" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="0.9" />
-    <rect x="85" y="18" width="12" height="26" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="0.9" />
+    <rect x="3" y="3" width="94" height="56" rx="2" fill="none" stroke="rgba(255,255,255,0.24)" strokeWidth="1" />
+    <line x1="50" y1="3" x2="50" y2="59" stroke="rgba(255,255,255,0.2)" strokeWidth="0.9" />
+    <circle cx="50" cy="31" r="8" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="0.9" />
+    <rect x="3" y="18" width="12" height="26" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="0.9" />
+    <rect x="85" y="18" width="12" height="26" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="0.9" />
     {dots.map(([x, y], i) => (
       <circle
         key={i}
         cx={x}
         cy={y}
         r="2.9"
-        fill={i === 0 ? '#f59e0b' : '#3b82f6'}
-        stroke="#f8fafc"
-        strokeWidth="0.9"
+        fill={i === 0 ? '#f59e0b' : '#f8fafc'}
+        stroke={i === 0 ? '#fef3c7' : '#1e293b'}
+        strokeWidth="0.7"
       />
     ))}
   </svg>
 );
 
-const DEFAULT_FORMATION_DOTS: Array<[number, number]> = [[9, 31], [25, 12], [23, 25], [23, 37], [25, 50], [45, 22], [45, 40], [64, 31], [78, 13], [83, 31], [78, 49]];
+const LANG_OPTIONS: Array<{ id: Language; label: string }> = [
+  { id: 'ja', label: '日本語' },
+  { id: 'en', label: 'English' },
+  { id: 'es', label: 'Español' }
+];
 
-const TACTIC_DOTS: Partial<Record<TacticalType, Array<[number, number]>>> = {
-  ゲーゲンプレス: DEFAULT_FORMATION_DOTS,
-  'ティキタカ（ポゼッション）': [[9, 31], [26, 17], [23, 31], [26, 45], [42, 31], [54, 10], [56, 23], [56, 39], [54, 52], [79, 23], [79, 39]],
-  '堅守速攻（カウンター）': [[9, 31], [22, 12], [20, 25], [20, 37], [22, 50], [39, 13], [38, 25], [38, 37], [39, 50], [74, 24], [74, 38]],
-  ハイブリッドプレッシング: [[9, 31], [25, 12], [22, 26], [22, 36], [25, 50], [44, 18], [44, 44], [61, 14], [61, 31], [61, 48], [82, 31]],
-  トータルフットボール: [[9, 31], [27, 13], [24, 31], [27, 49], [46, 21], [46, 41], [61, 10], [64, 31], [61, 52], [80, 21], [80, 41]]
-};
+const SPOKEN_LANGS = ['日本語', '英語', 'スペイン語', 'ドイツ語', 'イタリア語', 'フランス語', 'ポルトガル語'];
 
 export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) => {
-  const { tx, localizeNat } = useI18n();
+  const { language, setLanguage, tx, localizeNat } = useI18n();
+  const [step, setStep] = useState<CreationStep>(1);
+
+  // Step 1: Basic Info
   const [name, setName] = useState('森本 圭介');
   const [nationality, setNationality] = useState('日本');
+  const [hometown, setHometown] = useState('福岡県出身');
   const [age, setAge] = useState(44);
   const [experience, setExperience] = useState<ExperienceLevel>('domestic');
-  const [avatarStyle, setAvatarStyle] = useState<ManagerAvatarStyleId>('short');
-  const [suitHex, setSuitHex] = useState<string>(MANAGER_SUIT_COLORS[0].hex);
+  const [playingPosition, setPlayingPosition] = useState<'GK' | 'DF' | 'MF' | 'FW'>('MF');
+  const [playingCareer, setPlayingCareer] = useState<ManagerPlayingCareer>('domestic_league');
+  const [license, setLicense] = useState<ManagerLicenseLevel>('S');
+  const [spokenLanguages, setSpokenLanguages] = useState<string[]>(['日本語', '英語']);
   const [style, setStyle] = useState<ManagerStyle>('戦術至上主義');
-  const [tacticalType, setTacticalType] = useState<TacticalType>('ゲーゲンプレス');
   const [specialty, setSpecialty] = useState<ManagerSpecialty>('攻撃戦術');
   const [startMode, setStartMode] = useState<'preseason' | 'midseason'>('preseason');
 
+  // Step 2: Appearance
+  const [appearance, setAppearance] = useState<ManagerAppearanceConfig>(DEFAULT_MANAGER_APPEARANCE);
+
+  // Step 3: Tactics
+  const [tacticalType, setTacticalType] = useState<TacticalType>('ティキタカ（ポゼッション）');
+  const [preferredFormation, setPreferredFormation] = useState<string>('3-1-4-2');
+  const [defensiveLine, setDefensiveLine] = useState(55);
+  const [pressIntensity, setPressIntensity] = useState(60);
+  const [buildUp, setBuildUp] = useState(35);
+  const [attackingWidth, setAttackingWidth] = useState(55);
+  const [tempo, setTempo] = useState(50);
+
+  // Step 4: Personality & Policy
+  const [personality, setPersonality] = useState<ManagerPersonality>('calm');
+  const [mediaApproach, setMediaApproach] = useState<ManagerMediaApproach>('polite');
+  const [youthTrust, setYouthTrust] = useState(60);
+  const [transferPolicy, setTransferPolicy] = useState<ManagerTransferPolicy>('balanced');
+  const [preferredContractYears, setPreferredContractYears] = useState<1 | 2 | 3>(2);
+  const [personalAmbition, setPersonalAmbition] = useState<ManagerAmbition>('stability');
+  const [rivalryIntensity, setRivalryIntensity] = useState<ManagerRivalryIntensity>('normal');
+
+  const updateAppearance = <K extends keyof ManagerAppearanceConfig>(key: K, val: ManagerAppearanceConfig[K]) => {
+    setAppearance(prev => ({ ...prev, [key]: val }));
+  };
+
+  const toggleSpokenLang = (langLabel: string) => {
+    setSpokenLanguages(prev => {
+      if (prev.includes(langLabel)) {
+        return prev.length > 1 ? prev.filter(l => l !== langLabel) : prev;
+      }
+      return [...prev, langLabel];
+    });
+  };
+
   const MANAGER_STYLES: Array<{ id: ManagerStyle; name: string; desc: string }> = [
-    { id: '戦術至上主義', name: tx('戦術家', 'Tactician'), desc: tx('ポジショニングと戦術浸透を高める', 'Raises tactical familiarity and structure') },
-    { id: '情熱型モチベーター', name: tx('情熱型', 'Motivator'), desc: tx('士気と逆境での闘争心を引き出す', 'Lifts morale and resilience under pressure') },
-    { id: '名伯楽（若手育成）', name: tx('育成型', 'Developer'), desc: tx('21歳以下の若手成長速度を加速', 'Accelerates U21 player development') },
-    { id: '厳格なディシプリン', name: tx('規律重視', 'Disciplinarian'), desc: tx('守備組織と規律の崩壊を防ぐ', 'Maintains strict shape and discipline') },
-    { id: '現実主義（結果重視）', name: tx('現実主義', 'Pragmatist'), desc: tx('格上相手でも堅実に勝ち点を拾う', 'Result-focused football against tough sides') }
+    { id: '戦術至上主義', name: tx('戦術家', 'Tactician', 'Táctico'), desc: tx('ポジショニングと戦術浸透を高める', 'Raises tactical familiarity and structure', 'Eleva el orden táctico') },
+    { id: '情熱型モチベーター', name: tx('情熱型', 'Motivator', 'Motivador'), desc: tx('士気と逆境での闘争心を引き出す', 'Lifts morale and resilience', 'Aumenta la moral') },
+    { id: '名伯楽（若手育成）', name: tx('育成型', 'Developer', 'Formador'), desc: tx('21歳以下の若手成長速度を加速', 'Accelerates U21 player growth', 'Acelera juveniles') },
+    { id: '厳格なディシプリン', name: tx('規律重視', 'Disciplinarian', 'Disciplinado'), desc: tx('守備組織と規律の崩壊を防ぐ', 'Maintains strict shape', 'Mantiene disciplina') },
+    { id: '現実主義（結果重視）', name: tx('現実主義', 'Pragmatist', 'Pragmático'), desc: tx('格上相手でも堅実に勝ち点を拾う', 'Result-focused football', 'Enfocado en resultados') }
   ];
 
-  const TACTICAL_TYPES: Array<{ id: TacticalType; name: string; desc: string }> = [
-    { id: 'ゲーゲンプレス', name: tx('ゲーゲンプレス', 'Gegenpressing'), desc: tx('即時奪還とハイインテンシティ', 'High pressing and quick recovery') },
-    { id: 'ティキタカ（ポゼッション）', name: tx('ポゼッション', 'Possession'), desc: tx('保持率を高めパスで崩す', 'Ball retention and positional play') },
-    { id: '堅守速攻（カウンター）', name: tx('カウンター', 'Counter-Attack'), desc: tx('堅固なブロックからの縦速攻', 'Compact block and fast transitions') },
-    { id: 'ハイブリッドプレッシング', name: tx('ハイブリッド', 'Hybrid'), desc: tx('相手に応じてプレス位置を変更', 'Adaptive pressing triggers') },
-    { id: 'トータルフットボール', name: tx('トータル', 'Total Football'), desc: tx('全員攻撃・全員守備の流動布陣', 'Fluid positional rotation') }
-  ];
-
-  const SPECIALTIES: Array<{ id: ManagerSpecialty; name: string; desc: string }> = [
-    { id: '攻撃戦術', name: tx('攻撃戦術', 'Attacking'), desc: tx('決定力と創出率', 'Chance creation') },
-    { id: '守備構築', name: tx('守備構築', 'Defense'), desc: tx('被シュート抑制', 'Low xGA') },
-    { id: '若手育成', name: tx('若手育成', 'Youth'), desc: tx('潜在能力の開花', 'Prospect growth') },
-    { id: '選手マネジメント', name: tx('選手管理', 'Man-Mgmt'), desc: tx('信頼度と士気', 'Squad harmony') },
-    { id: '移籍交渉', name: tx('移籍交渉', 'Negotiation'), desc: tx('移籍金と年俸', 'Better deal terms') }
+  const TACTICAL_TYPES: Array<{ id: TacticalType; name: string; defaultForm: string; desc: string }> = [
+    { id: 'ゲーゲンプレス', name: tx('ゲーゲンプレス', 'Gegenpressing', 'Gegenpressing'), defaultForm: '4-2-3-1', desc: tx('失った瞬間に奪い返す。前線の運動量が命。', 'High press and immediate ball recovery.', 'Presión alta y recuperación inmediata.') },
+    { id: 'ティキタカ（ポゼッション）', name: tx('ポゼッション', 'Possession', 'Posesión'), defaultForm: '3-1-4-2', desc: tx('中盤の数でボールを保持し、相手を動かして崩す。', 'Control possession and unlock blocks.', 'Control del balón y circulación.') },
+    { id: '堅守速攻（カウンター）', name: tx('カウンター', 'Counter-Attack', 'Contraataque'), defaultForm: '4-4-2', desc: tx('ブロックを作って奪い、速い2トップで仕留める。', 'Compact block and fast vertical breaks.', 'Bloque compacto y transiciones rápidas.') },
+    { id: 'ハイブリッドプレッシング', name: tx('ハイブリッド', 'Hybrid Press', 'Híbrido'), defaultForm: '3-4-2-1', desc: tx('相手に応じてプレス位置を自在に切り替える。', 'Adaptive pressing height by opponent.', 'Presión adaptable según el rival.') },
+    { id: '5バック低重心守備', name: tx('堅守速攻', 'Low Block', 'Bloque Bajo'), defaultForm: '5-3-2', desc: tx('5バックで中央を固め、好機を確実に決め切る。', 'Five-back solidity and lethal counters.', 'Línea de cinco sólida y eficacia.') },
+    { id: 'トータルフットボール', name: tx('トータル', 'Total Football', 'Fútbol Total'), defaultForm: '4-3-3', desc: tx('全員攻撃・全員守備の流動的ポジション交換。', 'Fluid positional rotation across lines.', 'Rotación posicional total.') }
   ];
 
   const EXPERIENCE_OPTIONS: Array<{ id: ExperienceLevel; label: string; desc: string; rep: number }> = [
-    { id: 'rookie', label: tx('新人', 'Rookie'), desc: tx('初挑戦・期待値高め', 'Fresh start'), rep: 58 },
-    { id: 'domestic', label: tx('国内で実績', 'Domestic'), desc: tx('J・国内リーグ経験', 'Proven locally'), rep: 72 },
-    { id: 'international', label: tx('海外で実績', 'International'), desc: tx('欧州・国際舞台経験', 'Global pedigree'), rep: 84 }
+    { id: 'rookie', label: tx('新人', 'Rookie', 'Novato'), desc: tx('初挑戦・期待値高め', 'Fresh start', 'Inicio nuevo'), rep: 56 },
+    { id: 'domestic', label: tx('国内で実績', 'Domestic', 'Nacional'), desc: tx('J・国内リーグで活躍', 'Proven domestically', 'Probado en liga local'), rep: 72 },
+    { id: 'international', label: tx('海外で実績', 'International', 'Internacional'), desc: tx('欧州・国際舞台で実績', 'Global pedigree', 'Experiencia internacional'), rep: 85 }
   ];
 
-  const stats = useMemo(() => {
-    const base = experience === 'international' ? 76 : experience === 'domestic' ? 68 : 58;
-    const tact = base + (style === '戦術至上主義' ? 10 : 0) + (specialty === '攻撃戦術' || specialty === '守備構築' ? 5 : 0);
-    const lead = base + (style === '情熱型モチベーター' ? 11 : 0) + (specialty === '選手マネジメント' ? 6 : 0);
-    const dev = base + (style === '名伯楽（若手育成）' ? 12 : 0) + (specialty === '若手育成' ? 6 : 0);
-    const neg = base - 2 + (specialty === '移籍交渉' ? 12 : 0) + (experience === 'international' ? 4 : 0);
-    const disc = base + (style === '厳格なディシプリン' ? 12 : style === '現実主義（結果重視）' ? 6 : 0);
-    const clamp = (v: number) => Math.max(45, Math.min(95, Math.round(v)));
-    const s = { tact: clamp(tact), lead: clamp(lead), dev: clamp(dev), neg: clamp(neg), disc: clamp(disc) };
-    const ovr = Math.round((s.tact + s.lead + s.dev + s.neg + s.disc) / 5);
-    return { ...s, ovr };
-  }, [experience, style, specialty]);
+  const PLAYING_CAREERS: Array<{ id: ManagerPlayingCareer; label: string; bonus: number }> = [
+    { id: 'unknown', label: tx('無名', 'Amateur', 'Desconocido'), bonus: -2 },
+    { id: 'domestic_league', label: tx('国内リーグ', 'Domestic Pro', 'Liga Nacional'), bonus: 2 },
+    { id: 'euro_big_club', label: tx('欧州ビッグクラブ', 'European Giant', 'Club Élite'), bonus: 6 },
+    { id: 'national_star', label: tx('代表スター', 'National Star', 'Estrella Selección'), bonus: 8 }
+  ];
 
-  const activeExp = EXPERIENCE_OPTIONS.find(e => e.id === experience) || EXPERIENCE_OPTIONS[1];
+  const LICENSE_OPTIONS: Array<{ id: ManagerLicenseLevel; label: string; bonus: number }> = [
+    { id: 'B', label: tx('B級', 'License B', 'Licencia B'), bonus: -3 },
+    { id: 'A', label: tx('A級', 'License A', 'Licencia A'), bonus: 0 },
+    { id: 'S', label: tx('S級', 'License S', 'Licencia S'), bonus: 3 },
+    { id: 'Pro', label: tx('UEFA Pro', 'UEFA Pro', 'UEFA Pro'), bonus: 6 }
+  ];
+
+  const PERSONALITIES: Array<{ id: ManagerPersonality; label: string; note: string }> = [
+    { id: 'calm', label: tx('冷静', 'Calm', 'Sereno'), note: tx('試合中の判断が安定', 'Composed decisions', 'Decisiones estables') },
+    { id: 'passionate', label: tx('熱血', 'Passionate', 'Apasionado'), note: tx('選手の闘志を強く刺激', 'Sparks squad fight', 'Enciende al equipo') },
+    { id: 'sharp', label: tx('毒舌', 'Sharp', 'Directo'), note: tx('報道が過熱しやすい', 'Provokes bold headlines', 'Titulares intensos') },
+    { id: 'humorous', label: tx('ユーモア', 'Humorous', 'Ingenioso'), note: tx('周囲の緊張を和らげる', 'Eases squad pressure', 'Reduce la presión') }
+  ];
+
+  const MEDIA_OPTIONS: Array<{ id: ManagerMediaApproach; label: string; note: string }> = [
+    { id: 'polite', label: tx('丁寧に答える', 'Polite', 'Educado'), note: tx('信頼度 +2', 'Trust +2', 'Confianza +2') },
+    { id: 'bold', label: tx('強気な発言', 'Bold', 'Atrevido'), note: tx('カリスマ +4 / 注目上昇', 'Charisma +4', 'Carisma +4') },
+    { id: 'reserved', label: tx('多くを語らない', 'Reserved', 'Reservado'), note: tx('規律安定', 'Steady focus', 'Foco estable') }
+  ];
+
+  const TRANSFER_POLICIES: Array<{ id: ManagerTransferPolicy; label: string }> = [
+    { id: 'youth', label: tx('若手中心', 'Youth Focus', 'Juveniles') },
+    { id: 'ready', label: tx('即戦力中心', 'Win-Now', 'Inmediato') },
+    { id: 'balanced', label: tx('バランス型', 'Balanced', 'Equilibrado') }
+  ];
+
+  const AMBITIONS: Array<{ id: ManagerAmbition; label: string; note: string }> = [
+    { id: 'title', label: tx('優勝を目指す', 'Win Title', 'Ganar Título'), note: tx('要求水準は高いが評価も大', 'High stakes, high reward', 'Alta exigencia') },
+    { id: 'stability', label: tx('残留・安定', 'Stay & Stabilize', 'Estabilidad'), note: tx('現実的で信頼されやすい', 'Realistic & board-friendly', 'Realista y estable') },
+    { id: 'project', label: tx('育成・長期プロジェクト', 'Long-Term Project', 'Proyecto Largo'), note: tx('若手の成長環境を重視', 'Prioritizes youth minutes', 'Prioriza cantera') }
+  ];
+
+  const RIVALRIES: Array<{ id: ManagerRivalryIntensity; label: string }> = [
+    { id: 'low', label: tx('ライバル意識は弱い', 'Low', 'Baja') },
+    { id: 'normal', label: tx('普通', 'Normal', 'Normal') },
+    { id: 'fierce', label: tx('ダービーは絶対に負けない', 'Fierce', 'Intensa') }
+  ];
+
+  // Live computed manager attributes & reputation reflecting ALL choices
+  const stats = useMemo(() => {
+    const expBase = experience === 'international' ? 76 : experience === 'domestic' ? 68 : 58;
+    const licBonus = LICENSE_OPTIONS.find(l => l.id === license)?.bonus ?? 0;
+    const careerBonus = PLAYING_CAREERS.find(c => c.id === playingCareer)?.bonus ?? 0;
+
+    const leadership =
+      expBase +
+      licBonus +
+      Math.round(careerBonus * 0.7) +
+      (style === '情熱型モチベーター' ? 10 : style === '厳格なディシプリン' ? 6 : 2) +
+      (personality === 'passionate' ? 4 : personality === 'calm' ? 3 : 0) +
+      (playingPosition === 'DF' || playingPosition === 'GK' ? 2 : 0);
+
+    const tactics =
+      expBase +
+      licBonus +
+      (style === '戦術至上主義' ? 14 : style === '現実主義（結果重視）' ? 6 : 2) +
+      (specialty === '攻撃戦術' || specialty === '守備構築' ? 6 : 0) +
+      (pressIntensity >= 70 || buildUp <= 35 ? 3 : 0) +
+      (playingPosition === 'MF' ? 3 : 0);
+
+    const development =
+      expBase - 2 +
+      (style === '名伯楽（若手育成）' ? 14 : 0) +
+      (specialty === '若手育成' ? 7 : 0) +
+      Math.round((youthTrust - 50) * 0.16) +
+      (transferPolicy === 'youth' ? 5 : 0) +
+      (personalAmbition === 'project' ? 4 : 0);
+
+    const negotiation =
+      expBase - 4 +
+      (specialty === '移籍交渉' ? 12 : 0) +
+      Math.min(6, (spokenLanguages.length - 1) * 2) +
+      (transferPolicy === 'ready' ? 3 : 0) +
+      (mediaApproach === 'polite' ? 2 : 0);
+
+    const charisma =
+      expBase - 4 +
+      Math.max(0, careerBonus) +
+      (personality === 'passionate' ? 5 : personality === 'humorous' ? 4 : personality === 'sharp' ? 3 : 1) +
+      (mediaApproach === 'bold' ? 5 : 0) +
+      (rivalryIntensity === 'fierce' ? 3 : 0) +
+      (playingPosition === 'FW' ? 2 : 0);
+
+    const clamp = (v: number) => Math.max(42, Math.min(99, Math.round(v)));
+    const s = {
+      lead: clamp(leadership),
+      tact: clamp(tactics),
+      dev: clamp(development),
+      neg: clamp(negotiation),
+      char: clamp(charisma)
+    };
+    const ovr = Math.round((s.lead + s.tact + s.dev + s.neg + s.char) / 5);
+    const rep = Math.max(40, Math.min(96, Math.round((experience === 'international' ? 80 : experience === 'domestic' ? 68 : 54) + licBonus + careerBonus * 0.8)));
+    const stars = Math.max(1, Math.min(5, Math.round((rep - 30) / 13)));
+    return { ...s, ovr, rep, stars };
+  }, [
+    experience, license, playingCareer, playingPosition, spokenLanguages,
+    style, specialty, pressIntensity, buildUp, personality, mediaApproach,
+    youthTrust, transferPolicy, personalAmbition, rivalryIntensity
+  ]);
+
   const activeStyleObj = MANAGER_STYLES.find(s => s.id === style) || MANAGER_STYLES[0];
   const activeTacticObj = TACTICAL_TYPES.find(t => t.id === tacticalType) || TACTICAL_TYPES[0];
-  const encodedAvatar = encodeManagerAvatar(avatarStyle, suitHex);
+  const activeLicenseObj = LICENSE_OPTIONS.find(l => l.id === license) || LICENSE_OPTIONS[2];
+  const activeCareerObj = PLAYING_CAREERS.find(c => c.id === playingCareer) || PLAYING_CAREERS[1];
+  const activePersonalityObj = PERSONALITIES.find(p => p.id === personality) || PERSONALITIES[0];
+  const activeTransferObj = TRANSFER_POLICIES.find(p => p.id === transferPolicy) || TRANSFER_POLICIES[2];
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const getBarColor = (v: number) => (v >= 78 ? 'bg-green-500' : v >= 64 ? 'bg-amber-400' : 'bg-blue-500');
+  const getValColor = (v: number) => (v >= 78 ? 'text-green-400' : v >= 64 ? 'text-amber-300' : 'text-blue-400');
+
+  const sliderLabel = (val: number, low: string, mid: string, high: string) =>
+    val < 40 ? low : val > 65 ? high : mid;
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!name.trim()) return;
-
+    const encodedAvatar = encodeManagerAppearance(appearance);
     const profile: ManagerProfile = {
       name: name.trim(),
       nationality,
@@ -133,32 +300,51 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
       style,
       tacticalType,
       specialty,
-      reputation: activeExp.rep,
+      reputation: stats.rep,
       careerTrophies: experience === 'international' ? 2 : experience === 'domestic' ? 1 : 0,
       matchesManaged: 0,
       wins: 0,
       draws: 0,
       losses: 0,
       careerStartDate: startMode === 'midseason' ? '2026-10-15' : '2026-07-01',
-      managerAppointmentDate: startMode === 'midseason' ? '2026-10-15' : '2026-07-01'
+      managerAppointmentDate: startMode === 'midseason' ? '2026-10-15' : '2026-07-01',
+      hometown: hometown.trim() || undefined,
+      playingPosition,
+      playingCareer,
+      license,
+      languages: spokenLanguages,
+      personality,
+      mediaApproach,
+      youthTrust,
+      transferPolicy,
+      preferredContractYears,
+      personalAmbition,
+      rivalryIntensity,
+      preferredFormation,
+      tacticalSliders: {
+        defensiveLine,
+        pressIntensity,
+        buildUp,
+        attackingWidth,
+        tempo
+      }
     };
-
     onComplete(profile, startMode);
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0f17] text-slate-100 pb-28">
+    <div className="min-h-screen bg-[#0b0f17] text-slate-100 pb-36 overflow-x-clip">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4">
-        {/* Top Navigation & Stepper */}
-        <div className="flex items-center justify-between gap-3 mb-6">
+        {/* Top Bar & Step Indicator */}
+        <div className="flex items-center justify-between gap-3 mb-5">
           {onBack ? (
             <button
               type="button"
               onClick={onBack}
-              className="min-h-[40px] px-3.5 rounded-lg bg-[#121926] border border-white/[0.1] hover:bg-[#182234] text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[40px] px-3.5 rounded-lg bg-[#121926] border border-white/[0.1] hover:bg-[#182234] text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>{tx('タイトル', 'Title')}</span>
+              <span>{tx('タイトル', 'Title', 'Título')}</span>
             </button>
           ) : (
             <div />
@@ -174,20 +360,45 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
         </div>
 
         {/* Heading */}
-        <div className="mb-6">
+        <div className="mb-4">
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            {tx('監督プロフィールを作成', 'Create Manager Profile')}
+            {tx('監督プロフィールを作成', 'Create Manager Profile', 'Crear Perfil de Mánager')}
           </h1>
           <p className="text-sm text-slate-400 mt-1.5 max-w-2xl">
             {tx(
-              'あなたの分身となる監督を決めます。タイプと得意戦術は、選手の成長や試合の進み方に影響します。',
-              'Configure your manager identity. Your style and tactical approach shape squad development and matchdays.'
+              'あなたの分身となる監督を決めます。タイプと得意戦術、方針は選手の成長や試合・会見に影響します。',
+              'Configure your identity. Style, tactics, and policies shape squad growth, matches, and press conferences.',
+              'Define tu perfil. Tu estilo, táctica y filosofía influyen en el equipo y las ruedas de prensa.'
             )}
           </p>
         </div>
 
-        <form id="manager-create-form" onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Right Sticky Live Manager Card (shown first on mobile just like reference) */}
+        {/* Display Language Switcher (updates entire UI live!) */}
+        <div className="rounded-xl bg-[#121926] border border-white/[0.08] p-3 sm:px-4 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="text-xs font-bold text-slate-300">
+            {tx('表示言語', 'Display Language', 'Idioma')}
+          </div>
+          <div className="inline-flex rounded-lg bg-[#0b0f17] border border-white/[0.08] p-1 gap-1 w-full sm:w-auto">
+            {LANG_OPTIONS.map(opt => {
+              const active = language === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setLanguage(opt.id)}
+                  className={`flex-1 sm:flex-none px-4 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    active ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Live Manager Card */}
           <div className="lg:col-span-4 lg:order-2 lg:sticky lg:top-6">
             <div className="rounded-2xl overflow-hidden bg-[#121926] border border-white/[0.1] shadow-2xl">
               <div className="relative h-56 manager-card-stripes flex items-end justify-center px-5 pt-4">
@@ -196,306 +407,853 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
                     {stats.ovr}
                   </div>
                   <div className="text-[11px] font-semibold text-slate-300 mt-1">
-                    {tx('監督評価', 'Rating')}
+                    {tx('監督評価', 'Rating', 'Valoración')}
                   </div>
                 </div>
-                <div className="absolute top-4 right-5 px-2.5 py-1 rounded border border-white/25 bg-[#0b0f17]/50 text-xs font-bold font-mono text-white">
+                <div className="absolute top-4 right-5 px-2.5 py-1 rounded border border-white/25 bg-[#0b0f17]/60 text-xs font-bold font-mono text-white">
                   {NAT_CODES[nationality] || 'JP'}
                 </div>
-                <ManagerAvatarSvg styleId={avatarStyle} suitColor={suitHex} size={172} />
+                <ManagerAvatarSvg appearance={appearance} size={172} />
               </div>
 
               <div className="p-5 space-y-4">
-                <div className="border-b border-white/[0.08] pb-3.5">
+                <div>
                   <div className="text-xl font-black text-white truncate">
-                    {name.trim() || tx('名前未入力', 'Unnamed')}
+                    {name.trim() || tx('名前未入力', 'Unnamed', 'Sin nombre')}
                   </div>
-                  <div className="text-xs text-slate-400 mt-1 font-mono">
-                    {localizeNat(nationality)} · {age}{tx('歳', 'y')} · {activeExp.label}
+                  <div className="text-xs text-slate-400 mt-1 leading-relaxed">
+                    {localizeNat(nationality)} · {age}{tx('歳', 'y', 'a')}
+                    {hometown.trim() ? ` · ${hometown.trim()}` : ''} · {tx('現役時代', 'Former', 'Ex')} {playingPosition}
                   </div>
-                  <div className="text-xs text-blue-400 font-semibold mt-2">
-                    {activeStyleObj.name} · {activeTacticObj.name}
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                    <span className="px-2.5 py-0.5 rounded bg-blue-600 text-white text-[11px] font-bold">
+                      {activeStyleObj.name}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded bg-[#0e1420] border border-white/[0.1] text-slate-200 text-[11px] font-mono">
+                      {activeTacticObj.name} {preferredFormation}
+                    </span>
                   </div>
                 </div>
 
-                {/* Live Ability Bars */}
-                <div className="space-y-2.5">
+                {/* Ability Bars */}
+                <div className="space-y-2 pt-2 border-t border-white/[0.08]">
                   {[
-                    { label: tx('戦術', 'Tactics'), val: stats.tact },
-                    { label: tx('統率', 'Leadership'), val: stats.lead },
-                    { label: tx('育成', 'Youth Dev'), val: stats.dev },
-                    { label: tx('交渉', 'Negotiation'), val: stats.neg },
-                    { label: tx('規律', 'Discipline'), val: stats.disc }
+                    { label: tx('指導力', 'Leadership', 'Liderazgo'), val: stats.lead },
+                    { label: tx('戦術', 'Tactics', 'Táctica'), val: stats.tact },
+                    { label: tx('育成', 'Youth Dev', 'Cantera'), val: stats.dev },
+                    { label: tx('交渉', 'Negotiation', 'Negoc.'), val: stats.neg },
+                    { label: tx('カリスマ', 'Charisma', 'Carisma'), val: stats.char }
                   ].map(bar => (
-                    <div key={bar.label} className="grid grid-cols-[52px_30px_1fr] items-center gap-2 text-xs">
+                    <div key={bar.label} className="grid grid-cols-[64px_30px_1fr] items-center gap-2 text-xs">
                       <span className="text-slate-400 font-medium">{bar.label}</span>
-                      <span className="font-mono font-bold text-white text-right tabular-nums">{bar.val}</span>
-                      <div className="h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                      <span className={`font-mono font-black text-right tabular-nums ${getValColor(bar.val)}`}>{bar.val}</span>
+                      <div className="h-2 rounded-full bg-white/[0.08] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-blue-500 transition-all duration-200"
+                          className={`h-full rounded-full transition-all duration-200 ${getBarColor(bar.val)}`}
                           style={{ width: `${bar.val}%` }}
                         />
                       </div>
                     </div>
                   ))}
                 </div>
+
+                {/* Live Tactical & Policy Tendencies */}
+                <div className="pt-3 border-t border-white/[0.08] flex flex-wrap gap-1.5 text-[10px] font-semibold">
+                  <span className="px-2 py-0.5 rounded bg-[#0e1420] border border-white/[0.08] text-slate-300">
+                    {sliderLabel(defensiveLine, tx('低いライン', 'Low Line'), tx('中間ライン', 'Mid Line'), tx('ハイライン', 'High Line'))}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-[#0e1420] border border-white/[0.08] text-slate-300">
+                    {sliderLabel(pressIntensity, tx('ブロック守備', 'Low Press'), tx('標準プレス', 'Mid Press'), tx('ハイプレス', 'High Press'))}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-[#0e1420] border border-white/[0.08] text-slate-300">
+                    {sliderLabel(buildUp, tx('ショート繋ぎ', 'Short Build'), tx('標準ビルド', 'Mixed Build'), tx('ロング直結', 'Direct Build'))}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-[#0e1420] border border-white/[0.08] text-blue-300">
+                    {activePersonalityObj.label}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-[#0e1420] border border-white/[0.08] text-slate-300">
+                    {activeTransferObj.label}
+                  </span>
+                </div>
+
+                {/* Reputation Stars & License */}
+                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="text-[10px] text-slate-400 mb-0.5">{tx('名声', 'Reputation', 'Reputación')}</div>
+                    <div className="flex items-center gap-0.5">
+                      {[1, 2, 3, 4, 5].map(idx => (
+                        <Star
+                          key={idx}
+                          className={`w-3.5 h-3.5 ${idx <= stats.stars ? 'text-amber-400 fill-amber-400' : 'text-slate-700'}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="text-right text-[11px] text-slate-300">
+                    {activeLicenseObj.label} · {activeCareerObj.label}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Left Column Form Sections */}
-          <div className="lg:col-span-8 lg:order-1 space-y-5">
-            {/* 01 基本情報 */}
-            <section className="rounded-2xl bg-[#121926] border border-white/[0.08] p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold text-white flex items-center gap-2.5">
-                  <span className="font-mono text-xs text-blue-400">01</span>
-                  <span>{tx('基本情報', 'Basic Info')}</span>
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div className="sm:col-span-1">
-                  <label className="block text-xs font-medium text-slate-400 mb-1.5">{tx('名前', 'Name')}</label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={e => setName(e.target.value)}
-                    required
-                    className="w-full min-h-[42px] bg-[#0e1420] border border-white/[0.1] rounded-lg px-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1.5">{tx('国籍', 'Nationality')}</label>
-                  <select
-                    value={nationality}
-                    onChange={e => setNationality(e.target.value)}
-                    className="w-full min-h-[42px] bg-[#0e1420] border border-white/[0.1] rounded-lg px-3.5 text-sm text-white focus:outline-none focus:border-blue-500"
+          {/* Left Column: 4-Step Wizard */}
+          <div className="lg:col-span-8 lg:order-1 space-y-4">
+            {/* 4-Step Tab Switcher */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {([
+                { id: 1, title: tx('基本情報', 'Basic', 'Básico') },
+                { id: 2, title: tx('外見', 'Appearance', 'Apariencia') },
+                { id: 3, title: tx('戦術', 'Tactics', 'Táctica') },
+                { id: 4, title: tx('性格・方針', 'Personality', 'Carácter') }
+              ] as const).map(s => {
+                const active = step === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setStep(s.id)}
+                    className={`py-3 px-2 rounded-xl border text-center transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-blue-600 border-blue-500 text-white'
+                        : 'bg-[#121926] border-white/[0.08] text-slate-300 hover:border-white/20'
+                    }`}
                   >
-                    {Object.keys(NAT_CODES).map(nat => (
-                      <option key={nat} value={nat}>{localizeNat(nat)}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1.5">{tx('年齢', 'Age')}</label>
-                  <input
-                    type="number"
-                    min={30}
-                    max={75}
-                    value={age}
-                    onChange={e => setAge(Number(e.target.value))}
-                    className="w-full min-h-[42px] bg-[#0e1420] border border-white/[0.1] rounded-lg px-3.5 text-sm text-white font-mono focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
+                    <div className={`text-[10px] font-mono font-bold tracking-wider ${active ? 'text-blue-100' : 'text-slate-500'}`}>
+                      STEP {s.id}
+                    </div>
+                    <div className="text-xs sm:text-sm font-bold mt-0.5 whitespace-nowrap">{s.title}</div>
+                  </button>
+                );
+              })}
+            </div>
 
-              <div>
-                <div className="text-xs font-medium text-slate-400 mb-2">{tx('指導経験', 'Experience')}</div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {EXPERIENCE_OPTIONS.map(opt => {
-                    const active = experience === opt.id;
-                    return (
+            {/* STEP 1: BASIC INFO */}
+            {step === 1 && (
+              <section className="rounded-2xl bg-[#121926] border border-white/[0.08] p-5 space-y-5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-base font-bold text-white flex items-center gap-2.5">
+                    <span className="font-mono text-xs text-blue-400">01</span>
+                    <span>{tx('基本情報', 'Basic Information', 'Información Básica')}</span>
+                  </h2>
+                  <span className="text-[11px] text-slate-400 hidden sm:inline">
+                    {tx('名前は会見やニュースに表示されます', 'Shown in news & press rooms', 'Aparece en noticias')}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1.5">{tx('監督名', 'Manager Name', 'Nombre')}</label>
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={e => setName(e.target.value)}
+                      required
+                      className="w-full min-h-[42px] bg-[#0e1420] border border-white/[0.1] rounded-lg px-3.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1.5">{tx('国籍', 'Nationality', 'Nacionalidad')}</label>
+                    <select
+                      value={nationality}
+                      onChange={e => setNationality(e.target.value)}
+                      className="w-full min-h-[42px] bg-[#0e1420] border border-white/[0.1] rounded-lg px-3.5 text-sm text-white focus:outline-none focus:border-blue-500"
+                    >
+                      {Object.keys(NAT_CODES).map(nat => (
+                        <option key={nat} value={nat}>{localizeNat(nat)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1.5">{tx('出身地', 'Hometown / Origin', 'Origen')}</label>
+                    <input
+                      type="text"
+                      value={hometown}
+                      onChange={e => setHometown(e.target.value)}
+                      placeholder={tx('例: 福岡県出身 / マドリード', 'e.g. Osaka / London', 'ej. Madrid')}
+                      className="w-full min-h-[42px] bg-[#0e1420] border border-white/[0.1] rounded-lg px-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1.5">{tx('年齢', 'Age', 'Edad')}</label>
+                    <input
+                      type="number"
+                      min={30}
+                      max={75}
+                      value={age}
+                      onChange={e => setAge(Number(e.target.value))}
+                      className="w-full min-h-[42px] bg-[#0e1420] border border-white/[0.1] rounded-lg px-3.5 text-sm text-white font-mono focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Experience */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('指導経験', 'Experience', 'Experiencia')}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {EXPERIENCE_OPTIONS.map(opt => (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => setExperience(opt.id)}
-                        className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-blue-600/20 border-blue-500 text-white'
-                            : 'bg-[#0e1420] border-white/[0.08] text-slate-300 hover:border-white/20'
+                        className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
+                          experience === opt.id ? 'bg-blue-600/20 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
                         }`}
                       >
                         <div className="text-sm font-bold">{opt.label}</div>
                         <div className="text-[11px] text-slate-400 mt-0.5">{opt.desc}</div>
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </section>
 
-            {/* 02 監督タイプ */}
-            <section className="rounded-2xl bg-[#121926] border border-white/[0.08] p-5 space-y-3.5">
-              <h2 className="text-base font-bold text-white flex items-center gap-2.5">
-                <span className="font-mono text-xs text-blue-400">02</span>
-                <span>{tx('監督タイプ', 'Manager Style')}</span>
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {MANAGER_STYLES.map(s => {
-                  const active = style === s.id;
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setStyle(s.id)}
-                      className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-blue-600/20 border-blue-500'
-                          : 'bg-[#0e1420] border-white/[0.08] hover:border-white/20'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-white">{s.name}</span>
-                        {active && <Check className="w-4 h-4 text-blue-400 shrink-0" />}
-                      </div>
-                      <p className="text-xs text-slate-400 mt-1 leading-snug">{s.desc}</p>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* 03 得意戦術 */}
-            <section className="rounded-2xl bg-[#121926] border border-white/[0.08] p-5 space-y-3.5">
-              <h2 className="text-base font-bold text-white flex items-center gap-2.5">
-                <span className="font-mono text-xs text-blue-400">03</span>
-                <span>{tx('得意戦術', 'Preferred Tactics')}</span>
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {TACTICAL_TYPES.map(tac => {
-                  const active = tacticalType === tac.id;
-                  return (
-                    <button
-                      key={tac.id}
-                      type="button"
-                      onClick={() => setTacticalType(tac.id)}
-                      className={`p-3 rounded-xl border text-left transition-colors cursor-pointer space-y-2 ${
-                        active
-                          ? 'bg-blue-600/20 border-blue-500'
-                          : 'bg-[#0e1420] border-white/[0.08] hover:border-white/20'
-                      }`}
-                    >
-                      <MiniFormationPitch dots={TACTIC_DOTS[tac.id] || DEFAULT_FORMATION_DOTS} />
-                      <div>
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs sm:text-sm font-bold text-white">{tac.name}</span>
-                          {active && <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
-                        </div>
-                        <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">{tac.desc}</p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* 04 見た目 + 特化スキル + 開始時期 */}
-            <section className="rounded-2xl bg-[#121926] border border-white/[0.08] p-5 space-y-5">
-              <h2 className="text-base font-bold text-white flex items-center gap-2.5">
-                <span className="font-mono text-xs text-blue-400">04</span>
-                <span>{tx('見た目・専門分野', 'Appearance & Specialty')}</span>
-              </h2>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div>
-                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('アバター', 'Avatar')}</div>
-                  <div className="grid grid-cols-4 gap-2">
-                    {MANAGER_AVATAR_STYLES.map(av => {
-                      const active = avatarStyle === av.id;
-                      return (
+                {/* Former Position & License */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-2">{tx('現役時代のポジション', 'Former Position', 'Posición Anterior')}</div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {(['GK', 'DF', 'MF', 'FW'] as const).map(pos => (
                         <button
-                          key={av.id}
+                          key={pos}
                           type="button"
-                          onClick={() => setAvatarStyle(av.id)}
-                          className={`p-1.5 rounded-xl border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
-                            active
-                              ? 'bg-blue-600/20 border-blue-500'
-                              : 'bg-[#0e1420] border-white/[0.08] hover:border-white/20'
+                          onClick={() => setPlayingPosition(pos)}
+                          className={`min-h-[40px] rounded-lg border text-xs font-mono font-bold cursor-pointer ${
+                            playingPosition === pos ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
                           }`}
                         >
-                          <div className="w-12 h-12 rounded-lg overflow-hidden manager-card-stripes flex items-end justify-center">
-                            <ManagerAvatarSvg styleId={av.id} suitColor={suitHex} size={46} />
-                          </div>
-                          <span className="text-[10px] font-semibold text-slate-200 whitespace-nowrap">{av.label}</span>
+                          {pos}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-2">{tx('指導者ライセンス', 'Coaching License', 'Licencia')}</div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {LICENSE_OPTIONS.map(lic => (
+                        <button
+                          key={lic.id}
+                          type="button"
+                          onClick={() => setLicense(lic.id)}
+                          className={`min-h-[40px] rounded-lg border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                            license === lic.id ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
+                          }`}
+                        >
+                          {lic.id === 'Pro' ? 'Pro' : lic.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Playing Career */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('選手としての経歴', 'Playing Career', 'Carrera como Jugador')}</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {PLAYING_CAREERS.map(c => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setPlayingCareer(c.id)}
+                        className={`p-2.5 rounded-xl border text-center text-xs font-bold cursor-pointer ${
+                          playingCareer === c.id ? 'bg-blue-600/20 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
+                        }`}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Spoken Languages */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">
+                    {tx('得意言語（複数選択可・交渉力に影響）', 'Spoken Languages (affects negotiations)', 'Idiomas hablados')}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SPOKEN_LANGS.map(langName => {
+                      const active = spokenLanguages.includes(langName);
+                      return (
+                        <button
+                          key={langName}
+                          type="button"
+                          onClick={() => toggleSpokenLang(langName)}
+                          className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                            active ? 'bg-blue-600/25 border-blue-500 text-blue-200' : 'bg-[#0e1420] border-white/[0.08] text-slate-400'
+                          }`}
+                        >
+                          {langName}
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
+                {/* Manager Style */}
                 <div>
-                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('スーツの色', 'Suit Color')}</div>
-                  <div className="flex flex-wrap gap-2.5">
-                    {MANAGER_SUIT_COLORS.map(sw => {
-                      const active = suitHex === sw.hex;
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('監督タイプ', 'Manager Style', 'Estilo')}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {MANAGER_STYLES.map(s => {
+                      const active = style === s.id;
                       return (
                         <button
-                          key={sw.id}
+                          key={s.id}
                           type="button"
-                          onClick={() => setSuitHex(sw.hex)}
-                          title={sw.label}
-                          aria-label={sw.label}
-                          className={`w-10 h-10 rounded-full cursor-pointer transition-transform border-2 ${
-                            active ? 'border-white scale-110' : 'border-white/20 hover:scale-105'
+                          onClick={() => setStyle(s.id)}
+                          className={`p-3 rounded-xl border text-left cursor-pointer ${
+                            active ? 'bg-blue-600/20 border-blue-500' : 'bg-[#0e1420] border-white/[0.08]'
                           }`}
-                          style={{ backgroundColor: sw.hex }}
-                        />
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-bold text-white">{s.name}</span>
+                            {active && <Check className="w-4 h-4 text-blue-400 shrink-0" />}
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-0.5">{s.desc}</p>
+                        </button>
                       );
                     })}
                   </div>
                 </div>
-              </div>
 
-              <div>
-                <div className="text-xs font-medium text-slate-400 mb-2">{tx('特化スキル', 'Core Specialty')}</div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  {SPECIALTIES.map(sp => {
-                    const active = specialty === sp.id;
-                    return (
+                {/* Start Timing */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('開始タイミング', 'Start Timing', 'Inicio de Temporada')}</div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setStartMode('preseason')}
+                      className={`p-3 rounded-xl border text-left cursor-pointer ${
+                        startMode === 'preseason' ? 'bg-blue-600/20 border-blue-500' : 'bg-[#0e1420] border-white/[0.08]'
+                      }`}
+                    >
+                      <div className="text-sm font-bold text-white">{tx('プレシーズン', 'Pre-Season', 'Pretemporada')}</div>
+                      <div className="text-xs font-mono text-blue-300 mt-0.5">2026-07-01</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStartMode('midseason')}
+                      className={`p-3 rounded-xl border text-left cursor-pointer ${
+                        startMode === 'midseason' ? 'bg-blue-600/20 border-blue-500' : 'bg-[#0e1420] border-white/[0.08]'
+                      }`}
+                    >
+                      <div className="text-sm font-bold text-white">{tx('途中就任', 'Mid-Season', 'Mitad Temp.')}</div>
+                      <div className="text-xs font-mono text-blue-300 mt-0.5">2026-10-15</div>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* STEP 2: APPEARANCE */}
+            {step === 2 && (
+              <section className="rounded-2xl bg-[#121926] border border-white/[0.08] p-5 space-y-5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-base font-bold text-white flex items-center gap-2.5">
+                    <span className="font-mono text-xs text-blue-400">02</span>
+                    <span>{tx('外見', 'Appearance', 'Apariencia')}</span>
+                  </h2>
+                  <span className="text-[11px] text-slate-400">{tx('会見画面と監督カードにその場で反映', 'Updates avatar live', 'Vista previa en vivo')}</span>
+                </div>
+
+                {/* Face Shape */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-400">{tx('顔タイプ', 'Face Shape', 'Forma de Cara')}</span>
+                  <div className="inline-flex rounded-lg bg-[#0e1420] border border-white/[0.08] p-1 gap-1">
+                    {([
+                      { id: 'round', label: tx('丸顔', 'Round', 'Redonda') },
+                      { id: 'oval', label: tx('面長', 'Oval', 'Ovalada') },
+                      { id: 'square', label: tx('角顔', 'Square', 'Cuadrada') }
+                    ] as Array<{ id: ManagerFaceShape; label: string }>).map(f => (
                       <button
-                        key={sp.id}
+                        key={f.id}
                         type="button"
-                        onClick={() => setSpecialty(sp.id)}
-                        className={`p-2.5 rounded-xl border text-center cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-blue-600/20 border-blue-500 text-white'
-                            : 'bg-[#0e1420] border-white/[0.08] text-slate-300 hover:border-white/20'
+                        onClick={() => updateAppearance('faceShape', f.id)}
+                        className={`px-4 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+                          appearance.faceShape === f.id ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
                         }`}
                       >
-                        <div className="text-xs font-bold">{sp.name}</div>
-                        <div className="text-[10px] text-slate-400 mt-0.5 truncate">{sp.desc}</div>
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Hairstyle */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('髪型', 'Hairstyle', 'Peinado')}</div>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    {([
+                      { id: 'short', label: tx('短髪', 'Short', 'Corto') },
+                      { id: 'parted', label: tx('七三分け', 'Parted', 'Raya') },
+                      { id: 'buzz', label: tx('坊主', 'Buzz', 'Rapado') },
+                      { id: 'long', label: tx('長髪', 'Long', 'Largo') },
+                      { id: 'slicked', label: tx('オールバック', 'Slicked', 'Atrás') },
+                      { id: 'mohawk', label: tx('モヒカン', 'Mohawk', 'Cresta') }
+                    ] as Array<{ id: ManagerHairStyle; label: string }>).map(h => (
+                      <button
+                        key={h.id}
+                        type="button"
+                        onClick={() => updateAppearance('hairStyle', h.id)}
+                        className={`min-h-[40px] px-2 rounded-lg border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                          appearance.hairStyle === h.id ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
+                        }`}
+                      >
+                        {h.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Hair Color */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('髪色', 'Hair Color', 'Color de Pelo')}</div>
+                  <div className="flex flex-wrap gap-3">
+                    {MANAGER_HAIR_COLORS.map(sw => (
+                      <button
+                        key={sw.id}
+                        type="button"
+                        onClick={() => updateAppearance('hairColor', sw.hex)}
+                        aria-label={sw.label}
+                        className={`w-10 h-10 rounded-full border-2 cursor-pointer transition-transform ${
+                          appearance.hairColor === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: sw.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Skin Tone */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('肌色', 'Skin Tone', 'Tono de Piel')}</div>
+                  <div className="flex flex-wrap gap-3">
+                    {MANAGER_SKIN_TONES.map(sw => (
+                      <button
+                        key={sw.id}
+                        type="button"
+                        onClick={() => updateAppearance('skinTone', sw.hex)}
+                        aria-label={sw.label}
+                        className={`w-10 h-10 rounded-full border-2 cursor-pointer transition-transform ${
+                          appearance.skinTone === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: sw.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Build / Beard / Glasses / Tie */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-400">{tx('体型', 'Build', 'Complexión')}</span>
+                    <div className="inline-flex rounded-lg bg-[#0e1420] border border-white/[0.08] p-1 gap-1">
+                      {([
+                        { id: 'slim', label: tx('細身', 'Slim', 'Delgado') },
+                        { id: 'standard', label: tx('標準', 'Avg', 'Media') },
+                        { id: 'broad', label: tx('がっしり', 'Broad', 'Fuerte') }
+                      ] as Array<{ id: ManagerBodyBuild; label: string }>).map(b => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => updateAppearance('bodyBuild', b.id)}
+                          className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+                            appearance.bodyBuild === b.id ? 'bg-blue-600 text-white' : 'text-slate-300'
+                          }`}
+                        >
+                          {b.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-400">{tx('髭', 'Beard', 'Barba')}</span>
+                    <div className="inline-flex rounded-lg bg-[#0e1420] border border-white/[0.08] p-1 gap-1">
+                      {([
+                        { id: 'none', label: tx('なし', 'None', 'No') },
+                        { id: 'mustache', label: tx('口髭', 'Stache', 'Bigote') },
+                        { id: 'full', label: tx('フル髭', 'Full', 'Completa') }
+                      ] as Array<{ id: ManagerBeardStyle; label: string }>).map(b => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => updateAppearance('beard', b.id)}
+                          className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+                            appearance.beard === b.id ? 'bg-blue-600 text-white' : 'text-slate-300'
+                          }`}
+                        >
+                          {b.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-400">{tx('眼鏡', 'Glasses', 'Gafas')}</span>
+                    <div className="inline-flex rounded-lg bg-[#0e1420] border border-white/[0.08] p-1 gap-1">
+                      {[true, false].map(val => (
+                        <button
+                          key={String(val)}
+                          type="button"
+                          onClick={() => updateAppearance('glasses', val)}
+                          className={`px-4 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+                            appearance.glasses === val ? 'bg-blue-600 text-white' : 'text-slate-300'
+                          }`}
+                        >
+                          {val ? tx('あり', 'On', 'Sí') : tx('なし', 'Off', 'No')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-400">{tx('ネクタイ', 'Tie', 'Corbata')}</span>
+                    <div className="inline-flex rounded-lg bg-[#0e1420] border border-white/[0.08] p-1 gap-1">
+                      {[true, false].map(val => (
+                        <button
+                          key={String(val)}
+                          type="button"
+                          onClick={() => updateAppearance('hasTie', val)}
+                          className={`px-4 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+                            appearance.hasTie === val ? 'bg-blue-600 text-white' : 'text-slate-300'
+                          }`}
+                        >
+                          {val ? tx('あり', 'On', 'Sí') : tx('なし', 'Off', 'No')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tie Color */}
+                {appearance.hasTie && (
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-2">{tx('ネクタイ色', 'Tie Color', 'Color de Corbata')}</div>
+                    <div className="flex flex-wrap gap-3">
+                      {MANAGER_TIE_COLORS.map(sw => (
+                        <button
+                          key={sw.id}
+                          type="button"
+                          onClick={() => updateAppearance('tieColor', sw.hex)}
+                          aria-label={sw.label}
+                          className={`w-10 h-10 rounded-full border-2 cursor-pointer transition-transform ${
+                            appearance.tieColor === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: sw.hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Suit Color */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('スーツ色', 'Suit Color', 'Color de Traje')}</div>
+                  <div className="flex flex-wrap gap-3">
+                    {MANAGER_SUIT_COLORS.map(sw => (
+                      <button
+                        key={sw.id}
+                        type="button"
+                        onClick={() => updateAppearance('suitColor', sw.hex)}
+                        aria-label={sw.label}
+                        className={`w-10 h-10 rounded-full border-2 cursor-pointer transition-transform ${
+                          appearance.suitColor === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: sw.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* STEP 3: TACTICS */}
+            {step === 3 && (
+              <section className="rounded-2xl bg-[#121926] border border-white/[0.08] p-5 space-y-5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-base font-bold text-white flex items-center gap-2.5">
+                    <span className="font-mono text-xs text-blue-400">03</span>
+                    <span>{tx('得意戦術・システム', 'Preferred Tactics', 'Táctica Preferida')}</span>
+                  </h2>
+                  <span className="text-[11px] text-slate-400">{tx('チームスタイルの初期値になります', 'Sets initial style', 'Estilo inicial')}</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {TACTICAL_TYPES.map(tac => {
+                    const active = tacticalType === tac.id;
+                    return (
+                      <button
+                        key={tac.id}
+                        type="button"
+                        onClick={() => {
+                          setTacticalType(tac.id);
+                          setPreferredFormation(tac.defaultForm);
+                        }}
+                        className={`p-3 rounded-xl border text-left cursor-pointer space-y-2 ${
+                          active ? 'bg-blue-600/20 border-blue-500' : 'bg-[#0e1420] border-white/[0.08]'
+                        }`}
+                      >
+                        <MiniFormationPitch dots={FORMATION_DOTS[tac.defaultForm] || FORMATION_DOTS['4-2-3-1']} />
+                        <div>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs sm:text-sm font-bold text-white">
+                              {tac.name} <span className="font-mono text-blue-400 text-[11px]">{tac.defaultForm}</span>
+                            </span>
+                            {active && <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">{tac.desc}</p>
+                        </div>
                       </button>
                     );
                   })}
                 </div>
-              </div>
 
-              <div>
-                <div className="text-xs font-medium text-slate-400 mb-2">{tx('開始タイミング', 'Start Timing')}</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setStartMode('preseason')}
-                    className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
-                      startMode === 'preseason'
-                        ? 'bg-blue-600/20 border-blue-500'
-                        : 'bg-[#0e1420] border-white/[0.08] hover:border-white/20'
-                    }`}
-                  >
-                    <div className="text-sm font-bold text-white">{tx('プレシーズン開幕', 'Pre-Season Start')}</div>
-                    <div className="text-xs font-mono text-blue-300 mt-0.5">2026-07-01</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStartMode('midseason')}
-                    className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
-                      startMode === 'midseason'
-                        ? 'bg-blue-600/20 border-blue-500'
-                        : 'bg-[#0e1420] border-white/[0.08] hover:border-white/20'
-                    }`}
-                  >
-                    <div className="text-sm font-bold text-white">{tx('シーズン途中就任', 'Mid-Season Start')}</div>
-                    <div className="text-xs font-mono text-blue-300 mt-0.5">2026-10-15</div>
-                  </button>
+                {/* Formation */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('フォーメーション', 'Formation', 'Formación')}</div>
+                  <div className="flex flex-wrap gap-2">
+                    {FORMATIONS.map(f => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setPreferredFormation(f)}
+                        className={`min-h-[40px] px-4 rounded-lg border font-mono text-xs font-bold cursor-pointer ${
+                          preferredFormation === f ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </section>
+
+                {/* 5 Tactical Sliders */}
+                <div className="space-y-4 pt-2 border-t border-white/[0.08]">
+                  {[
+                    {
+                      label: tx('守備ライン', 'Defensive Line', 'Línea Defensiva'),
+                      value: defensiveLine,
+                      onChange: setDefensiveLine,
+                      tag: sliderLabel(defensiveLine, tx('低い', 'Low'), tx('標準', 'Mid'), tx('高い', 'High'))
+                    },
+                    {
+                      label: tx('プレス強度', 'Press Intensity', 'Presión'),
+                      value: pressIntensity,
+                      onChange: setPressIntensity,
+                      tag: sliderLabel(pressIntensity, tx('弱め', 'Low'), tx('標準', 'Mid'), tx('激しい', 'High'))
+                    },
+                    {
+                      label: tx('ビルドアップ', 'Build-Up', 'Salida'),
+                      value: buildUp,
+                      onChange: setBuildUp,
+                      tag: sliderLabel(buildUp, tx('ショート', 'Short'), tx('バランス', 'Mixed'), tx('ロング', 'Long'))
+                    },
+                    {
+                      label: tx('攻撃の幅', 'Attacking Width', 'Amplitud'),
+                      value: attackingWidth,
+                      onChange: setAttackingWidth,
+                      tag: sliderLabel(attackingWidth, tx('中央重視', 'Narrow'), tx('標準', 'Mid'), tx('ワイド', 'Wide'))
+                    },
+                    {
+                      label: tx('テンポ', 'Tempo', 'Ritmo'),
+                      value: tempo,
+                      onChange: setTempo,
+                      tag: sliderLabel(tempo, tx('遅攻', 'Slow'), tx('標準', 'Mid'), tx('速攻', 'Fast'))
+                    }
+                  ].map(sl => (
+                    <div key={sl.label} className="grid grid-cols-[96px_1fr_76px] items-center gap-3 text-xs">
+                      <span className="text-slate-300 font-semibold">{sl.label}</span>
+                      <input
+                        type="range"
+                        min={10}
+                        max={95}
+                        value={sl.value}
+                        onChange={e => sl.onChange(Number(e.target.value))}
+                        className="w-full accent-blue-500 cursor-pointer"
+                      />
+                      <span className="font-mono font-bold text-right text-slate-200 whitespace-nowrap tabular-nums">
+                        {sl.value} <span className="text-[10px] text-slate-400 font-sans">{sl.tag}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* STEP 4: PERSONALITY & POLICY */}
+            {step === 4 && (
+              <section className="rounded-2xl bg-[#121926] border border-white/[0.08] p-5 space-y-5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-base font-bold text-white flex items-center gap-2.5">
+                    <span className="font-mono text-xs text-blue-400">04</span>
+                    <span>{tx('性格・方針', 'Personality & Policy', 'Carácter y Filosofía')}</span>
+                  </h2>
+                  <span className="text-[11px] text-slate-400">{tx('会見の反応とフロント評価に影響', 'Affects press & trust', 'Influye en prensa')}</span>
+                </div>
+
+                {/* Personality */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('性格', 'Personality', 'Personalidad')}</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {PERSONALITIES.map(p => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setPersonality(p.id)}
+                        className={`p-3 rounded-xl border text-center cursor-pointer ${
+                          personality === p.id ? 'bg-blue-600/20 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
+                        }`}
+                      >
+                        <div className="text-sm font-bold">{p.label}</div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">{p.note}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Media Approach */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('メディア対応', 'Media Approach', 'Trato con Prensa')}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {MEDIA_OPTIONS.map(m => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setMediaApproach(m.id)}
+                        className={`p-3 rounded-xl border text-center cursor-pointer ${
+                          mediaApproach === m.id ? 'bg-blue-600/20 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
+                        }`}
+                      >
+                        <div className="text-xs sm:text-sm font-bold">{m.label}</div>
+                        <div className="text-[10px] text-blue-300 mt-0.5">{m.note}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Youth Trust Slider */}
+                <div className="grid grid-cols-[120px_1fr_72px] items-center gap-3 text-xs pt-1">
+                  <span className="text-slate-300 font-semibold">{tx('若手起用の積極性', 'Youth Trust', 'Uso de Cantera')}</span>
+                  <input
+                    type="range"
+                    min={10}
+                    max={95}
+                    value={youthTrust}
+                    onChange={e => setYouthTrust(Number(e.target.value))}
+                    className="w-full accent-blue-500 cursor-pointer"
+                  />
+                  <span className="font-mono font-bold text-right text-white tabular-nums whitespace-nowrap">
+                    {youthTrust} <span className="text-[10px] text-slate-400 font-sans">{sliderLabel(youthTrust, tx('慎重', 'Low'), tx('標準', 'Mid'), tx('積極', 'High'))}</span>
+                  </span>
+                </div>
+
+                {/* Transfer Policy & Contract Years */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-2">{tx('移籍方針', 'Transfer Policy', 'Política Fichajes')}</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {TRANSFER_POLICIES.map(tp => (
+                        <button
+                          key={tp.id}
+                          type="button"
+                          onClick={() => setTransferPolicy(tp.id)}
+                          className={`min-h-[40px] px-1 rounded-lg border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                            transferPolicy === tp.id ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
+                          }`}
+                        >
+                          {tp.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-2">{tx('契約希望年数', 'Contract Length', 'Duración Contrato')}</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {([1, 2, 3] as const).map(yr => (
+                        <button
+                          key={yr}
+                          type="button"
+                          onClick={() => setPreferredContractYears(yr)}
+                          className={`min-h-[40px] rounded-lg border text-xs font-bold cursor-pointer ${
+                            preferredContractYears === yr ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
+                          }`}
+                        >
+                          {yr}{tx('年', 'yr', 'a')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Personal Ambition */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('目標', 'Personal Goal', 'Objetivo Personal')}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {AMBITIONS.map(a => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        onClick={() => setPersonalAmbition(a.id)}
+                        className={`p-3 rounded-xl border text-left cursor-pointer ${
+                          personalAmbition === a.id ? 'bg-blue-600/20 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
+                        }`}
+                      >
+                        <div className="text-xs sm:text-sm font-bold">{a.label}</div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">{a.note}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Rivalry Intensity */}
+                <div>
+                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('ライバル意識', 'Rivalry Intensity', 'Rivalidad')}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {RIVALRIES.map(r => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setRivalryIntensity(r.id)}
+                        className={`min-h-[42px] px-3 rounded-xl border text-xs font-bold cursor-pointer ${
+                          rivalryIntensity === r.id ? 'bg-blue-600/20 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Step Prev / Next controls */}
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                disabled={step === 1}
+                onClick={() => setStep(prev => Math.max(1, prev - 1) as CreationStep)}
+                className="min-h-[42px] px-4 rounded-xl bg-[#121926] border border-white/[0.1] text-slate-200 text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {tx('← 前のステップ', '← Previous', '← Anterior')}
+              </button>
+              {step < 4 ? (
+                <button
+                  type="button"
+                  onClick={() => setStep(prev => Math.min(4, prev + 1) as CreationStep)}
+                  className="min-h-[42px] px-5 rounded-xl bg-[#182234] hover:bg-[#22304a] border border-blue-500/40 text-blue-300 text-xs sm:text-sm font-bold cursor-pointer"
+                >
+                  {tx('次のステップ →', 'Next Step →', 'Siguiente →')}
+                </button>
+              ) : (
+                <span className="text-xs text-slate-400">{tx('下のボタンでクラブ選択へ進みます', 'Ready to choose a club below', 'Listo para elegir club')}</span>
+              )}
+            </div>
           </div>
-        </form>
+        </div>
       </div>
 
-      {/* Sticky Bottom Action Bar */}
+      {/* Sticky Bottom Action Bar (clean, compact, non-overlapping on 390px) */}
       <div className="fixed bottom-0 left-0 right-0 z-30 bg-[#0b0f17]/95 backdrop-blur-md border-t border-white/[0.08] px-4 py-3">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
           {onBack ? (
@@ -504,22 +1262,22 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
               onClick={onBack}
               className="min-h-[44px] px-4 rounded-xl bg-[#182234] hover:bg-[#202d44] border border-white/[0.1] text-slate-200 text-sm font-semibold cursor-pointer shrink-0"
             >
-              {tx('← 戻る', '← Back')}
+              {tx('← 戻る', '← Back', '← Volver')}
             </button>
           ) : (
             <div />
           )}
 
-          <div className="hidden sm:block text-xs text-slate-400 truncate font-mono">
-            {name.trim() || '—'} · {activeStyleObj.name} · {activeTacticObj.name} · {tx('監督評価', 'Rating')} {stats.ovr}
+          <div className="hidden md:block text-xs text-slate-400 truncate font-mono">
+            {name.trim() || '—'} · {activeStyleObj.name} · {activeTacticObj.name} {preferredFormation} · {tx('監督評価', 'Rating')} {stats.ovr}
           </div>
 
           <button
-            type="submit"
-            form="manager-create-form"
+            type="button"
+            onClick={() => handleSubmit()}
             className="min-h-[46px] px-6 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-extrabold text-sm flex items-center gap-2 cursor-pointer shrink-0"
           >
-            <span>{tx('クラブ選択へ', 'Select Club')}</span>
+            <span>{tx('クラブ選択へ', 'Select Club', 'Elegir Club')}</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>

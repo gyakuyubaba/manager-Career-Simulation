@@ -62,6 +62,22 @@ export type ManagerSpecialty =
   | '選手マネジメント' 
   | '移籍交渉';
 
+export type ManagerPersonality = 'calm' | 'passionate' | 'sharp' | 'humorous';
+export type ManagerMediaApproach = 'polite' | 'bold' | 'reserved';
+export type ManagerTransferPolicy = 'youth' | 'ready' | 'balanced';
+export type ManagerPlayingCareer = 'unknown' | 'domestic_league' | 'euro_big_club' | 'national_star';
+export type ManagerLicenseLevel = 'B' | 'A' | 'S' | 'Pro';
+export type ManagerAmbition = 'title' | 'stability' | 'project';
+export type ManagerRivalryIntensity = 'low' | 'normal' | 'fierce';
+
+export interface ManagerTacticalSliders {
+  defensiveLine: number;
+  pressIntensity: number;
+  buildUp: number;
+  attackingWidth: number;
+  tempo: number;
+}
+
 export interface ManagerProfile {
   name: string;
   nationality: string;
@@ -83,6 +99,21 @@ export interface ManagerProfile {
     winStreakBest?: number;
     unbeatenStreakBest?: number;
   };
+  // Deep profile fields (optional for backwards compatibility with existing saves)
+  hometown?: string;
+  playingPosition?: 'GK' | 'DF' | 'MF' | 'FW';
+  playingCareer?: ManagerPlayingCareer;
+  license?: ManagerLicenseLevel;
+  languages?: string[];
+  personality?: ManagerPersonality;
+  mediaApproach?: ManagerMediaApproach;
+  youthTrust?: number; // 0 - 100
+  transferPolicy?: ManagerTransferPolicy;
+  preferredContractYears?: 1 | 2 | 3;
+  personalAmbition?: ManagerAmbition;
+  rivalryIntensity?: ManagerRivalryIntensity;
+  preferredFormation?: string;
+  tacticalSliders?: ManagerTacticalSliders;
 }
 
 export interface PlayerRelationship {

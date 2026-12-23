@@ -30,60 +30,91 @@ export const InaugurationPressModal: React.FC<Props> = ({
   const { tx, tr } = useI18n();
   const [selectedQuoteId, setSelectedQuoteId] = useState<'ambitious' | 'balanced' | 'development'>('balanced');
 
+  const contractYears = manager.preferredContractYears || 3;
+  const personalityBonus =
+    manager.mediaApproach === 'polite' ? 2 : manager.mediaApproach === 'bold' ? 1 : 0;
+  const personalityLabel =
+    manager.personality === 'passionate'
+      ? tx('熱血', 'Passionate', 'Apasionado')
+      : manager.personality === 'sharp'
+        ? tx('毒舌', 'Sharp', 'Directo')
+        : manager.personality === 'humorous'
+          ? tx('ユーモア', 'Humorous', 'Ingenioso')
+          : tx('冷静', 'Calm', 'Sereno');
+  const formationTag = manager.preferredFormation ? ` ${manager.preferredFormation}` : '';
+
+  const clubTargetText = tr(club.target || tx('中位以上フィニッシュ', 'Mid-table finish', 'Mitad de tabla'));
+  const secondaryTarget =
+    club.tier === 'Elite'
+      ? tx('主要カップ戦ベスト4以上', 'Domestic Cup Semifinals', 'Semifinales de Copa')
+      : club.tier === 'Upper'
+        ? tx('カップ戦ベスト8・上位フィニッシュ', 'Cup Quarterfinals & Upper Finish', 'Cuartos de Copa')
+        : tx('天皇杯・国内カップ戦ベスト8', 'Domestic Cup Quarterfinals', 'Cuartos de Copa');
+  const personalTarget =
+    manager.personalAmbition === 'title'
+      ? tx('優勝争いへの挑戦', 'Challenge for the Title', 'Pelear el Título')
+      : manager.personalAmbition === 'project'
+        ? tx(`若手U21積極起用（積極性 ${manager.youthTrust ?? 60}）`, `Youth Development (${manager.youthTrust ?? 60})`, `Cantera (${manager.youthTrust ?? 60})`)
+        : tx('残留・チーム基盤の安定化', 'Stability & Steady Progress', 'Estabilidad y Progreso');
+
+  const baseConfidence = Math.max(55, Math.min(82, 72 + personalityBonus));
+
   const quotes: Array<{
     id: 'ambitious' | 'balanced' | 'development';
-    tone: string;
+    reaction: string;
     quote: string;
+    shortHeadline: string;
     effectLabel: string;
     delta: number;
     headline: string;
     body: string;
   }> = [
     {
-      id: 'ambitious',
-      tone: tx('強気の宣言', 'Bold Ambition'),
+      id: 'balanced',
+      reaction: tx('フロントの反応：好感触。現実的な目標設定が評価された', 'Board reaction: Positive. Realistic targets welcomed.', 'Reacción: Positiva por el realismo.'),
       quote: tx(
-        `「${tr(club.name)}はもっと上に行ける。初年度から結果にこだわり、勝利をサポーターに約束します。」`,
-        `"${tr(club.name)} belongs higher. From day one, we are committed to winning and delivering results."`
+        `「${clubTargetText}が最低条件。そこから上を目指します。」`,
+        `"${clubTargetText} is the minimum. We aim to climb from there."`,
+        `"${clubTargetText} es el mínimo. Apuntamos más arriba."`
       ),
-      effectLabel: tx('初期信頼度 +3', 'Starting Trust +3'),
-      delta: 3,
-      headline: `【就任会見】${manager.name}新監督、「初年度から結果にこだわる」と力強く宣言`,
-      body: `${tr(club.name)}の指揮官に正式就任した${manager.name}監督は記者会見で高い目標への挑戦を表明。フロントとサポーターの期待値が大きく高まっている。`
+      shortHeadline: tx(`「${clubTargetText}は最低条件」`, `"${clubTargetText} is the minimum"`, `"${clubTargetText} es el mínimo"`),
+      effectLabel: tx(`初期信頼度 +${3 + personalityBonus}`, `Trust +${3 + personalityBonus}`, `Confianza +${3 + personalityBonus}`),
+      delta: 3 + personalityBonus,
+      headline: `【就任会見】「${clubTargetText}は最低条件」${manager.name}監督、${tr(club.name)}に就任`,
+      body: `${tr(club.name)}の新監督に就任した${manager.name}氏（${manager.age}歳）は${contractYears}年契約を締結。堅実な目標設定でフロントの信頼を獲得した。`
     },
     {
-      id: 'balanced',
-      tone: tx('堅実な約束', 'Measured Commitment'),
+      id: 'ambitious',
+      reaction: tx('フロントの反応：期待と不安が入り混じる。強気な発言に注目が集まった', 'Board reaction: Mixed excitement & pressure. Bold claim grabbed headlines.', 'Reacción: Expectación y presión.'),
       quote: tx(
-        `「まずはチームの強みを整理し、1試合ずつ確実に勝ち点を積み上げていきます。」`,
-        `"First, we will build on our core strengths and grind out points match by match."`
+        `「このクラブを必ず変えてみせる。優勝争いに加わります。」`,
+        `"I will transform this club and join the title race."`,
+        `"Cambiaré este club y lucharemos por el título."`
       ),
-      effectLabel: tx('初期信頼度 ±0', 'Starting Trust ±0'),
-      delta: 0,
-      headline: `【就任会見】${tr(club.name)}、${manager.name}監督が新体制始動「1試合ずつ確実に」`,
-      body: `${tr(club.name)}の新監督に就任した${manager.name}氏（${manager.age}歳）は堅実なチーム作りを掲げ、開幕に向けた準備を開始した。`
+      shortHeadline: tx('「必ず変えてみせる」', '"We will transform this club"', '"Vamos a cambiar este club"'),
+      effectLabel: tx(`初期信頼度 ${personalityBonus >= 0 ? `+${1 + personalityBonus}` : personalityBonus}`, `Trust +${1 + personalityBonus}`, `Confianza +${1 + personalityBonus}`),
+      delta: 1 + personalityBonus,
+      headline: `【就任会見】${manager.name}新監督、「優勝争いに加わる」と力強く宣言`,
+      body: `${tr(club.name)}の指揮官に就任した${manager.name}監督は記者会見で強気の目標を表明。サポーターの期待値が大きく高まっている。`
     },
     {
       id: 'development',
-      tone: tx('育成重視', 'Long-Term Project'),
+      reaction: tx('サポーターの反応が良い。将来を見据えた発言が好評価', 'Fans respond warmly to the long-term vision.', 'La afición valora la visión a largo plazo.'),
       quote: tx(
-        `「短期の結果だけでなく、若手を引き上げて3年後に強豪と呼べる土台を作ります。」`,
-        `"Beyond short-term results, we will develop youth and build a foundation that lasts."`
+        `「若手を育てながら、長く勝てるチームを作ります。」`,
+        `"We will develop youth and build a winning foundation."`,
+        `"Formaremos jóvenes para ganar a largo plazo."`
       ),
-      effectLabel: tx('初期信頼度 -2', 'Starting Trust -2'),
-      delta: -2,
+      shortHeadline: tx('「若手を育て、長く勝てるチームを」', '"Building a lasting winning team"', '"Construir un equipo duradero"'),
+      effectLabel: tx(`初期信頼度 ${-1 + personalityBonus >= 0 ? `+${-1 + personalityBonus}` : -1 + personalityBonus}`, `Trust ${-1 + personalityBonus}`, `Confianza ${-1 + personalityBonus}`),
+      delta: -1 + personalityBonus,
       headline: `【就任会見】${manager.name}監督、中長期プロジェクトを掲げ${tr(club.name)}の舵取りへ`,
       body: `${tr(club.name)}で新たなスタートを切った${manager.name}監督は「若手の成長と持続可能な戦術浸透」を重視する姿勢を明らかにした。`
     }
   ];
 
-  const activeQuote = quotes.find(q => q.id === selectedQuoteId) || quotes[1];
-  const secondaryTarget =
-    club.tier === 'Elite'
-      ? tx('主要カップ戦ベスト4以上', 'Domestic Cup Semifinals')
-      : club.tier === 'Upper'
-        ? tx('カップ戦ベスト8・上位フィニッシュ', 'Cup Quarterfinals & Upper Finish')
-        : tx('若手U21選手の戦力化・カップ戦突破', 'Integrate U21 Prospects & Cup Run');
+  const activeQuote = quotes.find(q => q.id === selectedQuoteId) || quotes[0];
+  const projectedTrust = Math.max(25, Math.min(90, baseConfidence + activeQuote.delta));
 
   const handleConfirm = () => {
     onStartSeason({
@@ -111,106 +142,110 @@ export const InaugurationPressModal: React.FC<Props> = ({
         className="fixed inset-0"
         style={{
           background:
-            'linear-gradient(180deg, rgba(11,15,23,0.78) 0%, rgba(11,15,23,0.88) 55%, rgba(11,15,23,0.97) 100%)'
+            'linear-gradient(180deg, rgba(11,15,23,0.78) 0%, rgba(11,15,23,0.9) 55%, rgba(11,15,23,0.98) 100%)'
         }}
         aria-hidden="true"
       />
 
-      <div className="relative z-10 min-h-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-28 flex flex-col">
+      <div className="relative z-10 min-h-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-32 flex flex-col">
         {/* Top Step Bar */}
-        <div className="flex items-center justify-between gap-3 mb-6">
+        <div className="flex items-center justify-between gap-3 mb-5">
           <button
             type="button"
             onClick={onBack}
             className="min-h-[40px] px-3.5 rounded-lg bg-[#121926]/90 border border-white/[0.12] hover:bg-[#182234] text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>{tx('クラブ選択へ', 'Back to Clubs')}</span>
+            <span>{tx('クラブ選択', 'Clubs', 'Clubes')}</span>
           </button>
 
           <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="w-7 h-7 rounded-full border border-white/20 text-slate-400 flex items-center justify-center">1</span>
-            <span className="w-4 h-px bg-white/20" />
-            <span className="w-7 h-7 rounded-full border border-white/20 text-slate-400 flex items-center justify-center">2</span>
+            <span className="w-7 h-7 rounded-full bg-green-600 text-white font-bold flex items-center justify-center"><Check className="w-3.5 h-3.5 stroke-[3]" /></span>
+            <span className="w-4 h-px bg-green-500/60" />
+            <span className="w-7 h-7 rounded-full bg-green-600 text-white font-bold flex items-center justify-center"><Check className="w-3.5 h-3.5 stroke-[3]" /></span>
             <span className="w-4 h-px bg-blue-500" />
             <span className="w-7 h-7 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center">3</span>
           </div>
         </div>
 
-        {/* Hero Press Card */}
-        <div className="rounded-2xl bg-[#121926]/90 border border-white/[0.1] backdrop-blur-md overflow-hidden mb-6">
-          <div className="px-5 py-6 sm:px-8 sm:py-7 flex flex-col sm:flex-row items-center sm:items-end gap-6">
-            <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-xl overflow-hidden manager-card-stripes border border-white/[0.12] shrink-0 flex items-end justify-center">
-              <ManagerAvatarSvg avatar={manager.avatar} size={136} />
+        {/* Hero Press Banner with watermark + 就任決定 stamp */}
+        <div className="relative rounded-2xl bg-[#121926]/90 border border-white/[0.12] backdrop-blur-md overflow-hidden mb-5">
+          {/* Subtle club name watermark */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute inset-0 flex flex-wrap items-center justify-around gap-6 opacity-[0.06] text-2xl font-black tracking-[0.2em] overflow-hidden"
+          >
+            {Array.from({ length: 8 }).map((_, i) => (
+              <span key={i}>{tr(club.shortName)}</span>
+            ))}
+          </div>
+
+          <div className="relative px-5 py-6 sm:px-8 flex flex-col sm:flex-row items-center sm:items-end gap-5">
+            <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-xl overflow-hidden manager-card-stripes border border-white/[0.12] shrink-0 flex items-end justify-center">
+              <ManagerAvatarSvg avatar={manager.avatar} size={124} />
             </div>
 
             <div className="flex-1 min-w-0 text-center sm:text-left">
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-2">
-                <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-blue-400 font-mono">
-                  {season} {tx('就任会見', 'INAUGURATION')}
-                </span>
-                <span className="text-slate-600">·</span>
-                <span className="text-xs text-slate-300 font-semibold">{tx('3年契約', '3-Year Contract')}</span>
+              <div className="text-[11px] font-bold tracking-[0.14em] uppercase text-blue-400 font-mono mb-1">
+                {tx('新監督就任会見', 'INAUGURATION PRESS', 'PRESENTACIÓN')}
               </div>
-
-              <div className="flex items-center justify-center sm:justify-start gap-3">
+              <div className="flex items-center justify-center sm:justify-start gap-2.5">
                 <ClubEmblem
                   shortName={tr(club.shortName)}
                   primaryColor={club.primaryColor}
                   secondaryColor={club.secondaryColor}
-                  size={44}
+                  size={36}
                 />
-                <div className="min-w-0">
-                  <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight truncate">
-                    {tr(club.name)}
-                  </h1>
-                  <p className="text-sm text-slate-300">
-                    {manager.name} · {tr(manager.style)}
-                  </p>
-                </div>
+                <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight truncate">
+                  {manager.name}
+                </h1>
               </div>
+              <p className="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
+                {tr(club.name)} · {season} · {tr(manager.style)} · {personalityLabel} · {contractYears}{tx('年契約', 'yr contract', 'a contrato')}{formationTag}
+              </p>
+            </div>
+
+            <div className="shrink-0 -rotate-6 border-2 border-green-500 text-green-400 px-4 py-1.5 rounded-lg text-lg font-black tracking-widest bg-[#0b0f17]/70">
+              {tx('就任決定', 'APPOINTED', 'OFICIAL')}
             </div>
           </div>
 
-          {/* Key Objectives Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 border-t border-white/[0.08] bg-[#0e1420]/80 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
-            <div className="px-5 py-4">
+          {/* 3 Prioritized Objectives */}
+          <div className="relative grid grid-cols-1 sm:grid-cols-3 border-t border-white/[0.08] bg-[#0e1420]/85 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
+            <div className="px-5 py-3.5">
               <div className="flex items-center gap-2 text-[11px] font-bold text-slate-400 mb-1">
-                <span className="text-red-400">{tx('必須', 'REQUIRED')}</span>
-                <span>{tx('リーグ目標', 'League Target')}</span>
+                <span className="px-1.5 py-0.5 rounded bg-red-600/25 text-red-400">{tx('必須', 'REQ', 'OBL')}</span>
+                <span>{tx('リーグ目標', 'League Target', 'Liga')}</span>
               </div>
-              <div className="text-sm sm:text-base font-bold text-white">
-                {tr(club.target || tx('中位以上フィニッシュ', 'Mid-table finish'))}
-              </div>
+              <div className="text-sm font-bold text-white">{clubTargetText}</div>
             </div>
-            <div className="px-5 py-4">
+            <div className="px-5 py-3.5">
               <div className="flex items-center gap-2 text-[11px] font-bold text-slate-400 mb-1">
-                <span className="text-blue-400">{tx('希望', 'DESIRED')}</span>
-                <span>{tx('クラブ方針', 'Secondary Objective')}</span>
+                <span className="px-1.5 py-0.5 rounded bg-blue-600/25 text-blue-400">{tx('希望', 'GOAL', 'OBJ')}</span>
+                <span>{tx('カップ戦', 'Cup Objective', 'Copa')}</span>
               </div>
-              <div className="text-sm sm:text-base font-bold text-white">{secondaryTarget}</div>
+              <div className="text-sm font-bold text-white">{secondaryTarget}</div>
             </div>
-            <div className="px-5 py-4">
-              <div className="text-[11px] font-bold text-slate-400 mb-1">{tx('補強予算', 'Transfer Budget')}</div>
-              <div className="text-xl font-black text-white font-num tracking-wide">
-                €{((club.transferBudget ?? 0) / 1_000_000).toFixed(1)}M
+            <div className="px-5 py-3.5">
+              <div className="flex items-center gap-2 text-[11px] font-bold text-slate-400 mb-1">
+                <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">{tx('個人', 'YOU', 'TU')}</span>
+                <span>{tx('個人目標・方針', 'Personal Goal', 'Meta')}</span>
               </div>
+              <div className="text-sm font-bold text-white">{personalTarget}</div>
             </div>
           </div>
         </div>
 
-        {/* First Statement Choice */}
-        <div className="space-y-3">
+        {/* Opening Statement Choice */}
+        <div className="space-y-3 mb-5">
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="text-base sm:text-lg font-bold text-white">
-              {tx('就任会見の第一声を選択', 'Choose Your Opening Statement')}
+              {tx('会見での一言', 'Opening Statement', 'Declaración Inicial')}
             </h2>
-            <span className="text-xs text-slate-400">
-              {tx('初期信頼度と受信箱の見出しに反映', 'Affects starting trust & inbox headline')}
-            </span>
+            <span className="text-xs text-slate-400">{tx('明日の見出しになります', 'Sets tomorrow’s headline', 'Titular de mañana')}</span>
           </div>
 
-          <div className="grid grid-cols-1 gap-3">
+          <div className="grid grid-cols-1 gap-2.5">
             {quotes.map(q => {
               const selected = q.id === selectedQuoteId;
               return (
@@ -218,49 +253,64 @@ export const InaugurationPressModal: React.FC<Props> = ({
                   key={q.id}
                   type="button"
                   onClick={() => setSelectedQuoteId(q.id)}
-                  className={`w-full text-left p-4 sm:p-5 rounded-xl border transition-all cursor-pointer backdrop-blur-sm ${
+                  className={`w-full text-left p-4 rounded-xl border transition-all cursor-pointer backdrop-blur-sm ${
                     selected
                       ? 'bg-blue-600/15 border-blue-500 text-white'
                       : 'bg-[#121926]/85 border-white/[0.08] hover:border-white/20 text-slate-200'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-3 mb-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xs font-bold text-blue-400">{q.tone}</span>
-                      <span className="text-xs text-slate-400 font-mono">{q.effectLabel}</span>
-                    </div>
-                    {selected && (
-                      <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0">
-                        <Check className="w-3 h-3 stroke-[3]" />
-                      </span>
-                    )}
+                  <p className="text-sm sm:text-base font-bold text-white leading-snug mb-1.5">{q.quote}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                    <span>{q.reaction}</span>
+                    <span className="font-mono text-blue-300 font-bold">{q.effectLabel}</span>
                   </div>
-                  <p className="text-sm leading-relaxed text-slate-100">{q.quote}</p>
                 </button>
               );
             })}
           </div>
         </div>
+
+        {/* Newspaper Front Page Preview */}
+        <div className="rounded-2xl bg-[#121926]/90 border border-white/[0.08] p-4 sm:p-5">
+          <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-2">
+            <span>{tx('翌日の新聞一面プレビュー', 'Next Day Headline Preview', 'Portada de Mañana')}</span>
+            <span>{season}</span>
+          </div>
+          <div className="text-base sm:text-lg font-black text-white leading-snug">
+            {activeQuote.shortHeadline} {manager.name}{tx('監督、', ', ', ' firma por ')}{tr(club.name)}{tx('に就任', '', '')}
+          </div>
+          <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
+            {tx(
+              `目標は${clubTargetText}。契約は${contractYears}年。フロントの信頼度は${projectedTrust}%からのスタートとなる。`,
+              `Target: ${clubTargetText}. ${contractYears}-year contract. Starting board trust: ${projectedTrust}%.`,
+              `Objetivo: ${clubTargetText}. Contrato de ${contractYears} años. Confianza inicial: ${projectedTrust}%.`
+            )}
+          </p>
+        </div>
       </div>
 
-      {/* Sticky Confirm Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-20 bg-[#0b0f17]/95 backdrop-blur-md border-t border-white/[0.08] px-4 py-3.5">
+      {/* Sticky Bottom Bar */}
+      <div className="fixed bottom-0 left-0 right-0 z-20 bg-[#0b0f17]/95 backdrop-blur-md border-t border-white/[0.08] px-4 py-3">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onBack}
             className="min-h-[44px] px-4 rounded-xl bg-[#182234] hover:bg-[#1f2c42] text-slate-200 border border-white/[0.1] text-sm font-semibold cursor-pointer shrink-0"
           >
-            {tx('戻る', 'Back')}
+            {tx('← 戻る', '← Back', '← Volver')}
           </button>
+
+          <div className="hidden sm:block text-xs text-slate-300 truncate">
+            {manager.name} · {tr(club.name)} · {tx('信頼度', 'Trust', 'Confianza')} <span className="font-mono font-bold text-white">{projectedTrust}%</span>
+          </div>
 
           <button
             type="button"
             onClick={handleConfirm}
-            className="flex-1 sm:flex-none min-h-[46px] px-7 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+            className="min-h-[46px] px-6 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer shrink-0"
           >
-            <span>{tx('シーズンを始める', 'Start Season')}</span>
-            <ChevronRight className="w-5 h-5" />
+            <span>{tx('シーズンを始める', 'Start Season', 'Iniciar Temporada')}</span>
+            <ChevronRight className="w-4 h-4" />
           </button>
         </div>
       </div>
