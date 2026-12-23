@@ -10,8 +10,11 @@ import {
   ManagerPlayingCareer,
   ManagerLicenseLevel,
   ManagerAmbition,
-  ManagerRivalryIntensity
+  ManagerRivalryIntensity,
+  FormationName
 } from '../types/game';
+import { FormationPicker } from './common/FormationPicker';
+import { computeTacticalSliderEffects } from '../engine/tacticsSliders';
 import { ArrowLeft, ChevronRight, Check, Star } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 import { Language } from '../i18n/translations';
@@ -1008,23 +1011,13 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
                   })}
                 </div>
 
-                {/* Formation */}
-                <div>
-                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('フォーメーション', 'Formation', 'Formación')}</div>
-                  <div className="flex flex-wrap gap-2">
-                    {FORMATIONS.map(f => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => setPreferredFormation(f)}
-                        className={`min-h-[40px] px-4 rounded-lg border font-mono text-xs font-bold cursor-pointer ${
-                          preferredFormation === f ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
-                        }`}
-                      >
-                        {f}
-                      </button>
-                    ))}
-                  </div>
+                {/* Formation (Unified 22-formation mini-pitch picker) */}
+                <div className="pt-2 border-t border-white/[0.08]">
+                  <FormationPicker
+                    value={(preferredFormation as FormationName) || '3-1-4-2'}
+                    onChange={f => setPreferredFormation(f)}
+                    compact
+                  />
                 </div>
 
                 {/* 5 Tactical Sliders */}
@@ -1076,6 +1069,21 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
                       </span>
                     </div>
                   ))}
+                  {(() => {
+                    const eff = computeTacticalSliderEffects({ defensiveLine, pressIntensity, buildUp, attackingWidth, tempo });
+                    const fmt = (m: number) => `${m >= 1 ? '+' : ''}${Math.round((m - 1) * 100)}%`;
+                    return (
+                      <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-mono text-slate-400">
+                        <span className="text-slate-300 font-sans font-semibold">{tx('試合影響目安:', 'Match Impact:')}</span>
+                        <span>{tx('支配率', 'Poss')} <strong className={eff.possessionBonus >= 0 ? 'text-green-400' : 'text-amber-300'}>{eff.possessionBonus >= 0 ? '+' : ''}{eff.possessionBonus.toFixed(1)}%</strong></span>
+                        <span>{tx('好機数', 'Pace')} <strong className="text-white">{fmt(eff.tempoPaceMult)}</strong></span>
+                        <span>{tx('パス精度', 'Pass')} <strong className={eff.passAccuracyDelta >= 0 ? 'text-green-400' : 'text-amber-300'}>{eff.passAccuracyDelta >= 0 ? '+' : ''}{eff.passAccuracyDelta.toFixed(1)}%</strong></span>
+                        <span>{tx('CK', 'CK')} <strong className="text-white">{fmt(eff.cornerRateMult)}</strong></span>
+                        <span>{tx('ファウル', 'Fouls')} <strong className={eff.foulRateMult <= 1 ? 'text-green-400' : 'text-amber-300'}>{fmt(eff.foulRateMult)}</strong></span>
+                        <span>{tx('消耗', 'Drain')} <strong className={eff.fatigueMult <= 1 ? 'text-green-400' : 'text-amber-300'}>{fmt(eff.fatigueMult)}</strong></span>
+                      </div>
+                    );
+                  })()}
                 </div>
               </section>
             )}

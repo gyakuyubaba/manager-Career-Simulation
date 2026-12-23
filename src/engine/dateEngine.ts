@@ -3,6 +3,7 @@ import { ENABLE_J_LEAGUE } from '../data/clubsData';
 import { simulateFullMatch, calculatePlayerInjuryRisk, INJURY_VARIETIES, getRandomWeightedInjury } from './matchEngine';
 import { simulateAITransfers, processShortlistCompetingOffers, terminatePlayerContract, calculateContractTerminationFee } from './transferEngine';
 import { autoArrangeTacticsLineup } from './tacticsEngine';
+import { buildAllLeaguesBestXi, pickStrictFormationBestXi } from './bestXiBuilder';
 import { appendFinancialLedgerEntry, recordUserFinancialLedgerEntry, computeSeasonFinancialSummary } from './financialLedger';
 import { getDefaultTacticsForClub } from '../data/tacticsHelper';
 import { generateSeasonFixtures, deconflictClubFixtureDates } from './fixtureGenerator';
@@ -5620,7 +5621,10 @@ export function buildSeasonSummaryData(
   const emperorsCupMvp = empSortedForMvp[0]
     ? toSeasonAwardPlayer(empSortedForMvp[0].player, clubs, empSortedForMvp[0])
     : undefined;
-  const emperorsCupBestXi = empCandidates.length > 0 ? pickBestXi(empCandidates, clubs) : undefined;
+  const emperorsCupBestXiResult = empCandidates.length > 0
+    ? pickStrictFormationBestXi(empCandidates, clubs)
+    : undefined;
+  const emperorsCupBestXi = emperorsCupBestXiResult?.players;
 
   // Domestic League individual awards (prefer exact clubs participating in pre-rollover standings when available)
   const leagueClubIds = userRows.length > 0
@@ -5647,17 +5651,23 @@ export function buildSeasonSummaryData(
     ((a.stats?.avgRating || 6.5) * 10 + (a.stats?.goals || 0) + (a.stats?.assists || 0)) || b.ovr - a.ovr
   );
 
-  const leagueBestXi = pickBestXi(
-    awardPool.map(p => ({
-      player: p,
-      appearances: p.stats?.appearances || 0,
-      goals: p.stats?.goals || 0,
-      assists: p.stats?.assists || 0,
-      cleanSheets: p.stats?.cleanSheets || 0,
-      avgRating: p.stats?.avgRating || 0
-    })),
-    clubs
-  );
+  const leagueBestXiByLeague = buildAllLeaguesBestXi(state, standingsSource);
+  const userBestXiSnapshot = leagueBestXiByLeague[userLeagueKey];
+  const fallbackUserBestXi = userBestXiSnapshot
+    ? userBestXiSnapshot
+    : pickStrictFormationBestXi(
+        awardPool.map(p => ({
+          player: p,
+          appearances: p.stats?.appearances || 0,
+          goals: p.stats?.goals || 0,
+          assists: p.stats?.assists || 0,
+          cleanSheets: p.stats?.cleanSheets || 0,
+          avgRating: p.stats?.avgRating || 0
+        })),
+        clubs
+      );
+  const leagueBestXi = fallbackUserBestXi.players;
+  const leagueBestXiFormation = fallbackUserBestXi.formation;
 
   // Financial Summary (ledger single-source-of-truth + legacy fallback)
   const financialSummary = computeSeasonFinancialSummary(state, endingSeason, userClub, {
@@ -5744,6 +5754,8 @@ export function buildSeasonSummaryData(
     leagueTopAssister: byAssister[0] ? toSeasonAwardPlayer(byAssister[0], clubs) : undefined,
     leagueYoungPlayer: byYoung[0] ? toSeasonAwardPlayer(byYoung[0], clubs) : undefined,
     leagueBestXi,
+    leagueBestXiFormation,
+    leagueBestXiByLeague,
     finalStandingsTop10: userRows.slice(0, 10),
     financialSummary,
     managerGrade,

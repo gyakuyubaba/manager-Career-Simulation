@@ -18,7 +18,8 @@ import {
   DifficultySettings,
   DEFAULT_DIFFICULTY_SETTINGS,
   CompletedTransferRecord,
-  PlayerTransferHistoryEntry
+  PlayerTransferHistoryEntry,
+  FormationName
 } from '../types/game';
 import { ALL_CLUBS, ENABLE_J_LEAGUE } from '../data/clubsData';
 import { J2_20_CLUBS, J3_20_CLUBS } from '../data/jLeagueClubsData';
@@ -40,6 +41,7 @@ import { generateClubVisionRoadmap } from './clubVisionEngine';
 import { initializePlayerSkills } from './skillEngine';
 import { normalizeAllPlayerMarketValues, syncPlayerGkAttributes } from './valuationEngine';
 import { calculateCalibratedClubTransferBudget, rebalanceExistingSaveClubBudgets } from './clubBudgetEngine';
+import { FORMATION_TEMPLATES, updateTacticsFormation } from './tacticsEngine';
 import { calculateAppointmentInitialConfidence, isClubDismissedInSeason } from './boardConfidenceEngine';
 import {
   cleanupOldClubNotificationsForClubChange,
@@ -768,7 +770,11 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
     updatedPlayers[id] = enriched;
   });
 
-  const userTactics = getPhilosophyAlignedTacticsForClub(chosenClub, updatedPlayers, state.manager);
+  let userTactics = getPhilosophyAlignedTacticsForClub(chosenClub, updatedPlayers, state.manager);
+  const chosenPrefForm = state.manager?.preferredFormation as FormationName | undefined;
+  if (chosenPrefForm && FORMATION_TEMPLATES[chosenPrefForm]) {
+    userTactics = updateTacticsFormation(userTactics, chosenPrefForm, updatedPlayers, chosenClub.playerIds);
+  }
   const isMidSeason = state.isMidSeasonAppointment || state.currentDate > '2026-07-25';
   let fixtures: MatchFixture[];
   const psNews: NewsItem | null = null;

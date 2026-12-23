@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { GameWorldState, Player, Position, TeamTactics } from '../../types/game';
+import { GameWorldState, ManagerTacticalSliders, Player, Position, TeamTactics } from '../../types/game';
 import type { Language } from '../../i18n/translations';
 
 export type TrainingFocus = GameWorldState['trainingFocus'];
@@ -716,10 +716,11 @@ export const MatchRatingSparkline: React.FC<{
  */
 export const TacticalOverlaySVG: React.FC<{
   instructions?: TeamTactics['instructions'];
+  sliders?: ManagerTacticalSliders;
   selectedCoord?: { x: number; y: number } | null;
   starterCoords?: Array<{ x: number; y: number; position: string }>;
   className?: string;
-}> = ({ instructions, selectedCoord, starterCoords, className = '' }) => {
+}> = ({ instructions, sliders, selectedCoord, starterCoords, className = '' }) => {
   const rawId = useId().replace(/:/g, '');
   const attMarkerId = `tactical-arrow-att-${rawId}`;
   const counterMarkerId = `tactical-arrow-counter-${rawId}`;
@@ -746,16 +747,22 @@ export const TacticalOverlaySVG: React.FC<{
 
   const avgDefY = defs.length > 0 ? defs.reduce((acc, s) => acc + toSvgY(s.y), 0) / defs.length : 284;
 
-  // Defensive line Y (0=opponent goal, 400=own goal)
+  // Defensive line Y (0=opponent goal, 400=own goal) — smoothly driven by defensiveLine slider when provided
   const isVariableLine = defLine.includes('可変');
   let lineY = Math.round(avgDefY * 0.4 + 272 * 0.6);
-  if (defLine.includes('超ハイライン')) lineY = Math.min(212, Math.round(avgDefY - 38));
+  if (sliders) {
+    // 10 (deep) -> 322, 52 (mid) -> 272, 95 (ultra high) -> 206
+    const clampedLine = Math.max(10, Math.min(95, sliders.defensiveLine));
+    lineY = Math.round(322 - ((clampedLine - 10) / 85) * 116);
+  } else if (defLine.includes('超ハイライン')) lineY = Math.min(212, Math.round(avgDefY - 38));
   else if (defLine.includes('ハイライン')) lineY = Math.min(242, Math.round(avgDefY - 18));
   else if (defLine.includes('ディープライン') || defLine.includes('低め')) lineY = Math.max(308, Math.round(avgDefY + 14));
   else if (isVariableLine) lineY = Math.round(avgDefY - 8);
 
-  const isLowBlock = defStyle.includes('ローブロック') || defStyle.includes('カテナチオ') || defStyle.includes('引いて');
+  const sliderPressVal = sliders ? Math.max(10, Math.min(95, sliders.pressIntensity)) : undefined;
+  const isLowBlock = defStyle.includes('ローブロック') || defStyle.includes('カテナチオ') || defStyle.includes('引いて') || (sliderPressVal !== undefined && sliderPressVal <= 30);
   const isHighPress =
+    (sliderPressVal !== undefined && sliderPressVal >= 68) ||
     defStyle.includes('ハイプレス') ||
     defStyle.includes('ゲーゲン') ||
     defStyle.includes('オールコート') ||
@@ -784,11 +791,12 @@ export const TacticalOverlaySVG: React.FC<{
       counterUrg.includes('即カウンター') ||
       counterUrg.includes('最優先'));
   const isHoldBall = counterUrg.includes('ボールキープ') || counterUrg.includes('一度落ち着いて');
-  const isWingPlay = attStyle.includes('サイド攻撃') || widthSetting.includes('広め') || widthSetting.includes('ワイド');
+  const isWingPlay = attStyle.includes('サイド攻撃') || widthSetting.includes('広め') || widthSetting.includes('ワイド') || (sliders !== undefined && sliders.attackingWidth >= 68);
   const isCentralBreakthrough =
     attStyle.includes('中央突破') ||
     widthSetting.includes('狭め') ||
-    widthSetting.includes('中央圧縮');
+    widthSetting.includes('中央圧縮') ||
+    (sliders !== undefined && sliders.attackingWidth <= 35);
   const isHalfSpace = attStyle.includes('ハーフスペース') || attStyle.includes('ポジショナル');
   const isTikiTaka = attStyle.includes('ティキタカ');
   const isFalse9 = attStyle.includes('偽9番');
@@ -797,7 +805,8 @@ export const TacticalOverlaySVG: React.FC<{
     isHalfSpace ||
     isFalse9 ||
     attStyle.includes('ポゼッション') ||
-    passingStyle.includes('ショート');
+    passingStyle.includes('ショート') ||
+    (sliders !== undefined && sliders.buildUp <= 35);
 
   const isFastTempo = tempo.includes('高速') || tempo.includes('ハイテンポ') || tempo.includes('電光石火') || tempo.includes('速い');
   const isSlowTempo = tempo.includes('じっくり') || tempo.includes('緩急') || tempo.includes('落ち着') || tempo.includes('ゆっくり');
@@ -909,12 +918,12 @@ export const TacticalOverlaySVG: React.FC<{
           <ellipse
             cx={targetFwdX}
             cy={Math.max(76, Math.min(130, targetFwdY + 26))}
-            rx={press.includes('非常に激しい') || defStyle.includes('ゲーゲン') ? '98' : '82'}
-            ry="44"
+            rx={sliderPressVal !== undefined ? Math.round(68 + (sliderPressVal / 95) * 38) : press.includes('非常に激しい') || defStyle.includes('ゲーゲン') ? '98' : '82'}
+            ry={sliderPressVal !== undefined ? Math.round(32 + (sliderPressVal / 95) * 18) : 44}
             fill="#f59e0b"
-            fillOpacity="0.1"
+            fillOpacity={sliderPressVal !== undefined ? (0.05 + (sliderPressVal / 95) * 0.12).toFixed(2) : '0.1'}
             stroke="#f59e0b"
-            strokeOpacity="0.52"
+            strokeOpacity={sliderPressVal !== undefined ? (0.28 + (sliderPressVal / 95) * 0.35).toFixed(2) : '0.52'}
             strokeWidth="1.5"
             strokeDasharray="5 4"
           />

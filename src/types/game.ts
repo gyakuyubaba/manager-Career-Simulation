@@ -901,7 +901,11 @@ export type FormationName =
   | '4-3-3 偽9番 (ゼロトップ)'
   | '4-2-4 電撃カウンター型'
   | '5-2-1-2 堅守速攻 (カテナチオ)'
-  | '3-3-3-1 全方位プレス (ビエルサ流)';
+  | '3-3-3-1 全方位プレス (ビエルサ流)'
+  | '3-1-3-3'
+  | '4-1-2-1-2'
+  | '4-2-1-3'
+  | '5-2-1-2';
 
 export interface PeriodSummary {
   startDate: string;
@@ -991,6 +995,7 @@ export interface TeamTactics {
     freeKickTakerId?: string;
     cornerTakerId?: string;
   };
+  sliders?: ManagerTacticalSliders;
   philosophyAligned?: boolean;
   isCustomTactics?: boolean;
   philosophyTag?: string;
@@ -1928,12 +1933,24 @@ export interface SeasonSummaryAwardPlayer {
   clubId: string;
   clubName: string;
   position: Position;
+  slotPosition?: Position;
+  shirtNumber?: number;
+  isMvp?: boolean;
   ovr: number;
   appearances: number;
   goals: number;
   assists: number;
   cleanSheets: number;
   avgRating: number;
+}
+
+export interface LeagueBestXiSnapshot {
+  leagueKey: string;
+  leagueName: string;
+  formation: FormationName;
+  criteria: string;
+  mvpPlayerId?: string;
+  players: SeasonSummaryAwardPlayer[];
 }
 
 export interface SeasonSummaryData {
@@ -1955,6 +1972,8 @@ export interface SeasonSummaryData {
   leagueTopAssister?: SeasonSummaryAwardPlayer;
   leagueYoungPlayer?: SeasonSummaryAwardPlayer;
   leagueBestXi?: SeasonSummaryAwardPlayer[];
+  leagueBestXiFormation?: FormationName;
+  leagueBestXiByLeague?: Record<string, LeagueBestXiSnapshot>;
   finalStandingsTop10?: StandingsRow[];
   financialSummary: {
     startingBudget: number;

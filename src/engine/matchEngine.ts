@@ -21,6 +21,11 @@ import { getPlayerSkillMatchModifiers, processMatchSkillProgression } from './sk
 import { recalculateDynamicMarketValue, syncPlayerGkAttributes } from './valuationEngine';
 import { getPositionFitOvr } from './tacticsEngine';
 import {
+  computeTacticalSliderEffects,
+  getInstructionAnchorSliders,
+  resolveEffectiveSliders
+} from './tacticsSliders';
+import {
   computePlayerMatchRating,
   buildMatchRatingReason,
   computeMatchStandouts,
@@ -1854,13 +1859,22 @@ export function finalizeMatchResultAndPlayerStats(params: {
   const finalAwayShots = Math.max(awayScore, params.awayShots ?? countedShotsAway);
   const finalHomeOnTarget = Math.max(homeScore, params.homeShotsOnTarget ?? countedOnTargetHome);
   const finalAwayOnTarget = Math.max(awayScore, params.awayShotsOnTarget ?? countedOnTargetAway);
+  const homeSliderEff = computeTacticalSliderEffects(resolveEffectiveSliders(homeTactics));
+  const awaySliderEff = computeTacticalSliderEffects(resolveEffectiveSliders(awayTactics));
+
   const finalHomeCorners = Math.max(1, params.homeCorners ?? Math.max(1, Math.round(finalHomeShots * 0.4)));
   const finalAwayCorners = Math.max(1, params.awayCorners ?? Math.max(1, Math.round(finalAwayShots * 0.4)));
-  const finalHomeFouls = Math.max(4, params.homeFouls ?? countedFoulsHome + 4);
-  const finalAwayFouls = Math.max(4, params.awayFouls ?? countedFoulsAway + 4);
+  const baseHomeFouls = Math.round(8 * homeSliderEff.foulRateMult + rng() * 3);
+  const baseAwayFouls = Math.round(8 * awaySliderEff.foulRateMult + rng() * 3);
+  const finalHomeFouls = Math.max(4, (params.homeFouls ?? countedFoulsHome) + baseHomeFouls);
+  const finalAwayFouls = Math.max(4, (params.awayFouls ?? countedFoulsAway) + baseAwayFouls);
 
   const homeXG = +(finalHomeOnTarget * 0.32 + (finalHomeShots - finalHomeOnTarget) * 0.06).toFixed(2);
   const awayXG = +(finalAwayOnTarget * 0.30 + (finalAwayShots - finalAwayOnTarget) * 0.06).toFixed(2);
+  const homePasses = Math.max(120, Math.round(homePossession * 8.5 * homeSliderEff.passVolumeMult));
+  const awayPasses = Math.max(120, Math.round((100 - homePossession) * 8.5 * awaySliderEff.passVolumeMult));
+  const homePassAcc = Math.max(66, Math.min(94, Math.round(83 + rng() * 7 + homeSliderEff.passAccuracyDelta)));
+  const awayPassAcc = Math.max(66, Math.min(94, Math.round(81 + rng() * 7 + awaySliderEff.passAccuracyDelta)));
 
   const stats: MatchStats = {
     homeScore,
@@ -1871,8 +1885,8 @@ export function finalizeMatchResultAndPlayerStats(params: {
     xG: [homeXG, awayXG],
     corners: [finalHomeCorners, finalAwayCorners],
     fouls: [finalHomeFouls, finalAwayFouls],
-    passesCompleted: [Math.floor(homePossession * 8.5), Math.floor((100 - homePossession) * 8.5)],
-    passAccuracy: [83 + Math.floor(rng() * 7), 81 + Math.floor(rng() * 7)],
+    passesCompleted: [homePasses, awayPasses],
+    passAccuracy: [homePassAcc, awayPassAcc],
     playerRatings,
     matchAwards,
     substitutions,
@@ -2213,7 +2227,19 @@ export function simulateFullMatch(
       counterDangerBonus *= 0.97;
     }
 
-    return { fwPower, mfPower, dfPower, gkPower, attack, defense, possessionBonus, tempoPaceMult, counterDangerBonus };
+    // Apply continuous 5-axis tactical slider deltas relative to instruction anchor (zero double-counting)
+    const sliderEffects = computeTacticalSliderEffects(resolveEffectiveSliders(tactics), {
+      wingCount: profile.wingCount,
+      centralCount: profile.centralCount,
+      anchor: getInstructionAnchorSliders(instr)
+    });
+    attack *= sliderEffects.attackMult;
+    defense *= sliderEffects.defenseMult;
+    possessionBonus += sliderEffects.possessionBonus;
+    tempoPaceMult *= sliderEffects.tempoPaceMult;
+    counterDangerBonus *= sliderEffects.counterDangerMult;
+
+    return { fwPower, mfPower, dfPower, gkPower, attack, defense, possessionBonus, tempoPaceMult, counterDangerBonus, sliderEffects };
   };
 
   let homeScore = options?.initialScore ? options.initialScore[0] : 0;
@@ -2774,7 +2800,7 @@ export function simulateFullMatch(
               playerName: awayGK.name,
               description: saveFn(awayGK.name, shooter.name)
             });
-            homeCorners++;
+            if (rng() < homeRatings.sliderEffects.cornerRateMult) homeCorners++;
           }
         }
       } else {
@@ -2853,7 +2879,7 @@ export function simulateFullMatch(
               playerName: homeGK.name,
               description: saveFn(homeGK.name, shooter.name)
             });
-            awayCorners++;
+            if (rng() < awayRatings.sliderEffects.cornerRateMult) awayCorners++;
           }
         }
       } else {
@@ -2875,9 +2901,12 @@ export function simulateFullMatch(
       }
     }
 
-    // --- CARDS & FOULS ---
-    if (rng() < 0.08) {
-      const isHomeFoul = rng() < 0.5;
+    // --- CARDS & FOULS (scaled by Press Intensity & Defensive Line sliders) ---
+    const homeFoulW = homeRatings.sliderEffects.foulRateMult;
+    const awayFoulW = awayRatings.sliderEffects.foulRateMult;
+    const avgFoulMult = (homeFoulW + awayFoulW) * 0.5;
+    if (rng() < 0.08 * avgFoulMult) {
+      const isHomeFoul = rng() < (homeFoulW / Math.max(0.01, homeFoulW + awayFoulW));
       const targetClub = isHomeFoul ? homeClub : awayClub;
       const targetPitch = isHomeFoul ? currentHomePitch : currentAwayPitch;
 
@@ -2955,7 +2984,10 @@ export function simulateFullMatch(
         const pressStyle = isHome
           ? homeTactics.instructions.pressIntensity
           : awayTactics.instructions.pressIntensity;
-        const risk = calculatePlayerInjuryRisk(player, eventMin, pressStyle);
+        const injSliderMult = isHome
+          ? homeRatings.sliderEffects.injuryRiskMult
+          : awayRatings.sliderEffects.injuryRiskMult;
+        const risk = calculatePlayerInjuryRisk(player, eventMin, pressStyle) * injSliderMult;
 
         if (rng() < risk) {
           const chosenInj = getRandomWeightedInjury();
@@ -3418,6 +3450,16 @@ function selectAssister(pitchPlayers: Player[], scorerId: string, rng: () => num
       w *= 1.28;
     }
 
+    const sliderWideMult = tactics
+      ? computeTacticalSliderEffects(resolveEffectiveSliders(tactics)).wideAssistMult
+      : 1.0;
+    if (['LW', 'RW', 'LM', 'RM', 'LB', 'RB', 'LWB', 'RWB'].includes(p.position)) {
+      w *= sliderWideMult;
+    } else if (['CAM', 'CM', 'CDM'].includes(p.position)) {
+      // Narrower attacking width shifts creative load toward central midfield
+      w *= Math.max(0.8, 2.0 - sliderWideMult * 0.85);
+    }
+
     const mods = getPlayerSkillMatchModifiers(p);
     w *= (p.passing / 70) * ((mods.passMult * 0.65) + (mods.crossMult * 0.35));
     return Math.max(0.1, w);
@@ -3594,6 +3636,13 @@ export function calculateMatchFatigueDelta(
     isSubbedIn
   });
 
+  // Continuous 5-axis slider fatigue adjustment (kept inside 25..30 tanh envelope for outfield)
+  const sliderFatigueMult = instructionsObj
+    ? computeTacticalSliderEffects(
+        resolveEffectiveSliders({ instructions: instructionsObj } as Partial<TeamTactics>)
+      ).fatigueMult
+    : 1.0;
+
   // Calibrated 90-min baseline with smooth tanh compression (25..30 outfield, 5..9 GK) before time & setting scaling
   const isGk = effectivePos === 'GK';
   const raw90Delta =
@@ -3602,7 +3651,7 @@ export function calculateMatchFatigueDelta(
       ageFactor *
       (isGk ? 1.0 : positionWorkrate) *
       (isGk ? 0.5 + 0.5 * pressMultiplier : pressMultiplier) *
-      (isGk ? 1.0 : styleMult) *
+      (isGk ? 1.0 : styleMult * sliderFatigueMult) *
       sprintWorkloadMult *
       microVariance *
       congestionMult *

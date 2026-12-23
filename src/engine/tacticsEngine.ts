@@ -549,6 +549,62 @@ export const FORMATION_TEMPLATES: Record<FormationName, FormationSlot[]> = {
     { position: 'CAM', pitchX: 50, pitchY: 34 },
     { position: 'CAM', pitchX: 32, pitchY: 36 },
     { position: 'ST', pitchX: 50, pitchY: 16 }
+  ],
+
+  '3-1-3-3': [
+    { position: 'GK', pitchX: 50, pitchY: 92 },
+    { position: 'CB', pitchX: 72, pitchY: 75 },
+    { position: 'CB', pitchX: 50, pitchY: 76 },
+    { position: 'CB', pitchX: 28, pitchY: 75 },
+    { position: 'CDM', pitchX: 50, pitchY: 60 },
+    { position: 'RM', pitchX: 84, pitchY: 44 },
+    { position: 'CM', pitchX: 50, pitchY: 44 },
+    { position: 'LM', pitchX: 16, pitchY: 44 },
+    { position: 'RW', pitchX: 80, pitchY: 20 },
+    { position: 'ST', pitchX: 50, pitchY: 16 },
+    { position: 'LW', pitchX: 20, pitchY: 20 }
+  ],
+
+  '4-1-2-1-2': [
+    { position: 'GK', pitchX: 50, pitchY: 92 },
+    { position: 'RB', pitchX: 85, pitchY: 76 },
+    { position: 'CB', pitchX: 63, pitchY: 80 },
+    { position: 'CB', pitchX: 37, pitchY: 80 },
+    { position: 'LB', pitchX: 15, pitchY: 76 },
+    { position: 'CDM', pitchX: 50, pitchY: 64 },
+    { position: 'CM', pitchX: 70, pitchY: 50 },
+    { position: 'CM', pitchX: 30, pitchY: 50 },
+    { position: 'CAM', pitchX: 50, pitchY: 36 },
+    { position: 'ST', pitchX: 61, pitchY: 18 },
+    { position: 'ST', pitchX: 39, pitchY: 18 }
+  ],
+
+  '4-2-1-3': [
+    { position: 'GK', pitchX: 50, pitchY: 92 },
+    { position: 'RB', pitchX: 85, pitchY: 76 },
+    { position: 'CB', pitchX: 63, pitchY: 80 },
+    { position: 'CB', pitchX: 37, pitchY: 80 },
+    { position: 'LB', pitchX: 15, pitchY: 76 },
+    { position: 'CDM', pitchX: 62, pitchY: 62 },
+    { position: 'CDM', pitchX: 38, pitchY: 62 },
+    { position: 'CAM', pitchX: 50, pitchY: 40 },
+    { position: 'RW', pitchX: 82, pitchY: 22 },
+    { position: 'ST', pitchX: 50, pitchY: 16 },
+    { position: 'LW', pitchX: 18, pitchY: 22 }
+  ],
+
+  '5-2-1-2': [
+    { position: 'GK', pitchX: 50, pitchY: 92 },
+    { position: 'RWB', pitchX: 88, pitchY: 66 },
+    { position: 'CB', pitchX: 72, pitchY: 74 },
+    { position: 'CB', pitchX: 50, pitchY: 76 },
+    { position: 'CB', pitchX: 28, pitchY: 74 },
+    { position: 'LWB', pitchX: 12, pitchY: 66 },
+    { position: 'CM', pitchX: 62, pitchY: 53 },
+    { position: 'CM', pitchX: 38, pitchY: 53 },
+    { position: 'CAM', pitchX: 50, pitchY: 36 },
+    { position: 'ST', pitchX: 60, pitchY: 18 },
+    { position: 'ST', pitchX: 40, pitchY: 18 }
   ]
 };
 

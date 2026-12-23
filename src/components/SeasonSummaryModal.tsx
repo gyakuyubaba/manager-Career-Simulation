@@ -1,7 +1,9 @@
-import React, { useMemo } from 'react';
-import { GameWorldState, SeasonSummaryAwardPlayer, SeasonSummaryData } from '../types/game';
+import React, { useMemo, useState, useEffect } from 'react';
+import { GameWorldState, LeagueBestXiSnapshot, LeagueKey, SeasonSummaryAwardPlayer, SeasonSummaryData } from '../types/game';
 import { Trophy, X, Crown } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
+import { BestXiPitchView } from './common/BestXiPitchView';
+import { ALL_BEST_XI_LEAGUES } from '../engine/bestXiBuilder';
 
 interface Props {
   summary: SeasonSummaryData;
@@ -17,8 +19,59 @@ const formatMillions = (val: number): string => {
   return `${sign}€${Math.round(abs)}`;
 };
 
-export const SeasonSummaryModal: React.FC<Props> = ({ summary, state, onClose }) => {
-  const { tx, tr } = useI18n();
+export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, state, onClose }) => {
+  const { tx, tr, language } = useI18n();
+
+  // Build ordered list of all archived seasons (newest first), always including the passed summary
+  const seasonOptions = useMemo(() => {
+    const map = new Map<string, SeasonSummaryData>();
+    if (state?.seasonSummaries) {
+      Object.values(state.seasonSummaries).forEach(s => {
+        if (s && s.season) map.set(s.season, s);
+      });
+    }
+    if (initialSummary?.season && !map.has(initialSummary.season)) {
+      map.set(initialSummary.season, initialSummary);
+    }
+    return Array.from(map.values()).sort((a, b) => b.season.localeCompare(a.season));
+  }, [state?.seasonSummaries, initialSummary]);
+
+  const [selectedSeasonId, setSelectedSeasonId] = useState<string>(initialSummary.season);
+  const [selectedLeagueKey, setSelectedLeagueKey] = useState<LeagueKey>(initialSummary.leagueKey);
+
+  useEffect(() => {
+    setSelectedSeasonId(initialSummary.season);
+    setSelectedLeagueKey(initialSummary.leagueKey);
+  }, [initialSummary.season, initialSummary.leagueKey]);
+
+  const summary = useMemo(
+    () => seasonOptions.find(s => s.season === selectedSeasonId) || initialSummary,
+    [seasonOptions, selectedSeasonId, initialSummary]
+  );
+
+  // Frozen Best XI snapshot for selected season x league (never mutated retroactively)
+  const activeBestXiSnapshot = useMemo<LeagueBestXiSnapshot | null>(() => {
+    const archivedMap = summary.leagueBestXiByLeague;
+    if (archivedMap && archivedMap[selectedLeagueKey] && archivedMap[selectedLeagueKey].players.length > 0) {
+      return archivedMap[selectedLeagueKey];
+    }
+    // Graceful legacy fallback only for the summary's own league when older saves predate multi-league snapshots
+    if (selectedLeagueKey === summary.leagueKey && summary.leagueBestXi && summary.leagueBestXi.length > 0) {
+      const mvpId = summary.leagueMvp?.playerId || summary.leagueBestXi.find(p => p.isMvp)?.playerId || summary.leagueBestXi[0]?.playerId;
+      return {
+        leagueKey: summary.leagueKey,
+        leagueName: summary.leagueName,
+        formation: summary.leagueBestXiFormation || '4-3-3',
+        criteria: tx('シーズン保存データ（各ポジション1名・重複なし）', 'Archived season Best XI (1 player per slot)'),
+        mvpPlayerId: mvpId,
+        players: summary.leagueBestXi.map((p, idx) => ({
+          ...p,
+          isMvp: p.isMvp ?? (mvpId ? p.playerId === mvpId : idx === 0)
+        }))
+      };
+    }
+    return null;
+  }, [summary, selectedLeagueKey, tx]);
 
   // Compute league finish trend series (real cumulative PPG trajectory -> mapped across 1..N teams)
   const trendSeries = useMemo(() => {
@@ -157,10 +210,24 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary, state, onClose })
         <div className="relative w-full max-w-4xl bg-[#121926] border border-white/[0.12] rounded-2xl shadow-2xl overflow-hidden my-auto">
           {/* Header */}
           <div className="px-5 py-5 sm:px-7 bg-[#0e1420] border-b border-white/[0.08] flex items-start justify-between gap-4">
-            <div className="space-y-1 min-w-0">
-              <div className="flex items-center gap-2 text-blue-400 text-xs font-bold tracking-wider uppercase font-mono">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-blue-400 text-xs font-bold tracking-wider uppercase font-mono">
                 <Trophy className="w-4 h-4 shrink-0" />
                 <span>{tx(`${summary.season} シーズン総括`, `${summary.season} Season Review`)}</span>
+                {seasonOptions.length > 1 && (
+                  <select
+                    value={selectedSeasonId}
+                    onChange={e => setSelectedSeasonId(e.target.value)}
+                    aria-label={tx('シーズン切替', 'Select Season')}
+                    className="ml-1 px-2 py-0.5 rounded bg-[#121926] border border-blue-500/40 text-white text-[11px] font-mono cursor-pointer focus:outline-none focus:border-blue-400"
+                  >
+                    {seasonOptions.map(s => (
+                      <option key={s.season} value={s.season} className="bg-[#121926] text-white">
+                        {s.season}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               <h2 id="season-summary-title" className="text-xl sm:text-2xl font-black text-white truncate">
                 {tr(summary.userClubName)} — {tr(summary.leagueName)}
@@ -340,40 +407,88 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary, state, onClose })
               </section>
             )}
 
-            {/* League Individual Awards & Best XI (Strict 4-3-3 preserved) */}
-            {(summary.leagueMvp || summary.leagueTopScorer || summary.leagueTopAssister || summary.leagueYoungPlayer || (summary.leagueBestXi && summary.leagueBestXi.length > 0)) && (
-              <section className="space-y-3">
-                <h3 className="text-sm font-bold text-white">{tx('リーグ個人賞・ベストイレブン', 'League Awards & Best XI')}</h3>
+            {/* League Individual Awards & Pitch-Diagram Best XI (Season x All 17 Leagues) */}
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-white">
+                  {tx('リーグ個人賞・ベストイレブン', 'League Awards & Best XI')}
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Season Switcher */}
+                  <select
+                    value={selectedSeasonId}
+                    onChange={e => setSelectedSeasonId(e.target.value)}
+                    aria-label={tx('シーズン選択', 'Season')}
+                    className="min-h-[34px] px-2.5 rounded-lg bg-[#0e1420] border border-white/[0.12] text-xs font-mono font-bold text-white cursor-pointer focus:outline-none focus:border-blue-500"
+                  >
+                    {seasonOptions.map(s => (
+                      <option key={s.season} value={s.season} className="bg-[#0e1420] text-white">
+                        {s.season}
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* League Switcher (All 17 playable leagues) */}
+                  <select
+                    value={selectedLeagueKey}
+                    onChange={e => setSelectedLeagueKey(e.target.value as LeagueKey)}
+                    aria-label={tx('リーグ選択', 'League')}
+                    className="min-h-[34px] px-2.5 rounded-lg bg-[#0e1420] border border-blue-500/40 text-xs font-bold text-white cursor-pointer focus:outline-none focus:border-blue-400 max-w-[200px]"
+                  >
+                    {ALL_BEST_XI_LEAGUES.map(lg => (
+                      <option key={lg.key} value={lg.key} className="bg-[#0e1420] text-white">
+                        {language === 'en' ? lg.labelEn : language === 'es' ? lg.labelEs : lg.labelJa}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {(summary.leagueMvp || summary.leagueTopScorer || summary.leagueTopAssister || summary.leagueYoungPlayer) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {renderAwardRow(tx('年間MVP', 'MVP'), summary.leagueMvp)}
                   {renderAwardRow(tx('得点王', 'Top Scorer'), summary.leagueTopScorer)}
                   {renderAwardRow(tx('アシスト王', 'Top Assister'), summary.leagueTopAssister)}
                   {renderAwardRow(tx('最優秀若手賞 (U-21)', 'Young Player'), summary.leagueYoungPlayer)}
                 </div>
+              )}
 
-                {summary.leagueBestXi && summary.leagueBestXi.length > 0 && (
-                  <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06] space-y-2.5">
-                    <div className="text-xs font-bold text-slate-300">{tx('ベストイレブン (4-3-3)', 'Best XI (4-3-3)')}</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 text-xs">
-                      {summary.leagueBestXi.map((p, idx) => (
-                        <div key={`${p.playerId}_${idx}`} className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#121926] border border-white/[0.06]">
-                          <div className="min-w-0">
-                            <div className="text-white font-semibold truncate">
-                              <span className="font-mono text-blue-400 mr-1.5">{p.position}</span>
-                              {tr(p.playerName)}
-                            </div>
-                            <div className="text-[10px] text-slate-400 truncate">{tr(p.clubName)}</div>
-                          </div>
-                          <span className="font-mono font-bold text-white tabular-nums shrink-0">
-                            {p.avgRating > 0 ? p.avgRating.toFixed(2) : p.ovr}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </section>
-            )}
+              {/* Scrollable league quick chips for fast switching */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                {ALL_BEST_XI_LEAGUES.map(lg => {
+                  const active = selectedLeagueKey === lg.key;
+                  const hasArchived = Boolean(summary.leagueBestXiByLeague?.[lg.key]?.players?.length);
+                  const isLegacyMatch = !hasArchived && lg.key === summary.leagueKey && Boolean(summary.leagueBestXi?.length);
+                  return (
+                    <button
+                      key={lg.key}
+                      type="button"
+                      onClick={() => setSelectedLeagueKey(lg.key)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 whitespace-nowrap border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-blue-600 border-blue-500 text-white'
+                          : hasArchived || isLegacyMatch
+                            ? 'bg-[#0e1420] border-white/[0.1] text-slate-200 hover:border-blue-400/50'
+                            : 'bg-[#0e1420]/60 border-white/[0.06] text-slate-500 hover:text-slate-300'
+                      }`}
+                    >
+                      {language === 'en' ? lg.labelEn : language === 'es' ? lg.labelEs : lg.shortJa}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeBestXiSnapshot ? (
+                <BestXiPitchView snapshot={activeBestXiSnapshot} seasonLabel={summary.season} />
+              ) : (
+                <div className="p-6 rounded-xl bg-[#0e1420] border border-white/[0.06] text-center text-xs text-slate-400">
+                  {tx(
+                    `${summary.season} シーズンの「${ALL_BEST_XI_LEAGUES.find(l => l.key === selectedLeagueKey)?.labelJa || selectedLeagueKey}」ベストイレブン記録はまだ保存されていません（新シーズン終了時に全17リーグ分が自動保存されます）。`,
+                    `No archived Best XI record saved for ${ALL_BEST_XI_LEAGUES.find(l => l.key === selectedLeagueKey)?.labelEn || selectedLeagueKey} in ${summary.season}.`
+                  )}
+                </div>
+              )}
+            </section>
 
             {/* Champions */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

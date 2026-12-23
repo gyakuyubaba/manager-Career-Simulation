@@ -2,6 +2,7 @@ import { Club, FormationName, ManagerProfile, Player, Position, TeamTactics } fr
 import { FORMATION_TEMPLATES, getPositionFitOvr } from '../engine/tacticsEngine';
 import { normalizePlayerNameKey } from '../engine/dataValidator';
 import { CLUB_PREFERRED_STARTERS_2026, getClubTacticalProfile } from './tacticalProfiles2026';
+import { getInstructionAnchorSliders, syncInstructionsFromSliders } from '../engine/tacticsSliders';
 
 const DEF_POSITIONS: Position[] = ['CB', 'LB', 'RB', 'LWB', 'RWB'];
 const MID_POSITIONS: Position[] = ['CDM', 'CM', 'CAM', 'LM', 'RM'];
@@ -322,6 +323,7 @@ export function getDefaultTacticsForClub(club: Club, players: Record<string, Pla
     return bScore - aScore;
   })[0]?.p;
 
+  const defaultInstructions = getClubTacticalProfile(club);
   return {
     formation,
     lineup: {
@@ -329,7 +331,8 @@ export function getDefaultTacticsForClub(club: Club, players: Record<string, Pla
       bench: benchIds,
       reserves: reserveIds
     },
-    instructions: getClubTacticalProfile(club),
+    instructions: defaultInstructions,
+    sliders: getInstructionAnchorSliders(defaultInstructions),
     roles: {
       captainId: captain?.id || starters[0]?.playerId,
       penaltyTakerId: pkTaker?.id || starters[starters.length - 1]?.playerId,
@@ -449,11 +452,18 @@ export function getPhilosophyAlignedTacticsForClub(
     currentFormation: resolvedFormation,
   };
   const baseTactics = getDefaultTacticsForClub(alignedClub, players);
+  const managerSliders = manager.tacticalSliders
+    ? { ...manager.tacticalSliders }
+    : getInstructionAnchorSliders(instructions);
+  const finalInstructions = manager.tacticalSliders
+    ? syncInstructionsFromSliders(managerSliders, instructions)
+    : instructions;
 
   return {
     ...baseTactics,
     formation: resolvedFormation,
-    instructions,
+    instructions: finalInstructions,
+    sliders: managerSliders,
     philosophyAligned: true,
     isCustomTactics: false,
     philosophyTag: `${manager.tacticalType} (${manager.style})`,
