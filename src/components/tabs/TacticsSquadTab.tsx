@@ -24,13 +24,11 @@ import { formatPlayerShortName } from '../../utils/playerNameFormat';
 import { calculateDailyFatigueRecovery, daysBetweenDates } from '../../engine/dateEngine';
 import { getPlayablePositionsWithGrades, calculatePlayerPositionProficiency } from '../../data/playerPositionsHelper';
 import { FormationPicker, CORE_22_FORMATIONS } from '../common/FormationPicker';
+import { TacticalSlidersPanel } from '../common/TacticalSlidersPanel';
 import {
-  computeTacticalSliderEffects,
   getInstructionAnchorSliders,
-  resolveEffectiveSliders,
-  syncInstructionsFromSliders
+  resolveEffectiveSliders
 } from '../../engine/tacticsSliders';
-import type { ManagerTacticalSliders } from '../../types/game';
 
 const formatShirtTag = (n?: number): string => (n && n >= 1 && n <= 99 ? `#${n}` : '--');
 
@@ -98,6 +96,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
   const [autoPlacementMode, setAutoPlacementMode] = useState<AutoPlacementMode>('balanced');
   const [showFormationPicker, setShowFormationPicker] = useState<boolean>(false);
   const [showTacticalOverlay, setShowTacticalOverlay] = useState<boolean>(true);
+  const [showQuickSliders, setShowQuickSliders] = useState<boolean>(false);
 
   // Free Placement Mode & Cross-Device Pointer Drag State
   const pitchRef = useRef<HTMLDivElement | null>(null);
@@ -993,11 +992,32 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
         >
           {t.rolesTab}
         </button>
+        {activeSubTab === 'lineup' && (
+          <button
+            type="button"
+            onClick={() => setShowQuickSliders(prev => !prev)}
+            className={`ml-auto inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+              showQuickSliders
+                ? 'bg-blue-600 text-white border-blue-400'
+                : 'bg-[#0e1420] text-blue-300 border-blue-500/35 hover:bg-blue-600/20'
+            }`}
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            {tx('戦術スライダー', 'Sliders', 'Sliders')}
+          </button>
+        )}
       </div>
 
       {/* TAB 1: LINEUP & TACTICAL BOARD */}
       {activeSubTab === 'lineup' && (
         <div className="space-y-4">
+          {showQuickSliders && (
+            <TacticalSlidersPanel
+              tactics={tactics}
+              compact
+              onChange={next => onUpdateTactics(next)}
+            />
+          )}
           {nextUserFixture && (
             <div className="bg-[#121926]/95 border border-white/[0.08] rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 flex-wrap">
@@ -1032,10 +1052,10 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
               )}
             </div>
           )}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           
-          {/* Tactical Pitch Board (5 cols on lg) */}
-          <div className="lg:col-span-6 bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col">
+          {/* Tactical Pitch Board (6 cols on xl) */}
+          <div className="xl:col-span-6 min-w-0 bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col">
             <div className="flex items-center justify-between text-xs text-slate-400 mb-3 px-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-semibold text-emerald-400 uppercase tracking-wider font-mono">
@@ -1589,11 +1609,11 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
             })()}
           </div>
 
-          {/* Lineup Tables (7 cols on lg) */}
-          <div className="lg:col-span-6 space-y-4">
+          {/* Lineup Tables (6 cols on xl) */}
+          <div className="xl:col-span-6 min-w-0 space-y-4">
             
             {/* Starters Table */}
-            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl">
+            <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-xl overflow-hidden">
               <div className="flex items-center justify-between mb-3 pb-2 border-b border-white/[0.08]">
                 <span className="text-xs font-bold text-white uppercase tracking-wider">
                   {tx('先発メンバー (Starting XI)', 'Starting XI', 'XI Titular')}
@@ -2316,6 +2336,14 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
             </div>
 
             <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-5">
+              {/* 5-Axis Tactical Sliders Panel (placed at top so users can adjust immediately during career) */}
+              <div className="sm:col-span-2">
+                <TacticalSlidersPanel
+                  tactics={tactics}
+                  onChange={next => onUpdateTactics(next)}
+                />
+              </div>
+
             {/* Attacking Style */}
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-300">
@@ -2482,129 +2510,6 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
               </select>
             </div>
             </div>
-
-            {/* 5-Axis Tactical Sliders Panel (connected directly to match simulation & live pitch preview) */}
-            {(() => {
-              const sliders = resolveEffectiveSliders(tactics);
-              const eff = computeTacticalSliderEffects(sliders);
-              const sliderLabel = (val: number, low: string, mid: string, high: string) =>
-                val < 40 ? low : val > 65 ? high : mid;
-              const pctDelta = (mult: number) => {
-                const d = Math.round((mult - 1) * 100);
-                return `${d >= 0 ? '+' : ''}${d}%`;
-              };
-              const updateSlider = (key: keyof ManagerTacticalSliders, val: number) => {
-                const nextSliders: ManagerTacticalSliders = { ...sliders, [key]: val };
-                const syncedInstructions = syncInstructionsFromSliders(nextSliders, tactics.instructions);
-                onUpdateTactics({
-                  ...tactics,
-                  philosophyAligned: false,
-                  isCustomTactics: true,
-                  sliders: nextSliders,
-                  instructions: syncedInstructions
-                });
-              };
-              const sliderDefs: Array<{
-                key: keyof ManagerTacticalSliders;
-                label: string;
-                tag: string;
-                hint: string;
-              }> = [
-                {
-                  key: 'defensiveLine',
-                  label: tx('守備ライン', 'Defensive Line', 'Línea Defensiva'),
-                  tag: sliderLabel(sliders.defensiveLine, tx('低め', 'Deep'), tx('標準', 'Mid'), tx('高め', 'High')),
-                  hint: tx('支配率・攻撃圧↑ / 裏のスペース警戒↓', 'Higher = press & possession; Lower = compact block')
-                },
-                {
-                  key: 'pressIntensity',
-                  label: tx('プレス強度', 'Press Intensity', 'Presión'),
-                  tag: sliderLabel(sliders.pressIntensity, tx('控えめ', 'Low'), tx('標準', 'Mid'), tx('激しい', 'High')),
-                  hint: tx('奪取力↑ / 消耗・ファウル・怪我リスク↑', 'Higher = recovery; more stamina, fouls & injury risk')
-                },
-                {
-                  key: 'buildUp',
-                  label: tx('ビルドアップ', 'Build-Up', 'Salida'),
-                  tag: sliderLabel(sliders.buildUp, tx('ショート', 'Short'), tx('バランス', 'Mixed'), tx('ロング', 'Long')),
-                  hint: tx('低＝パス数・支配率↑ / 高＝速攻威力↑', 'Low = possession & pass acc; High = direct counters')
-                },
-                {
-                  key: 'attackingWidth',
-                  label: tx('攻撃の幅', 'Attacking Width', 'Amplitud'),
-                  tag: sliderLabel(sliders.attackingWidth, tx('中央重視', 'Narrow'), tx('標準', 'Mid'), tx('ワイド', 'Wide')),
-                  hint: tx('高＝CK・サイドアシスト↑ / 低＝中央支配↑', 'Wide = corners & wing assists; Narrow = central play')
-                },
-                {
-                  key: 'tempo',
-                  label: tx('テンポ', 'Tempo', 'Ritmo'),
-                  tag: sliderLabel(sliders.tempo, tx('遅攻', 'Slow'), tx('標準', 'Mid'), tx('速攻', 'Fast')),
-                  hint: tx('高＝好機数↑・消耗↑ / 低＝パス精度・省エネ↑', 'Fast = more chances & drain; Slow = control & acc')
-                }
-              ];
-
-              const effectChips = [
-                { label: tx('ポゼッション', 'Possession'), val: `${eff.possessionBonus >= 0 ? '+' : ''}${eff.possessionBonus.toFixed(1)}%`, good: eff.possessionBonus >= 0 },
-                { label: tx('攻撃力', 'Attack'), val: pctDelta(eff.attackMult), good: eff.attackMult >= 1 },
-                { label: tx('守備力', 'Defense'), val: pctDelta(eff.defenseMult), good: eff.defenseMult >= 1 },
-                { label: tx('試合テンポ', 'Chance Pace'), val: pctDelta(eff.tempoPaceMult), good: eff.tempoPaceMult >= 1 },
-                { label: tx('速攻威力', 'Counter'), val: pctDelta(eff.counterDangerMult), good: eff.counterDangerMult >= 1 },
-                { label: tx('パス精度', 'Pass Acc'), val: `${eff.passAccuracyDelta >= 0 ? '+' : ''}${eff.passAccuracyDelta.toFixed(1)}%`, good: eff.passAccuracyDelta >= 0 },
-                { label: tx('コーナー頻度', 'Corners'), val: pctDelta(eff.cornerRateMult), good: eff.cornerRateMult >= 1 },
-                { label: tx('ファウル頻度', 'Fouls'), val: pctDelta(eff.foulRateMult), good: eff.foulRateMult <= 1 },
-                { label: tx('体力消耗', 'Stamina Drain'), val: pctDelta(eff.fatigueMult), good: eff.fatigueMult <= 1 }
-              ];
-
-              return (
-                <div className="sm:col-span-2 rounded-2xl bg-[#0e1420] border border-white/[0.08] p-4 sm:p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2">
-                    <span className="text-xs sm:text-sm font-bold text-white">
-                      {tx('戦術微調整スライダー（試合内容・疲労・スタッツに連動）', 'Tactical Sliders (Live Match Impact)', 'Ajustes Tácticos (Impacto en Partido)')}
-                    </span>
-                    <span className="text-[10px] font-mono text-blue-300">10 – 95</span>
-                  </div>
-
-                  <div className="space-y-3.5">
-                    {sliderDefs.map(sl => (
-                      <div key={sl.key} className="space-y-1">
-                        <div className="grid grid-cols-[96px_1fr_84px] items-center gap-3 text-xs">
-                          <span className="text-slate-200 font-bold">{sl.label}</span>
-                          <input
-                            type="range"
-                            min={10}
-                            max={95}
-                            value={sliders[sl.key]}
-                            onChange={e => updateSlider(sl.key, Number(e.target.value))}
-                            className="w-full accent-blue-500 cursor-pointer"
-                          />
-                          <span className="font-mono font-bold text-right text-white whitespace-nowrap tabular-nums">
-                            {sliders[sl.key]} <span className="text-[10px] text-blue-300 font-sans font-semibold">{sl.tag}</span>
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-slate-500 pl-0 sm:pl-[108px]">{sl.hint}</div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Live Computed Match Simulation Impact */}
-                  <div className="pt-3 border-t border-white/[0.06] grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2">
-                    {effectChips.map(ch => (
-                      <div key={ch.label} className="rounded-lg bg-[#121926] border border-white/[0.06] px-2 py-1.5 text-center">
-                        <div className="text-[9px] text-slate-400 truncate">{ch.label}</div>
-                        <div className={`font-mono font-black text-xs tabular-nums mt-0.5 ${
-                          ch.val === '+0%' || ch.val === '+0.0%'
-                            ? 'text-slate-300'
-                            : ch.good
-                              ? 'text-green-400'
-                              : 'text-amber-300'
-                        }`}>
-                          {ch.val}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
           </div>
         </div>
       )}

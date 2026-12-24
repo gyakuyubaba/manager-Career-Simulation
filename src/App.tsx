@@ -74,7 +74,7 @@ import { TutorialOverlay, TUTORIAL_STORAGE_KEY } from './components/TutorialOver
 import type { CompletedInterviewRecord } from './components/tabs/PressConferenceModal';
 import { updateNationalTeamTactics } from './engine/nationalTeamEngine';
 import { resolveUnexpectedEvent } from './engine/unexpectedEventsEngine';
-import { cleanupOldClubNotificationsForClubChange, recordMatchSmartphoneUpdate } from './engine/smartphoneEngine';
+import { cleanupOldClubNotificationsForClubChange, recordMatchSmartphoneUpdate, getUnreadSmartphoneCount } from './engine/smartphoneEngine';
 import { upsertTransferRumorAndPost } from './engine/socialRumorEngine';
 import { useI18n } from './i18n/LanguageContext';
 import { localizeDynamicText } from './i18n/dynamicTranslator';
@@ -1328,6 +1328,7 @@ export default function App() {
     );
 
   const pendingNationalOffersCountShell = (gameState.nationalOffers || []).filter(o => o.status === 'pending').length;
+  const unreadSmartphoneCountShell = getUnreadSmartphoneCount(gameState);
 
   return (
     <div className="min-h-screen bg-[#0b0f17] text-slate-100 flex">
@@ -1341,6 +1342,8 @@ export default function App() {
           setClubSubSection(sub);
           setActiveTab('club');
         }}
+        onOpenSmartphone={() => setShowSmartphone(true)}
+        unreadSmartphoneCount={unreadSmartphoneCountShell}
         hasLatestSummary={Boolean(latestSummarySeasonId)}
         onOpenSeasonSummary={
           latestSummarySeasonId
@@ -1592,6 +1595,8 @@ export default function App() {
             setClubSubSection(sub);
             setActiveTab('club');
           }}
+          onOpenSmartphone={() => setShowSmartphone(true)}
+          unreadSmartphoneCount={unreadSmartphoneCountShell}
           unreadNewsCount={0}
           pendingNationalOffersCount={(gameState.nationalOffers || []).filter(o => o.status === 'pending').length}
           hasMatchToday={

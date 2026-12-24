@@ -10,7 +10,8 @@ import {
   Building2,
   Trophy,
   Settings,
-  ChevronRight
+  ChevronRight,
+  Smartphone
 } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 
@@ -22,6 +23,8 @@ interface Props {
   activeClubSubSection?: ClubSubSection;
   onChangeTab: (tab: MainTab) => void;
   onOpenClubSection?: (subSection: ClubSubSection) => void;
+  onOpenSmartphone?: () => void;
+  unreadSmartphoneCount?: number;
   unreadNewsCount?: number;
   hasMatchToday?: boolean;
   hasNationalBadge?: boolean;
@@ -33,6 +36,8 @@ export const BottomTabBar: React.FC<Props> = ({
   activeClubSubSection,
   onChangeTab,
   onOpenClubSection,
+  onOpenSmartphone,
+  unreadSmartphoneCount = 0,
   hasMatchToday = false,
   hasNationalBadge = false,
   pendingNationalOffersCount = 0
@@ -173,12 +178,12 @@ export const BottomTabBar: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Clean Mobile 5-Tab Navigation Bar */}
+      {/* Clean Mobile 6-Tab Navigation Bar (incl. スマホ) */}
       <nav
         aria-label={tx('メインナビゲーション', 'Main navigation')}
         className="fixed bottom-0 left-0 right-0 z-40 bg-[#0e1420]/95 backdrop-blur-md border-t border-white/[0.08]"
       >
-        <div className="grid grid-cols-5 h-16 px-1">
+        <div className={`grid ${onOpenSmartphone ? 'grid-cols-6' : 'grid-cols-5'} h-16 px-0.5`}>
           {primaryTabs.map(tab => {
             const Icon = tab.icon;
             const isActive = !isMoreOpen && activeTab === tab.id;
@@ -187,12 +192,12 @@ export const BottomTabBar: React.FC<Props> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => handlePrimaryClick(tab.id)}
-                className={`flex flex-col items-center justify-center relative min-h-[44px] px-1 transition-colors cursor-pointer ${
+                className={`flex flex-col items-center justify-center relative min-h-[44px] px-0.5 transition-colors cursor-pointer ${
                   isActive ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 {isActive && (
-                  <span className="absolute top-0 left-3 right-3 h-[2px] bg-blue-500 rounded-b" />
+                  <span className="absolute top-0 left-2 right-2 h-[2px] bg-blue-500 rounded-b" />
                 )}
                 <div className="relative">
                   <Icon className="w-5 h-5" />
@@ -200,23 +205,47 @@ export const BottomTabBar: React.FC<Props> = ({
                     <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-blue-400 ring-2 ring-[#0e1420]" />
                   )}
                 </div>
-                <span className={`text-[11px] mt-1 whitespace-nowrap ${isActive ? 'font-bold text-white' : 'font-medium'}`}>
+                <span className={`text-[10px] mt-1 whitespace-nowrap leading-none ${isActive ? 'font-bold text-white' : 'font-medium'}`}>
                   {tab.label}
                 </span>
               </button>
             );
           })}
 
+          {onOpenSmartphone && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsMoreOpen(false);
+                onOpenSmartphone();
+              }}
+              aria-label={tx('スマホを開く', 'Open Smartphone', 'Abrir Teléfono')}
+              className="flex flex-col items-center justify-center relative min-h-[44px] px-0.5 transition-colors cursor-pointer text-slate-300 hover:text-white"
+            >
+              <div className="relative">
+                <Smartphone className="w-5 h-5 text-blue-400" />
+                {unreadSmartphoneCount > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[15px] px-1 rounded-full bg-red-600 text-white text-[9px] font-mono font-black flex items-center justify-center leading-none ring-2 ring-[#0e1420] tabular-nums">
+                    {unreadSmartphoneCount > 99 ? '99+' : unreadSmartphoneCount}
+                  </span>
+                )}
+              </div>
+              <span className="text-[10px] mt-1 whitespace-nowrap leading-none font-semibold text-slate-200">
+                {tx('スマホ', 'Phone', 'Móvil')}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setIsMoreOpen(prev => !prev)}
             aria-expanded={isMoreOpen}
-            className={`flex flex-col items-center justify-center relative min-h-[44px] px-1 transition-colors cursor-pointer ${
+            className={`flex flex-col items-center justify-center relative min-h-[44px] px-0.5 transition-colors cursor-pointer ${
               isMoreOpen || isSecondaryActive ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             {(isMoreOpen || isSecondaryActive) && (
-              <span className="absolute top-0 left-3 right-3 h-[2px] bg-blue-500 rounded-b" />
+              <span className="absolute top-0 left-2 right-2 h-[2px] bg-blue-500 rounded-b" />
             )}
             <div className="relative">
               <MoreHorizontal className="w-5 h-5" />
@@ -224,7 +253,7 @@ export const BottomTabBar: React.FC<Props> = ({
                 <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#0e1420]" />
               )}
             </div>
-            <span className={`text-[11px] mt-1 whitespace-nowrap ${isMoreOpen || isSecondaryActive ? 'font-bold text-white' : 'font-medium'}`}>
+            <span className={`text-[10px] mt-1 whitespace-nowrap leading-none ${isMoreOpen || isSecondaryActive ? 'font-bold text-white' : 'font-medium'}`}>
               {tx('その他', 'More')}
             </span>
           </button>

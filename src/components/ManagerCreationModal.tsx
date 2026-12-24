@@ -15,9 +15,10 @@ import {
 } from '../types/game';
 import { FormationPicker } from './common/FormationPicker';
 import { computeTacticalSliderEffects } from '../engine/tacticsSliders';
-import { ArrowLeft, ChevronRight, Check, Star } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Check, Star, Shuffle } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 import { Language } from '../i18n/translations';
+import { ManagerAvatar3D, DEFAULT_MANAGER_3D_CONFIG, Manager3DConfig } from './common/ManagerAvatar3D';
 import {
   ManagerAvatarSvg,
   ManagerAppearanceConfig,
@@ -25,12 +26,22 @@ import {
   ManagerHairStyle,
   ManagerBodyBuild,
   ManagerBeardStyle,
+  ManagerEyebrowStyle,
+  ManagerEyeStyle,
+  ManagerExpression,
+  ManagerGlassesStyle,
+  ManagerOutfitStyle,
+  ManagerAccessory,
+  ManagerAgeLines,
   DEFAULT_MANAGER_APPEARANCE,
   MANAGER_SUIT_COLORS,
+  MANAGER_SHIRT_COLORS,
   MANAGER_TIE_COLORS,
   MANAGER_HAIR_COLORS,
   MANAGER_SKIN_TONES,
-  encodeManagerAppearance
+  MANAGER_EYE_COLORS,
+  encodeManagerAppearance,
+  randomizeManagerAppearance
 } from './common/ManagerAvatarSvg';
 
 interface Props {
@@ -113,8 +124,13 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
   const [specialty, setSpecialty] = useState<ManagerSpecialty>('攻撃戦術');
   const [startMode, setStartMode] = useState<'preseason' | 'midseason'>('preseason');
 
-  // Step 2: Appearance
+  // Step 2: Appearance & 3D Model
   const [appearance, setAppearance] = useState<ManagerAppearanceConfig>(DEFAULT_MANAGER_APPEARANCE);
+  const [avatar3d, setAvatar3d] = useState<Required<Manager3DConfig>>(DEFAULT_MANAGER_3D_CONFIG);
+  const [previewMode, setPreviewMode] = useState<'3d' | '2d'>('3d');
+  const updateAvatar3d = <K extends keyof Manager3DConfig>(key: K, val: NonNullable<Manager3DConfig[K]>) => {
+    setAvatar3d(prev => ({ ...prev, [key]: val }));
+  };
 
   // Step 3: Tactics
   const [tacticalType, setTacticalType] = useState<TacticalType>('ティキタカ（ポゼッション）');
@@ -304,7 +320,7 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
       tacticalType,
       specialty,
       reputation: stats.rep,
-      careerTrophies: experience === 'international' ? 2 : experience === 'domestic' ? 1 : 0,
+      careerTrophies: 0,
       matchesManaged: 0,
       wins: 0,
       draws: 0,
@@ -330,7 +346,8 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
         buildUp,
         attackingWidth,
         tempo
-      }
+      },
+      avatar3d
     };
     onComplete(profile, startMode);
   };
@@ -404,19 +421,53 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
           {/* Live Manager Card */}
           <div className="lg:col-span-4 lg:order-2 lg:sticky lg:top-6">
             <div className="rounded-2xl overflow-hidden bg-[#121926] border border-white/[0.1] shadow-2xl">
-              <div className="relative h-56 manager-card-stripes flex items-end justify-center px-5 pt-4">
-                <div className="absolute top-4 left-5">
-                  <div className="text-5xl font-black text-white font-num leading-none tracking-tight">
+              <div className="relative bg-[#0c1320]">
+                {previewMode === '3d' ? (
+                  <ManagerAvatar3D
+                    appearance={appearance}
+                    config3d={avatar3d}
+                    height={264}
+                    interactive
+                    showControls
+                  />
+                ) : (
+                  <div className="h-56 manager-card-stripes flex items-end justify-center px-5 pt-4">
+                    <ManagerAvatarSvg appearance={appearance} size={172} />
+                  </div>
+                )}
+                <div className="absolute top-3 left-3 pointer-events-none">
+                  <div className="text-4xl font-black text-white font-num leading-none tracking-tight">
                     {stats.ovr}
                   </div>
-                  <div className="text-[11px] font-semibold text-slate-300 mt-1">
-                    {tx('監督評価', 'Rating', 'Valoración')}
+                  <div className="text-[10px] font-semibold text-slate-300 mt-0.5">
+                    {tx('監督評価', 'Rating', 'Valoración')} · REP {stats.rep}
                   </div>
                 </div>
-                <div className="absolute top-4 right-5 px-2.5 py-1 rounded border border-white/25 bg-[#0b0f17]/60 text-xs font-bold font-mono text-white">
-                  {NAT_CODES[nationality] || 'JP'}
+                <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                  <div className="inline-flex rounded-md bg-[#0b0f17]/90 border border-white/15 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('3d')}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                        previewMode === '3d' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      3D
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('2d')}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                        previewMode === '2d' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      2D
+                    </button>
+                  </div>
+                  <span className="px-2 py-0.5 rounded border border-white/25 bg-[#0b0f17]/80 text-[10px] font-bold font-mono text-white">
+                    {NAT_CODES[nationality] || 'JP'}
+                  </span>
                 </div>
-                <ManagerAvatarSvg appearance={appearance} size={172} />
               </div>
 
               <div className="p-5 space-y-4">
@@ -750,221 +801,597 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
             {/* STEP 2: APPEARANCE */}
             {step === 2 && (
               <section className="rounded-2xl bg-[#121926] border border-white/[0.08] p-5 space-y-5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-base font-bold text-white flex items-center gap-2.5">
-                    <span className="font-mono text-xs text-blue-400">02</span>
-                    <span>{tx('外見', 'Appearance', 'Apariencia')}</span>
-                  </h2>
-                  <span className="text-[11px] text-slate-400">{tx('会見画面と監督カードにその場で反映', 'Updates avatar live', 'Vista previa en vivo')}</span>
-                </div>
-
-                {/* Face Shape */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-400">{tx('顔タイプ', 'Face Shape', 'Forma de Cara')}</span>
-                  <div className="inline-flex rounded-lg bg-[#0e1420] border border-white/[0.08] p-1 gap-1">
-                    {([
-                      { id: 'round', label: tx('丸顔', 'Round', 'Redonda') },
-                      { id: 'oval', label: tx('面長', 'Oval', 'Ovalada') },
-                      { id: 'square', label: tx('角顔', 'Square', 'Cuadrada') }
-                    ] as Array<{ id: ManagerFaceShape; label: string }>).map(f => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => updateAppearance('faceShape', f.id)}
-                        className={`px-4 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
-                          appearance.faceShape === f.id ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Hairstyle */}
-                <div>
-                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('髪型', 'Hairstyle', 'Peinado')}</div>
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                    {([
-                      { id: 'short', label: tx('短髪', 'Short', 'Corto') },
-                      { id: 'parted', label: tx('七三分け', 'Parted', 'Raya') },
-                      { id: 'buzz', label: tx('坊主', 'Buzz', 'Rapado') },
-                      { id: 'long', label: tx('長髪', 'Long', 'Largo') },
-                      { id: 'slicked', label: tx('オールバック', 'Slicked', 'Atrás') },
-                      { id: 'mohawk', label: tx('モヒカン', 'Mohawk', 'Cresta') }
-                    ] as Array<{ id: ManagerHairStyle; label: string }>).map(h => (
-                      <button
-                        key={h.id}
-                        type="button"
-                        onClick={() => updateAppearance('hairStyle', h.id)}
-                        className={`min-h-[40px] px-2 rounded-lg border text-xs font-bold cursor-pointer whitespace-nowrap ${
-                          appearance.hairStyle === h.id ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
-                        }`}
-                      >
-                        {h.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Hair Color */}
-                <div>
-                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('髪色', 'Hair Color', 'Color de Pelo')}</div>
-                  <div className="flex flex-wrap gap-3">
-                    {MANAGER_HAIR_COLORS.map(sw => (
-                      <button
-                        key={sw.id}
-                        type="button"
-                        onClick={() => updateAppearance('hairColor', sw.hex)}
-                        aria-label={sw.label}
-                        className={`w-10 h-10 rounded-full border-2 cursor-pointer transition-transform ${
-                          appearance.hairColor === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
-                        }`}
-                        style={{ backgroundColor: sw.hex }}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {/* Skin Tone */}
-                <div>
-                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('肌色', 'Skin Tone', 'Tono de Piel')}</div>
-                  <div className="flex flex-wrap gap-3">
-                    {MANAGER_SKIN_TONES.map(sw => (
-                      <button
-                        key={sw.id}
-                        type="button"
-                        onClick={() => updateAppearance('skinTone', sw.hex)}
-                        aria-label={sw.label}
-                        className={`w-10 h-10 rounded-full border-2 cursor-pointer transition-transform ${
-                          appearance.skinTone === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
-                        }`}
-                        style={{ backgroundColor: sw.hex }}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {/* Build / Beard / Glasses / Tie */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-400">{tx('体型', 'Build', 'Complexión')}</span>
-                    <div className="inline-flex rounded-lg bg-[#0e1420] border border-white/[0.08] p-1 gap-1">
-                      {([
-                        { id: 'slim', label: tx('細身', 'Slim', 'Delgado') },
-                        { id: 'standard', label: tx('標準', 'Avg', 'Media') },
-                        { id: 'broad', label: tx('がっしり', 'Broad', 'Fuerte') }
-                      ] as Array<{ id: ManagerBodyBuild; label: string }>).map(b => (
-                        <button
-                          key={b.id}
-                          type="button"
-                          onClick={() => updateAppearance('bodyBuild', b.id)}
-                          className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
-                            appearance.bodyBuild === b.id ? 'bg-blue-600 text-white' : 'text-slate-300'
-                          }`}
-                        >
-                          {b.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-400">{tx('髭', 'Beard', 'Barba')}</span>
-                    <div className="inline-flex rounded-lg bg-[#0e1420] border border-white/[0.08] p-1 gap-1">
-                      {([
-                        { id: 'none', label: tx('なし', 'None', 'No') },
-                        { id: 'mustache', label: tx('口髭', 'Stache', 'Bigote') },
-                        { id: 'full', label: tx('フル髭', 'Full', 'Completa') }
-                      ] as Array<{ id: ManagerBeardStyle; label: string }>).map(b => (
-                        <button
-                          key={b.id}
-                          type="button"
-                          onClick={() => updateAppearance('beard', b.id)}
-                          className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
-                            appearance.beard === b.id ? 'bg-blue-600 text-white' : 'text-slate-300'
-                          }`}
-                        >
-                          {b.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-400">{tx('眼鏡', 'Glasses', 'Gafas')}</span>
-                    <div className="inline-flex rounded-lg bg-[#0e1420] border border-white/[0.08] p-1 gap-1">
-                      {[true, false].map(val => (
-                        <button
-                          key={String(val)}
-                          type="button"
-                          onClick={() => updateAppearance('glasses', val)}
-                          className={`px-4 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
-                            appearance.glasses === val ? 'bg-blue-600 text-white' : 'text-slate-300'
-                          }`}
-                        >
-                          {val ? tx('あり', 'On', 'Sí') : tx('なし', 'Off', 'No')}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-400">{tx('ネクタイ', 'Tie', 'Corbata')}</span>
-                    <div className="inline-flex rounded-lg bg-[#0e1420] border border-white/[0.08] p-1 gap-1">
-                      {[true, false].map(val => (
-                        <button
-                          key={String(val)}
-                          type="button"
-                          onClick={() => updateAppearance('hasTie', val)}
-                          className={`px-4 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
-                            appearance.hasTie === val ? 'bg-blue-600 text-white' : 'text-slate-300'
-                          }`}
-                        >
-                          {val ? tx('あり', 'On', 'Sí') : tx('なし', 'Off', 'No')}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Tie Color */}
-                {appearance.hasTie && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-xs font-medium text-slate-400 mb-2">{tx('ネクタイ色', 'Tie Color', 'Color de Corbata')}</div>
-                    <div className="flex flex-wrap gap-3">
-                      {MANAGER_TIE_COLORS.map(sw => (
+                    <h2 className="text-base font-bold text-white flex items-center gap-2.5">
+                      <span className="font-mono text-xs text-blue-400">02</span>
+                      <span>{tx('外見', 'Appearance', 'Apariencia')}</span>
+                    </h2>
+                    <span className="text-[11px] text-slate-400">{tx('会見画面と監督カードにその場で反映', 'Updates avatar live', 'Vista previa en vivo')}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAppearance(randomizeManagerAppearance())}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0e1420] hover:bg-blue-600/20 border border-white/[0.12] hover:border-blue-500/50 text-xs font-bold text-slate-200 cursor-pointer transition-colors"
+                  >
+                    <Shuffle className="w-3.5 h-3.5 text-blue-400" />
+                    {tx('ランダム', 'Random', 'Aleatorio')}
+                  </button>
+                </div>
+
+                {/* GROUP 1: 顔・年齢感・肌色 */}
+                <div className="rounded-xl bg-[#0e1420]/70 border border-white/[0.06] p-3.5 space-y-4">
+                  <div className="text-[11px] font-bold text-blue-300 tracking-wide">
+                    {tx('顔・年齢感', 'Face & Age', 'Rostro y Edad')}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-slate-400 mb-1.5">{tx('顔タイプ', 'Face Shape', 'Forma de Cara')}</div>
+                      <div className="grid grid-cols-4 rounded-lg bg-[#121926] border border-white/[0.08] p-1 gap-1">
+                        {([
+                          { id: 'round', label: tx('丸顔', 'Round', 'Red.') },
+                          { id: 'oval', label: tx('面長', 'Oval', 'Oval.') },
+                          { id: 'square', label: tx('角顔', 'Square', 'Cuad.') },
+                          { id: 'diamond', label: tx('シャープ', 'Sharp', 'Diam.') }
+                        ] as Array<{ id: ManagerFaceShape; label: string }>).map(f => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => updateAppearance('faceShape', f.id)}
+                            className={`py-1.5 px-1 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                              appearance.faceShape === f.id ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-xs font-medium text-slate-400 mb-1.5">{tx('年齢感（シワ）', 'Age Lines', 'Rasgos de Edad')}</div>
+                      <div className="grid grid-cols-3 rounded-lg bg-[#121926] border border-white/[0.08] p-1 gap-1">
+                        {([
+                          { id: 'none', label: tx('若め', 'Youth', 'Joven') },
+                          { id: 'subtle', label: tx('標準', 'Mid', 'Medio') },
+                          { id: 'veteran', label: tx('ベテラン', 'Veteran', 'Vet.') }
+                        ] as Array<{ id: ManagerAgeLines; label: string }>).map(a => (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => updateAppearance('ageLines', a.id)}
+                            className={`py-1.5 px-1 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                              (appearance.ageLines || 'subtle') === a.id ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {a.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-2">{tx('肌色', 'Skin Tone', 'Tono de Piel')}</div>
+                    <div className="flex flex-wrap gap-2.5">
+                      {MANAGER_SKIN_TONES.map(sw => (
                         <button
                           key={sw.id}
                           type="button"
-                          onClick={() => updateAppearance('tieColor', sw.hex)}
+                          onClick={() => updateAppearance('skinTone', sw.hex)}
                           aria-label={sw.label}
-                          className={`w-10 h-10 rounded-full border-2 cursor-pointer transition-transform ${
-                            appearance.tieColor === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
+                          title={sw.label}
+                          className={`w-9 h-9 rounded-full border-2 cursor-pointer transition-transform ${
+                            appearance.skinTone === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
                           }`}
                           style={{ backgroundColor: sw.hex }}
                         />
                       ))}
                     </div>
                   </div>
-                )}
+                </div>
 
-                {/* Suit Color */}
-                <div>
-                  <div className="text-xs font-medium text-slate-400 mb-2">{tx('スーツ色', 'Suit Color', 'Color de Traje')}</div>
-                  <div className="flex flex-wrap gap-3">
-                    {MANAGER_SUIT_COLORS.map(sw => (
+                {/* GROUP 2: 髪型・髪色 */}
+                <div className="rounded-xl bg-[#0e1420]/70 border border-white/[0.06] p-3.5 space-y-4">
+                  <div className="text-[11px] font-bold text-blue-300 tracking-wide">
+                    {tx('髪型・髪色', 'Hair', 'Cabello')}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    {([
+                      { id: 'short', label: tx('短髪', 'Short', 'Corto') },
+                      { id: 'sidefade', label: tx('ツーブロック', 'Side Fade', 'Degrad.') },
+                      { id: 'parted', label: tx('七三分け', 'Parted', 'Raya') },
+                      { id: 'slicked', label: tx('オールバック', 'Slicked', 'Atrás') },
+                      { id: 'curly', label: tx('ウェーブ', 'Curly', 'Rizado') },
+                      { id: 'spiky', label: tx('スパイキー', 'Spiky', 'Punta') },
+                      { id: 'long', label: tx('長髪', 'Long', 'Largo') },
+                      { id: 'mohawk', label: tx('モヒカン', 'Mohawk', 'Cresta') },
+                      { id: 'buzz', label: tx('坊主', 'Buzz', 'Rapado') },
+                      { id: 'bald', label: tx('スキンヘッド', 'Bald', 'Calvo') }
+                    ] as Array<{ id: ManagerHairStyle; label: string }>).map(h => (
                       <button
-                        key={sw.id}
+                        key={h.id}
                         type="button"
-                        onClick={() => updateAppearance('suitColor', sw.hex)}
-                        aria-label={sw.label}
-                        className={`w-10 h-10 rounded-full border-2 cursor-pointer transition-transform ${
-                          appearance.suitColor === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
+                        onClick={() => updateAppearance('hairStyle', h.id)}
+                        className={`min-h-[38px] px-2 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                          appearance.hairStyle === h.id ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#121926] border-white/[0.08] text-slate-300 hover:text-white'
                         }`}
-                        style={{ backgroundColor: sw.hex }}
-                      />
+                      >
+                        {h.label}
+                      </button>
                     ))}
+                  </div>
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-2">{tx('髪色', 'Hair Color', 'Color de Pelo')}</div>
+                    <div className="flex flex-wrap gap-2.5">
+                      {MANAGER_HAIR_COLORS.map(sw => (
+                        <button
+                          key={sw.id}
+                          type="button"
+                          onClick={() => updateAppearance('hairColor', sw.hex)}
+                          aria-label={sw.label}
+                          title={sw.label}
+                          className={`w-9 h-9 rounded-full border-2 cursor-pointer transition-transform ${
+                            appearance.hairColor === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: sw.hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* GROUP 3: 目・眉・表情 */}
+                <div className="rounded-xl bg-[#0e1420]/70 border border-white/[0.06] p-3.5 space-y-4">
+                  <div className="text-[11px] font-bold text-blue-300 tracking-wide">
+                    {tx('目・眉・表情', 'Eyes, Brows & Expression', 'Ojos, Cejas y Expresión')}
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-1.5">{tx('眉の形', 'Eyebrows', 'Cejas')}</div>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {([
+                        { id: 'natural', label: tx('標準', 'Natural', 'Normal') },
+                        { id: 'thick', label: tx('太め', 'Thick', 'Gruesas') },
+                        { id: 'sharp', label: tx('鋭い', 'Sharp', 'Rectas') },
+                        { id: 'arched', label: tx('アーチ', 'Arched', 'Arco') },
+                        { id: 'soft', label: tx('柔らかめ', 'Soft', 'Suaves') }
+                      ] as Array<{ id: ManagerEyebrowStyle; label: string }>).map(eb => (
+                        <button
+                          key={eb.id}
+                          type="button"
+                          onClick={() => updateAppearance('eyebrowStyle', eb.id)}
+                          className={`min-h-[36px] px-2 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                            (appearance.eyebrowStyle || 'natural') === eb.id ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#121926] border-white/[0.08] text-slate-300'
+                          }`}
+                        >
+                          {eb.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-slate-400 mb-1.5">{tx('目の形', 'Eye Style', 'Ojos')}</div>
+                      <div className="grid grid-cols-4 rounded-lg bg-[#121926] border border-white/[0.08] p-1 gap-1">
+                        {([
+                          { id: 'standard', label: tx('標準', 'Std', 'Std') },
+                          { id: 'focused', label: tx('眼光鋭い', 'Sharp', 'Firme') },
+                          { id: 'gentle', label: tx('穏やか', 'Gentle', 'Suave') },
+                          { id: 'narrow', label: tx('細め', 'Narrow', 'Finos') }
+                        ] as Array<{ id: ManagerEyeStyle; label: string }>).map(es => (
+                          <button
+                            key={es.id}
+                            type="button"
+                            onClick={() => updateAppearance('eyeStyle', es.id)}
+                            className={`py-1.5 px-1 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                              (appearance.eyeStyle || 'standard') === es.id ? 'bg-blue-600 text-white' : 'text-slate-300'
+                            }`}
+                          >
+                            {es.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-xs font-medium text-slate-400 mb-1.5">{tx('表情', 'Expression', 'Expresión')}</div>
+                      <div className="grid grid-cols-4 rounded-lg bg-[#121926] border border-white/[0.08] p-1 gap-1">
+                        {([
+                          { id: 'smile', label: tx('笑顔', 'Smile', 'Sonr.') },
+                          { id: 'calm', label: tx('冷静', 'Calm', 'Serio') },
+                          { id: 'determined', label: tx('気迫', 'Fierce', 'Firme') },
+                          { id: 'smirk', label: tx('不敵', 'Smirk', 'Seg.') }
+                        ] as Array<{ id: ManagerExpression; label: string }>).map(ex => (
+                          <button
+                            key={ex.id}
+                            type="button"
+                            onClick={() => updateAppearance('expression', ex.id)}
+                            className={`py-1.5 px-1 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                              (appearance.expression || 'smile') === ex.id ? 'bg-blue-600 text-white' : 'text-slate-300'
+                            }`}
+                          >
+                            {ex.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-2">{tx('目の色', 'Eye Color', 'Color de Ojos')}</div>
+                    <div className="flex flex-wrap gap-2.5">
+                      {MANAGER_EYE_COLORS.map(sw => (
+                        <button
+                          key={sw.id}
+                          type="button"
+                          onClick={() => updateAppearance('eyeColor', sw.hex)}
+                          aria-label={sw.label}
+                          title={sw.label}
+                          className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform ${
+                            (appearance.eyeColor || '#1e242d') === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: sw.hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* GROUP 4: 髭・眼鏡・アクセサリ */}
+                <div className="rounded-xl bg-[#0e1420]/70 border border-white/[0.06] p-3.5 space-y-4">
+                  <div className="text-[11px] font-bold text-blue-300 tracking-wide">
+                    {tx('髭・眼鏡・アクセサリ', 'Beard, Eyewear & Accessories', 'Barba, Gafas y Accesorios')}
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-1.5">{tx('髭スタイル', 'Beard', 'Barba')}</div>
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                      {([
+                        { id: 'none', label: tx('なし', 'None', 'No') },
+                        { id: 'stubble', label: tx('無精髭', 'Stubble', 'Sombra') },
+                        { id: 'mustache', label: tx('口髭', 'Stache', 'Bigote') },
+                        { id: 'goatee', label: tx('顎髭', 'Goatee', 'Perilla') },
+                        { id: 'chinstrap', label: tx('あごライン', 'Strap', 'Contorno') },
+                        { id: 'full', label: tx('フル髭', 'Full', 'Completa') }
+                      ] as Array<{ id: ManagerBeardStyle; label: string }>).map(b => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => updateAppearance('beard', b.id)}
+                          className={`min-h-[36px] px-2 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                            appearance.beard === b.id ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#121926] border-white/[0.08] text-slate-300'
+                          }`}
+                        >
+                          {b.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-1.5">{tx('眼鏡・サングラス', 'Eyewear', 'Gafas')}</div>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {([
+                        { id: 'none', label: tx('なし', 'None', 'No') },
+                        { id: 'square', label: tx('スクエア', 'Square', 'Cuad.') },
+                        { id: 'round', label: tx('丸眼鏡', 'Round', 'Red.') },
+                        { id: 'rimless', label: tx('縁なし', 'Rimless', 'Al aire') },
+                        { id: 'sunglasses', label: tx('サングラス', 'Shades', 'Sol') }
+                      ] as Array<{ id: ManagerGlassesStyle; label: string }>).map(g => {
+                        const activeStyle = appearance.glassesStyle ?? (appearance.glasses ? 'square' : 'none');
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => {
+                              setAppearance(prev => ({
+                                ...prev,
+                                glassesStyle: g.id,
+                                glasses: g.id !== 'none'
+                              }));
+                            }}
+                            className={`min-h-[36px] px-2 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                              activeStyle === g.id ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#121926] border-white/[0.08] text-slate-300'
+                            }`}
+                          >
+                            {g.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-1.5">{tx('アクセサリ', 'Accessory', 'Accesorio')}</div>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {([
+                        { id: 'none', label: tx('なし', 'None', 'No') },
+                        { id: 'badge', label: tx('クラブバッジ', 'Badge', 'Insignia') },
+                        { id: 'earpiece', label: tx('インカム', 'Comms', 'Pinganillo') },
+                        { id: 'cap', label: tx('キャップ', 'Cap', 'Gorra') },
+                        { id: 'scarf', label: tx('マフラー', 'Scarf', 'Bufanda') }
+                      ] as Array<{ id: ManagerAccessory; label: string }>).map(ac => (
+                        <button
+                          key={ac.id}
+                          type="button"
+                          onClick={() => updateAppearance('accessory', ac.id)}
+                          className={`min-h-[36px] px-2 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                            (appearance.accessory || 'none') === ac.id ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#121926] border-white/[0.08] text-slate-300'
+                          }`}
+                        >
+                          {ac.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* GROUP 5: 服装・体型・カラー */}
+                <div className="rounded-xl bg-[#0e1420]/70 border border-white/[0.06] p-3.5 space-y-4">
+                  <div className="text-[11px] font-bold text-blue-300 tracking-wide">
+                    {tx('服装・体型・カラー', 'Outfit, Build & Colors', 'Ropa, Complexión y Colores')}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <div className="text-xs font-medium text-slate-400 mb-1.5">{tx('服装タイプ', 'Outfit Style', 'Estilo')}</div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {([
+                          { id: 'suit', label: tx('スーツ', 'Suit', 'Traje') },
+                          { id: 'turtleneck', label: tx('タートル+上着', 'Turtleneck', 'Cuello alto') },
+                          { id: 'vest', label: tx('ベスト+シャツ', 'Vest', 'Chaleco') },
+                          { id: 'tracksuit', label: tx('ジャージ', 'Tracksuit', 'Chándal') }
+                        ] as Array<{ id: ManagerOutfitStyle; label: string }>).map(o => (
+                          <button
+                            key={o.id}
+                            type="button"
+                            onClick={() => updateAppearance('outfitStyle', o.id)}
+                            className={`min-h-[36px] px-2 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
+                              (appearance.outfitStyle || 'suit') === o.id ? 'bg-blue-600 border-blue-500 text-white' : 'bg-[#121926] border-white/[0.08] text-slate-300'
+                            }`}
+                          >
+                            {o.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div>
+                        <div className="text-xs font-medium text-slate-400 mb-1.5">{tx('体型', 'Build', 'Complexión')}</div>
+                        <div className="grid grid-cols-3 rounded-lg bg-[#121926] border border-white/[0.08] p-1 gap-1">
+                          {([
+                            { id: 'slim', label: tx('細身', 'Slim', 'Delg.') },
+                            { id: 'standard', label: tx('標準', 'Avg', 'Med.') },
+                            { id: 'broad', label: tx('がっしり', 'Broad', 'Fuerte') }
+                          ] as Array<{ id: ManagerBodyBuild; label: string }>).map(b => (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => updateAppearance('bodyBuild', b.id)}
+                              className={`py-1.5 rounded-md text-[11px] font-bold cursor-pointer ${
+                                appearance.bodyBuild === b.id ? 'bg-blue-600 text-white' : 'text-slate-300'
+                              }`}
+                            >
+                              {b.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {((appearance.outfitStyle || 'suit') === 'suit' || appearance.outfitStyle === 'vest') && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-slate-400">{tx('ネクタイ', 'Tie', 'Corbata')}</span>
+                          <div className="inline-flex rounded-lg bg-[#121926] border border-white/[0.08] p-1 gap-1">
+                            {[true, false].map(val => (
+                              <button
+                                key={String(val)}
+                                type="button"
+                                onClick={() => updateAppearance('hasTie', val)}
+                                className={`px-4 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
+                                  appearance.hasTie === val ? 'bg-blue-600 text-white' : 'text-slate-300'
+                                }`}
+                              >
+                                {val ? tx('あり', 'On', 'Sí') : tx('なし', 'Off', 'No')}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-medium text-slate-400 mb-2">{tx('ジャケット・服の色', 'Outfit Color', 'Color de Ropa')}</div>
+                    <div className="flex flex-wrap gap-2.5">
+                      {MANAGER_SUIT_COLORS.map(sw => (
+                        <button
+                          key={sw.id}
+                          type="button"
+                          onClick={() => updateAppearance('suitColor', sw.hex)}
+                          aria-label={sw.label}
+                          title={sw.label}
+                          className={`w-9 h-9 rounded-full border-2 cursor-pointer transition-transform ${
+                            appearance.suitColor === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: sw.hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {appearance.outfitStyle !== 'tracksuit' && (
+                    <div>
+                      <div className="text-xs font-medium text-slate-400 mb-2">{tx('シャツ・インナー色', 'Shirt Color', 'Color de Camisa')}</div>
+                      <div className="flex flex-wrap gap-2.5">
+                        {MANAGER_SHIRT_COLORS.map(sw => (
+                          <button
+                            key={sw.id}
+                            type="button"
+                            onClick={() => updateAppearance('shirtColor', sw.hex)}
+                            aria-label={sw.label}
+                            title={sw.label}
+                            className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform ${
+                              (appearance.shirtColor || '#f8fafc') === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/25 hover:scale-105'
+                            }`}
+                            style={{ backgroundColor: sw.hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {((appearance.outfitStyle || 'suit') === 'suit' || appearance.outfitStyle === 'vest') && appearance.hasTie && (
+                    <div>
+                      <div className="text-xs font-medium text-slate-400 mb-2">{tx('ネクタイ・アクセント色', 'Tie / Accent Color', 'Color de Corbata')}</div>
+                      <div className="flex flex-wrap gap-2.5">
+                        {MANAGER_TIE_COLORS.map(sw => (
+                          <button
+                            key={sw.id}
+                            type="button"
+                            onClick={() => updateAppearance('tieColor', sw.hex)}
+                            aria-label={sw.label}
+                            title={sw.label}
+                            className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform ${
+                              appearance.tieColor === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
+                            }`}
+                            style={{ backgroundColor: sw.hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(appearance.outfitStyle === 'tracksuit' || appearance.outfitStyle === 'turtleneck' || appearance.accessory === 'scarf' || appearance.accessory === 'cap' || appearance.accessory === 'badge') && (
+                    <div>
+                      <div className="text-xs font-medium text-slate-400 mb-2">{tx('アクセント色（マフラー・バッジ・ライン等）', 'Accent Color', 'Color de Acento')}</div>
+                      <div className="flex flex-wrap gap-2.5">
+                        {MANAGER_TIE_COLORS.map(sw => (
+                          <button
+                            key={sw.id}
+                            type="button"
+                            onClick={() => updateAppearance('tieColor', sw.hex)}
+                            aria-label={sw.label}
+                            title={sw.label}
+                            className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform ${
+                              appearance.tieColor === sw.hex ? 'border-white scale-110 ring-2 ring-blue-500' : 'border-white/20 hover:scale-105'
+                            }`}
+                            style={{ backgroundColor: sw.hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3D Fine Sculpture & Studio Controls */}
+                <div className="pt-4 border-t border-white/[0.08] space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold text-blue-300 tracking-wide">
+                      {tx('3Dモデル詳細調整（ドラッグ回転・ズーム対応）', '3D Model Fine Tuning', 'Ajuste fino del modelo 3D')}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAvatar3d(DEFAULT_MANAGER_3D_CONFIG);
+                        setPreviewMode('3d');
+                      }}
+                      className="px-2.5 py-1 rounded bg-[#0e1420] border border-white/[0.1] text-[10px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      {tx('初期値に戻す', 'Reset 3D', 'Restablecer')}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                    {[
+                      { key: 'headWidth' as const, label: tx('輪郭の幅', 'Head Width'), min: 0.88, max: 1.14, step: 0.01 },
+                      { key: 'headHeight' as const, label: tx('顔の長さ', 'Head Height'), min: 0.90, max: 1.12, step: 0.01 },
+                      { key: 'jawSharpness' as const, label: tx('アゴのシャープさ', 'Jaw Sharpness'), min: 0, max: 1, step: 0.05 },
+                      { key: 'noseSize' as const, label: tx('鼻の大きさ', 'Nose Size'), min: 0.78, max: 1.28, step: 0.02 },
+                      { key: 'browHeight' as const, label: tx('眉の高さ', 'Brow Height'), min: -1, max: 1, step: 0.1 },
+                      { key: 'browAngle' as const, label: tx('眉の角度', 'Brow Angle'), min: -1, max: 1, step: 0.1 },
+                      { key: 'shoulderWidth' as const, label: tx('肩幅', 'Shoulder Width'), min: 0.88, max: 1.18, step: 0.01 },
+                      { key: 'hairVolume' as const, label: tx('髪のボリューム', 'Hair Volume'), min: 0.80, max: 1.35, step: 0.05 },
+                      { key: 'beardLength' as const, label: tx('ヒゲの長さ', 'Beard Length'), min: 0.60, max: 1.50, step: 0.05 },
+                      { key: 'skinShine' as const, label: tx('肌のツヤ', 'Skin Sheen'), min: 0, max: 1, step: 0.05 }
+                    ].map(ctrl => (
+                      <div key={ctrl.key} className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-300 font-medium">{ctrl.label}</span>
+                          <span className="font-mono text-blue-300 tabular-nums">{Number(avatar3d[ctrl.key]).toFixed(2)}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={ctrl.min}
+                          max={ctrl.max}
+                          step={ctrl.step}
+                          value={avatar3d[ctrl.key]}
+                          onChange={e => {
+                            setPreviewMode('3d');
+                            updateAvatar3d(ctrl.key, Number(e.target.value));
+                          }}
+                          className="w-full accent-blue-500 cursor-pointer"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-400 mb-1.5">{tx('ポーズ', 'Pose', 'Pose')}</div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {([
+                          { id: 'arms_crossed', label: tx('腕組み', 'Crossed') },
+                          { id: 'standing', label: tx('直立', 'Stand') },
+                          { id: 'pointing', label: tx('指示', 'Direct') }
+                        ] as const).map(p => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              setPreviewMode('3d');
+                              updateAvatar3d('pose', p.id);
+                            }}
+                            className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              avatar3d.pose === p.id
+                                ? 'bg-blue-600 border-blue-500 text-white'
+                                : 'bg-[#0e1420] border-white/[0.08] text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-400 mb-1.5">{tx('照明・背景', 'Lighting', 'Iluminación')}</div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {([
+                          { id: 'studio', label: tx('スタジオ', 'Studio') },
+                          { id: 'stadium', label: tx('スタジアム', 'Stadium') },
+                          { id: 'press', label: tx('会見場', 'Press') }
+                        ] as const).map(l => (
+                          <button
+                            key={l.id}
+                            type="button"
+                            onClick={() => {
+                              setPreviewMode('3d');
+                              updateAvatar3d('lighting', l.id);
+                            }}
+                            className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              avatar3d.lighting === l.id
+                                ? 'bg-blue-600 border-blue-500 text-white'
+                                : 'bg-[#0e1420] border-white/[0.08] text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {l.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </section>

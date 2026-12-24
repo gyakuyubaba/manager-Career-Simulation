@@ -99,7 +99,7 @@ const StatsRankTable: React.FC<StatsRankTableProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60">
-            {players.map((p, idx) => {
+            {players.slice(0, 30).map((p, idx) => {
               const club = clubs[p.clubId];
               const isUserPlayer = p.clubId === userClubId;
               const st = p.currentScopedStats || {};

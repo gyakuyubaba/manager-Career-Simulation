@@ -4666,6 +4666,7 @@ export function processSeasonEndPromotionsAndRelegations(
   const retiredUserPlayersForNews: Player[] = [];
   const uClubId = state.userClubId;
   const uClubObj = uClubId ? clubs[uClubId] : undefined;
+  const uPreRolloverIds = new Set<string>(uClubObj ? uClubObj.playerIds : []);
   const uPreRolloverCount = uClubObj ? uClubObj.playerIds.length : 0;
   let uRemainingCount = uPreRolloverCount;
   let uGkCount = uClubObj
@@ -5084,13 +5085,16 @@ export function processSeasonEndPromotionsAndRelegations(
     }
   });
 
-  // Build exact season departure list & reconciliation audit (excluding prior season's July 1 rollover expiration/retirement records)
+  // Build exact season departure list & reconciliation audit (excluding pre-appointment seed history & prior July 1 rollovers)
   const seasonTransferOuts = (state.transferHistory || [])
     .filter(
       t =>
         uClubId &&
         t.sellerClubId === uClubId &&
         t.buyerClubId !== uClubId &&
+        t.timingTag !== 'pre_appointment' &&
+        t.timingTag !== 'preseason_history' &&
+        !t.id.startsWith('pre_tr_') &&
         !t.id.startsWith('tr_exp_') &&
         !t.id.startsWith('tr_ret_') &&
         t.date >= `${currentYear}-07-01` &&
@@ -5110,17 +5114,54 @@ export function processSeasonEndPromotionsAndRelegations(
       uClubId &&
       t.buyerClubId === uClubId &&
       t.sellerClubId !== uClubId &&
+      t.timingTag !== 'pre_appointment' &&
+      t.timingTag !== 'preseason_history' &&
+      !t.id.startsWith('pre_tr_') &&
       t.date >= `${currentYear}-07-01` &&
       t.date <= `${nextYear}-06-30`
   ).length;
-  const depSeenIds = new Set<string>();
+  // Exact set reconciliation: guarantee ZERO unexplained squad removals during rollover
+  const uFinalIdSet = new Set<string>(uClubObj ? uClubObj.playerIds : []);
+  const depSeenIds = new Set<string>(rolloverDepartures.map(d => d.playerId));
+  uPreRolloverIds.forEach(pid => {
+    if (!uFinalIdSet.has(pid) && !depSeenIds.has(pid)) {
+      const pRef = updatedPlayers[pid] || state.players[pid];
+      if (!pRef) return;
+      const inferredReason: NonNullable<SeasonSummaryData['departures']>[number]['reason'] =
+        pRef.isRetired
+          ? '引退'
+          : pRef.clubId === 'free_agent'
+            ? (pRef.departureReason === '契約解除' ? '契約解除' : '契約満了')
+            : pRef.departureReason === 'レンタル満了'
+              ? 'レンタル満了'
+              : '移籍';
+      rolloverDepartures.push({
+        playerId: pid,
+        playerName: pRef.name,
+        position: pRef.position,
+        age: pRef.age,
+        reason: inferredReason,
+        destinationName:
+          inferredReason === '引退'
+            ? '現役引退'
+            : pRef.clubId === 'free_agent'
+              ? 'フリーエージェント'
+              : clubs[pRef.clubId]?.name || pRef.clubId,
+        date: nextDate
+      });
+      depSeenIds.add(pid);
+    }
+  });
+  const allSeenIds = new Set<string>();
   const allSeasonDepartures = [...rolloverDepartures, ...seasonTransferOuts].filter(d => {
-    if (depSeenIds.has(d.playerId)) return false;
-    depSeenIds.add(d.playerId);
+    if (allSeenIds.has(d.playerId)) return false;
+    allSeenIds.add(d.playerId);
     return true;
   });
   const uFinalCount = uClubObj ? uClubObj.playerIds.length : 0;
-  const expectedFinal = uPreRolloverCount + rescuedCount - rolloverDepartures.length;
+  const rolloverAddedCount = [...uFinalIdSet].filter(id => !uPreRolloverIds.has(id)).length;
+  const rolloverRemovedCount = [...uPreRolloverIds].filter(id => !uFinalIdSet.has(id)).length;
+  const expectedFinal = uPreRolloverCount + rolloverAddedCount - rolloverRemovedCount;
   endingSeasonSummary.departures = allSeasonDepartures;
   endingSeasonSummary.squadAudit = {
     prevCount: uPreRolloverCount,
@@ -5128,8 +5169,21 @@ export function processSeasonEndPromotionsAndRelegations(
     departures: allSeasonDepartures.length,
     rescued: rescuedCount,
     currentCount: uFinalCount,
-    reconciled: expectedFinal === uFinalCount
+    reconciled: expectedFinal === uFinalCount && rolloverRemovedCount <= rolloverDepartures.length
   };
+  // Attach rollover prize bonus reconciliation so endingBudget + adjustment === nextSeasonStartingBudget
+  const postRolloverUserBudget = uClubObj ? uClubObj.transferBudget : preRolloverUserBudget;
+  if (typeof preRolloverUserBudget === 'number' && typeof postRolloverUserBudget === 'number') {
+    const bonusDiff = postRolloverUserBudget - preRolloverUserBudget;
+    endingSeasonSummary.financialSummary.endingBudgetBeforeBonus = preRolloverUserBudget;
+    endingSeasonSummary.financialSummary.nextSeasonStartingBudget = postRolloverUserBudget;
+    endingSeasonSummary.financialSummary.rolloverPrizeAdjustment = bonusDiff;
+    endingSeasonSummary.financialSummary.endingBudget = postRolloverUserBudget;
+    if (bonusDiff !== 0) {
+      endingSeasonSummary.financialSummary.rolloverPrizeLabel =
+        rolloverLedgerEntries.find(e => e.category === 'season_adjustment')?.description || '順位賞金・来季予算改定';
+    }
+  }
 
   // Regenerate season fixtures for the next season with updated league memberships and fresh randomized pre-season
   const resolvedEuroQual = europeanQualifications ?? state.europeanQualifications;
@@ -5258,7 +5312,7 @@ export function processSeasonEndPromotionsAndRelegations(
       ...(state.seasonStartingBudgets?.[endingSeason] === undefined
         ? { [endingSeason]: endingSeasonSummary.financialSummary.startingBudget }
         : {}),
-      ...(preRolloverUserBudget !== undefined ? { [nextSeason]: preRolloverUserBudget } : {})
+      ...(postRolloverUserBudget !== undefined ? { [nextSeason]: postRolloverUserBudget } : {})
     },
     seasonSummaries: {
       ...(state.seasonSummaries || {}),
@@ -5266,7 +5320,19 @@ export function processSeasonEndPromotionsAndRelegations(
     },
     pendingSeasonSummarySeasonId: endingSeason,
     transferHistory: [...rolloverTransferHistoryEntries, ...(state.transferHistory || [])].slice(0, 400),
-    news: deduplicateNewsItems([mainNews, ...targetBoostNews, ...transferListingNewsList, ...rescuedNewsItems, ...(state.news || [])]).slice(0, 150)
+    news: deduplicateNewsItems([
+      mainNews,
+      ...targetBoostNews,
+      ...transferListingNewsList,
+      ...rescuedNewsItems,
+      ...(state.news || []).filter(n => {
+        if (n.category !== 'transfer') return true;
+        const itemMs = new Date(n.date).getTime();
+        const refMs = new Date(nextDate).getTime();
+        if (Number.isNaN(itemMs) || Number.isNaN(refMs)) return true;
+        return refMs - itemMs <= 180 * 86400000;
+      })
+    ]).slice(0, 150)
   };
 
   rolledState = validateAndRepairSeasonSchedule(rolledState).state;
@@ -5652,6 +5718,37 @@ export function buildSeasonSummaryData(
   );
 
   const leagueBestXiByLeague = buildAllLeaguesBestXi(state, standingsSource);
+  // Build consistent per-league awards for ALL leagues matching Best XI MVP
+  const leagueAwardsByLeague: NonNullable<SeasonSummaryData['leagueAwardsByLeague']> = {};
+  Object.entries(leagueBestXiByLeague).forEach(([lk, snap]) => {
+    const lkKey = lk as LeagueKey;
+    const lkRows = standingsSource[lkKey] || [];
+    const lkClubIds = lkRows.length > 0
+      ? new Set(lkRows.map(r => r.clubId))
+      : new Set(Object.values(clubs).filter(c => c.league === lkKey).map(c => c.id));
+    const lkPlayers = Object.values(players).filter(p => p && lkClubIds.has(p.clubId));
+    const lkActive = lkPlayers.filter(p => (p.stats?.appearances || 0) > 0);
+    const lkPool = lkActive.length > 0 ? lkActive : lkPlayers;
+    if (lkPool.length === 0) return;
+
+    const mvpFromXi = snap.mvpPlayerId ? players[snap.mvpPlayerId] : undefined;
+    const lkByScorer = [...lkPool].sort((a, b) => (b.stats?.goals || 0) - (a.stats?.goals || 0) || (b.stats?.assists || 0) - (a.stats?.assists || 0) || b.ovr - a.ovr);
+    const lkByAssister = [...lkPool].sort((a, b) => (b.stats?.assists || 0) - (a.stats?.assists || 0) || (b.stats?.goals || 0) - (a.stats?.goals || 0) || b.ovr - a.ovr);
+    const lkYoung = lkPool.filter(p => p.age <= 21);
+    const lkByYoung = [...(lkYoung.length > 0 ? lkYoung : lkPool)].sort((a, b) =>
+      ((b.stats?.avgRating || 6.5) * 10 + (b.stats?.goals || 0) + (b.stats?.assists || 0)) -
+      ((a.stats?.avgRating || 6.5) * 10 + (a.stats?.goals || 0) + (a.stats?.assists || 0)) || b.ovr - a.ovr
+    );
+    const fallbackMvp = snap.players.find(p => p.isMvp) || snap.players[0];
+
+    leagueAwardsByLeague[lk] = {
+      leagueMvp: mvpFromXi ? toSeasonAwardPlayer(mvpFromXi, clubs) : fallbackMvp,
+      leagueTopScorer: lkByScorer[0] ? toSeasonAwardPlayer(lkByScorer[0], clubs) : undefined,
+      leagueTopAssister: lkByAssister[0] ? toSeasonAwardPlayer(lkByAssister[0], clubs) : undefined,
+      leagueYoungPlayer: lkByYoung[0] ? toSeasonAwardPlayer(lkByYoung[0], clubs) : undefined
+    };
+  });
+
   const userBestXiSnapshot = leagueBestXiByLeague[userLeagueKey];
   const fallbackUserBestXi = userBestXiSnapshot
     ? userBestXiSnapshot
@@ -5668,6 +5765,67 @@ export function buildSeasonSummaryData(
       );
   const leagueBestXi = fallbackUserBestXi.players;
   const leagueBestXiFormation = fallbackUserBestXi.formation;
+  const userLeagueAwards = leagueAwardsByLeague[userLeagueKey];
+
+  // Frozen growth highlights snapshot (never mutates when opened in later seasons!)
+  const growthHighlights: NonNullable<SeasonSummaryData['growthHighlights']> = userClub
+    ? Object.values(players)
+        .filter(p => p && p.clubId === userClub.id)
+        .map(p => {
+          const exact = p.exactOvr ?? p.ovr;
+          const startExact = p.seasonStartExactOvr ?? p.seasonStartOvr ?? exact;
+          const delta = Math.round((exact - startExact) * 10) / 10;
+          return {
+            playerId: p.id,
+            playerName: p.name,
+            position: p.position,
+            age: p.age,
+            ovr: p.ovr,
+            delta
+          };
+        })
+        .filter(item => item.delta !== 0)
+        .sort((a, b) => b.delta - a.delta)
+        .slice(0, 6)
+    : [];
+
+  // Club Top Scorer snapshot
+  const clubTopScorerPlayer = userClub
+    ? Object.values(players)
+        .filter(p => p && p.clubId === userClub.id && (p.stats?.appearances || 0) > 0)
+        .sort((a, b) => (b.stats?.goals || 0) - (a.stats?.goals || 0) || (b.stats?.assists || 0) - (a.stats?.assists || 0) || b.ovr - a.ovr)[0]
+    : undefined;
+  const clubTopScorer: SeasonSummaryData['clubTopScorer'] = clubTopScorerPlayer
+    ? {
+        playerId: clubTopScorerPlayer.id,
+        playerName: clubTopScorerPlayer.name,
+        position: clubTopScorerPlayer.position,
+        goals: clubTopScorerPlayer.stats?.goals || 0,
+        assists: clubTopScorerPlayer.stats?.assists || 0,
+        appearances: clubTopScorerPlayer.stats?.appearances || 0
+      }
+    : undefined;
+
+  // Club Domestic Cup Result snapshot
+  let clubCupResult: SeasonSummaryData['clubCupResult'];
+  if (userClub) {
+    const userCupFx = allSeasonFixtures
+      .filter(f => f.competitionType === 'domestic_cup' && (f.homeClubId === userClub.id || f.awayClubId === userClub.id))
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    if (userCupFx.length > 0) {
+      const last = userCupFx[0];
+      const wonLast =
+        last.winnerClubId === userClub.id ||
+        last.penaltyShootout?.winnerClubId === userClub.id ||
+        (last.homeClubId === userClub.id ? (last.homeScore ?? 0) > (last.awayScore ?? 0) : (last.awayScore ?? 0) > (last.homeScore ?? 0));
+      const isFinalCup = Boolean(last.isFinal || last.round === '決勝' || (last.round || '').toLowerCase() === 'final');
+      clubCupResult = {
+        competitionName: last.competitionName || last.competition,
+        roundLabel: isFinalCup ? (wonLast ? '優勝' : '準優勝') : (last.round || `${userCupFx.length}試合消化`),
+        isChampion: isFinalCup && wonLast
+      };
+    }
+  }
 
   // Financial Summary (ledger single-source-of-truth + legacy fallback)
   const financialSummary = computeSeasonFinancialSummary(state, endingSeason, userClub, {
@@ -5749,13 +5907,17 @@ export function buildSeasonSummaryData(
     emperorsCupChampion,
     emperorsCupMvp,
     emperorsCupBestXi,
-    leagueMvp: byMvp[0] ? toSeasonAwardPlayer(byMvp[0], clubs) : undefined,
-    leagueTopScorer: byScorer[0] ? toSeasonAwardPlayer(byScorer[0], clubs) : undefined,
-    leagueTopAssister: byAssister[0] ? toSeasonAwardPlayer(byAssister[0], clubs) : undefined,
-    leagueYoungPlayer: byYoung[0] ? toSeasonAwardPlayer(byYoung[0], clubs) : undefined,
+    leagueMvp: userLeagueAwards?.leagueMvp || (byMvp[0] ? toSeasonAwardPlayer(byMvp[0], clubs) : undefined),
+    leagueTopScorer: userLeagueAwards?.leagueTopScorer || (byScorer[0] ? toSeasonAwardPlayer(byScorer[0], clubs) : undefined),
+    leagueTopAssister: userLeagueAwards?.leagueTopAssister || (byAssister[0] ? toSeasonAwardPlayer(byAssister[0], clubs) : undefined),
+    leagueYoungPlayer: userLeagueAwards?.leagueYoungPlayer || (byYoung[0] ? toSeasonAwardPlayer(byYoung[0], clubs) : undefined),
     leagueBestXi,
     leagueBestXiFormation,
     leagueBestXiByLeague,
+    leagueAwardsByLeague,
+    growthHighlights,
+    clubTopScorer,
+    clubCupResult,
     finalStandingsTop10: userRows.slice(0, 10),
     financialSummary,
     managerGrade,

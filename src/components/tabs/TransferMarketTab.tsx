@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { GameWorldState, Player, Position, TransferNegotiation, IncomingAIOffer, Club } from '../../types/game';
 import { 
   handleClubNegotiationStep, 
@@ -785,6 +785,21 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
   // Direct Negotiation for incoming offers (Requirements 5, 6, 7)
   const [directNegotiatingOfferId, setDirectNegotiatingOfferId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!directNegotiatingOfferId && !activeNegotiation) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (directNegotiatingOfferId) {
+          setDirectNegotiatingOfferId(null);
+        } else if (activeNegotiation) {
+          setActiveNegotiation(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [directNegotiatingOfferId, activeNegotiation]);
   const [proposedFee, setProposedFee] = useState<number>(0);
   const [proposedBonus, setProposedBonus] = useState<number>(0);
   const [installments, setInstallments] = useState<number>(1);
@@ -2622,8 +2637,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
 
                     <input
                       type="range"
-                      min={Math.round(targetPlayerInNeg.marketValue * 0.4)}
-                      max={Math.round(targetPlayerInNeg.marketValue * 2.5)}
+                      min={Math.floor((targetPlayerInNeg.marketValue * 0.4) / 500000) * 500000}
+                      max={Math.ceil((targetPlayerInNeg.marketValue * 2.5) / 500000) * 500000}
                       step={500000}
                       value={bidFee}
                       onChange={e => setBidFee(Number(e.target.value))}

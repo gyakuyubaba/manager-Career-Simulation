@@ -113,8 +113,21 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
     });
   }, [summary, state]);
 
-  // Top real player growth deltas from current squad
+  // Frozen player growth snapshot from season end (never mutates when opened years later)
   const growthHighlights = useMemo(() => {
+    if (summary.growthHighlights && summary.growthHighlights.length > 0) {
+      return summary.growthHighlights.map(item => ({
+        player: {
+          id: item.playerId,
+          name: item.playerName,
+          position: item.position,
+          age: item.age,
+          ovr: item.ovr
+        },
+        delta: item.delta
+      }));
+    }
+    // Legacy save fallback only when no frozen snapshot exists
     if (!state?.players || !summary.userClubId) return [];
     return Object.values(state.players)
       .filter(p => p.clubId === summary.userClubId)
@@ -128,7 +141,35 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
       .filter(item => item.delta !== 0)
       .sort((a, b) => b.delta - a.delta)
       .slice(0, 6);
-  }, [state, summary.userClubId]);
+  }, [summary.growthHighlights, summary.userClubId, state]);
+
+  const activeAwards = useMemo(() => {
+    const byLg = summary.leagueAwardsByLeague?.[selectedLeagueKey];
+    if (byLg) return byLg;
+    if (selectedLeagueKey === summary.leagueKey) {
+      return {
+        leagueMvp: summary.leagueMvp,
+        leagueTopScorer: summary.leagueTopScorer,
+        leagueTopAssister: summary.leagueTopAssister,
+        leagueYoungPlayer: summary.leagueYoungPlayer
+      };
+    }
+    // Derive fallback MVP from Best XI snapshot if legacy save lacks leagueAwardsByLeague
+    if (activeBestXiSnapshot?.players?.length) {
+      const mvp = activeBestXiSnapshot.players.find(p => p.isMvp) || activeBestXiSnapshot.players[0];
+      const topG = [...activeBestXiSnapshot.players].sort((a, b) => b.goals - a.goals)[0];
+      const topA = [...activeBestXiSnapshot.players].sort((a, b) => b.assists - a.assists)[0];
+      return {
+        leagueMvp: mvp,
+        leagueTopScorer: topG,
+        leagueTopAssister: topA,
+        leagueYoungPlayer: undefined
+      };
+    }
+    return null;
+  }, [summary, selectedLeagueKey, activeBestXiSnapshot]);
+
+  const isJLeagueSummary = ['j1-league', 'j2-league', 'j3-league'].includes(summary.leagueKey);
 
   const renderAwardRow = (label: string, player?: SeasonSummaryAwardPlayer) => {
     if (!player) return null;
@@ -319,6 +360,20 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                   {tx('期首', 'Start')}: {formatMillions(summary.financialSummary.startingBudget)} → {tx('期末', 'End')}: {formatMillions(summary.financialSummary.endingBudget)}
                 </span>
               </div>
+              {typeof summary.financialSummary.rolloverPrizeAdjustment === 'number' && summary.financialSummary.rolloverPrizeAdjustment !== 0 && (
+                <div className="px-3 py-2 rounded-lg bg-blue-950/35 border border-blue-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                  <span className="text-blue-200 font-sans font-semibold">
+                    {tr(summary.financialSummary.rolloverPrizeLabel || tx('順位賞金・来季予算改定', 'Ranking Prize / Next-Season Budget Bonus'))}
+                  </span>
+                  <span className="text-white">
+                    {formatMillions(summary.financialSummary.endingBudgetBeforeBonus ?? (summary.financialSummary.endingBudget - summary.financialSummary.rolloverPrizeAdjustment))}
+                    {' '}+{' '}
+                    <span className="text-emerald-400 font-bold">{formatMillions(summary.financialSummary.rolloverPrizeAdjustment)}</span>
+                    {' '}→{' '}
+                    {tx('翌季期首', 'Next Start')} <span className="font-bold text-blue-300">{formatMillions(summary.financialSummary.nextSeasonStartingBudget ?? summary.financialSummary.endingBudget)}</span>
+                  </span>
+                </div>
+              )}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
                 <div className="p-3 rounded-lg bg-[#121926] border border-white/[0.06]">
                   <span className="text-[10px] text-slate-400 block">{tx('移籍支出', 'Transfer Spend')}</span>
@@ -353,6 +408,40 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
               </div>
             </section>
 
+            {/* User Club Season Highlights (Domestic Cup Result & Club Top Scorer) */}
+            {(summary.clubCupResult || summary.clubTopScorer) && (
+              <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {summary.clubCupResult && (
+                  <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-blue-400">{tx('自クラブ 国内カップ成績', 'Club Domestic Cup')}</div>
+                      <div className="text-sm font-bold text-white truncate mt-0.5">{tr(summary.clubCupResult.competitionName)}</div>
+                    </div>
+                    <span className={`px-2.5 py-1 rounded-lg font-mono text-xs font-bold shrink-0 ${
+                      summary.clubCupResult.isChampion ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40' : 'bg-[#121926] text-slate-200 border border-white/[0.08]'
+                    }`}>
+                      {tr(summary.clubCupResult.roundLabel)}
+                    </span>
+                  </div>
+                )}
+                {summary.clubTopScorer && (
+                  <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-blue-400">{tx('クラブ得点王（全大会）', 'Club Top Scorer (All Comps)')}</div>
+                      <div className="text-sm font-bold text-white truncate mt-0.5">
+                        {tr(summary.clubTopScorer.playerName)}
+                        <span className="ml-1.5 text-[11px] font-mono text-slate-400">{summary.clubTopScorer.position}</span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 font-mono tabular-nums">
+                      <div className="text-base font-bold text-white">{summary.clubTopScorer.goals}{tx('得点', 'G')}</div>
+                      <div className="text-[10px] text-slate-400">{summary.clubTopScorer.assists}A · {summary.clubTopScorer.appearances}{tx('試合', ' Apps')}</div>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
             {/* Player Growth Highlights */}
             {growthHighlights.length > 0 && (
               <section className="space-y-2.5">
@@ -373,8 +462,8 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
               </section>
             )}
 
-            {/* Emperor's Cup Highlight */}
-            {(summary.emperorsCupChampion || summary.emperorsCupMvp || (summary.emperorsCupBestXi && summary.emperorsCupBestXi.length > 0)) && (
+            {/* Emperor's Cup Highlight (J-League clubs only) */}
+            {isJLeagueSummary && (summary.emperorsCupChampion || summary.emperorsCupMvp || (summary.emperorsCupBestXi && summary.emperorsCupBestXi.length > 0)) && (
               <section className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2">
                   <div className="flex items-center gap-2 text-white font-bold text-sm">
@@ -444,12 +533,12 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                 </div>
               </div>
 
-              {(summary.leagueMvp || summary.leagueTopScorer || summary.leagueTopAssister || summary.leagueYoungPlayer) && (
+              {activeAwards && (activeAwards.leagueMvp || activeAwards.leagueTopScorer || activeAwards.leagueTopAssister || activeAwards.leagueYoungPlayer) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {renderAwardRow(tx('年間MVP', 'MVP'), summary.leagueMvp)}
-                  {renderAwardRow(tx('得点王', 'Top Scorer'), summary.leagueTopScorer)}
-                  {renderAwardRow(tx('アシスト王', 'Top Assister'), summary.leagueTopAssister)}
-                  {renderAwardRow(tx('最優秀若手賞 (U-21)', 'Young Player'), summary.leagueYoungPlayer)}
+                  {renderAwardRow(tx('年間MVP（全大会基準）', 'MVP (All Comps)'), activeAwards.leagueMvp)}
+                  {renderAwardRow(tx('得点王（全大会基準）', 'Top Scorer (All Comps)'), activeAwards.leagueTopScorer)}
+                  {renderAwardRow(tx('アシスト王（全大会基準）', 'Top Assister (All Comps)'), activeAwards.leagueTopAssister)}
+                  {renderAwardRow(tx('最優秀若手賞 (U-21)', 'Young Player'), activeAwards.leagueYoungPlayer)}
                 </div>
               )}
 

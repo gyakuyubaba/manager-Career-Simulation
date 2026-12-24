@@ -640,19 +640,16 @@ export function getPositionFitOvr(player: Player, targetPosition: Position): {
   if (prof >= 0.99) {
     return { effectiveOvr: player.ovr, penalty: 0, fitGrade: 'S', fitSymbol: '◎', proficiencyPercent: 100, description: '本職・最適正 (100%)' };
   }
-  if (prof >= 0.96) {
+  if (prof >= 0.94) {
     return { effectiveOvr, penalty, fitGrade: 'A', fitSymbol: '◎', proficiencyPercent: pct, description: `副ポジション・高い適応力 (${pct}%)` };
   }
-  if (prof >= 0.94) {
-    return { effectiveOvr, penalty, fitGrade: 'A', fitSymbol: '○', proficiencyPercent: pct, description: `過去の経験ポジション・適性あり (${pct}%)` };
+  if (prof >= 0.88) {
+    return { effectiveOvr, penalty, fitGrade: 'B', fitSymbol: '○', proficiencyPercent: pct, description: `類似ポジション・起用可 (${pct}%)` };
   }
-  if (prof >= 0.90) {
-    return { effectiveOvr, penalty, fitGrade: 'B', fitSymbol: '○', proficiencyPercent: pct, description: `類似ポジション・戦術的起用可 (${pct}%)` };
+  if (prof >= 0.75) {
+    return { effectiveOvr, penalty, fitGrade: 'C', fitSymbol: '△', proficiencyPercent: pct, description: `不慣れなポジション (${pct}%)` };
   }
-  if (prof >= 0.86) {
-    return { effectiveOvr, penalty, fitGrade: 'C', fitSymbol: '△', proficiencyPercent: pct, description: `同系統・柔軟起用可能 (${pct}%)` };
-  }
-  return { effectiveOvr, penalty, fitGrade: 'C', fitSymbol: '△', proficiencyPercent: pct, description: `不慣れなポジション・緊急起用 (${pct}%)` };
+  return { effectiveOvr, penalty, fitGrade: 'D', fitSymbol: '✕', proficiencyPercent: pct, description: `専門外・大幅適性低下 (${pct}%)` };
 }
 
 /**

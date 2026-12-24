@@ -170,7 +170,7 @@ export const BestXiPitchView: React.FC<Props> = ({ snapshot, seasonLabel }) => {
               <th className="py-2.5 px-3">{tx('選手', 'Player')}</th>
               <th className="py-2.5 px-3">{tx('所属', 'Club')}</th>
               <th className="py-2.5 px-2 text-right font-mono">OVR</th>
-              <th className="py-2.5 px-2 text-right">{tx('出場', 'Apps')}</th>
+              <th className="py-2.5 px-2 text-right">{tx('出場(全大会)', 'Apps (All)')}</th>
               <th className="py-2.5 px-2 text-right">{tx('得点', 'G')}</th>
               <th className="py-2.5 px-2 text-right">{tx('A', 'A')}</th>
               <th className="py-2.5 px-3 text-right">{tx('平均評価', 'Rating')}</th>

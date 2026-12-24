@@ -114,6 +114,20 @@ export interface ManagerProfile {
   rivalryIntensity?: ManagerRivalryIntensity;
   preferredFormation?: string;
   tacticalSliders?: ManagerTacticalSliders;
+  avatar3d?: {
+    headWidth?: number;      // 0.88 - 1.14
+    headHeight?: number;     // 0.90 - 1.12
+    jawSharpness?: number;   // 0 - 1
+    noseSize?: number;       // 0.75 - 1.3
+    browHeight?: number;     // -1 - 1
+    browAngle?: number;      // -1 - 1
+    shoulderWidth?: number;  // 0.88 - 1.18
+    hairVolume?: number;     // 0.8 - 1.35
+    beardLength?: number;    // 0.5 - 1.6
+    skinShine?: number;      // 0 - 1
+    pose?: 'standing' | 'arms_crossed' | 'pointing';
+    lighting?: 'studio' | 'stadium' | 'press';
+  };
 }
 
 export interface PlayerRelationship {
@@ -1974,10 +1988,41 @@ export interface SeasonSummaryData {
   leagueBestXi?: SeasonSummaryAwardPlayer[];
   leagueBestXiFormation?: FormationName;
   leagueBestXiByLeague?: Record<string, LeagueBestXiSnapshot>;
+  leagueAwardsByLeague?: Record<string, {
+    leagueMvp?: SeasonSummaryAwardPlayer;
+    leagueTopScorer?: SeasonSummaryAwardPlayer;
+    leagueTopAssister?: SeasonSummaryAwardPlayer;
+    leagueYoungPlayer?: SeasonSummaryAwardPlayer;
+  }>;
+  growthHighlights?: Array<{
+    playerId: string;
+    playerName: string;
+    position: string;
+    age: number;
+    ovr: number;
+    delta: number;
+  }>;
+  clubTopScorer?: {
+    playerId: string;
+    playerName: string;
+    position: string;
+    goals: number;
+    assists: number;
+    appearances: number;
+  };
+  clubCupResult?: {
+    competitionName: string;
+    roundLabel: string;
+    isChampion?: boolean;
+  };
   finalStandingsTop10?: StandingsRow[];
   financialSummary: {
     startingBudget: number;
     endingBudget: number;
+    endingBudgetBeforeBonus?: number;
+    rolloverPrizeAdjustment?: number;
+    rolloverPrizeLabel?: string;
+    nextSeasonStartingBudget?: number;
     transferInSpend: number;
     transferOutIncome: number;
     prizeAndSponsorIncome: number;
@@ -2000,7 +2045,7 @@ export interface SeasonSummaryData {
     playerName: string;
     position: string;
     age: number;
-    reason: '移籍' | '契約満了' | '契約解除' | '引退' | 'レンタル満了';
+    reason: '移籍' | '契約満了' | '契約解除' | '引退' | 'レンタル満了' | '編成調整';
     destinationName: string;
     date: string;
   }>;

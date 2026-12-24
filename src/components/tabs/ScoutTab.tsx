@@ -23,8 +23,11 @@ interface Props {
 
 export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
   const { tx, tr, localizeNat, localizeTactic } = useI18n();
-  const [selectedRegionId, setSelectedRegionId] = useState<string>(SCOUT_REGIONS[0].id);
-  const [selectedCategory, setSelectedCategory] = useState<'japan' | 'overseas'>('japan');
+  const initialClubCountry = state.userClubId ? state.clubs[state.userClubId]?.country : '日本';
+  const defaultCategory: 'japan' | 'overseas' = initialClubCountry && initialClubCountry !== '日本' ? 'overseas' : 'japan';
+  const defaultRegion = SCOUT_REGIONS.find(r => r.category === defaultCategory) || SCOUT_REGIONS[0];
+  const [selectedRegionId, setSelectedRegionId] = useState<string>(defaultRegion.id);
+  const [selectedCategory, setSelectedCategory] = useState<'japan' | 'overseas'>(defaultCategory);
   const [signingModalProspect, setSigningModalProspect] = useState<ScoutProspect | null>(null);
   const [inspectedProspect, setInspectedProspect] = useState<ScoutProspect | null>(null);
   const [asType2Registration, setAsType2Registration] = useState(false);
@@ -138,21 +141,29 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
           <div className="flex items-center gap-1 p-1 bg-[#0b0f17] rounded-xl border border-white/[0.08] text-xs overflow-x-auto">
             <button
               type="button"
-              onClick={() => setSelectedCategory('japan')}
+              onClick={() => {
+                setSelectedCategory('japan');
+                const firstJp = SCOUT_REGIONS.find(r => r.category === 'japan');
+                if (firstJp) setSelectedRegionId(firstJp.id);
+              }}
               className={`min-h-[34px] px-3 py-1 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
                 selectedCategory === 'japan' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
-              🇯🇵 {tx('国内高校・ユース', 'Domestic Youth & High School', 'Cantera Nacional (JP)')}
+              {tx('国内高校・ユース', 'Domestic Youth & High School', 'Cantera Nacional (JP)')}
             </button>
             <button
               type="button"
-              onClick={() => setSelectedCategory('overseas')}
+              onClick={() => {
+                setSelectedCategory('overseas');
+                const firstOs = SCOUT_REGIONS.find(r => r.category === 'overseas');
+                if (firstOs) setSelectedRegionId(firstOs.id);
+              }}
               className={`min-h-[34px] px-3 py-1 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
                 selectedCategory === 'overseas' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
-              🌍 {tx('海外アカデミー', 'Overseas Academies', 'Academias Extranjeras')}
+              {tx('海外アカデミー', 'Overseas Academies', 'Academias Extranjeras')}
             </button>
           </div>
         </div>

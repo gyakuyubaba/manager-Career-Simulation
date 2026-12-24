@@ -614,22 +614,30 @@ export function evaluateSeasonObjectivesBoardConfidence(
   let confidenceDelta = 0;
   let reason = '';
 
-  // Elite clubs (Arsenal, Real Madrid, Bayern, Man City, PSG, Inter, etc.)
+  // Elite clubs (Arsenal, Real Madrid, Barcelona, Bayern, Man City, PSG, Inter, etc.)
+  const wonSeasonTrophy = Object.values(state.seasonSummaries?.[state.season]?.cupChampions || {}).some(
+    c => c.championClubId === userClub.id
+  );
   if (userClub.tier === 'Elite') {
     if (finishRank > 4) {
       failedObjectives = true;
       if (finishRank >= 8) {
-        confidenceDelta = -8;
+        confidenceDelta = -12;
         reason = `【重大な目標未達】名門${userClub.name}において今季リーグ${finishRank}位でフィニッシュ。CL出場権を逃す厳しい結果となりました。`;
       } else {
-        confidenceDelta = -5;
+        confidenceDelta = -8;
         reason = `【目標未達】${userClub.name}の目標であるチャンピオンズリーグ（トップ4）出場権を逃しリーグ${finishRank}位。`;
       }
+    } else if (userClub.target === 'リーグ優勝' && finishRank >= 2 && !wonSeasonTrophy) {
+      failedObjectives = true;
+      const consec = (state.consecutiveFailedObjectiveYears || 0) + 1;
+      confidenceDelta = finishRank >= 4 ? -10 : finishRank === 3 ? -8 : consec >= 2 ? -7 : -5;
+      reason = `【優勝目標未達】「リーグ優勝」を掲げた${userClub.name}が無冠かつリーグ${finishRank}位に終わり、理事会の評価が厳しくなりました。`;
     }
   } else if (userClub.tier === 'Upper') {
     if (finishRank > 7) {
       failedObjectives = true;
-      confidenceDelta = -6;
+      confidenceDelta = -7;
       reason = `【目標未達】欧州カップ戦出場権獲得ラインを下回り、リーグ${finishRank}位で終了。`;
     }
   }

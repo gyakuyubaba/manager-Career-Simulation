@@ -262,30 +262,30 @@ const PLAYER_ALIAS_GROUPS: string[][] = [
   ['ayden heaven', 'heaven', 'エイデン・ヘヴン', 'ヘヴン', 'ヘブン'],
   ['brian farinas', 'farinas', 'ブライアン・ファリニャス', 'ファリニャス'],
 
-  // Japanese Stars (Kanji + Kana + Romaji)
-  ['mitoma', 'kaoru mitoma', '三笘薫', '三笘 薫', '三笘', 'みとま', 'ミトマ'],
-  ['kubo', 'takefusa kubo', '久保建英', '久保 建英', '久保', 'くぼ', 'クボ'],
-  ['endo', 'wataru endo', '遠藤航', '遠藤 航', '遠藤', 'えんどう', 'エンドウ'],
-  ['tomiyasu', 'takehiro tomiyasu', '冨安健洋', '冨安 健洋', '冨安', 'とみやす', 'トミヤス'],
-  ['itakura', 'ko itakura', '板倉滉', '板倉 滉', '板倉', 'いたくら', 'イタクラ'],
-  ['ito', 'junya ito', '伊東純也', '伊東 純也', '伊東', 'いとう', 'イトウ'],
-  ['nakamura', 'keito nakamura', '中村敬斗', '中村 敬斗', '中村', 'なかむら', 'ナカムラ'],
-  ['minamino', 'takumi minamino', '南野拓実', '南野 拓実', '南野', 'みなみの', 'ミナミノ'],
-  ['doan', 'ritsu doan', '堂安律', '堂安 律', '堂安', 'どうあん', 'ドウアン'],
-  ['kamada', 'daichi kamada', '鎌田大地', '鎌田 大地', '鎌田', 'かまだ', 'カマダ'],
-  ['maeda', 'daizen maeda', '前田大然', '前田 大然', '前田', 'まえだ', 'マエダ'],
-  ['ueda', 'ayase ueda', '上田綺世', '上田 綺世', '上田', 'うえだ', 'ウエダ'],
-  ['hatate', 'reo hatate', '旗手怜央', '旗手 怜央', '旗手', 'はたて', 'ハタテ'],
-  ['furuhashi', 'kyogo furuhashi', '古橋亨梧', '古橋 亨梧', '古橋', 'ふるはし', 'フルハシ'],
-  ['morita', 'hidemasa morita', '守田英正', '守田 英正', '守田', 'もりた', 'モリタ'],
-  ['tanaka', 'ao tanaka', '田中碧', '田中 碧', '田中', 'たなか', 'タナカ'],
-  ['suzuki', 'zion suzuki', '鈴木彩艶', '鈴木 彩艶', '鈴木', 'すずき', 'スズキ'],
-  ['osako', 'keisuke osako', '大迫敬介', '大迫 敬介', '大迫', 'おおさこ', 'オオサコ'],
-  ['sugawara', 'yukinari sugawara', '菅原由勢', '菅原 由勢', '菅原', 'すがわら', 'スガワラ'],
-  ['machida', 'koki machida', '町田浩樹', '町田 浩樹', '町田', 'まちだ', 'マチダ'],
-  ['sano', 'kaishu sano', '佐野海舟', '佐野 海舟', '佐野', 'さの', 'サノ'],
-  ['fujita', 'joel chima fujita', '藤田譲瑠チマ', '藤田 譲瑠チマ', '藤田', 'ふじた', 'フジタ'],
-  ['ogawa', 'koki ogawa', '小川航基', '小川 航基', '小川', 'おがわ', 'オガワ'],
+  // Japanese Stars (Kanji + Kana + Romaji — keep full names separate from standalone surnames so "Zion Suzuki" / "Ayase Ueda" never expand to every Suzuki/Ueda)
+  ['mitoma', 'kaoru mitoma', '三笘薫', '三笘 薫', 'みとま', 'ミトマ'],
+  ['kubo', 'takefusa kubo', '久保建英', '久保 建英', 'くぼ', 'クボ'],
+  ['wataru endo', '遠藤航', '遠藤 航', 'えんどうわたる'],
+  ['tomiyasu', 'takehiro tomiyasu', '冨安健洋', '冨安 健洋', 'とみやす', 'トミヤス'],
+  ['itakura', 'ko itakura', '板倉滉', '板倉 滉', 'いたくら', 'イタクラ'],
+  ['junya ito', '伊東純也', '伊東 純也', 'いとうじゅんや'],
+  ['keito nakamura', '中村敬斗', '中村 敬斗', 'なかむらけいと'],
+  ['minamino', 'takumi minamino', '南野拓実', '南野 拓実', 'みなみの', 'ミナミノ'],
+  ['doan', 'ritsu doan', '堂安律', '堂安 律', 'どうあん', 'ドウアン'],
+  ['kamada', 'daichi kamada', '鎌田大地', '鎌田 大地', 'かまだ', 'カマダ'],
+  ['daizen maeda', '前田大然', '前田 大然', 'まえだだいぜん'],
+  ['ayase ueda', '上田綺世', '上田 綺世', 'うえだあやせ'],
+  ['hatate', 'reo hatate', '旗手怜央', '旗手 怜央', 'はたて', 'ハタテ'],
+  ['furuhashi', 'kyogo furuhashi', '古橋亨梧', '古橋 亨梧', 'ふるはし', 'フルハシ'],
+  ['morita', 'hidemasa morita', '守田英正', '守田 英正', 'もりた', 'モリタ'],
+  ['ao tanaka', '田中碧', '田中 碧', 'たなかあお'],
+  ['zion suzuki', '鈴木彩艶', '鈴木 彩艶', 'すずきざいおん'],
+  ['keisuke osako', '大迫敬介', '大迫 敬介', 'おおさこけいすけ'],
+  ['sugawara', 'yukinari sugawara', '菅原由勢', '菅原 由勢', 'すがわら', 'スガワラ'],
+  ['machida', 'koki machida', '町田浩樹', '町田 浩樹', 'まちだ', 'マチダ'],
+  ['kaishu sano', '佐野海舟', '佐野 海舟', 'さのかいしゅう'],
+  ['fujita', 'joel chima fujita', '藤田譲瑠チマ', '藤田 譲瑠チマ'],
+  ['koki ogawa', '小川航基', '小川 航基', 'おがわこうき'],
   ['osako yuya', '大迫勇也', 'おおさこゆうや'],
   ['muto', 'yoshinori muto', '武藤嘉紀', '武藤 嘉紀', 'むとう'],
   ['hosoya', 'mao hosoya', '細谷真大', '細谷 真大', 'ほそや'],
@@ -421,12 +421,21 @@ function getExpandedAliases(normalizedToken: string, lookup: Map<string, string[
     for (const [key, alts] of lookup.entries()) {
       if (compactSearchText(key) === compactTok) {
         alts.forEach(a => results.add(a));
-      } else if (normalizedToken.length >= 3 && key.includes(normalizedToken)) {
-        alts.forEach(a => results.add(a));
       }
     }
   }
   return Array.from(results);
+}
+
+function tokenMatchesTarget(tok: string, normTarget: string, compactTarget: string): boolean {
+  const isPureAscii = /^[a-z0-9]+$/.test(tok);
+  if (isPureAscii && tok.length <= 5) {
+    // Use word boundary for short Latin tokens so "ueda" does not match "rueda" / "kerouedan"
+    const re = new RegExp(`(^|[^a-z0-9])${tok}([^a-z0-9]|$)`);
+    if (re.test(normTarget)) return true;
+    return false;
+  }
+  return normTarget.includes(tok) || compactTarget.includes(compactSearchText(tok));
 }
 
 function matchesFieldsWithLookup(
@@ -445,14 +454,30 @@ function matchesFieldsWithLookup(
   const queryHasKana = hasJapaneseKana(query);
   const targetPhonetic = queryHasKana ? toFootballPhoneticKey(normTarget, false) : '';
 
+  // Whole-query exact alias check first (e.g. "zion suzuki" -> "鈴木彩艶", "ayase ueda" -> "上田綺世")
+  const fullAliases = lookup.get(normQuery);
+  if (fullAliases && fullAliases.some(a => normTarget.includes(a) || compactTarget.includes(compactSearchText(a)))) {
+    return true;
+  }
+  const compactQuery = compactSearchText(normQuery);
+  if (compactQuery.length >= 4) {
+    for (const [key, alts] of lookup.entries()) {
+      if (key.includes(' ') && compactSearchText(key) === compactQuery) {
+        if (alts.some(a => normTarget.includes(a) || compactTarget.includes(compactSearchText(a)))) {
+          return true;
+        }
+      }
+    }
+  }
+
   const tokens = normQuery.split(/\s+/).filter(Boolean);
   return tokens.every(tok => {
     const compactTok = compactSearchText(tok);
-    if (normTarget.includes(tok) || compactTarget.includes(compactTok)) return true;
+    if (tokenMatchesTarget(tok, normTarget, compactTarget)) return true;
 
     const aliases = getExpandedAliases(tok, lookup);
     for (const alias of aliases) {
-      if (normTarget.includes(alias) || compactTarget.includes(compactSearchText(alias))) {
+      if (tokenMatchesTarget(alias, normTarget, compactTarget)) {
         return true;
       }
     }
@@ -527,7 +552,30 @@ export function matchesPlayerSearch(
 
   const normQuery = normalizeSearchText(query);
   if (!normQuery) return true;
+  const combinedFields = [...playerFields, ...clubFields];
+  // Full-phrase alias exact match (handles "Zion Suzuki" -> "鈴木 彩艶" strictly)
+  const fullPhraseAliases = PLAYER_ALIAS_LOOKUP.get(normQuery);
+  if (fullPhraseAliases) {
+    const playerNorm = normalizeSearchText(playerFields.filter(Boolean).join(' '));
+    const playerCompact = compactSearchText(playerNorm);
+    if (fullPhraseAliases.some(a => playerNorm.includes(a) || playerCompact.includes(compactSearchText(a)))) {
+      return true;
+    }
+    return false;
+  }
   const tokens = normQuery.split(/\s+/).filter(Boolean);
+  // Check exact multi-token match against combined player+club fields cleanly
+  if (tokens.length >= 2) {
+    const fullCompact = compactSearchText(normQuery);
+    for (const [key, alts] of PLAYER_ALIAS_LOOKUP.entries()) {
+      if (compactSearchText(key) === fullCompact) {
+        const playerNorm = normalizeSearchText(playerFields.filter(Boolean).join(' '));
+        const playerCompact = compactSearchText(playerNorm);
+        return alts.some(a => playerNorm.includes(a) || playerCompact.includes(compactSearchText(a)));
+      }
+    }
+  }
+  void combinedFields;
   return tokens.every(tok => {
     if (matchesFieldsWithLookup(tok, PLAYER_ALIAS_LOOKUP, ...playerFields)) return true;
     if (clubFields.length > 0 && matchesFieldsWithLookup(tok, CLUB_ALIAS_LOOKUP, ...clubFields)) return true;

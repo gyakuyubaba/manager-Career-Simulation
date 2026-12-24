@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 import { matchesPlayerSearch } from '../utils/entitySearch';
+import { calculatePlayerPositionProficiency } from '../data/playerPositionsHelper';
 
 interface Props {
   isOpen: boolean;
@@ -348,6 +349,13 @@ export const PlayerReplacementModal: React.FC<Props> = ({
               const candidateIsStarter = isStarter(candidate.id);
               const candidateIsBench = isBench(candidate.id);
               const isExactPos = candidate.position === oldPlayer.position;
+              const fitPct = Math.round(calculatePlayerPositionProficiency(candidate, oldPlayer.position) * 100);
+              const fitBadgeCls =
+                fitPct >= 90
+                  ? 'bg-emerald-950/90 text-emerald-300 border-emerald-700/80'
+                  : fitPct >= 75
+                    ? 'bg-amber-950/90 text-amber-300 border-amber-600/80'
+                    : 'bg-red-950/90 text-red-300 border-red-700/80';
 
               return (
                 <div
@@ -373,11 +381,11 @@ export const PlayerReplacementModal: React.FC<Props> = ({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-white text-xs sm:text-sm">{candidate.name}</span>
                         <ConditionDot condition={candidate.condition} />
-                        {isExactPos && (
-                          <span className="text-[10px] bg-emerald-950 text-emerald-300 px-1.5 py-0.2 rounded font-bold border border-emerald-800">
-                            {tx('同ポジション適性', 'Natural Position', 'Posición Natural')}
-                          </span>
-                        )}
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold border tabular-nums ${fitBadgeCls}`}>
+                          {isExactPos
+                            ? tx(`適性 ${fitPct}%（本職）`, `Fit ${fitPct}% (Natural)`, `Ajuste ${fitPct}%`)
+                            : tx(`適性 ${fitPct}%`, `Fit ${fitPct}%`, `Ajuste ${fitPct}%`)}
+                        </span>
                       </div>
                       <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
                         <span>{tx(`${candidate.age}歳`, `Age ${candidate.age}`, `${candidate.age} años`)}</span>

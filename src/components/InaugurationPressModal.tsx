@@ -5,6 +5,7 @@ import { ManagerAvatarSvg } from './common/ManagerAvatarSvg';
 import { ClubEmblem } from './common/ClubEmblem';
 import { ArrowLeft, ChevronRight, Check } from 'lucide-react';
 import pressBackdrop from '../assets/images/club_press_backdrop_1798029748489.jpg';
+import { calculateAppointmentInitialConfidence } from '../engine/boardConfidenceEngine';
 
 export interface InaugurationConfirmPayload {
   clubId: string;
@@ -57,7 +58,7 @@ export const InaugurationPressModal: React.FC<Props> = ({
         ? tx(`若手U21積極起用（積極性 ${manager.youthTrust ?? 60}）`, `Youth Development (${manager.youthTrust ?? 60})`, `Cantera (${manager.youthTrust ?? 60})`)
         : tx('残留・チーム基盤の安定化', 'Stability & Steady Progress', 'Estabilidad y Progreso');
 
-  const baseConfidence = Math.max(55, Math.min(82, 72 + personalityBonus));
+  const baseConfidence = calculateAppointmentInitialConfidence(manager, club);
 
   const quotes: Array<{
     id: 'ambitious' | 'balanced' | 'development';

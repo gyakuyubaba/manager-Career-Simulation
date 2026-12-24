@@ -789,9 +789,16 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
     fixtures = generateSeasonFixtures(updatedClubs, chosenClubId, 2026, state.manager);
   }
 
-  const customYouth = (!state.youthAcademy || state.youthAcademy.length < 5 || state.youthAcademy.some(y => y.id === 'youth_1' || y.name.includes('高橋 蓮') || y.name.includes('(')))
-    ? generateRandomYouthAcademy(chosenClub.country, 6, state.currentDate)
-    : state.youthAcademy;
+  const clubCountry = chosenClub?.country || 'イングランド';
+  const youthMatchesClubCountry = Boolean(
+    state.youthAcademy &&
+    state.youthAcademy.length >= 5 &&
+    !state.youthAcademy.some(y => y.id === 'youth_1' || y.name.includes('高橋 蓮') || y.name.includes('(')) &&
+    state.youthAcademy.some(y => y.nationality === clubCountry)
+  );
+  const customYouth = youthMatchesClubCountry
+    ? state.youthAcademy
+    : generateRandomYouthAcademy(clubCountry, 6, state.currentDate);
 
   let midSeasonText = '';
   if (isMidSeason) {

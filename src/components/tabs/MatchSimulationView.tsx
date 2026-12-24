@@ -56,6 +56,7 @@ import { computeLiveMatchRatings, computeMatchStandouts } from '../../engine/mat
 import { FatigueGauge, ConditionDot, getStaminaTier } from '../common/FatigueGauge';
 import { AbstractPlayerAvatar, TacticalOverlaySVG, getContrastInkColor } from '../common/FootballVisuals';
 import { PlayerReplacementModal } from '../PlayerReplacementModal';
+import { TacticalSlidersPanel } from '../common/TacticalSlidersPanel';
 import { useI18n } from '../../i18n/LanguageContext';
 import { localizeRecoveryState } from '../../i18n/translations';
 import { deriveRecoveryStateLabel } from '../../data/realPlayersDatabase';
@@ -5224,7 +5225,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                 if (!p) return null;
                 const dynamicFatigue = getLiveInMatchFatigue(p, effectiveUserClubId, minute, revealedEvents, tactics.instructions, slot.position);
                 const remainingStamina = Math.max(0, Math.min(100, Math.round(100 - dynamicFatigue)));
-                const preStamina = p.matchStartStamina ?? Math.max(0, Math.round(100 - (baseP?.fatigue ?? 0)));
+                const preStamina =
+                  matchPhase === 'finished' && typeof p.matchStartStamina === 'number'
+                    ? p.matchStartStamina
+                    : Math.max(0, Math.min(100, Math.round(100 - (baseP?.fatigue ?? 0))));
                 const naturalSta = p.stamina ?? 75;
                 const recState = localizeRecoveryState(p.recoveryState || deriveRecoveryStateLabel(dynamicFatigue), language);
 
@@ -5802,6 +5806,17 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
               </div>
             </div>
+
+            {/* Live Match 5-Axis Tactical Sliders */}
+            <TacticalSlidersPanel
+              tactics={tactics}
+              compact
+              title={tx('試合中の戦術スライダー調整（残り時間に即時反映）', 'Live Tactical Sliders (Applies Immediately)', 'Sliders Tácticos en Vivo (Efecto Inmediato)')}
+              onChange={updated => {
+                syncUserAndLiveTactics(updated, false);
+                triggerRemainingResim(minute, revealedEventsRef.current, scoreRef.current);
+              }}
+            />
 
             {/* Tactical Instructions Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

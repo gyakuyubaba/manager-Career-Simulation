@@ -389,12 +389,25 @@ export function calculatePlayerPositionProficiency(
     }
   }
 
+  const hashSeed = (str: string): number => {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h);
+  };
+  const microJitter = (pos: Position, span: number = 3): number => {
+    const h = hashSeed(`${player.id || player.name}:${pos}`);
+    return (h % span) * 0.01; // 0.00 .. (span-1)*0.01
+  };
+
   const map: Partial<Record<Position, number>> = {};
 
   // 1. Primary position (100% capacity)
   map[player.position] = 1.0;
 
-  // Merge any pre-existing explicit proficiencies
+  // Preserve any explicitly pre-seeded non-uniform proficiencies from roster data
   if (player.positionProficiency) {
     (Object.entries(player.positionProficiency) as [Position, number][]).forEach(([pos, val]) => {
       if (pos !== 'GK' && typeof val === 'number') {
@@ -403,21 +416,52 @@ export function calculatePlayerPositionProficiency(
     });
   }
 
-  // 2. Alternative positions (98% capacity - minimal penalty)
+  const isDefPos = (p: Position) => ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(p);
+  const isMidPos = (p: Position) => ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(p);
+  const isFwdPos = (p: Position) => ['LW', 'RW', 'CF', 'ST'].includes(p);
+
+  const sectorOf = (p: Position): 'DEF' | 'MID' | 'FWD' | 'GK' =>
+    p === 'GK' ? 'GK' : isDefPos(p) ? 'DEF' : isMidPos(p) ? 'MID' : 'FWD';
+
+  const posDistance = (a: Position, b: Position): number => {
+    const coords: Record<Position, [number, number]> = {
+      GK: [50, 96],
+      CB: [50, 78], LB: [16, 74], RB: [84, 74], LWB: [12, 62], RWB: [88, 62],
+      CDM: [50, 62], CM: [50, 48], LM: [16, 46], RM: [84, 46], CAM: [50, 34],
+      LW: [18, 26], RW: [82, 26], CF: [50, 22], ST: [50, 14]
+    };
+    const [ax, ay] = coords[a];
+    const [bx, by] = coords[b];
+    return Math.hypot(ax - bx, ay - by);
+  };
+
+  // 2. Alternative positions (differentiated per player, NOT flat 98%)
   const alts = (player.altPositions && player.altPositions.length > 0)
     ? player.altPositions
     : (player.secondaryPositions || []);
-  alts.forEach(pos => {
-    if (pos !== 'GK' && map[pos] === undefined) map[pos] = 0.98;
+  alts.forEach((pos, idx) => {
+    if (pos === 'GK' || map[pos] !== undefined) return;
+    const dist = posDistance(player.position, pos);
+    const sameSec = sectorOf(player.position) === sectorOf(pos);
+    // Closest primary sub-pos ~94-96%, 2nd alt ~91-94%, wider/farther alt ~86-91%
+    let base = sameSec ? 0.96 : 0.93;
+    if (idx === 1) base -= 0.02;
+    else if (idx >= 2) base -= 0.04;
+    if (dist > 45) base -= 0.03;
+    else if (dist > 30) base -= 0.01;
+    const val = Math.max(0.84, Math.min(0.97, Math.round((base - microJitter(pos, 2)) * 100) / 100));
+    map[pos] = val;
   });
 
-  // 3. Historical positions (95% capacity)
+  // 3. Historical positions (89% - 94%)
   const historical = player.historicalPositions || [];
-  historical.forEach(pos => {
-    if (pos !== 'GK' && map[pos] === undefined) map[pos] = 0.95;
+  historical.forEach((pos, idx) => {
+    if (pos === 'GK' || map[pos] !== undefined) return;
+    const val = Math.max(0.86, Math.min(0.94, Math.round((0.92 - Math.min(idx, 2) * 0.02 - microJitter(pos, 2)) * 100) / 100));
+    map[pos] = val;
   });
 
-  // 4. Closely related compatible positions (92% capacity)
+  // 4. Closely related compatible positions (86% - 92%, NOT automatic 100% for CAM->ST)
   const relatedRoles: Record<Position, Position[]> = {
     GK: [],
     CB: ['LB', 'RB', 'CDM'],
@@ -427,37 +471,63 @@ export function calculatePlayerPositionProficiency(
     RWB: ['RB', 'RM', 'RW'],
     CDM: ['CM', 'CB'],
     CM: ['CDM', 'CAM', 'LM', 'RM'],
-    CAM: ['CM', 'ST', 'CF', 'LW', 'RW'],
+    CAM: ['CM', 'LW', 'RW', 'CF', 'ST'],
     LM: ['LW', 'LWB', 'CM'],
     RM: ['RW', 'RWB', 'CM'],
-    LW: ['LM', 'RW', 'ST', 'CAM'],
-    RW: ['RM', 'LW', 'ST', 'CAM'],
+    LW: ['LM', 'RW', 'CF', 'CAM'],
+    RW: ['RM', 'LW', 'CF', 'CAM'],
     CF: ['ST', 'CAM', 'LW', 'RW'],
-    ST: ['CF', 'CAM', 'LW', 'RW']
+    ST: ['CF', 'LW', 'RW']
   };
 
   const related = relatedRoles[player.position] || [];
-  related.forEach(pos => {
-    if (pos !== 'GK' && map[pos] === undefined) map[pos] = 0.92;
+  related.forEach((pos, idx) => {
+    if (pos === 'GK' || map[pos] !== undefined) return;
+    const sameSec = sectorOf(player.position) === sectorOf(pos);
+    // Adjacent same-sector ~89-92%, adjacent cross-sector (e.g. CAM->ST, CB->CDM) ~86-90%
+    let base = sameSec ? 0.91 : 0.88;
+    if (idx >= 2) base -= 0.02;
+    const val = Math.max(0.83, Math.min(0.92, Math.round((base - microJitter(pos, 2)) * 100) / 100));
+    map[pos] = val;
   });
 
-  // 5. Same field sector (Defenders, Midfielders, Forwards) (88% capacity)
-  const isDef = ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(player.position);
-  const isMid = ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(player.position);
-  const isFwd = ['LW', 'RW', 'CF', 'ST'].includes(player.position);
-
+  // 5. Remaining positions with strict sector & distance penalties (severe mismatch <= 74% RED!)
+  const mySec = sectorOf(player.position);
   const ALL_POSITIONS: Position[] = ['GK', 'CB', 'LB', 'RB', 'LWB', 'RWB', 'CDM', 'CM', 'CAM', 'LM', 'RM', 'LW', 'RW', 'CF', 'ST'];
   ALL_POSITIONS.forEach(pos => {
     if (pos === 'GK' || map[pos] !== undefined) return;
-    if (isDef && ['CB', 'LB', 'RB', 'LWB', 'RWB'].includes(pos)) {
-      map[pos] = 0.88;
-    } else if (isMid && ['CDM', 'CM', 'CAM', 'LM', 'RM'].includes(pos)) {
-      map[pos] = 0.88;
-    } else if (isFwd && ['LW', 'RW', 'CF', 'ST'].includes(pos)) {
-      map[pos] = 0.88;
+    const targetSec = sectorOf(pos);
+    const dist = posDistance(player.position, pos);
+    let score: number;
+    if (mySec === targetSec) {
+      // Same sector but not listed as alt/related (e.g., LB->RB or CDM->CAM)
+      score = dist > 55 ? 0.79 : dist > 35 ? 0.82 : 0.85;
+    } else if ((mySec === 'DEF' && targetSec === 'FWD') || (mySec === 'FWD' && targetSec === 'DEF')) {
+      // Severe out-of-position (CB<->ST, RW<->CB, LW<->CB, RB<->ST, etc.) -> RED (60% - 71%)
+      score = dist > 70 ? 0.61 : dist > 55 ? 0.64 : 0.68;
+      // Wing-back vs same-flank winger slightly less catastrophic than CB<->ST
+      if (
+        (player.position === 'LWB' && pos === 'LW') || (player.position === 'LW' && pos === 'LWB') ||
+        (player.position === 'RWB' && pos === 'RW') || (player.position === 'RW' && pos === 'RWB')
+      ) {
+        score = 0.78;
+      } else if (
+        (player.position === 'LB' && pos === 'LW') || (player.position === 'LW' && pos === 'LB') ||
+        (player.position === 'RB' && pos === 'RW') || (player.position === 'RW' && pos === 'RB')
+      ) {
+        score = 0.76;
+      }
     } else {
-      map[pos] = 0.82;
+      // Adjacent sector (DEF<->MID or MID<->FWD)
+      if (dist > 60) {
+        score = 0.71; // e.g., CB->LM/RM, LB->CAM, CDM->RW => RED
+      } else if (dist > 45) {
+        score = 0.74; // e.g., CB->CAM, CDM->ST => RED/borderline
+      } else {
+        score = 0.79; // e.g., CM->LW/RW, LB->CDM => YELLOW
+      }
     }
+    map[pos] = Math.max(0.58, Math.min(0.86, Math.round((score - microJitter(pos, 2)) * 100) / 100));
   });
 
   // Global rule: Players with CF aptitude get ST = 1.0 (S), without adding CF to anyone who lacks it
@@ -471,7 +541,7 @@ export function calculatePlayerPositionProficiency(
   }
 
   if (targetPos) {
-    return map[targetPos] ?? (targetPos === player.position ? 1.0 : 0.82);
+    return map[targetPos] ?? (targetPos === player.position ? 1.0 : 0.65);
   }
 
   return map;

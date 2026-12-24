@@ -14,7 +14,8 @@ import {
   Building2,
   Trophy,
   Settings,
-  BarChart3
+  BarChart3,
+  Smartphone
 } from 'lucide-react';
 
 interface Props {
@@ -23,6 +24,8 @@ interface Props {
   activeClubSubSection: ClubSubSection;
   onChangeTab: (tab: MainTab) => void;
   onOpenClubSection: (sub: ClubSubSection) => void;
+  onOpenSmartphone?: () => void;
+  unreadSmartphoneCount?: number;
   onOpenSeasonSummary?: () => void;
   hasLatestSummary?: boolean;
   hasMatchToday?: boolean;
@@ -35,6 +38,8 @@ export const SidebarNav: React.FC<Props> = ({
   activeClubSubSection,
   onChangeTab,
   onOpenClubSection,
+  onOpenSmartphone,
+  unreadSmartphoneCount = 0,
   onOpenSeasonSummary,
   hasLatestSummary = false,
   hasMatchToday = false,
@@ -104,6 +109,18 @@ export const SidebarNav: React.FC<Props> = ({
       active: activeTab === 'club' && (activeClubSubSection === 'academy_training' || activeClubSubSection === 'finance_board'),
       onClick: () => onOpenClubSection('academy_training')
     },
+    ...(onOpenSmartphone
+      ? [
+          {
+            id: 'smartphone',
+            label: tx('スマホ', 'Phone', 'Móvil'),
+            icon: Smartphone,
+            active: false,
+            badge: unreadSmartphoneCount > 0 ? (unreadSmartphoneCount > 99 ? '99+' : unreadSmartphoneCount) : undefined,
+            onClick: onOpenSmartphone
+          }
+        ]
+      : []),
     {
       id: 'records',
       label: tx('総括・記録', 'Summary & Records', 'Registros'),
