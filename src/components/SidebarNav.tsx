@@ -225,8 +225,16 @@ export const SidebarNav: React.FC<Props> = ({
         </button>
 
         <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-[#141c2b] border border-white/[0.06]">
-          <div className="w-9 h-9 rounded-md overflow-hidden manager-card-stripes border border-white/[0.08] shrink-0 flex items-end justify-center">
-            <ManagerAvatarSvg avatar={state.manager.avatar} size={36} />
+          <div className="w-9 h-9 rounded-md overflow-hidden manager-card-stripes border border-white/[0.08] shrink-0 flex items-end justify-center bg-[#0c1320]">
+            {state.manager.avatarSnapshot ? (
+              <img
+                src={state.manager.avatarSnapshot}
+                alt={state.manager.name}
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <ManagerAvatarSvg avatar={state.manager.avatar} size={36} />
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-xs font-bold text-white truncate">{state.manager.name}</div>

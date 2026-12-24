@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ManagerProfile,
   ManagerStyle,
@@ -18,7 +18,7 @@ import { computeTacticalSliderEffects } from '../engine/tacticsSliders';
 import { ArrowLeft, ChevronRight, Check, Star, Shuffle } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 import { Language } from '../i18n/translations';
-import { ManagerAvatar3D, DEFAULT_MANAGER_3D_CONFIG, Manager3DConfig } from './common/ManagerAvatar3D';
+import { ManagerAvatar3D, DEFAULT_MANAGER_3D_CONFIG, Manager3DConfig, ManagerAvatar3DHandle } from './common/ManagerAvatar3D';
 import {
   ManagerAvatarSvg,
   ManagerAppearanceConfig,
@@ -128,6 +128,7 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
   const [appearance, setAppearance] = useState<ManagerAppearanceConfig>(DEFAULT_MANAGER_APPEARANCE);
   const [avatar3d, setAvatar3d] = useState<Required<Manager3DConfig>>(DEFAULT_MANAGER_3D_CONFIG);
   const [previewMode, setPreviewMode] = useState<'3d' | '2d'>('3d');
+  const avatar3dRef = useRef<ManagerAvatar3DHandle | null>(null);
   const updateAvatar3d = <K extends keyof Manager3DConfig>(key: K, val: NonNullable<Manager3DConfig[K]>) => {
     setAvatar3d(prev => ({ ...prev, [key]: val }));
   };
@@ -311,6 +312,8 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
     if (e) e.preventDefault();
     if (!name.trim()) return;
     const encodedAvatar = encodeManagerAppearance(appearance);
+    const avatarSnapshot =
+      previewMode === '3d' ? (avatar3dRef.current?.captureSnapshot() || undefined) : undefined;
     const profile: ManagerProfile = {
       name: name.trim(),
       nationality,
@@ -347,7 +350,8 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
         attackingWidth,
         tempo
       },
-      avatar3d
+      avatar3d,
+      avatarSnapshot
     };
     onComplete(profile, startMode);
   };
@@ -424,9 +428,10 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
               <div className="relative bg-[#0c1320]">
                 {previewMode === '3d' ? (
                   <ManagerAvatar3D
+                    ref={avatar3dRef}
                     appearance={appearance}
                     config3d={avatar3d}
-                    height={340}
+                    height={310}
                     interactive
                     showControls
                   />

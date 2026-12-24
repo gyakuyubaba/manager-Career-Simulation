@@ -128,6 +128,7 @@ export interface ManagerProfile {
     pose?: 'standing' | 'arms_crossed' | 'pointing';
     lighting?: 'studio' | 'stadium' | 'press';
   };
+  avatarSnapshot?: string;
 }
 
 export interface PlayerRelationship {

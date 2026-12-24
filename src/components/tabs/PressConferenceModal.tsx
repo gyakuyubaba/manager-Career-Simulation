@@ -12,6 +12,7 @@ import {
 import { MessageSquare, Send, CheckCircle, ThumbsUp, Activity, Sparkles, ChevronRight } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
 import clubPressBackdrop from '../../assets/images/club_press_backdrop_1798029748489.jpg';
+import { ManagerPortrait } from '../common/ManagerPortrait';
 
 export interface CompletedInterviewRecord {
   id: string;
@@ -239,25 +240,35 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/65 to-transparent" />
 
-            <div className="absolute bottom-4 left-5 right-5">
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 font-mono tracking-wider">
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>OFFICIAL POST-MATCH PRESS CONFERENCE</span>
+            <div className="absolute bottom-3.5 left-4 right-4 sm:left-5 sm:right-5 flex items-end gap-3.5">
+              <ManagerPortrait
+                manager={state.manager}
+                clubColor={userClub?.primaryColor}
+                size={96}
+                height={112}
+                showModeToggle
+                className="rounded-xl border border-white/[0.18] shrink-0 shadow-2xl"
+              />
+              <div className="flex-1 min-w-0 pb-0.5">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400 font-mono tracking-wider truncate">
+                    <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">OFFICIAL PRESS CONFERENCE</span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-[#0b0f17]/85 border border-white/[0.10] text-[11px] font-mono text-slate-200 shrink-0">
+                    vs {tr(oppClub?.shortName || oppClub?.name || '')} ({scoreStr})
+                  </span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-[#0b0f17]/85 border border-white/[0.10] text-xs font-mono text-slate-200">
-                  vs {tr(oppClub?.shortName || oppClub?.name || '')} ({scoreStr})
-                </span>
-              </div>
-              <h2 className="text-xl sm:text-2xl font-bold text-white font-display">
-                {tr(userClub?.name || '')} {tx('公式試合後記者会見', 'Post-Match Press Conference', 'Rueda de Prensa Pospartido')}
-              </h2>
-              <div className="text-xs text-slate-300 mt-0.5">
-                {tx(
-                  `出席: ${state.manager.name} 監督 · ${formatDateJP(state.currentDate)} · ${fixture.competitionName}`,
-                  `Manager: ${state.manager.name} · ${state.currentDate} · ${localizeComp(fixture.competitionName)}`,
-                  `Técnico: ${state.manager.name} · ${state.currentDate} · ${localizeComp(fixture.competitionName)}`
-                )}
+                <h2 className="text-lg sm:text-2xl font-bold text-white font-display leading-tight truncate">
+                  {tr(userClub?.name || '')} {tx('公式試合後記者会見', 'Post-Match Press Conference', 'Rueda de Prensa Pospartido')}
+                </h2>
+                <div className="text-xs text-slate-300 mt-0.5 truncate">
+                  {tx(
+                    `出席: ${state.manager.name} 監督 · ${formatDateJP(state.currentDate)} · ${fixture.competitionName}`,
+                    `Manager: ${state.manager.name} · ${state.currentDate} · ${localizeComp(fixture.competitionName)}`,
+                    `Técnico: ${state.manager.name} · ${state.currentDate} · ${localizeComp(fixture.competitionName)}`
+                  )}
+                </div>
               </div>
             </div>
           </div>

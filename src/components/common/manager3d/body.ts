@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ManagerAppearanceConfig } from '../ManagerAvatarSvg';
-import { adjustHex, mixHex, TextureSet } from './textures';
+import { adjustHex, TextureSet } from './textures';
 
 export interface LoftRing {
   y: number;
@@ -278,111 +278,86 @@ export function buildTailoredBody(
   const buildFactor = app.bodyBuild === 'slim' ? 0.90 : app.bodyBuild === 'broad' ? 1.12 : 1.0;
   const sw = buildFactor * Math.max(0.84, Math.min(1.18, shoulderWidth));
 
-  // Rich PBR Materials
-  const skinMat = track(new THREE.MeshPhysicalMaterial({
+  // Lightweight PBR Materials (MeshStandardMaterial avoids expensive multi-lobe sheen BRDF)
+  const skinMat = track(new THREE.MeshStandardMaterial({
     color: skinHex,
     bumpMap: skinSet.bumpMap,
     bumpScale: 0.0007,
     roughness: 0.62,
-    metalness: 0.0,
-    sheen: 0.22,
-    sheenColor: new THREE.Color(mixHex(skinHex, '#e27b72', 0.4)),
-    sheenRoughness: 0.72
+    metalness: 0.02
   }));
 
-  const suitMat = track(new THREE.MeshPhysicalMaterial({
+  const suitMat = track(new THREE.MeshStandardMaterial({
     map: suitSet.map,
     bumpMap: suitSet.bumpMap,
     bumpScale: outfit === 'tracksuit' || outfit === 'vest' ? 0.0014 : 0.0018,
     roughnessMap: suitSet.roughnessMap,
-    roughness: 1.0,
-    metalness: outfit === 'vest' ? 0.08 : 0.02,
-    sheen: outfit === 'vest' ? 0.25 : 0.55,
-    sheenColor: new THREE.Color(adjustHex(suitHex, 1.35)),
-    sheenRoughness: outfit === 'vest' ? 0.45 : 0.72
+    roughness: 0.92,
+    metalness: outfit === 'vest' ? 0.14 : 0.05
   }));
 
-  const suitLapelMat = track(new THREE.MeshPhysicalMaterial({
+  const suitLapelMat = track(new THREE.MeshStandardMaterial({
     color: adjustHex(suitHex, 0.86),
     bumpMap: suitSet.bumpMap,
     bumpScale: 0.0016,
     roughness: 0.76,
-    metalness: 0.04,
-    sheen: 0.62,
-    sheenColor: new THREE.Color(adjustHex(suitHex, 1.4)),
-    sheenRoughness: 0.62
+    metalness: 0.06
   }));
 
-  const pantsMat = track(new THREE.MeshPhysicalMaterial({
+  const pantsMat = track(new THREE.MeshStandardMaterial({
     map: pantsSet.map,
     bumpMap: pantsSet.bumpMap,
     bumpScale: 0.0015,
     roughnessMap: pantsSet.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.02,
-    sheen: 0.42,
-    sheenColor: new THREE.Color(adjustHex(suitHex, 1.2)),
-    sheenRoughness: 0.75
+    roughness: 0.94,
+    metalness: 0.04
   }));
 
-  const shirtMat = track(new THREE.MeshPhysicalMaterial({
+  const shirtMat = track(new THREE.MeshStandardMaterial({
     map: shirtSet.map,
     bumpMap: shirtSet.bumpMap,
     bumpScale: 0.0009,
     roughnessMap: shirtSet.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.0,
-    sheen: 0.25,
-    sheenRoughness: 0.85
+    roughness: 0.9,
+    metalness: 0.02
   }));
 
-  const knitMat = track(new THREE.MeshPhysicalMaterial({
+  const knitMat = track(new THREE.MeshStandardMaterial({
     map: knitSet.map,
     bumpMap: knitSet.bumpMap,
     bumpScale: 0.0042,
     roughness: 0.92,
-    metalness: 0.0,
-    sheen: 0.55,
-    sheenColor: new THREE.Color(adjustHex(shirtHex, 1.15)),
-    sheenRoughness: 0.85
+    metalness: 0.02
   }));
 
-  const scarfMat = track(new THREE.MeshPhysicalMaterial({
+  const scarfMat = track(new THREE.MeshStandardMaterial({
     color: accentHex,
     bumpMap: knitSet.bumpMap,
     bumpScale: 0.0048,
     roughness: 0.88,
-    metalness: 0.02,
-    sheen: 0.6,
-    sheenColor: new THREE.Color(adjustHex(accentHex, 1.4)),
-    sheenRoughness: 0.8
+    metalness: 0.02
   }));
 
-  const tieMat = track(new THREE.MeshPhysicalMaterial({
+  const tieMat = track(new THREE.MeshStandardMaterial({
     map: tieSet.map,
     bumpMap: tieSet.bumpMap,
     bumpScale: 0.0012,
-    roughness: 0.36,
-    metalness: 0.14,
-    sheen: 0.82,
-    sheenColor: new THREE.Color(adjustHex(tieHex, 1.5)),
-    sheenRoughness: 0.35
+    roughness: 0.34,
+    metalness: 0.22
   }));
 
-  const leatherMat = track(new THREE.MeshPhysicalMaterial({
+  const leatherMat = track(new THREE.MeshStandardMaterial({
     map: leatherSet.map,
     bumpMap: leatherSet.bumpMap,
     bumpScale: 0.0016,
     roughnessMap: leatherSet.roughnessMap,
-    roughness: 0.85,
-    metalness: 0.06,
-    clearcoat: 0.68,
-    clearcoatRoughness: 0.28
+    roughness: 0.36,
+    metalness: 0.16
   }));
 
   const soleMat = track(new THREE.MeshStandardMaterial({ color: '#0e1014', roughness: 0.68, metalness: 0.08 }));
   const metalMat = track(new THREE.MeshStandardMaterial({ color: '#d4dce6', roughness: 0.20, metalness: 0.96 }));
-  const accentMat = track(new THREE.MeshPhysicalMaterial({ color: accentHex, roughness: 0.45, metalness: 0.14, sheen: 0.4 }));
+  const accentMat = track(new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.45, metalness: 0.14 }));
   const buttonMat = track(new THREE.MeshStandardMaterial({ color: adjustHex(suitHex, 0.38), roughness: 0.32, metalness: 0.25 }));
 
   // --- Grounded Trousers & Sculpted Leather Derby Shoes ---
@@ -450,9 +425,7 @@ export function buildTailoredBody(
   const mainTorsoRings = outfit === 'suit' || outfit === 'turtleneck'
     ? chestRings
     : chestRings.slice(1); // vest/tracksuit stops neatly around waist/hip
-  const chestMesh = new THREE.Mesh(track(createLoftGeometry(mainTorsoRings, 40, 2.5, 2.0)), torsoMainMat);
-  chestMesh.castShadow = true;
-  chestMesh.receiveShadow = true;
+  const chestMesh = new THREE.Mesh(track(createLoftGeometry(mainTorsoRings, 26, 2.5, 2.0)), torsoMainMat);
   torsoGroup.add(chestMesh);
 
   // --- Outfit Specific Tailoring ---

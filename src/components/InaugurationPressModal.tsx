@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Club, ManagerProfile, NewsItem } from '../types/game';
 import { useI18n } from '../i18n/LanguageContext';
-import { ManagerAvatarSvg } from './common/ManagerAvatarSvg';
+import { ManagerPortrait } from './common/ManagerPortrait';
 import { ClubEmblem } from './common/ClubEmblem';
 import { ArrowLeft, ChevronRight, Check } from 'lucide-react';
 import pressBackdrop from '../assets/images/club_press_backdrop_1798029748489.jpg';
@@ -182,9 +182,14 @@ export const InaugurationPressModal: React.FC<Props> = ({
           </div>
 
           <div className="relative px-5 py-6 sm:px-8 flex flex-col sm:flex-row items-center sm:items-end gap-5">
-            <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-xl overflow-hidden manager-card-stripes border border-white/[0.12] shrink-0 flex items-end justify-center">
-              <ManagerAvatarSvg avatar={manager.avatar} size={124} />
-            </div>
+            <ManagerPortrait
+              manager={manager}
+              clubColor={club.primaryColor}
+              size={136}
+              height={152}
+              showModeToggle
+              className="rounded-xl border border-white/[0.15] shrink-0 shadow-xl"
+            />
 
             <div className="flex-1 min-w-0 text-center sm:text-left">
               <div className="text-[11px] font-bold tracking-[0.14em] uppercase text-blue-400 font-mono mb-1">

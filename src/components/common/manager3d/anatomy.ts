@@ -163,8 +163,8 @@ export function createHeadSampler(p: HeadSculptParams) {
 
 function buildSculptedHeadGeometry(
   sampler: ReturnType<typeof createHeadSampler>,
-  uSeg = 72,
-  vSeg = 54
+  uSeg = 48,
+  vSeg = 36
 ): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -208,8 +208,8 @@ function createHairLock(
   curve: THREE.CatmullRomCurve3,
   baseWidth: number,
   baseThick: number,
-  segs = 14,
-  radial = 8,
+  segs = 10,
+  radial = 6,
   tipTaper = 0.16,
   rootTaper = 0.65
 ): THREE.BufferGeometry {
@@ -466,19 +466,15 @@ function buildMouthGroup(
   const expr = expression || 'calm';
   const lipHex = mixHex(skinHex, '#9d4b4a', 0.48);
   const lowerLipHex = mixHex(skinHex, '#ab5755', 0.44);
-  const lipMat = track(new THREE.MeshPhysicalMaterial({
+  const lipMat = track(new THREE.MeshStandardMaterial({
     color: lipHex,
-    roughness: 0.48,
-    metalness: 0.0,
-    clearcoat: 0.22,
-    clearcoatRoughness: 0.55
-  }));
-  const lowerLipMat = track(new THREE.MeshPhysicalMaterial({
-    color: lowerLipHex,
     roughness: 0.42,
-    metalness: 0.0,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.50
+    metalness: 0.04
+  }));
+  const lowerLipMat = track(new THREE.MeshStandardMaterial({
+    color: lowerLipHex,
+    roughness: 0.36,
+    metalness: 0.05
   }));
   const cavityMat = track(new THREE.MeshStandardMaterial({ color: '#2b1012', roughness: 0.9 }));
 
@@ -564,26 +560,20 @@ export function buildSculptedHead(
 
   const sampler = createHeadSampler(p);
 
-  // Materials
-  const skinMat = track(new THREE.MeshPhysicalMaterial({
+  // Materials (MeshStandardMaterial keeps shaders ultra-light on mobile/integrated GPUs)
+  const skinMat = track(new THREE.MeshStandardMaterial({
     map: skinSet.map,
     bumpMap: skinSet.bumpMap,
     bumpScale: 0.0009,
     roughnessMap: skinSet.roughnessMap,
     roughness: 1.0,
-    metalness: 0.0,
-    sheen: 0.25,
-    sheenColor: new THREE.Color(mixHex(skinHex, '#e27b72', 0.45)),
-    sheenRoughness: 0.72
+    metalness: 0.02
   }));
 
-  const skinDetailMat = track(new THREE.MeshPhysicalMaterial({
+  const skinDetailMat = track(new THREE.MeshStandardMaterial({
     color: mixHex(skinHex, '#c96f62', 0.14),
     roughness: 0.62,
-    metalness: 0.0,
-    sheen: 0.22,
-    sheenColor: new THREE.Color(mixHex(skinHex, '#d46c64', 0.4)),
-    sheenRoughness: 0.78
+    metalness: 0.02
   }));
 
   const earInnerMat = track(new THREE.MeshStandardMaterial({
@@ -596,19 +586,16 @@ export function buildSculptedHead(
     roughness: 0.95
   }));
 
-  const hairMat = track(new THREE.MeshPhysicalMaterial({
+  const hairMat = track(new THREE.MeshStandardMaterial({
     map: hairSet.map,
     bumpMap: hairSet.bumpMap,
     bumpScale: 0.0032,
     roughnessMap: hairSet.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.04,
-    sheen: 0.42,
-    sheenColor: new THREE.Color(adjustHex(hairHex, 1.6)),
-    sheenRoughness: 0.45
+    roughness: 0.85,
+    metalness: 0.06
   }));
 
-  const beardMat = track(new THREE.MeshPhysicalMaterial({
+  const beardMat = track(new THREE.MeshStandardMaterial({
     map: hairSet.map,
     color: adjustHex(hairHex, 0.94),
     bumpMap: hairSet.bumpMap,
@@ -625,10 +612,8 @@ export function buildSculptedHead(
   }));
 
   // --- Sculpted Craniofacial Head Mesh ---
-  const headGeo = track(buildSculptedHeadGeometry(sampler, 72, 54));
+  const headGeo = track(buildSculptedHeadGeometry(sampler, 48, 36));
   const headMesh = new THREE.Mesh(headGeo, skinMat);
-  headMesh.castShadow = true;
-  headMesh.receiveShadow = true;
   headGroup.add(headMesh);
 
   // --- Exact Surface Anchors (aligned 1:1 with skin texture UV blobs!) ---
@@ -854,19 +839,15 @@ export function buildSculptedHead(
         const hairlineFade = smoothstep(0.0, 0.14, t);
         return baseThick * fadeFactor * (0.28 + 0.72 * hairlineFade);
       },
-      64,
-      26
+      40,
+      16
     ));
     const scalpMesh = new THREE.Mesh(scalpGeo, hairMat);
-    scalpMesh.castShadow = true;
-    scalpMesh.receiveShadow = true;
     hairGroup.add(scalpMesh);
 
-    const addLock = (pts: THREE.Vector3[], w: number, th: number, segs = 14) => {
-      const geo = track(createHairLock(new THREE.CatmullRomCurve3(pts), w, th, segs, 8, 0.16, 0.72));
+    const addLock = (pts: THREE.Vector3[], w: number, th: number, segs = 10) => {
+      const geo = track(createHairLock(new THREE.CatmullRomCurve3(pts), w, th, segs, 6, 0.16, 0.72));
       const m = new THREE.Mesh(geo, hairMat);
-      m.castShadow = true;
-      m.receiveShadow = true;
       hairGroup.add(m);
     };
 
@@ -946,17 +927,17 @@ export function buildSculptedHead(
       }
     } else if (hs === 'curly') {
       hairTopOffset = 0.042 * hv;
-      // Natural cluster of 34 sculpted tight curved curls across crown & fringe
-      for (let i = 0; i < 34; i++) {
-        const ring = Math.floor(i / 8);
-        const angle = (i * 2.39996); // golden angle distribution!
-        const cy = 0.07 + ring * 0.048 + ((i % 3) * 0.012);
-        const u = 0.5 + Math.cos(angle) * (0.04 + ring * 0.032);
+      // Natural cluster of 20 sculpted tight curved curls across crown & fringe (lightweight draw calls)
+      for (let i = 0; i < 20; i++) {
+        const ring = Math.floor(i / 5);
+        const angle = (i * 2.39996);
+        const cy = 0.075 + ring * 0.056 + ((i % 2) * 0.014);
+        const u = 0.5 + Math.cos(angle) * (0.04 + ring * 0.036);
         if (cy > 0.285 && Math.abs(u - 0.5) < 0.11) continue;
         const base = sP(u, cy, 0.009 * hv);
         const mid = sP(u + Math.cos(angle + 0.7) * 0.025, cy + 0.012, 0.032 * hv);
         const tip = sP(u + Math.cos(angle + 1.6) * 0.042, cy + 0.032, 0.022 * hv);
-        addLock([base, mid, tip], 0.018 * hv, 0.016 * hv, 10);
+        addLock([base, mid, tip], 0.022 * hv, 0.019 * hv, 8);
       }
     } else if (hs === 'spiky') {
       hairTopOffset = 0.052 * hv;
@@ -1136,12 +1117,10 @@ export function buildSculptedHead(
   if (accessory === 'cap') {
     hairTopOffset = Math.max(hairTopOffset, 0.038);
     const capHex = adjustHex(suitHex, 0.95);
-    const capMat = track(new THREE.MeshPhysicalMaterial({
+    const capMat = track(new THREE.MeshStandardMaterial({
       color: capHex,
       roughness: 0.78,
-      metalness: 0.02,
-      sheen: 0.3,
-      sheenRoughness: 0.8
+      metalness: 0.04
     }));
     const trimMat = track(new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.55, metalness: 0.1 }));
 

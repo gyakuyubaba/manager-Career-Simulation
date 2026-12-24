@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -40,6 +40,11 @@ export const DEFAULT_MANAGER_3D_CONFIG: Required<Manager3DConfig> = {
   lighting: 'studio'
 };
 
+export interface ManagerAvatar3DHandle {
+  /** Renders a clean bust portrait directly from the live 3D model and returns a lightweight WebP/JPEG data URL. */
+  captureSnapshot: () => string | null;
+}
+
 type CameraPresetId = 'bust' | 'face' | 'angle' | 'profile' | 'full';
 
 interface Props {
@@ -53,36 +58,89 @@ interface Props {
 
 const CAMERA_PRESETS: Record<CameraPresetId, { pos: [number, number, number]; target: [number, number, number] }> = {
   face:    { pos: [0.06, 1.72, 0.72], target: [0.0, 1.69, 0.02] },
-  bust:    { pos: [0.24, 1.56, 1.24], target: [0.0, 1.46, 0.0] },
+  bust:    { pos: [0.22, 1.56, 1.18], target: [0.0, 1.48, 0.0] },
   angle:   { pos: [0.78, 1.56, 1.04], target: [0.0, 1.46, 0.0] },
   profile: { pos: [1.14, 1.68, 0.14], target: [0.0, 1.65, 0.0] },
   full:    { pos: [0.42, 1.22, 2.75], target: [0.0, 0.94, 0.0] }
 };
 
+interface TextureCache {
+  skinKey: string; skinSet: TextureSet | null;
+  irisKey: string; irisTex: THREE.CanvasTexture | null;
+  hairKey: string; hairSet: TextureSet | null;
+  suitKey: string; suitSet: TextureSet | null;
+  pantsKey: string; pantsSet: TextureSet | null;
+  shirtKey: string; shirtSet: TextureSet | null;
+  knitKey: string; knitSet: TextureSet | null;
+  tieKey: string; tieSet: TextureSet | null;
+  leatherSet: TextureSet | null;
+  crestKey: string; crestTex: THREE.CanvasTexture | null;
+  passKey: string; passTex: THREE.CanvasTexture | null;
+  watchDialTex: THREE.CanvasTexture | null;
+  backdropKey: string; backdropTex: THREE.CanvasTexture | null;
+}
+
+function createEmptyTextureCache(): TextureCache {
+  return {
+    skinKey: '', skinSet: null,
+    irisKey: '', irisTex: null,
+    hairKey: '', hairSet: null,
+    suitKey: '', suitSet: null,
+    pantsKey: '', pantsSet: null,
+    shirtKey: '', shirtSet: null,
+    knitKey: '', knitSet: null,
+    tieKey: '', tieSet: null,
+    leatherSet: null,
+    crestKey: '', crestTex: null,
+    passKey: '', passTex: null,
+    watchDialTex: null,
+    backdropKey: '', backdropTex: null
+  };
+}
+
+function disposeTextureSet(set: TextureSet | null) {
+  if (!set) return;
+  set.map.dispose();
+  set.bumpMap.dispose();
+  set.roughnessMap.dispose();
+}
+
+function disposeTextureCache(cache: TextureCache) {
+  disposeTextureSet(cache.skinSet);
+  cache.irisTex?.dispose();
+  disposeTextureSet(cache.hairSet);
+  disposeTextureSet(cache.suitSet);
+  disposeTextureSet(cache.pantsSet);
+  disposeTextureSet(cache.shirtSet);
+  disposeTextureSet(cache.knitSet);
+  disposeTextureSet(cache.tieSet);
+  disposeTextureSet(cache.leatherSet);
+  cache.crestTex?.dispose();
+  cache.passTex?.dispose();
+  cache.watchDialTex?.dispose();
+  cache.backdropTex?.dispose();
+}
+
 interface BuiltCharacter {
   group: THREE.Group;
-  torsoGroup: THREE.Group;
-  headMount: THREE.Group;
-  blinkPivots: THREE.Group[];
   disposables: Array<{ dispose: () => void }>;
 }
 
+/**
+ * Builds the sculpted 3D manager using cached PBR textures so geometry sliders
+ * (head shape, nose, brow, shoulders, hair volume, pose) rebuild in ~1-3ms with ZERO canvas work.
+ */
 function buildManagerCharacter(
   app: ManagerAppearanceConfig,
   c3d: Required<Manager3DConfig>,
   clubColor: string,
-  maxAniso: number
+  maxAniso: number,
+  cache: TextureCache
 ): BuiltCharacter {
   const disposables: Array<{ dispose: () => void }> = [];
   const track = <T extends { dispose: () => void }>(obj: T): T => {
     disposables.push(obj);
     return obj;
-  };
-  const trackSet = (set: TextureSet): TextureSet => {
-    track(set.map);
-    track(set.bumpMap);
-    track(set.roughnessMap);
-    return set;
   };
 
   const root = new THREE.Group();
@@ -97,48 +155,106 @@ function buildManagerCharacter(
   const ageLines = app.ageLines || 'subtle';
   const beard = app.beard || 'none';
   const outfit = app.outfitStyle || 'suit';
+  // Quantize skinShine to 0.1 buckets so slider dragging stays instant
+  const shineBucket = Math.round(c3d.skinShine * 10) / 10;
 
-  // Build crisp procedural PBR texture sets
-  const skinSet = trackSet(createSkinTextureSet(skinHex, hairHex, ageLines, beard, c3d.skinShine, maxAniso));
-  const irisTex = track(createIrisTexture(eyeHex, maxAniso));
-  const hairSet = trackSet(createHairTextureSet(hairHex, maxAniso));
-  const suitSet = trackSet(createFabricTextureSet(
-    suitHex,
-    outfit === 'tracksuit' || outfit === 'vest' ? 'nylon' : 'wool',
-    maxAniso,
-    outfit === 'suit' ? adjustHex(suitHex, 1.48) : undefined,
-    outfit === 'vest' ? 3 : 4
-  ));
-  const pantsSet = trackSet(createFabricTextureSet(
-    adjustHex(suitHex, outfit === 'vest' ? 0.42 : 0.88),
-    outfit === 'tracksuit' ? 'nylon' : 'wool',
-    maxAniso,
-    undefined,
-    3
-  ));
-  const shirtSet = trackSet(createFabricTextureSet(shirtHex, 'cotton', maxAniso, undefined, 4));
-  const knitSet = trackSet(createFabricTextureSet(shirtHex, 'knit', maxAniso, undefined, 3));
-  const tieSet = trackSet(createFabricTextureSet(tieHex, 'silk', maxAniso, undefined, 2));
-  const leatherSet = trackSet(createLeatherTextureSet('#13161b', maxAniso));
-  const crestTex = track(createCrestTexture(accentHex, maxAniso));
-  const pressPassTex = track(createPressPassTexture(accentHex, maxAniso));
-  const watchDialTex = track(createWatchDialTexture(maxAniso));
+  const skinKey = `${skinHex}|${hairHex}|${ageLines}|${beard}|${shineBucket}`;
+  if (!cache.skinSet || cache.skinKey !== skinKey) {
+    disposeTextureSet(cache.skinSet);
+    cache.skinSet = createSkinTextureSet(skinHex, hairHex, ageLines, beard, shineBucket, maxAniso);
+    cache.skinKey = skinKey;
+  }
 
-  // Build sculpted tailored body, clothing, derby shoes & articulated hands
+  if (!cache.irisTex || cache.irisKey !== eyeHex) {
+    cache.irisTex?.dispose();
+    cache.irisTex = createIrisTexture(eyeHex, maxAniso);
+    cache.irisKey = eyeHex;
+  }
+
+  if (!cache.hairSet || cache.hairKey !== hairHex) {
+    disposeTextureSet(cache.hairSet);
+    cache.hairSet = createHairTextureSet(hairHex, maxAniso);
+    cache.hairKey = hairHex;
+  }
+
+  const suitKey = `${suitHex}|${outfit}`;
+  if (!cache.suitSet || cache.suitKey !== suitKey) {
+    disposeTextureSet(cache.suitSet);
+    cache.suitSet = createFabricTextureSet(
+      suitHex,
+      outfit === 'tracksuit' || outfit === 'vest' ? 'nylon' : 'wool',
+      maxAniso,
+      outfit === 'suit' ? adjustHex(suitHex, 1.48) : undefined,
+      outfit === 'vest' ? 3 : 4
+    );
+    cache.suitKey = suitKey;
+  }
+
+  const pantsKey = `${suitHex}|${outfit}`;
+  if (!cache.pantsSet || cache.pantsKey !== pantsKey) {
+    disposeTextureSet(cache.pantsSet);
+    cache.pantsSet = createFabricTextureSet(
+      adjustHex(suitHex, outfit === 'vest' ? 0.42 : 0.88),
+      outfit === 'tracksuit' ? 'nylon' : 'wool',
+      maxAniso,
+      undefined,
+      3
+    );
+    cache.pantsKey = pantsKey;
+  }
+
+  if (!cache.shirtSet || cache.shirtKey !== shirtHex) {
+    disposeTextureSet(cache.shirtSet);
+    cache.shirtSet = createFabricTextureSet(shirtHex, 'cotton', maxAniso, undefined, 4);
+    cache.shirtKey = shirtHex;
+  }
+
+  if (!cache.knitSet || cache.knitKey !== shirtHex) {
+    disposeTextureSet(cache.knitSet);
+    cache.knitSet = createFabricTextureSet(shirtHex, 'knit', maxAniso, undefined, 3);
+    cache.knitKey = shirtHex;
+  }
+
+  if (!cache.tieSet || cache.tieKey !== tieHex) {
+    disposeTextureSet(cache.tieSet);
+    cache.tieSet = createFabricTextureSet(tieHex, 'silk', maxAniso, undefined, 2);
+    cache.tieKey = tieHex;
+  }
+
+  if (!cache.leatherSet) {
+    cache.leatherSet = createLeatherTextureSet('#13161b', maxAniso);
+  }
+
+  if (!cache.crestTex || cache.crestKey !== accentHex) {
+    cache.crestTex?.dispose();
+    cache.crestTex = createCrestTexture(accentHex, maxAniso);
+    cache.crestKey = accentHex;
+  }
+
+  if (!cache.passTex || cache.passKey !== accentHex) {
+    cache.passTex?.dispose();
+    cache.passTex = createPressPassTexture(accentHex, maxAniso);
+    cache.passKey = accentHex;
+  }
+
+  if (!cache.watchDialTex) {
+    cache.watchDialTex = createWatchDialTexture(maxAniso);
+  }
+
   const body = buildTailoredBody(
     app,
     c3d.shoulderWidth,
     c3d.pose,
-    skinSet,
-    suitSet,
-    pantsSet,
-    shirtSet,
-    tieSet,
-    knitSet,
-    leatherSet,
-    crestTex,
-    pressPassTex,
-    watchDialTex,
+    cache.skinSet,
+    cache.suitSet,
+    cache.pantsSet,
+    cache.shirtSet,
+    cache.tieSet,
+    cache.knitSet,
+    cache.leatherSet,
+    cache.crestTex,
+    cache.passTex,
+    cache.watchDialTex,
     skinHex,
     suitHex,
     shirtHex,
@@ -149,7 +265,6 @@ function buildManagerCharacter(
   root.add(body.lowerGroup);
   root.add(body.torsoGroup);
 
-  // Build vertex-sculpted craniofacial head, glossy eyes, hair locks & beard
   const head = buildSculptedHead(
     app,
     {
@@ -163,33 +278,28 @@ function buildManagerCharacter(
       hairVolume: c3d.hairVolume,
       beardLength: c3d.beardLength
     },
-    skinSet,
-    irisTex,
-    hairSet,
+    cache.skinSet,
+    cache.irisTex,
+    cache.hairSet,
     suitHex,
     accentHex,
     track
   );
   body.headMount.add(head.headGroup);
 
-  return {
-    group: root,
-    torsoGroup: body.torsoGroup,
-    headMount: body.headMount,
-    blinkPivots: head.blinkPivots,
-    disposables
-  };
+  return { group: root, disposables };
 }
 
-export const ManagerAvatar3D: React.FC<Props> = ({
+export const ManagerAvatar3D = React.forwardRef<ManagerAvatar3DHandle, Props>(({
   appearance,
   config3d,
   height = 300,
   interactive = true,
   showControls = true,
   clubColor = '#2563eb'
-}) => {
+}, ref) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const rebuildRafRef = useRef(0);
   const [preset, setPreset] = useState<CameraPresetId>('bust');
 
   const sceneCtxRef = useRef<{
@@ -205,14 +315,56 @@ export const ManagerAvatar3D: React.FC<Props> = ({
     pedestalMat: THREE.MeshStandardMaterial;
     rimRingMat: THREE.MeshStandardMaterial;
     backdropMat: THREE.MeshBasicMaterial;
-    backdropTex: THREE.CanvasTexture | null;
+    texCache: TextureCache;
     maxAniso: number;
     requestRender: () => void;
+    renderNow: () => void;
     setGoal: (pos: [number, number, number], target: [number, number, number]) => void;
     isSoftwareGl: boolean;
   } | null>(null);
 
   const merged3d: Required<Manager3DConfig> = { ...DEFAULT_MANAGER_3D_CONFIG, ...(config3d || {}) };
+
+  useImperativeHandle(ref, () => ({
+    captureSnapshot: () => {
+      const ctx = sceneCtxRef.current;
+      if (!ctx) return null;
+      const { renderer, scene, camera, controls } = ctx;
+      const prevPos = camera.position.clone();
+      const prevTarget = controls.target.clone();
+      try {
+        camera.position.set(0.14, 1.62, 0.96);
+        controls.target.set(0.0, 1.56, 0.0);
+        controls.update();
+        renderer.render(scene, camera);
+
+        // Downscale to crisp lightweight 320px portrait so saves stay super small (~12-18KB)
+        const src = renderer.domElement;
+        const out = document.createElement('canvas');
+        const tw = 320;
+        const th = Math.max(240, Math.round((src.height / Math.max(1, src.width)) * tw));
+        out.width = tw;
+        out.height = th;
+        const octx = out.getContext('2d');
+        if (!octx) return null;
+        octx.drawImage(src, 0, 0, tw, th);
+        let url = '';
+        try {
+          url = out.toDataURL('image/webp', 0.80);
+        } catch {
+          url = out.toDataURL('image/jpeg', 0.82);
+        }
+        return url && url.startsWith('data:image/') ? url : null;
+      } catch {
+        return null;
+      } finally {
+        camera.position.copy(prevPos);
+        controls.target.copy(prevTarget);
+        controls.update();
+        renderer.render(scene, camera);
+      }
+    }
+  }));
 
   const applyPreset = (p: CameraPresetId) => {
     setPreset(p);
@@ -227,7 +379,7 @@ export const ManagerAvatar3D: React.FC<Props> = ({
     if (!container) return;
 
     const width = Math.max(180, container.clientWidth || 320);
-    const h = Math.max(200, height);
+    const h = Math.max(180, height);
 
     let isSoftwareGl = false;
     try {
@@ -245,19 +397,18 @@ export const ManagerAvatar3D: React.FC<Props> = ({
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
       alpha: false,
-      powerPreference: 'high-performance'
+      powerPreference: 'default'
     });
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    // Cap DPR at 1.5 to slash Retina/mobile fragment cost by ~44% while staying sharp
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, h);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    if (!isSoftwareGl) {
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    }
+    renderer.toneMappingExposure = 1.08;
+    // Shadows disabled to avoid an extra full-scene pass every frame (contact shadow + 4-point lighting handles depth!)
+    renderer.shadowMap.enabled = false;
 
-    const maxAniso = isSoftwareGl ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
     container.innerHTML = '';
     renderer.domElement.style.display = 'block';
@@ -272,15 +423,15 @@ export const ManagerAvatar3D: React.FC<Props> = ({
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.65;
+    scene.environmentIntensity = 0.62;
 
-    const camera = new THREE.PerspectiveCamera(30, width / h, 0.08, 28);
+    const camera = new THREE.PerspectiveCamera(30, width / h, 0.08, 24);
     camera.position.set(...CAMERA_PRESETS.bust.pos);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...CAMERA_PRESETS.bust.target);
     controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.07;
+    controls.dampingFactor = 0.09;
     controls.enablePan = false;
     controls.enabled = interactive;
     controls.minDistance = 0.56;
@@ -289,42 +440,32 @@ export const ManagerAvatar3D: React.FC<Props> = ({
     controls.maxPolarAngle = Math.PI * 0.62;
     controls.update();
 
-    // --- 4-Point Broadcast Portrait Lighting ---
-    const hemiLight = new THREE.HemisphereLight('#c5d9f7', '#1a2232', 0.78);
+    // --- 4-Point Broadcast Portrait Lighting (Zero shadow-pass cost) ---
+    const hemiLight = new THREE.HemisphereLight('#c5d9f7', '#1a2232', 0.85);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight('#fff2e0', 2.35);
+    const keyLight = new THREE.DirectionalLight('#fff2e0', 2.25);
     keyLight.position.set(1.85, 2.95, 2.55);
-    keyLight.castShadow = !isSoftwareGl;
-    if (!isSoftwareGl) {
-      keyLight.shadow.mapSize.set(1024, 1024);
-      keyLight.shadow.camera.near = 0.5;
-      keyLight.shadow.camera.far = 9;
-      keyLight.shadow.camera.left = -1.6;
-      keyLight.shadow.camera.right = 1.6;
-      keyLight.shadow.camera.top = 2.6;
-      keyLight.shadow.camera.bottom = -0.6;
-      keyLight.shadow.bias = -0.0004;
-      keyLight.shadow.normalBias = 0.015;
-    }
     scene.add(keyLight);
 
-    // Subtle soft cool fill so eye sockets & nose underside stay sculpted, never crushed black
-    const fillLight = new THREE.DirectionalLight('#b4d0f5', 0.68);
+    const fillLight = new THREE.DirectionalLight('#b4d0f5', 0.72);
     fillLight.position.set(-2.2, 1.8, 1.6);
     scene.add(fillLight);
 
-    // Crisp rim/hair backlight separating silhouette from backdrop
     const rimLight = new THREE.DirectionalLight('#60a5fa', 1.65);
     rimLight.position.set(-1.6, 2.5, -2.1);
     scene.add(rimLight);
 
-    // --- Atmospheric Curved Cyclorama Backdrop ---
-    const backdropGeo = new THREE.CylinderGeometry(4.2, 4.2, 5.2, 40, 1, true, Math.PI * 0.58, Math.PI * 0.84);
-    backdropGeo.scale(-1, 1, 1); // inward facing
-    const initialBackdropTex = createBackdropTexture(merged3d.lighting, clubColor, maxAniso);
+    const texCache = createEmptyTextureCache();
+    const initialAccent = safeHex(appearance.tieColor || clubColor, '#3b82f6');
+    const backdropKey = `${merged3d.lighting}|${initialAccent}`;
+    texCache.backdropTex = createBackdropTexture(merged3d.lighting, initialAccent, maxAniso);
+    texCache.backdropKey = backdropKey;
+
+    const backdropGeo = new THREE.CylinderGeometry(4.2, 4.2, 5.2, 24, 1, true, Math.PI * 0.58, Math.PI * 0.84);
+    backdropGeo.scale(-1, 1, 1);
     const backdropMat = new THREE.MeshBasicMaterial({
-      map: initialBackdropTex,
+      map: texCache.backdropTex,
       fog: false,
       depthWrite: false
     });
@@ -332,27 +473,20 @@ export const ManagerAvatar3D: React.FC<Props> = ({
     backdrop.position.set(0, 1.65, 0);
     scene.add(backdrop);
 
-    // --- Sleek Stepped Showcase Pedestal ---
     const pedestalMat = new THREE.MeshStandardMaterial({ color: '#141d2c', roughness: 0.36, metalness: 0.68 });
-    const pedestalGeo = new THREE.CylinderGeometry(0.56, 0.60, 0.05, 56);
+    const pedestalGeo = new THREE.CylinderGeometry(0.56, 0.60, 0.05, 36);
     const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
     pedestal.position.set(0, -0.025, 0);
-    pedestal.receiveShadow = true;
     scene.add(pedestal);
 
-    const subBaseGeo = new THREE.CylinderGeometry(0.64, 0.67, 0.036, 56);
-    const subBase = new THREE.Mesh(subBaseGeo, new THREE.MeshStandardMaterial({ color: '#0c121e', roughness: 0.52, metalness: 0.5 }));
-    subBase.position.set(0, -0.068, 0);
-    scene.add(subBase);
-
     const rimRingMat = new THREE.MeshStandardMaterial({
-      color: safeHex(clubColor, '#3b82f6'),
-      emissive: safeHex(clubColor, '#3b82f6'),
-      emissiveIntensity: 0.55,
+      color: initialAccent,
+      emissive: initialAccent,
+      emissiveIntensity: 0.5,
       roughness: 0.25,
       metalness: 0.8
     });
-    const rimRingGeo = new THREE.TorusGeometry(0.56, 0.0065, 10, 64);
+    const rimRingGeo = new THREE.TorusGeometry(0.56, 0.0065, 8, 40);
     const rimRing = new THREE.Mesh(rimRingGeo, rimRingMat);
     rimRing.rotation.x = Math.PI / 2;
     rimRing.position.set(0, 0.001, 0);
@@ -366,34 +500,26 @@ export const ManagerAvatar3D: React.FC<Props> = ({
     shadowPlane.position.set(0, 0.003, 0);
     scene.add(shadowPlane);
 
-    const floorGeo = new THREE.CircleGeometry(6.5, 48);
+    const floorGeo = new THREE.CircleGeometry(6.0, 32);
     const floorMat = new THREE.MeshStandardMaterial({ color: '#090e18', roughness: 0.82, metalness: 0.18 });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, -0.086, 0);
+    floor.position.set(0, -0.052, 0);
     scene.add(floor);
 
-    // --- Smooth Camera Damping & Alive Idle Animation Loop ---
+    // --- Strictly On-Demand Render Loop (0% GPU usage when idle!) ---
     let camGoalPos: THREE.Vector3 | null = null;
     let camGoalTarget: THREE.Vector3 | null = null;
     let rafId = 0;
     let lastTime = performance.now();
-    let elapsed = 0;
-    let nextBlinkAt = 2.8 + Math.random() * 2.4;
-    let blinkProgress = -1; // -1 = open, [0..1] = closing/opening cycle
+    let isDragging = false;
+    let settleFrames = 0;
     let disposed = false;
 
-    const setGoal = (pos: [number, number, number], target: [number, number, number]) => {
-      if (isSoftwareGl) {
-        camera.position.set(...pos);
-        controls.target.set(...target);
-        controls.update();
-        requestRender();
-      } else {
-        camGoalPos = new THREE.Vector3(...pos);
-        camGoalTarget = new THREE.Vector3(...target);
-        requestRender();
-      }
+    const renderNow = () => {
+      if (disposed) return;
+      controls.update();
+      renderer.render(scene, camera);
     };
 
     const tick = (now: number) => {
@@ -402,58 +528,34 @@ export const ManagerAvatar3D: React.FC<Props> = ({
 
       const delta = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
-      elapsed += delta;
 
-      // Smoothly damp camera toward preset goal
+      let needsMore = false;
       if (camGoalPos && camGoalTarget) {
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, camGoalPos.x, 7.5, delta);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, camGoalPos.y, 7.5, delta);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, camGoalPos.z, 7.5, delta);
-        controls.target.x = THREE.MathUtils.damp(controls.target.x, camGoalTarget.x, 7.5, delta);
-        controls.target.y = THREE.MathUtils.damp(controls.target.y, camGoalTarget.y, 7.5, delta);
-        controls.target.z = THREE.MathUtils.damp(controls.target.z, camGoalTarget.z, 7.5, delta);
-        if (camera.position.distanceTo(camGoalPos) < 0.006 && controls.target.distanceTo(camGoalTarget) < 0.004) {
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, camGoalPos.x, 9.5, delta);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, camGoalPos.y, 9.5, delta);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, camGoalPos.z, 9.5, delta);
+        controls.target.x = THREE.MathUtils.damp(controls.target.x, camGoalTarget.x, 9.5, delta);
+        controls.target.y = THREE.MathUtils.damp(controls.target.y, camGoalTarget.y, 9.5, delta);
+        controls.target.z = THREE.MathUtils.damp(controls.target.z, camGoalTarget.z, 9.5, delta);
+        if (camera.position.distanceTo(camGoalPos) < 0.008 && controls.target.distanceTo(camGoalTarget) < 0.005) {
           camera.position.copy(camGoalPos);
           controls.target.copy(camGoalTarget);
           camGoalPos = null;
           camGoalTarget = null;
-        }
-      }
-
-      // Subtle alive idle breathing, micro head poise & natural periodic blink on GPU
-      const ctx = sceneCtxRef.current;
-      if (!isSoftwareGl && ctx?.char) {
-        const breath = Math.sin(elapsed * 1.45);
-        ctx.char.torsoGroup.position.y = 1.00 + breath * 0.0038;
-        ctx.char.headMount.rotation.y = Math.sin(elapsed * 0.52) * 0.036;
-        ctx.char.headMount.rotation.x = Math.sin(elapsed * 0.37) * 0.014;
-        ctx.char.headMount.rotation.z = Math.cos(elapsed * 0.29) * 0.009;
-
-        // Occasional natural blink
-        if (blinkProgress < 0 && elapsed >= nextBlinkAt) {
-          blinkProgress = 0;
-        }
-        let blinkAmount = 0;
-        if (blinkProgress >= 0) {
-          blinkProgress += delta / 0.17;
-          if (blinkProgress >= 1) {
-            blinkProgress = -1;
-            nextBlinkAt = elapsed + 3.1 + Math.random() * 2.8;
-            blinkAmount = 0;
-          } else {
-            blinkAmount = Math.sin(blinkProgress * Math.PI);
-          }
-        }
-        for (const pv of ctx.char.blinkPivots) {
-          const openBase = typeof pv.userData.openBase === 'number' ? pv.userData.openBase : 0.16;
-          pv.rotation.x = openBase + blinkAmount * (1.12 - openBase);
+        } else {
+          needsMore = true;
         }
       }
 
       controls.update();
       renderer.render(scene, camera);
 
-      if (!isSoftwareGl || camGoalPos) {
+      if (isDragging || settleFrames > 0) {
+        if (!isDragging) settleFrames--;
+        needsMore = true;
+      }
+
+      if (needsMore) {
         rafId = window.requestAnimationFrame(tick);
       }
     };
@@ -465,12 +567,35 @@ export const ManagerAvatar3D: React.FC<Props> = ({
       }
     };
 
-    // Cancel camera preset damping immediately when user drags
+    const setGoal = (pos: [number, number, number], target: [number, number, number]) => {
+      if (isSoftwareGl) {
+        camera.position.set(...pos);
+        controls.target.set(...target);
+        controls.update();
+        renderNow();
+      } else {
+        camGoalPos = new THREE.Vector3(...pos);
+        camGoalTarget = new THREE.Vector3(...target);
+        requestRender();
+      }
+    };
+
     controls.addEventListener('start', () => {
       camGoalPos = null;
       camGoalTarget = null;
+      isDragging = true;
+      requestRender();
     });
-    controls.addEventListener('change', requestRender);
+    controls.addEventListener('end', () => {
+      isDragging = false;
+      settleFrames = isSoftwareGl ? 0 : 28; // short smooth damping tail, then stops completely at 0% GPU!
+      requestRender();
+    });
+    controls.addEventListener('change', () => {
+      if (!isDragging && !camGoalPos) {
+        requestRender();
+      }
+    });
 
     const resizeObserver = new ResizeObserver(() => {
       if (!container || disposed) return;
@@ -495,14 +620,15 @@ export const ManagerAvatar3D: React.FC<Props> = ({
       pedestalMat,
       rimRingMat,
       backdropMat,
-      backdropTex: initialBackdropTex,
+      texCache,
       maxAniso,
       requestRender,
+      renderNow,
       setGoal,
       isSoftwareGl
     };
 
-    const built = buildManagerCharacter(appearance, merged3d, clubColor, maxAniso);
+    const built = buildManagerCharacter(appearance, merged3d, clubColor, maxAniso, texCache);
     scene.add(built.group);
     sceneCtxRef.current.char = built;
     requestRender();
@@ -510,6 +636,7 @@ export const ManagerAvatar3D: React.FC<Props> = ({
     return () => {
       disposed = true;
       if (rafId) window.cancelAnimationFrame(rafId);
+      if (rebuildRafRef.current) window.cancelAnimationFrame(rebuildRafRef.current);
       resizeObserver.disconnect();
       controls.dispose();
       const ctx = sceneCtxRef.current;
@@ -518,14 +645,12 @@ export const ManagerAvatar3D: React.FC<Props> = ({
           scene.remove(ctx.char.group);
           ctx.char.disposables.forEach(d => d.dispose());
         }
-        ctx.backdropTex?.dispose();
+        disposeTextureCache(ctx.texCache);
       }
       backdropGeo.dispose();
       backdropMat.dispose();
       pedestalGeo.dispose();
       pedestalMat.dispose();
-      subBaseGeo.dispose();
-      (subBase.material as THREE.Material).dispose();
       rimRingGeo.dispose();
       rimRingMat.dispose();
       shadowGeo.dispose();
@@ -538,7 +663,7 @@ export const ManagerAvatar3D: React.FC<Props> = ({
       renderer.dispose();
       sceneCtxRef.current = null;
     };
-    // Mount WebGL context strictly once per container height/interactivity change
+    // Mount WebGL context strictly once per height/interactive configuration
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [height, interactive]);
 
@@ -546,61 +671,71 @@ export const ManagerAvatar3D: React.FC<Props> = ({
     const ctx = sceneCtxRef.current;
     if (!ctx) return;
 
-    const accent = safeHex(appearance.tieColor || clubColor, '#3b82f6');
+    // Coalesce rapid slider drags into at most 1 geometry rebuild per animation frame
+    if (rebuildRafRef.current) window.cancelAnimationFrame(rebuildRafRef.current);
+    rebuildRafRef.current = window.requestAnimationFrame(() => {
+      rebuildRafRef.current = 0;
+      const live = sceneCtxRef.current;
+      if (!live) return;
 
-    if (merged3d.lighting === 'stadium') {
-      ctx.scene.background = new THREE.Color('#040c16');
-      ctx.scene.fog = new THREE.Fog('#040c16', 4.8, 11.5);
-      ctx.keyLight.color.set('#e8f4ff');
-      ctx.keyLight.intensity = 2.65;
-      ctx.fillLight.color.set('#38bdf8');
-      ctx.fillLight.intensity = 0.62;
-      ctx.rimLight.color.set('#7dd3fc');
-      ctx.rimLight.intensity = 2.25;
-      ctx.hemiLight.intensity = 0.68;
-      ctx.pedestalMat.color.set('#112230');
-    } else if (merged3d.lighting === 'press') {
-      ctx.scene.background = new THREE.Color('#101116');
-      ctx.scene.fog = new THREE.Fog('#101116', 4.8, 11.5);
-      ctx.keyLight.color.set('#ffebd2');
-      ctx.keyLight.intensity = 2.45;
-      ctx.fillLight.color.set('#c7d2fe');
-      ctx.fillLight.intensity = 0.80;
-      ctx.rimLight.color.set('#fbbf24');
-      ctx.rimLight.intensity = 1.15;
-      ctx.hemiLight.intensity = 0.86;
-      ctx.pedestalMat.color.set('#1a1822');
-    } else {
-      ctx.scene.background = new THREE.Color('#09101c');
-      ctx.scene.fog = new THREE.Fog('#09101c', 4.8, 11.5);
-      ctx.keyLight.color.set('#fff2e0');
-      ctx.keyLight.intensity = 2.35;
-      ctx.fillLight.color.set('#b4d0f5');
-      ctx.fillLight.intensity = 0.68;
-      ctx.rimLight.color.set('#60a5fa');
-      ctx.rimLight.intensity = 1.65;
-      ctx.hemiLight.intensity = 0.78;
-      ctx.pedestalMat.color.set('#141d2c');
-    }
+      const accent = safeHex(appearance.tieColor || clubColor, '#3b82f6');
+      if (merged3d.lighting === 'stadium') {
+        live.scene.background = new THREE.Color('#040c16');
+        live.scene.fog = new THREE.Fog('#040c16', 4.8, 11.5);
+        live.keyLight.color.set('#e8f4ff');
+        live.keyLight.intensity = 2.55;
+        live.fillLight.color.set('#38bdf8');
+        live.fillLight.intensity = 0.65;
+        live.rimLight.color.set('#7dd3fc');
+        live.rimLight.intensity = 2.15;
+        live.hemiLight.intensity = 0.72;
+        live.pedestalMat.color.set('#112230');
+      } else if (merged3d.lighting === 'press') {
+        live.scene.background = new THREE.Color('#101116');
+        live.scene.fog = new THREE.Fog('#101116', 4.8, 11.5);
+        live.keyLight.color.set('#ffebd2');
+        live.keyLight.intensity = 2.35;
+        live.fillLight.color.set('#c7d2fe');
+        live.fillLight.intensity = 0.85;
+        live.rimLight.color.set('#fbbf24');
+        live.rimLight.intensity = 1.15;
+        live.hemiLight.intensity = 0.92;
+        live.pedestalMat.color.set('#1a1822');
+      } else {
+        live.scene.background = new THREE.Color('#09101c');
+        live.scene.fog = new THREE.Fog('#09101c', 4.8, 11.5);
+        live.keyLight.color.set('#fff2e0');
+        live.keyLight.intensity = 2.25;
+        live.fillLight.color.set('#b4d0f5');
+        live.fillLight.intensity = 0.72;
+        live.rimLight.color.set('#60a5fa');
+        live.rimLight.intensity = 1.65;
+        live.hemiLight.intensity = 0.85;
+        live.pedestalMat.color.set('#141d2c');
+      }
 
-    ctx.rimRingMat.color.set(accent);
-    ctx.rimRingMat.emissive.set(accent);
+      live.rimRingMat.color.set(accent);
+      live.rimRingMat.emissive.set(accent);
 
-    const newBackdropTex = createBackdropTexture(merged3d.lighting, accent, ctx.maxAniso);
-    ctx.backdropTex?.dispose();
-    ctx.backdropTex = newBackdropTex;
-    ctx.backdropMat.map = newBackdropTex;
-    ctx.backdropMat.needsUpdate = true;
+      const backdropKey = `${merged3d.lighting}|${accent}`;
+      if (!live.texCache.backdropTex || live.texCache.backdropKey !== backdropKey) {
+        live.texCache.backdropTex?.dispose();
+        live.texCache.backdropTex = createBackdropTexture(merged3d.lighting, accent, live.maxAniso);
+        live.texCache.backdropKey = backdropKey;
+        live.backdropMat.map = live.texCache.backdropTex;
+        live.backdropMat.needsUpdate = true;
+      }
 
-    if (ctx.char) {
-      ctx.scene.remove(ctx.char.group);
-      ctx.char.disposables.forEach(d => d.dispose());
-    }
+      if (live.char) {
+        live.scene.remove(live.char.group);
+        live.char.disposables.forEach(d => d.dispose());
+      }
 
-    const built = buildManagerCharacter(appearance, merged3d, clubColor, ctx.maxAniso);
-    ctx.scene.add(built.group);
-    ctx.char = built;
-    ctx.requestRender();
+      const built = buildManagerCharacter(appearance, merged3d, clubColor, live.maxAniso, live.texCache);
+      live.scene.add(built.group);
+      live.char = built;
+      live.renderNow();
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     appearance.faceShape,
@@ -683,4 +818,6 @@ export const ManagerAvatar3D: React.FC<Props> = ({
       )}
     </div>
   );
-};
+});
+
+ManagerAvatar3D.displayName = 'ManagerAvatar3D';

@@ -75,7 +75,7 @@ export function createSkinTextureSet(
   skinShine: number,
   maxAniso: number
 ): TextureSet {
-  const size = 512;
+  const size = 256;
   const rng = mulberry32(1337);
 
   // --- Albedo ---
@@ -144,11 +144,11 @@ export function createSkinTextureSet(
   drawSoftBlob(0.0, 0.75, 0.22, 0.14, '#3a2018', 0.18);
   drawSoftBlob(1.0, 0.75, 0.22, 0.14, '#3a2018', 0.18);
 
-  // Organic skin mottling / freckles / capillary variation
-  for (let i = 0; i < 480; i++) {
+  // Organic skin mottling / capillary variation
+  for (let i = 0; i < 140; i++) {
     const x = rng() * size;
     const y = rng() * size;
-    const r = 1 + rng() * 3.5;
+    const r = 1 + rng() * 2.5;
     c.fillStyle = rng() > 0.5 ? adjustHex(baseHex, 0.90) : adjustHex(baseHex, 1.07);
     c.globalAlpha = 0.035 + rng() * 0.04;
     c.beginPath();
@@ -215,26 +215,23 @@ export function createSkinTextureSet(
   if (beardStyle === 'stubble' || beardStyle === 'chinstrap' || beardStyle === 'full' || beardStyle === 'goatee') {
     const isHeavy = beardStyle === 'full';
     const isStubble = beardStyle === 'stubble';
-    const dotCount = isStubble ? 3400 : isHeavy ? 4200 : 1800;
+    const dotCount = isStubble ? 900 : isHeavy ? 1100 : 520;
     const [hr, hg, hb] = hexToRgb(mixHex(hairHex, '#1c1816', 0.25));
     for (let i = 0; i < dotCount; i++) {
       const u = 0.34 + rng() * 0.32;
-      const v = 0.58 + rng() * 0.24; // y fraction from top
+      const v = 0.58 + rng() * 0.24;
       const dx = (u - 0.5) / 0.145;
       const dy = (v - 0.70) / 0.125;
       if (dx * dx + dy * dy > 1.05) continue;
-      // Leave upper cheekbones & mouth center cleaner
       if (Math.abs(u - 0.5) < 0.04 && v > 0.605 && v < 0.648) continue;
       if (beardStyle === 'goatee' && Math.abs(u - 0.5) > 0.068) continue;
       if (beardStyle === 'chinstrap' && v < 0.695 && Math.abs(u - 0.5) < 0.09) continue;
       const edgeFade = Math.max(0, 1 - (dx * dx + dy * dy) * 0.8);
       c.fillStyle = `rgba(${hr},${hg},${hb},${(isStubble ? 0.38 : 0.32) * edgeFade})`;
-      c.fillRect(u * size, v * size, isStubble ? 1.5 : 1.8, isStubble ? 1.8 : 2.2);
+      c.fillRect(u * size, v * size, isStubble ? 1.2 : 1.4, isStubble ? 1.4 : 1.7);
     }
     if (isStubble) {
-      // Soft overall cool shadow under stubble
       drawSoftBlob(0.5, 0.70, 0.115, 0.085, hairHex, 0.16);
-      // Mustache stubble band
       drawSoftBlob(0.5, 0.598, 0.055, 0.014, hairHex, 0.18);
     }
   }
@@ -246,21 +243,21 @@ export function createSkinTextureSet(
   const b = bumpCanvas.getContext('2d')!;
   b.fillStyle = '#808080';
   b.fillRect(0, 0, size, size);
-  for (let i = 0; i < 6500; i++) {
+  for (let i = 0; i < 1400; i++) {
     const x = rng() * size;
     const y = rng() * size;
     const shade = rng() > 0.45 ? 108 : 148;
     b.fillStyle = `rgb(${shade},${shade},${shade})`;
     b.globalAlpha = 0.28;
-    b.fillRect(x, y, 1.4, 1.4);
+    b.fillRect(x, y, 1.2, 1.2);
   }
   if (beardStyle === 'stubble') {
     b.fillStyle = '#505050';
-    for (let i = 0; i < 2000; i++) {
+    for (let i = 0; i < 450; i++) {
       const u = 0.35 + rng() * 0.30;
       const v = 0.59 + rng() * 0.22;
       b.globalAlpha = 0.45;
-      b.fillRect(u * size, v * size, 1.5, 2);
+      b.fillRect(u * size, v * size, 1.2, 1.5);
     }
   }
   b.globalAlpha = 1;
@@ -307,7 +304,7 @@ export function createSkinTextureSet(
  * No fake painted white highlight dots — real glossy cornea mesh produces authentic catchlights.
  */
 export function createIrisTexture(irisHex: string, maxAniso: number): THREE.CanvasTexture {
-  const size = 512;
+  const size = 256;
   const rng = mulberry32(9001);
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -361,8 +358,8 @@ export function createIrisTexture(irisHex: string, maxAniso: number): THREE.Canv
   ctx.fillRect(c - irisR, c - irisR, irisR * 2, irisR * 2);
 
   // Radial fibrous iris crypts
-  for (let i = 0; i < 160; i++) {
-    const angle = (i / 160) * Math.PI * 2 + (rng() - 0.5) * 0.03;
+  for (let i = 0; i < 68; i++) {
+    const angle = (i / 68) * Math.PI * 2 + (rng() - 0.5) * 0.04;
     const inner = irisR * (0.34 + rng() * 0.12);
     const outer = irisR * (0.78 + rng() * 0.18);
     ctx.strokeStyle = rng() > 0.42 ? adjustHex(irisHex, 1.55) : adjustHex(irisHex, 0.45);
@@ -418,7 +415,7 @@ export function createFabricTextureSet(
   stripeHex?: string,
   repeat = 4
 ): TextureSet {
-  const size = 256;
+  const size = 128;
   const rng = mulberry32(style.length * 419);
 
   const colorCanvas = document.createElement('canvas');
@@ -560,8 +557,8 @@ export function createFabricTextureSet(
  * Anisotropic fine hair strand texture set (eliminates plastic blob hair).
  */
 export function createHairTextureSet(baseHex: string, maxAniso: number): TextureSet {
-  const w = 256;
-  const h = 256;
+  const w = 128;
+  const h = 128;
   const rng = mulberry32(4242);
 
   const colorCanvas = document.createElement('canvas');
@@ -586,7 +583,7 @@ export function createHairTextureSet(baseHex: string, maxAniso: number): Texture
   r.fillStyle = '#b4b4b4';
   r.fillRect(0, 0, w, h);
 
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 140; i++) {
     const x = rng() * w;
     const width = 1 + rng() * 2.2;
     const brightness = 0.72 + rng() * 0.62;
@@ -639,7 +636,7 @@ export function createHairTextureSet(baseHex: string, maxAniso: number): Texture
  * Pebbled leather grain for dress shoes, belt & watch strap.
  */
 export function createLeatherTextureSet(baseHex: string, maxAniso: number): TextureSet {
-  const size = 256;
+  const size = 128;
   const rng = mulberry32(777);
   const colorCanvas = document.createElement('canvas');
   colorCanvas.width = size;
@@ -661,7 +658,7 @@ export function createLeatherTextureSet(baseHex: string, maxAniso: number): Text
   r.fillStyle = '#585858';
   r.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 1600; i++) {
+  for (let i = 0; i < 360; i++) {
     const x = rng() * size;
     const y = rng() * size;
     const rad = 1.2 + rng() * 2.4;
@@ -695,8 +692,8 @@ export function createBackdropTexture(
   accentHex: string,
   maxAniso: number
 ): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 512;
+  const w = 512;
+  const h = 256;
   const rng = mulberry32(mode === 'stadium' ? 2027 : mode === 'press' ? 1998 : 303);
   const canvas = document.createElement('canvas');
   canvas.width = w;
