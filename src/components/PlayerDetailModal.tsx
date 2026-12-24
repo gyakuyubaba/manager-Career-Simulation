@@ -37,6 +37,11 @@ interface Props {
   onUpdateShirtNumber?: (playerId: string, newNumber: number, forceSwap: boolean) => { success: boolean; message: string; conflictPlayer?: Player };
   onRecommendRetirement?: (playerId: string) => { accepted: boolean; message: string };
   onTerminateContract?: (playerId: string) => { success: boolean; message: string };
+  onRenewContract?: (
+    playerId: string,
+    offeredWage: number,
+    offeredYears: number
+  ) => { status: 'accepted' | 'counter' | 'rejected'; message: string; counterWage?: number; counterYears?: number };
   seasonalTerminationsUsed?: number;
   userClubGkCount?: number;
   onClose: () => void;
@@ -62,6 +67,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
   onUpdateShirtNumber,
   onRecommendRetirement,
   onTerminateContract,
+  onRenewContract,
   seasonalTerminationsUsed = 0,
   userClubGkCount,
   onClose 
@@ -77,6 +83,23 @@ export const PlayerDetailModal: React.FC<Props> = ({
   const [retirementMsg, setRetirementMsg] = useState<string | null>(null);
   const [confirmRelease, setConfirmRelease] = useState(false);
   const [releaseMsg, setReleaseMsg] = useState<{ success: boolean; text: string } | null>(null);
+  const [showRenewalPanel, setShowRenewalPanel] = useState<boolean>(Boolean(player && (player.contractYears ?? 2) <= 1));
+  const [offerWage, setOfferWage] = useState<number>(Math.max(2000, Math.round(((player?.wage || 5000) * 1.1) / 500) * 500));
+  const [offerYears, setOfferYears] = useState<number>(player && player.age >= 33 ? 1 : player && player.age >= 30 ? 2 : 3);
+  const [renewalResult, setRenewalResult] = useState<{
+    status: 'accepted' | 'counter' | 'rejected';
+    message: string;
+    counterWage?: number;
+    counterYears?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!player) return;
+    setOfferWage(Math.max(2000, Math.round(((player.wage || 5000) * 1.1) / 500) * 500));
+    setOfferYears(player.age >= 33 ? 1 : player.age >= 30 ? 2 : 3);
+    setRenewalResult(null);
+    setShowRenewalPanel((player.contractYears ?? 2) <= 1);
+  }, [player?.id]);
 
   useEffect(() => {
     if (!player) return;
@@ -1339,7 +1362,162 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   {tx(`買取オプションを行使 (€${(player.loanOptionBuyFee / 1000000).toFixed(1)}M)`, `Trigger Buy Option (€${(player.loanOptionBuyFee / 1000000).toFixed(1)}M)`, `Ejecutar Opción de Compra (€${(player.loanOptionBuyFee / 1000000).toFixed(1)}M)`)}
                 </button>
               )}
+
+              {isUserPlayer && !player.isRetired && !player.isLoaned && onRenewContract && (
+                <button
+                  type="button"
+                  onClick={() => setShowRenewalPanel(v => !v)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer border ${
+                    showRenewalPanel
+                      ? 'bg-emerald-600 text-white border-emerald-500'
+                      : 'bg-emerald-950/50 hover:bg-emerald-900/50 text-emerald-300 border-emerald-500/40'
+                  }`}
+                >
+                  {tx('契約更新交渉', 'Renew Contract', 'Renovar Contrato')}
+                </button>
+              )}
             </div>
+
+            {/* Interactive Contract Renewal Negotiation Panel */}
+            {isUserPlayer && !player.isRetired && !player.isLoaned && onRenewContract && showRenewalPanel && (() => {
+              const curWage = Math.max(2000, player.wage || 5000);
+              const ageFactor = player.age <= 24 ? 1.12 : player.age <= 29 ? 1.08 : player.age <= 33 ? 1.0 : 0.9;
+              const ovrFactor = player.ovr >= 86 ? 1.12 : player.ovr >= 80 ? 1.08 : player.ovr >= 74 ? 1.04 : 1.0;
+              const expectedWage = Math.max(2000, Math.round((curWage * ageFactor * ovrFactor * ((player.contractYears ?? 2) <= 1 ? 1.03 : 1.0)) / 500) * 500);
+              const preferredYears = player.age >= 33 ? 1 : player.age >= 30 ? 2 : player.age >= 26 ? 3 : 4;
+              const minWage = Math.max(1000, Math.round(curWage * 0.6 / 500) * 500);
+              const maxWage = Math.max(expectedWage * 1.6, curWage * 1.8, 20000);
+              const wageRatio = offerWage / expectedWage;
+              const yearDiff = Math.abs(offerYears - preferredYears);
+              let est = 55;
+              if (wageRatio >= 1.15) est += 35;
+              else if (wageRatio >= 1.05) est += 26;
+              else if (wageRatio >= 0.98) est += 16;
+              else if (wageRatio >= 0.9) est -= 5;
+              else if (wageRatio >= 0.8) est -= 24;
+              else est -= 45;
+              est -= yearDiff * 7;
+              est += Math.round(((player.managerTrust ?? 70) - 65) * 0.35);
+              if ((player.contractYears ?? 2) <= 1 && wageRatio >= 1.0) est += 8;
+              const estPct = Math.max(5, Math.min(98, Math.round(est)));
+              const estColor = estPct >= 68 ? 'text-emerald-400' : estPct >= 40 ? 'text-amber-300' : 'text-rose-400';
+
+              return (
+                <div className="w-full mt-3 p-4 bg-[#0b0f17] border border-emerald-500/35 rounded-2xl space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-emerald-300">
+                        {tx('契約更新交渉', 'Contract Renewal Negotiation')}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-400 mt-0.5 tabular-nums">
+                        {tx('現在契約', 'Current')}: {player.contractYears ?? 1}{tx('年', 'y')} · €{(curWage / 1000).toFixed(1)}k/{tx('週', 'wk')}
+                        {' · '}
+                        {tx('希望目安', 'Expected')}: {preferredYears}{tx('年', 'y')} / €{(expectedWage / 1000).toFixed(1)}k
+                      </div>
+                    </div>
+                    <div className="text-right font-mono tabular-nums">
+                      <span className="text-[10px] text-slate-400 block">{tx('推定受諾率', 'Est. Acceptance')}</span>
+                      <span className={`text-lg font-black ${estColor}`}>{estPct}%</span>
+                    </div>
+                  </div>
+
+                  {/* Wage Slider + Input */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-300 font-semibold">{tx('提示週給 (€)', 'Weekly Wage (€)')}</span>
+                      <input
+                        type="number"
+                        min={minWage}
+                        max={Math.round(maxWage)}
+                        step={500}
+                        value={offerWage}
+                        onChange={(e) => setOfferWage(Math.max(1000, Number(e.target.value) || 0))}
+                        className="w-32 px-2.5 py-1 rounded-lg bg-[#121926] border border-white/[0.14] text-right font-mono font-bold text-white text-xs"
+                      />
+                    </div>
+                    <input
+                      type="range"
+                      min={minWage}
+                      max={Math.round(maxWage)}
+                      step={500}
+                      value={Math.min(Math.round(maxWage), Math.max(minWage, offerWage))}
+                      onChange={(e) => setOfferWage(Number(e.target.value))}
+                      className="w-full accent-emerald-500 cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Contract Years */}
+                  <div className="space-y-1.5">
+                    <div className="text-xs text-slate-300 font-semibold">{tx('契約年数', 'Contract Length')}</div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {[1, 2, 3, 4, 5].map(y => (
+                        <button
+                          key={y}
+                          type="button"
+                          onClick={() => setOfferYears(y)}
+                          className={`py-2 rounded-lg text-xs font-mono font-bold border cursor-pointer transition-colors ${
+                            offerYears === y
+                              ? 'bg-emerald-600 text-white border-emerald-500'
+                              : 'bg-[#121926] text-slate-300 border-white/[0.08] hover:border-white/20'
+                          }`}
+                        >
+                          {y}{tx('年', 'Y')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {renewalResult && (
+                    <div className={`p-3 rounded-xl border text-xs space-y-2 ${
+                      renewalResult.status === 'accepted'
+                        ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                        : renewalResult.status === 'counter'
+                          ? 'bg-amber-950/50 border-amber-500/40 text-amber-200'
+                          : 'bg-rose-950/50 border-rose-500/40 text-rose-200'
+                    }`}>
+                      <p className="font-semibold">{renewalResult.message}</p>
+                      {renewalResult.status === 'counter' && renewalResult.counterWage && renewalResult.counterYears && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = onRenewContract(player.id, renewalResult.counterWage!, renewalResult.counterYears!);
+                            setOfferWage(renewalResult.counterWage!);
+                            setOfferYears(renewalResult.counterYears!);
+                            setRenewalResult(res);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
+                        >
+                          {tx(
+                            `カウンター条件を受諾 (${renewalResult.counterYears}年 / €${(renewalResult.counterWage / 1000).toFixed(1)}k)`,
+                            `Accept Counter (${renewalResult.counterYears}Y / €${(renewalResult.counterWage / 1000).toFixed(1)}k)`
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowRenewalPanel(false)}
+                      className="px-3.5 py-2 rounded-lg bg-[#182234] hover:bg-[#223048] text-slate-300 text-xs font-bold cursor-pointer"
+                    >
+                      {tx('閉じる', 'Close')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = onRenewContract(player.id, offerWage, offerYears);
+                        setRenewalResult(res);
+                      }}
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                    >
+                      {tx('更新オファーを提示', 'Submit Renewal Offer')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Long-term Injury Retirement Recommendation */}
             {isUserPlayer && !player.isRetired && (player.injuryStatus === 'INJURED' || (player.injuryDaysRemaining || 0) >= 180 || (player.injury?.recoveryDays || 0) >= 180 || player.injuryType?.includes('前十字') || player.injuryType?.includes('アキレス腱')) && onRecommendRetirement && (

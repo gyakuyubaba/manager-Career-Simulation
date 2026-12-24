@@ -69,17 +69,18 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
     if (!item) continue;
     if (item.id && seenIds.has(item.id)) continue;
     const normHead = (item.headline || '')
-      .replace(/[\s　・、。!！?？\(\)（）【】\[\]「」:：]/g, '')
+      .replace(/^【[^】]*】/, '')
+      .replace(/[\s　・、。!！?？\(\)（）【】\[\]「」『』:：,.-]/g, '')
       .toLowerCase();
     const headKey = `${item.category || ''}|${item.relatedPlayerId || ''}|${normHead}`;
     const normHeadOnly = normHead ? `H|${normHead}` : '';
     const normBody = (item.body || '')
-      .replace(/[\s　・、。!！?？\(\)（）【】\[\]「」:：]/g, '')
+      .replace(/[\s　・、。!！?？\(\)（）【】\[\]「」『』:：,.-]/g, '')
       .toLowerCase();
     if (normHead && (seenHeadKeys.has(headKey) || seenHeadKeys.has(normHeadOnly))) {
       continue;
     }
-    if (normBody.length >= 24 && seenBodies.has(normBody)) {
+    if (normBody.length >= 20 && seenBodies.has(normBody)) {
       continue;
     }
     if (item.id) seenIds.add(item.id);
@@ -87,12 +88,28 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
       seenHeadKeys.add(headKey);
       seenHeadKeys.add(normHeadOnly);
     }
-    if (normBody.length >= 24) {
+    if (normBody.length >= 20) {
       seenBodies.add(normBody);
     }
     result.push(item);
   }
   return result;
+}
+
+// Hide foreign domestic-cup chatter unrelated to the user's club/country (e.g., Emperor's Cup for La Liga clubs)
+export function isNewsRelevantToUserClub(item: NewsItem, userClub: Club | null | undefined): boolean {
+  if (!item || !userClub) return true;
+  if (item.relatedClubId && item.relatedClubId === userClub.id) return true;
+  const text = `${item.headline || ''} ${item.body || ''}`;
+  const isUserJapanese =
+    userClub.country === '日本' ||
+    ['j1-league', 'j2-league', 'j3-league'].includes(userClub.league);
+  if (!isUserJapanese) {
+    if (/(天皇杯|ルヴァンカップ|ルヴァン杯|YBCルヴァン|J1リーグ|J2リーグ|J3リーグ|明治安田J)/.test(text)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // Purge departed/retired/expired/non-member players from a TeamTactics object (starters, bench, reserves)
@@ -2639,15 +2656,22 @@ export function advanceOneDay(
       const avgTicket = Math.round(22 * divMult * top5Mult);
       const gateReceipts = Math.round(homeMatches * cap * fillRate * avgTicket);
 
-      // Commercial + TV broadcast monthly distribution calibrated to sustain clubs near wageBudget
-      const baseMonthlyRev = Math.round((club.wageBudget || weeklySpend || 100000) * 4.25);
-      const repBonus = Math.round(Math.max(0, rep - 60) * 18000 * divMult * top5Mult);
+      // Commercial + TV broadcast monthly distribution calibrated to sustain clubs with realistic wage & upkeep drag
+      const baseMonthlyRev = Math.round((club.wageBudget || weeklySpend || 100000) * 3.9);
+      const repBonus = Math.round(Math.max(0, rep - 60) * 14000 * divMult * top5Mult);
       const tvAndSponsor = baseMonthlyRev + repBonus;
 
-      const netCashflow = gateReceipts + tvAndSponsor - wagesPaid;
-      // Apply operational net impact conservatively to transfer/operating budget (never negative)
+      // Automatic monthly infrastructure/operating upkeep on large unspent transfer reserves
       const prevBudget = club.transferBudget || 0;
-      const rawBudgetImpact = Math.max(-2500000, Math.min(3500000, Math.round(netCashflow * 0.35)));
+      const annualWageBaseline = Math.max(4_000_000, (club.wageBudget || weeklySpend || 100000) * 52);
+      const excessCashThreshold = Math.max(30_000_000, annualWageBaseline * 1.15);
+      const excessUpkeep = prevBudget > excessCashThreshold
+        ? Math.round((prevBudget - excessCashThreshold) * 0.028)
+        : 0;
+
+      const netCashflow = gateReceipts + tvAndSponsor - wagesPaid - excessUpkeep;
+      // Apply operational net impact conservatively to transfer/operating budget (never negative)
+      const rawBudgetImpact = Math.max(-4_500_000, Math.min(2_200_000, Math.round(netCashflow * 0.42)));
       const nextBudget = Math.max(0, Math.round(prevBudget + rawBudgetImpact));
       const actualBudgetDelta = nextBudget - prevBudget;
 
@@ -3558,21 +3582,21 @@ export function advanceOneDay(
     }
   }
 
-  // 3. Auto-prune stale transfer/negotiation chatter older than 90 days (except active contract expiry warnings)
+  // 3. Auto-prune stale transfer/negotiation chatter older than 60 days & unrelated foreign domestic-cup news
   const refMsDaily = new Date(nextDate).getTime();
-  if (!Number.isNaN(refMsDaily)) {
-    state.news = state.news.filter(n => {
-      if (n.category !== 'transfer') return true;
-      if (n.id?.startsWith('news_exp_warn_') || n.id?.startsWith('news_exp_dep_')) return true;
+  const activeUserClub = state.userClubId ? state.clubs[state.userClubId] : null;
+  state.news = state.news.filter(n => {
+    if (!isNewsRelevantToUserClub(n, activeUserClub)) return false;
+    if (n.category === 'transfer' && !n.id?.startsWith('news_exp_warn_') && !n.id?.startsWith('news_exp_dep_') && !Number.isNaN(refMsDaily)) {
       const itemMs = new Date(n.date).getTime();
-      if (Number.isNaN(itemMs)) return true;
-      return refMsDaily - itemMs <= 90 * 86400000;
-    });
-  }
+      if (!Number.isNaN(itemMs) && refMsDaily - itemMs > 60 * 86400000) return false;
+    }
+    return true;
+  });
 
   state.news = deduplicateNewsItems(state.news);
-  if (state.news.length > 150) {
-    state.news = state.news.slice(0, 150);
+  if (state.news.length > 120) {
+    state.news = state.news.slice(0, 120);
   }
 
   return {
@@ -4525,15 +4549,24 @@ export function processSeasonEndPromotionsAndRelegations(
     }
   });
 
-  // Top 4 clubs in each 1st division receive continental prize money bonus
+  // Top clubs in each 1st division receive flat-capped prize bonus (no compounding runaway growth)
+  // AND annual mandatory reinvestment / excess-budget upkeep keeps cash reserves realistic over multi-season saves
   const top1stDivLeagues: LeagueKey[] = ['premier-league', 'laliga', 'bundesliga', 'serie-a', 'ligue-1', 'j1-league', 'super-lig', 'primeira-liga', 'eredivisie', 'pro-league'];
+  const champBonusIds = new Set<string>();
+  const runnerBonusIds = new Set<string>();
   top1stDivLeagues.forEach(lk => {
     const rows = getStandings(lk);
     if (rows && rows.length >= 4) {
+      champBonusIds.add(rows[0].clubId);
+      runnerBonusIds.add(rows[1].clubId);
+      const isTop5 = ['premier-league', 'laliga', 'bundesliga', 'serie-a', 'ligue-1'].includes(lk);
+      const champFlatBonus = isTop5 ? 12_000_000 : lk === 'j1-league' ? 3_000_000 : 5_000_000;
+      const runnerFlatBonus = isTop5 ? 8_000_000 : lk === 'j1-league' ? 1_800_000 : 3_200_000;
+
       const champ = clubs[rows[0].clubId];
       if (champ) {
         const prevBudget = champ.transferBudget || 0;
-        const nextBudget = Math.round(prevBudget * 1.20);
+        const nextBudget = prevBudget + champFlatBonus;
         clubs[rows[0].clubId] = { ...champ, transferBudget: nextBudget };
         if (champ.id === state.userClubId && nextBudget !== prevBudget) {
           rolloverLedgerEntries.push({
@@ -4544,14 +4577,14 @@ export function processSeasonEndPromotionsAndRelegations(
             category: 'season_adjustment',
             amount: nextBudget - prevBudget,
             balanceAfter: nextBudget,
-            description: `リーグ優勝に伴う来季補強予算増額 (${rolloverNextSeason})`
+            description: `リーグ優勝賞金 (${rolloverNextSeason})`
           });
         }
       }
       const runnerUp = clubs[rows[1].clubId];
       if (runnerUp) {
         const prevBudget = runnerUp.transferBudget || 0;
-        const nextBudget = Math.round(prevBudget * 1.15);
+        const nextBudget = prevBudget + runnerFlatBonus;
         clubs[rows[1].clubId] = { ...runnerUp, transferBudget: nextBudget };
         if (runnerUp.id === state.userClubId && nextBudget !== prevBudget) {
           rolloverLedgerEntries.push({
@@ -4562,12 +4595,35 @@ export function processSeasonEndPromotionsAndRelegations(
             category: 'season_adjustment',
             amount: nextBudget - prevBudget,
             balanceAfter: nextBudget,
-            description: `リーグ準優勝に伴う来季補強予算増額 (${rolloverNextSeason})`
+            description: `リーグ準優勝賞金 (${rolloverNextSeason})`
           });
         }
       }
     }
   });
+
+  // Annual mandatory facility upkeep / board dividend / wage-pool reset so idle budgets cannot double over 4 seasons
+  if (state.userClubId && clubs[state.userClubId]) {
+    const uClub = clubs[state.userClubId];
+    const curBudget = uClub.transferBudget || 0;
+    const annualWage = Math.max(2_000_000, (uClub.currentWageSpend || uClub.wageBudget || 100_000) * 52);
+    const softReserveCap = Math.max(25_000_000, annualWage * 0.95);
+    const mandatoryMaintenance = Math.round(curBudget * 0.08 + (curBudget > softReserveCap ? (curBudget - softReserveCap) * 0.25 : 0));
+    const adjustedBudget = Math.max(0, curBudget - mandatoryMaintenance);
+    if (adjustedBudget !== curBudget) {
+      clubs[uClub.id] = { ...uClub, transferBudget: adjustedBudget };
+      rolloverLedgerEntries.push({
+        id: `led_upkeep_${rolloverNextYear}_${uClub.id}`,
+        date: rolloverNextDate,
+        season: rolloverNextSeason,
+        clubId: uClub.id,
+        category: 'season_adjustment',
+        amount: adjustedBudget - curBudget,
+        balanceAfter: adjustedBudget,
+        description: `年次施設維持・強制投資・配当調整 (${rolloverNextSeason})`
+      });
+    }
+  }
 
   // Consume pendingNextSeasonTargetBoost (e.g. from Emergency Financial Support A or Consortium A)
   const targetBoostNews: NewsItem[] = [];
@@ -5423,14 +5479,15 @@ export function processSeasonEndPromotionsAndRelegations(
           }]
         : []),
       ...(state.news || []).filter(n => {
+        if (!isNewsRelevantToUserClub(n, uClubObj)) return false;
         if (n.category !== 'transfer') return true;
         if (n.id?.startsWith('news_exp_dep_')) return true;
         const itemMs = new Date(n.date).getTime();
         const refMs = new Date(nextDate).getTime();
         if (Number.isNaN(itemMs) || Number.isNaN(refMs)) return true;
-        return refMs - itemMs <= 90 * 86400000;
+        return refMs - itemMs <= 60 * 86400000;
       })
-    ]).slice(0, 150)
+    ]).slice(0, 120)
   };
 
   rolledState = validateAndRepairSeasonSchedule(rolledState).state;
@@ -5970,6 +6027,10 @@ export function buildSeasonSummaryData(
         appearances: clubTopScorerPlayer.stats?.appearances || 0
       }
     : undefined;
+  const maxLeagueGamesForUser = userRows.length >= 2
+    ? Math.min(38, (userRows.length - 1) * 2)
+    : (['bundesliga', '2-bundesliga', 'ligue-1', 'ligue-2', 'eredivisie', 'pro-league'].includes(userLeagueKey) ? 34 : 38);
+
   const clubLeagueScorerEntry = clubActivePlayers
     .map(p => {
       const lgSt = p.competitionStats?.league;
@@ -5977,7 +6038,7 @@ export function buildSeasonSummaryData(
         p,
         goals: lgSt ? lgSt.goals : (p.stats?.goals || 0),
         assists: lgSt ? lgSt.assists : (p.stats?.assists || 0),
-        appearances: lgSt ? lgSt.appearances : (p.stats?.appearances || 0)
+        appearances: Math.min(maxLeagueGamesForUser, lgSt ? lgSt.appearances : (p.stats?.appearances || 0))
       };
     })
     .filter(x => x.appearances > 0)
@@ -6032,7 +6093,7 @@ export function buildSeasonSummaryData(
         isChampion: isFinalCup && wonLast
       });
     });
-    // For J-League clubs, ensure Emperor's Cup & Levain Cup are explicitly reported even if no finished fixture matched
+    // Ensure domestic cup entries are explicitly reported for both J-League and European major leagues
     if (['j1-league', 'j2-league', 'j3-league'].includes(userLeagueKey)) {
       const ensureUserCupEntry = (compId: 'levain-cup' | 'emperors-cup', compName: string) => {
         if (clubCupResults.some(r => r.competitionId === compId)) return;
@@ -6046,6 +6107,31 @@ export function buildSeasonSummaryData(
       };
       ensureUserCupEntry('emperors-cup', '天皇杯');
       ensureUserCupEntry('levain-cup', 'ルヴァンカップ');
+    } else if (clubCupResults.length === 0) {
+      const domesticCupMeta: Partial<Record<LeagueKey, { id: string; name: string }>> = {
+        'laliga': { id: 'copa-del-rey', name: 'コパ・デル・レイ' },
+        'segunda-division': { id: 'copa-del-rey', name: 'コパ・デル・レイ' },
+        'premier-league': { id: 'fa-cup', name: 'FAカップ' },
+        'championship': { id: 'fa-cup', name: 'FAカップ' },
+        'bundesliga': { id: 'dfb-pokal', name: 'DFBポカール' },
+        '2-bundesliga': { id: 'dfb-pokal', name: 'DFBポカール' },
+        'serie-a': { id: 'coppa-italia', name: 'コッパ・イタリア' },
+        'serie-b': { id: 'coppa-italia', name: 'コッパ・イタリア' },
+        'ligue-1': { id: 'coupe-de-france', name: 'クープ・ドゥ・フランス' },
+        'ligue-2': { id: 'coupe-de-france', name: 'クープ・ドゥ・フランス' }
+      };
+      const meta = domesticCupMeta[userLeagueKey];
+      if (meta) {
+        const matchedTour = cupChampions[meta.id];
+        const isChamp = matchedTour?.championClubId === userClub.id;
+        const isRunner = matchedTour?.runnerUpClubId === userClub.id;
+        clubCupResults.push({
+          competitionId: meta.id,
+          competitionName: matchedTour?.competitionName || meta.name,
+          roundLabel: isChamp ? '優勝' : isRunner ? '準優勝' : 'ベスト16／早期敗退',
+          isChampion: isChamp
+        });
+      }
     }
   }
   const clubCupResult: SeasonSummaryData['clubCupResult'] = clubCupResults[0]
@@ -6092,6 +6178,7 @@ export function buildSeasonSummaryData(
     options?.isUserRelegated ||
     (finishPos > 0 && finishPos >= Math.max(16, leagueTeamCount - 2) && !['j3-league', 'championship', 'segunda-division', '2-bundesliga', 'serie-b', 'ligue-2'].includes(userLeagueKey))
   );
+  const rankGapFromTarget = finishPos > 0 ? finishPos - expectedRankMax : 0; // positive = missed target
   let managerGrade: SeasonSummaryData['managerGrade'] = 'B';
   if (isRelegatedSeason) {
     managerGrade = wonUserCupCount >= 1 ? 'C' : 'D';
@@ -6101,28 +6188,33 @@ export function buildSeasonSummaryData(
     managerGrade = 'S';
   } else if (finishPos === 1 || (finishPos <= 3 && wonUserCupCount >= 1) || (finishPos <= 3 && overachieveSteps >= 3 && ppg >= 1.85)) {
     managerGrade = 'A+';
-  } else if ((finishPos <= 4 && finishPos <= expectedRankMax + 1) || (wonUserCupCount >= 1 && finishPos <= Math.max(8, expectedRankMax + 2)) || (finishPos <= 6 && overachieveSteps >= 4)) {
+  } else if ((finishPos <= expectedRankMax && finishPos <= 4) || (wonUserCupCount >= 1 && finishPos <= Math.max(6, expectedRankMax + 1)) || (finishPos <= 6 && overachieveSteps >= 4)) {
     managerGrade = 'A';
-  } else if ((finishPos <= expectedRankMax && finishPos <= 10) || (wonUserCupCount >= 1 && finishPos <= 12) || (finishPos <= 8 && ppg >= 1.45)) {
+  } else if (finishPos <= expectedRankMax || (wonUserCupCount >= 1 && finishPos <= expectedRankMax + 2)) {
     managerGrade = 'B+';
-  } else if ((finishPos <= expectedRankMax + 1 && finishPos <= 15 && ppg >= 1.05) || (finishPos <= 10 && ppg >= 1.25)) {
+  } else if (rankGapFromTarget <= 2 && ppg >= 1.0) {
     managerGrade = 'B';
-  } else if (finishPos <= Math.max(expectedRankMax + 4, leagueTeamCount - 3) && ppg >= 0.8) {
+  } else if (rankGapFromTarget <= 5) {
     managerGrade = 'C';
   } else {
     managerGrade = 'D';
   }
 
+  const targetText = userClub?.target || `${expectedRankMax}位以内`;
   const managerComment =
     isRelegatedSeason
       ? `${userClub?.name || 'クラブ'}は${finishPos > 0 ? `${finishPos}位で` : ''}降格という厳しい結末となりました。来季の1年でのトップディビジョン復帰が急務となります。`
       : finishPos === 1
       ? `${userClub?.name || 'クラブ'}を見事リーグ制覇へと導き、クラブの歴史に新たな黄金時代を刻みました。`
-      : wonUserCupCount > 0
+      : wonUserCupCount > 0 && rankGapFromTarget <= 2
       ? `カップ戦タイトルを獲得し、勝負強さと確かなチームマネジメントを示した実りあるシーズンとなりました。`
-      : managerGrade === 'A+' || managerGrade === 'A' || managerGrade === 'B+'
-      ? `目標ラインを上回る安定した戦術と選手起用で、手応えのあるシーズンを締めくくりました。`
-      : `課題の残る結果（${finishPos > 0 ? `${finishPos}位` : 'シーズン終了'}）となりましたが、改善ポイントを整理し来季の巻き返しが期待されます。`;
+      : managerGrade === 'S' || managerGrade === 'A+' || managerGrade === 'A'
+      ? `目標「${targetText}」を上回る${finishPos}位でフィニッシュ。安定した戦術と選手起用が高く評価されました。`
+      : managerGrade === 'B+'
+      ? `目標「${targetText}」を達成（${finishPos}位）。来季はさらなる高みを目指します。`
+      : managerGrade === 'B'
+      ? `目標「${targetText}」にわずかに届かない${finishPos}位。内容面の改善と上積みが必要です。`
+      : `目標「${targetText}」を大きく下回る${finishPos}位（${expectedRankMax}位以内必達に対し${rankGapFromTarget}位差）に終わり、理事会・サポーターからは厳しい評価が下されました。`;
 
   return {
     season: endingSeason,
@@ -6173,6 +6265,7 @@ export type FastForwardTargetType =
   | 'transfer_deadline'
   | 'days_7'
   | 'end_of_month'
+  | 'season_end'
   | 'target_date';
 
 export interface SkipPreviewInfo {
@@ -6181,6 +6274,7 @@ export interface SkipPreviewInfo {
   end_of_month: string;
   transfer_window_open: string;
   transfer_window_close: string;
+  season_end: string;
 }
 
 function formatShortMmDd(isoDate: string): string {
@@ -6262,12 +6356,17 @@ export function computeSkipPreviewInfo(
   else if (mmdd < '08-31') nextClose = `${curYear}-08-31`;
   const closePreview = formatShortMmDd(nextClose);
 
+  const seasonEndYear = curMonth >= 7 ? curYear + 1 : curYear;
+  const seasonEndDate = `${seasonEndYear}-06-30`;
+  const seasonEndPreview = formatShortMmDd(seasonEndDate);
+
   return {
     next_match: nextMatchPreview,
     days_7: days7Preview,
     end_of_month: eomPreview,
     transfer_window_open: openPreview,
-    transfer_window_close: closePreview
+    transfer_window_close: closePreview,
+    season_end: seasonEndPreview
   };
 }
 
@@ -6299,6 +6398,7 @@ export function createFastForwardSession(
     targetType === 'transfer_window_open' ||
     targetType === 'transfer_window_close' ||
     targetType === 'transfer_deadline' ||
+    targetType === 'season_end' ||
     targetType === 'target_date';
   const maxDays = isLongHorizon ? 366 : 90;
 
@@ -6348,6 +6448,10 @@ export function createFastForwardSession(
     estimatedTotalDays = Math.max(1, daysBetweenDates(cur, resolvedTargetDate));
   } else if (targetType === 'transfer_window_close' || targetType === 'transfer_deadline') {
     resolvedTargetDate = curMmDd < '01-31' ? `${curYear}-01-31` : curMmDd < '08-31' ? `${curYear}-08-31` : `${curYear + 1}-01-31`;
+    estimatedTotalDays = Math.max(1, daysBetweenDates(cur, resolvedTargetDate));
+  } else if (targetType === 'season_end') {
+    const endYear = curMonth >= 7 ? curYear + 1 : curYear;
+    resolvedTargetDate = `${endYear}-06-30`;
     estimatedTotalDays = Math.max(1, daysBetweenDates(cur, resolvedTargetDate));
   } else {
     estimatedTotalDays = 30;
@@ -6441,6 +6545,15 @@ export function stepFastForwardSession(session: FastForwardSession): FastForward
     if ((targetEom && nextState.currentDate >= targetEom) || currentMonth !== session.startMonth) {
       reachedTarget = true;
     }
+  } else if (session.targetType === 'season_end') {
+    const targetEnd = session.targetDate;
+    if (
+      (targetEnd && nextState.currentDate >= targetEnd) ||
+      nextState.season !== session.initialState.season ||
+      mmdd === '06-30'
+    ) {
+      reachedTarget = true;
+    }
   } else if (session.targetType === 'target_date' && session.targetDate && nextState.currentDate >= session.targetDate) {
     reachedTarget = true;
   }
@@ -6526,9 +6639,11 @@ export function buildFastForwardSummaryResult(
           ? `【移籍市場開幕】${formatDateJP(currentState.currentDate)} 移籍ウィンドウが開幕しました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
           : session.targetType === 'transfer_window_close' || session.targetType === 'transfer_deadline'
             ? `【移籍市場最終日】${formatDateJP(currentState.currentDate)} 移籍市場デッドラインに到達しました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
-            : session.targetType === 'target_date'
-              ? `【指定日到達】${formatDateJP(currentState.currentDate)} まで進めました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
-              : `時間スキップが完了しました。`;
+            : session.targetType === 'season_end'
+              ? `【シーズン終了到達】${formatDateJP(currentState.currentDate)} シーズン終了まで進行しました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
+              : session.targetType === 'target_date'
+                ? `【指定日到達】${formatDateJP(currentState.currentDate)} まで進めました（期間中 ${userMatchesPlayed.length}試合を自動シミュレーション）。`
+                : `時間スキップが完了しました。`;
 
   return {
     updatedState: currentState,
@@ -7618,4 +7733,188 @@ export function investInClubFacility(
   };
 }
 
+export interface ContractRenewalEvaluation {
+  acceptancePercent: number;
+  expectedWage: number;
+  preferredYears: number;
+  reason: string;
+}
 
+export interface ContractRenewalResult {
+  updatedState: GameWorldState;
+  status: 'accepted' | 'counter' | 'rejected';
+  message: string;
+  counterWage?: number;
+  counterYears?: number;
+}
+
+export function evaluateContractRenewalOffer(
+  state: GameWorldState,
+  playerId: string,
+  offeredWage: number,
+  offeredYears: number
+): ContractRenewalEvaluation {
+  const player = state.players[playerId];
+  if (!player) {
+    return { acceptancePercent: 0, expectedWage: 0, preferredYears: 2, reason: '選手データが見つかりません。' };
+  }
+  const currentWage = Math.max(2000, player.wage || 5000);
+  const age = player.age || 25;
+  const ovr = player.ovr || 68;
+  const trust = player.managerTrust ?? 70;
+  const isExpiring = (player.contractYears ?? 2) <= 1;
+
+  const ageFactor = age <= 24 ? 1.12 : age <= 29 ? 1.08 : age <= 33 ? 1.0 : 0.9;
+  const ovrFactor = ovr >= 86 ? 1.12 : ovr >= 80 ? 1.08 : ovr >= 74 ? 1.04 : 1.0;
+  const expectedWage = Math.max(
+    2000,
+    Math.round((currentWage * ageFactor * ovrFactor * (isExpiring ? 1.03 : 1.0)) / 500) * 500
+  );
+  const preferredYears = age >= 33 ? 1 : age >= 30 ? 2 : age >= 26 ? 3 : 4;
+
+  const wageRatio = offeredWage / expectedWage;
+  const yearDiff = Math.abs(offeredYears - preferredYears);
+
+  let score = 55;
+  if (wageRatio >= 1.15) score += 35;
+  else if (wageRatio >= 1.05) score += 26;
+  else if (wageRatio >= 0.98) score += 16;
+  else if (wageRatio >= 0.9) score -= 5;
+  else if (wageRatio >= 0.8) score -= 24;
+  else score -= 45;
+
+  score -= yearDiff * 7;
+  score += Math.round((trust - 65) * 0.35);
+  if (isExpiring && wageRatio >= 1.0) score += 8;
+
+  const acceptancePercent = Math.max(5, Math.min(98, Math.round(score)));
+  const reason =
+    acceptancePercent >= 78
+      ? '提示条件は選手の希望を上回っており、前向きな反応です。'
+      : acceptancePercent >= 50
+        ? '交渉成立の可能性がありますが、カウンター提示の余地があります。'
+        : '年俸または契約年数が希望と大きく乖離しています。';
+
+  return { acceptancePercent, expectedWage, preferredYears, reason };
+}
+
+export function applyContractRenewal(
+  state: GameWorldState,
+  playerId: string,
+  offeredWage: number,
+  offeredYears: number
+): ContractRenewalResult {
+  const player = state.players[playerId];
+  const userClubId = state.userClubId;
+  const userClub = userClubId ? state.clubs[userClubId] : null;
+  if (!player || !userClub || player.clubId !== userClubId) {
+    return {
+      updatedState: state,
+      status: 'rejected',
+      message: '自クラブの選手のみ契約更新交渉が可能です。'
+    };
+  }
+  const safeYears = Math.max(1, Math.min(5, Math.round(offeredYears)));
+  const safeWage = Math.max(1000, Math.round(offeredWage));
+  const evalRes = evaluateContractRenewalOffer(state, playerId, safeWage, safeYears);
+
+  if (evalRes.acceptancePercent >= 68) {
+    const oldWage = player.wage || 0;
+    const wageDelta = safeWage - oldWage;
+    const nextYears = safeYears;
+    const updatedPlayer: Player = {
+      ...player,
+      wage: safeWage,
+      contractYears: nextYears,
+      contractYearsRemaining: nextYears,
+      managerTrust: Math.min(100, (player.managerTrust ?? 70) + 6)
+    };
+    const nextClub: Club = {
+      ...userClub,
+      currentWageSpend: Math.max(0, (userClub.currentWageSpend || 0) + wageDelta)
+    };
+    const nextNotified = { ...(state.contractExpiryNotified || {}) };
+    delete nextNotified[playerId];
+    const renewalNews: NewsItem = {
+      id: `news_renew_${state.currentDate}_${playerId}_${safeYears}`,
+      date: state.currentDate,
+      headline: `【契約更新】${player.name}と${nextYears}年契約を締結（週給 €${(safeWage / 1000).toFixed(1)}k）`,
+      body: `${userClub.name}は${player.name}（${player.position}・${player.age}歳）との契約更新に合意しました。新契約は${nextYears}年間、週給 €${safeWage.toLocaleString()} となります。`,
+      category: 'transfer',
+      relatedClubId: userClub.id,
+      relatedPlayerId: player.id,
+      importance: 'medium'
+    };
+    return {
+      updatedState: {
+        ...state,
+        players: { ...state.players, [playerId]: updatedPlayer },
+        clubs: { ...state.clubs, [userClub.id]: nextClub },
+        contractExpiryNotified: nextNotified,
+        news: deduplicateNewsItems([renewalNews, ...(state.news || [])]).slice(0, 120)
+      },
+      status: 'accepted',
+      message: `${player.name}が契約更新を受諾しました（${nextYears}年 / 週給 €${(safeWage / 1000).toFixed(1)}k）。`
+    };
+  }
+
+  if (evalRes.acceptancePercent >= 40) {
+    const counterWage = Math.max(
+      safeWage + 1000,
+      Math.round(((safeWage + evalRes.expectedWage) / 2) / 500) * 500
+    );
+    const counterYears = evalRes.preferredYears;
+    return {
+      updatedState: state,
+      status: 'counter',
+      counterWage,
+      counterYears,
+      message: `${player.name}側からカウンター提示：${counterYears}年・週給 €${(counterWage / 1000).toFixed(1)}k であればサイン可能です。`
+    };
+  }
+
+  return {
+    updatedState: state,
+    status: 'rejected',
+    message: `${player.name}は提示条件を拒否しました（希望目安：${evalRes.preferredYears}年 / 週給 €${(evalRes.expectedWage / 1000).toFixed(1)}k 前後）。`
+  };
+}
+
+export function applyBatchContractRenewals(
+  state: GameWorldState,
+  playerIds: string[],
+  wageBoostPct: number,
+  contractYears: number
+): {
+  updatedState: GameWorldState;
+  renewed: string[];
+  failed: { name: string; reason: string }[];
+  totalWeeklyWageDelta: number;
+} {
+  let nextState = state;
+  const renewed: string[] = [];
+  const failed: { name: string; reason: string }[] = [];
+  let totalWeeklyWageDelta = 0;
+
+  for (const pid of playerIds) {
+    const p = nextState.players[pid];
+    if (!p || p.clubId !== nextState.userClubId || p.isRetired || p.isLoaned) continue;
+    const baseWage = Math.max(2000, p.wage || 5000);
+    const offeredWage = Math.round((baseWage * (1 + wageBoostPct / 100)) / 500) * 500;
+    const res = applyContractRenewal(nextState, pid, offeredWage, contractYears);
+    if (res.status === 'accepted') {
+      nextState = res.updatedState;
+      renewed.push(p.name);
+      totalWeeklyWageDelta += offeredWage - baseWage;
+    } else if (res.status === 'counter' && res.counterWage && res.counterYears) {
+      failed.push({
+        name: p.name,
+        reason: `希望: ${res.counterYears}年 / €${(res.counterWage / 1000).toFixed(1)}k/週`
+      });
+    } else {
+      failed.push({ name: p.name, reason: '条件面で合意に至らず' });
+    }
+  }
+
+  return { updatedState: nextState, renewed, failed, totalWeeklyWageDelta };
+}

@@ -337,8 +337,12 @@ export function evaluateMatchBoardConfidence(
   else if (userClub.target === '中位安定') expectedRankMax = 12;
   else expectedRankMax = 17;
 
-  const isUnderperformingRank = currentRank !== null && (userRow?.played || 0) >= 6 && currentRank > expectedRankMax + 3;
-  const isOverachievingRank = currentRank !== null && (userRow?.played || 0) >= 6 && currentRank <= Math.max(1, expectedRankMax - 2);
+  const playedMatches = userRow?.played || 0;
+  const rankGap = currentRank !== null ? currentRank - expectedRankMax : 0; // positive = below target
+  const isBelowTarget = currentRank !== null && playedMatches >= 4 && rankGap > 0;
+  const isUnderperformingRank = currentRank !== null && playedMatches >= 4 && rankGap >= 2;
+  const isSevereUnderperforming = currentRank !== null && playedMatches >= 6 && rankGap >= 4;
+  const isOverachievingRank = currentRank !== null && playedMatches >= 5 && currentRank <= Math.max(1, expectedRankMax - 2);
 
   let rawBoardDelta = 0;
   let rawFanDelta = 0;
@@ -443,6 +447,27 @@ export function evaluateMatchBoardConfidence(
   }
 
   // -------------------------------------------------------------
+  // Target-rank gap linkage: board confidence MUST reflect distance vs objective
+  // (e.g., title target sitting in 7th place should trend down, never rise to 89%)
+  // -------------------------------------------------------------
+  if (isOfficial && isBelowTarget && !isFinal) {
+    if (userScore > oppScore) {
+      // Dampen praise for wins while still well below target rank
+      if (isSevereUnderperforming) {
+        rawBoardDelta = Math.min(rawBoardDelta, 0);
+        reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位のため評価据置）`;
+      } else if (isUnderperformingRank) {
+        rawBoardDelta = Math.min(rawBoardDelta, 1);
+      }
+    } else if (userScore === oppScore) {
+      rawBoardDelta = Math.min(rawBoardDelta, isSevereUnderperforming ? -2 : -1);
+      reason += `（目標圏外の現在${currentRank}位でのドローを理事会が問題視）`;
+    } else {
+      rawBoardDelta = isSevereUnderperforming ? -3 : Math.min(rawBoardDelta, -2);
+      reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位と低迷）`;
+    }
+  }
+
   // Consecutive Winless Nudge (kept within strict +/-3 match bound)
   // -------------------------------------------------------------
   const isTopClub = userClub.tier === 'Elite' || userClub.reputation >= 80;

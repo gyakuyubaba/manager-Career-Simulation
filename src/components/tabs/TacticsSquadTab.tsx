@@ -1914,6 +1914,31 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             >
                               {p.position}
                             </span>
+                            {(() => {
+                              const selectedStarterSlot = selectedPlayerId
+                                ? tactics.lineup.starters.find(s => s.playerId === selectedPlayerId)
+                                : undefined;
+                              const evalPos = selectedStarterSlot?.position || p.position;
+                              const pct = Math.round(calculatePlayerPositionProficiency(p, evalPos) * 100);
+                              const badgeCls =
+                                pct >= 90
+                                  ? 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
+                                  : pct >= 75
+                                    ? 'bg-amber-950/70 text-amber-300 border-amber-500/40'
+                                    : 'bg-rose-950/70 text-rose-300 border-rose-500/40';
+                              return (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 whitespace-nowrap tabular-nums ${badgeCls}`}
+                                  title={
+                                    selectedStarterSlot
+                                      ? tx(`${evalPos}起用時の適性: ${pct}%`, `Fit at ${evalPos}: ${pct}%`)
+                                      : tx(`適性: ${pct}%`, `Fit: ${pct}%`)
+                                  }
+                                >
+                                  {selectedStarterSlot ? `${evalPos} ${pct}%` : tx(`適性 ${pct}%`, `${pct}%`)}
+                                </span>
+                              );
+                            })()}
                             <span className="text-xs sm:text-sm font-bold text-white truncate">{tr(p.name)}</span>
                           </div>
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-400 mt-0.5 font-mono tabular-nums">

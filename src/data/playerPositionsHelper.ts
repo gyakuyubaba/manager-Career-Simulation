@@ -382,9 +382,9 @@ export function calculatePlayerPositionProficiency(
     if (targetPos === player.position) return 1.0;
     const precomputed = player.positionProficiency?.[targetPos];
     if (typeof precomputed === 'number') {
-      if (targetPos === 'ST' && playerHasCfAptitude(player)) return 1.0;
       if (targetPos === 'CM' && isNagoShintaro(player)) return Math.min(precomputed, 0.92);
-      return precomputed;
+      if (targetPos === 'ST' && playerHasCfAptitude(player)) return Math.min(0.95, Math.max(precomputed, 0.95));
+      return Math.min(0.95, precomputed);
     }
   }
 
@@ -406,11 +406,11 @@ export function calculatePlayerPositionProficiency(
   // 1. Primary position (100% capacity)
   map[player.position] = 1.0;
 
-  // Preserve any explicitly pre-seeded non-uniform proficiencies from roster data
+  // Preserve any explicitly pre-seeded non-uniform proficiencies from roster data (clamped <= 95% for non-primary)
   if (player.positionProficiency) {
     (Object.entries(player.positionProficiency) as [Position, number][]).forEach(([pos, val]) => {
       if (pos !== 'GK' && typeof val === 'number') {
-        map[pos] = val;
+        map[pos] = pos === player.position ? 1.0 : Math.min(0.95, val);
       }
     });
   }
@@ -442,13 +442,13 @@ export function calculatePlayerPositionProficiency(
     if (pos === 'GK' || map[pos] !== undefined) return;
     const dist = posDistance(player.position, pos);
     const sameSec = sectorOf(player.position) === sectorOf(pos);
-    // Closest primary sub-pos ~94-96%, 2nd alt ~91-94%, wider/farther alt ~86-91%
-    let base = sameSec ? 0.96 : 0.93;
+    // Closest primary sub-pos ~93-95%, 2nd alt ~90-93%, wider/farther alt ~84-90%
+    let base = sameSec ? 0.95 : 0.92;
     if (idx === 1) base -= 0.02;
     else if (idx >= 2) base -= 0.04;
     if (dist > 45) base -= 0.03;
     else if (dist > 30) base -= 0.01;
-    const val = Math.max(0.84, Math.min(0.97, Math.round((base - microJitter(pos, 2)) * 100) / 100));
+    const val = Math.max(0.84, Math.min(0.95, Math.round((base - microJitter(pos, 2)) * 100) / 100));
     map[pos] = val;
   });
 
@@ -529,15 +529,22 @@ export function calculatePlayerPositionProficiency(
     map[pos] = Math.max(0.58, Math.min(0.86, Math.round((score - microJitter(pos, 2)) * 100) / 100));
   });
 
-  // Global rule: Players with CF aptitude get ST = 1.0 (S), without adding CF to anyone who lacks it
+  // Global rule: Players with CF aptitude get high ST aptitude (95% non-primary cap, 100% if primary ST)
   if (playerHasCfAptitude({ ...player, positionProficiency: map })) {
-    map.ST = 1.0;
+    map.ST = player.position === 'ST' ? 1.0 : 0.95;
   }
 
   // Specific rule: Shintaro Nago CM proficiency capped at B (<= 0.92)
   if (isNagoShintaro(player)) {
     map.CM = Math.min(map.CM ?? 0.92, 0.92);
   }
+
+  // Strict global cap: every non-primary position <= 0.95
+  (Object.keys(map) as Position[]).forEach(pos => {
+    if (pos !== player.position && typeof map[pos] === 'number') {
+      map[pos] = Math.min(0.95, map[pos] as number);
+    }
+  });
 
   if (targetPos) {
     return map[targetPos] ?? (targetPos === player.position ? 1.0 : 0.65);
@@ -596,57 +603,50 @@ export function getPlayablePositionsWithGrades(player: Player): PlayablePosition
     proficiencyPercent: 100
   });
 
-  // Global rule: CF aptitude -> ST is Grade S
-  if (hasCf && player.position !== 'GK') {
+  // Global rule: CF aptitude -> ST is Grade A (95% non-primary cap; Grade S only if primary ST)
+  if (hasCf && player.position !== 'GK' && player.position !== 'ST') {
     addOrUpgradeGrade({
       position: 'ST',
-      grade: 'S',
+      grade: 'A',
       symbol: '◎',
-      label: '本職級・CF連動ST適性 (100%)',
-      category: '本職',
-      proficiencyPercent: 100
+      label: 'サブ適性・CF連動ST適性 (95%)',
+      category: 'サブ適性',
+      proficiencyPercent: 95
     });
   }
 
-  // Explicit positionProficiency overrides (>= 0.90)
+  // Explicit positionProficiency overrides (>= 0.90), strictly capped at 95% for non-primary
   if (player.position !== 'GK' && player.positionProficiency) {
     (Object.entries(player.positionProficiency) as [Position, number][]).forEach(([pos, val]) => {
-      if (pos === 'GK' || typeof val !== 'number') return;
-      if (val >= 0.99) {
-        addOrUpgradeGrade({
-          position: pos,
-          grade: 'S',
-          symbol: '◎',
-          label: '本職・最高適性 (100%)',
-          category: '本職',
-          proficiencyPercent: 100
-        });
-      } else if (val >= 0.96) {
+      if (pos === 'GK' || pos === player.position || typeof val !== 'number') return;
+      const capped = Math.min(0.95, val);
+      const pct = Math.round(capped * 100);
+      if (capped >= 0.94) {
         addOrUpgradeGrade({
           position: pos,
           grade: 'A',
           symbol: '◎',
-          label: `サブ適性・高い適応力 (${Math.round(val * 100)}%)`,
+          label: `サブ適性・高い適応力 (${pct}%)`,
           category: 'サブ適性',
-          proficiencyPercent: Math.round(val * 100)
+          proficiencyPercent: pct
         });
-      } else if (val >= 0.94) {
+      } else if (capped >= 0.92) {
         addOrUpgradeGrade({
           position: pos,
           grade: 'A',
           symbol: '○',
-          label: `過去の起用実績・経験ポジション (${Math.round(val * 100)}%)`,
+          label: `過去の起用実績・経験ポジション (${pct}%)`,
           category: '過去の経験ポジション',
-          proficiencyPercent: Math.round(val * 100)
+          proficiencyPercent: pct
         });
-      } else if (val >= 0.90) {
+      } else if (capped >= 0.90) {
         addOrUpgradeGrade({
           position: pos,
           grade: 'B',
           symbol: '△',
-          label: `類似ポジション・戦術的起用可 (${Math.round(val * 100)}%)`,
+          label: `類似ポジション・戦術的起用可 (${pct}%)`,
           category: '類似・起用可能',
-          proficiencyPercent: Math.round(val * 100)
+          proficiencyPercent: pct
         });
       }
     });

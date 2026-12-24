@@ -426,7 +426,7 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
                   <ManagerAvatar3D
                     appearance={appearance}
                     config3d={avatar3d}
-                    height={264}
+                    height={340}
                     interactive
                     showControls
                   />

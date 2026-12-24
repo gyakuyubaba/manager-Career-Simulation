@@ -60,7 +60,9 @@ export const FastForwardProgressModal: React.FC<Props> = ({
             ? tx('移籍市場開幕まで進めています', 'Skipping to transfer window open', 'Avanzando a apertura de mercado')
             : targetType === 'transfer_window_close' || targetType === 'transfer_deadline'
               ? tx('移籍市場最終日まで進めています', 'Skipping to deadline day', 'Avanzando al cierre de mercado')
-              : tx('指定日まで進めています', 'Advancing to target date', 'Avanzando a la fecha objetivo');
+              : targetType === 'season_end'
+                ? tx('シーズン終了まで進めています', 'Advancing to end of season', 'Avanzando al fin de temporada')
+                : tx('指定日まで進めています', 'Advancing to target date', 'Avanzando a la fecha objetivo');
 
   const recentLogs = logs.slice(-6).reverse();
   const fmtDate = (d: string) => (language === 'ja' ? formatDateJP(d) : d);

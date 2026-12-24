@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { GameWorldState, MatchFixture, Player, TransferInterviewRequest } from '../../types/game';
-import { formatDateJP, addDays, getExpiringContractAlerts } from '../../engine/dateEngine';
+import { formatDateJP, addDays, getExpiringContractAlerts, isNewsRelevantToUserClub } from '../../engine/dateEngine';
 import { generatePreSeasonInvitations } from '../../engine/preSeasonEngine';
 import { loadActiveLiveMatchSync, isLiveMatchClearedSync } from '../../engine/gameState';
 import { generateClubVisionRoadmap } from '../../engine/clubVisionEngine';
@@ -31,6 +31,8 @@ interface Props {
   onOpenTransferInterview?: (interview: TransferInterviewRequest, updatedState?: GameWorldState) => void;
   onDismissPreSeasonBanner?: (year: number) => void;
   onSelectPlayer?: (player: Player) => void;
+  onOpenBatchRenewal?: () => void;
+  onSelectClub?: (clubId: string) => void;
 }
 
 const WEEKDAY_JA = ['日', '月', '火', '水', '木', '金', '土'];
@@ -44,7 +46,9 @@ export const HomeDashboardTab: React.FC<Props> = ({
   onOpenSmartphone,
   onOpenTransferInterview,
   onDismissPreSeasonBanner,
-  onSelectPlayer
+  onSelectPlayer,
+  onOpenBatchRenewal,
+  onSelectClub
 }) => {
   const { t: i18n, tx, tr, language, localizeComp, localizeNewsCat, localizeNat } = useI18n();
   const fmtDate = (d: string) => (language === 'ja' ? formatDateJP(d) : d);
@@ -85,7 +89,9 @@ export const HomeDashboardTab: React.FC<Props> = ({
   // League standings for user club
   const leagueStandings = userClub ? state.standings[userClub.league] || [] : [];
   const userRankIdx = userClub ? leagueStandings.findIndex(r => r.clubId === userClub.id) : -1;
-  const userRank = userRankIdx >= 0 ? userRankIdx + 1 : null;
+  const userStandingsPlayed = userRankIdx >= 0 ? (leagueStandings[userRankIdx]?.played || 0) : 0;
+  const isPreSeasonNoGames = Boolean(userClub && userStandingsPlayed === 0);
+  const userRank = userRankIdx >= 0 && !isPreSeasonNoGames ? userRankIdx + 1 : null;
   const relegationStartRank = leagueStandings.length >= 16 ? leagueStandings.length - 2 : leagueStandings.length + 1;
 
   // Slice around user club for compact overview table (top 3 + user context + bottom zone)
@@ -364,10 +370,10 @@ export const HomeDashboardTab: React.FC<Props> = ({
               >
                 <span className="text-[11px] font-semibold text-slate-400">{tx('リーグ順位', 'League Rank')}</span>
                 <div className="flex items-baseline justify-between gap-2 mt-1">
-                  <span className="text-3xl sm:text-4xl font-black text-white font-num leading-none">
-                    {userRank ? tx(`${userRank}位`, `#${userRank}`) : '—'}
+                  <span className="text-2xl sm:text-4xl font-black text-white font-num leading-none whitespace-nowrap">
+                    {isPreSeasonNoGames ? tx('開幕前', 'Pre-season') : userRank ? tx(`${userRank}位`, `#${userRank}`) : '—'}
                   </span>
-                  {userRankIdx >= 0 && (
+                  {userRankIdx >= 0 && !isPreSeasonNoGames && (
                     <span className="hidden sm:inline text-xs font-mono text-slate-400">
                       {leagueStandings[userRankIdx].points} pts
                     </span>
@@ -403,6 +409,9 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   </span>
                   <span className="hidden sm:inline text-[11px] text-slate-400 truncate">{tr(boardBreakdown.stage)}</span>
                 </div>
+                <span className="text-[10px] font-mono text-rose-400/90 mt-1">
+                  {tx('解任ライン 30%以下', 'Sack line ≤ 30%')}
+                </span>
               </button>
             </>
           ) : activeNt ? (
@@ -466,9 +475,20 @@ export const HomeDashboardTab: React.FC<Props> = ({
               <div className="text-xs font-bold text-amber-300">
                 {tx(`契約満了の事前通知（更新しないと退団）· ${expiring.length}名`, `Contract Expiry Alerts (${expiring.length})`, `Avisos de Fin de Contrato (${expiring.length})`)}
               </div>
-              <span className="text-[10px] font-mono text-slate-400">
-                {tx('12ヶ月 / 6ヶ月 / 3ヶ月前通知', '12m / 6m / 3m Notices', 'Avisos 12m / 6m / 3m')}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-mono text-slate-400 hidden sm:inline">
+                  {tx('12ヶ月 / 6ヶ月 / 3ヶ月前通知', '12m / 6m / 3m Notices', 'Avisos 12m / 6m / 3m')}
+                </span>
+                {onOpenBatchRenewal && (
+                  <button
+                    type="button"
+                    onClick={onOpenBatchRenewal}
+                    className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    {tx('満了選手を一括更新', 'Batch Renew')}
+                  </button>
+                )}
+              </div>
             </div>
             <div className="divide-y divide-white/[0.06]">
               {expiring.map(alert => {
@@ -780,9 +800,12 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   </div>
                 ))}
 
-              {/* News Feed */}
+              {/* News Feed (filtered by relevance to user club country/competitions) */}
               {(inboxFilter === 'all' || inboxFilter === 'news') &&
-                state.news.slice(0, inboxFilter === 'news' ? 8 : 5).map(item => {
+                state.news
+                  .filter(n => isNewsRelevantToUserClub(n, userClub))
+                  .slice(0, inboxFilter === 'news' ? 8 : 5)
+                  .map(item => {
                   const headlineText = tr(item.headline);
                   const bodyText = tr(item.body);
                   const score = item.category === 'match' ? extractScoreFromText(`${headlineText} ${bodyText}`) : null;
@@ -911,7 +934,11 @@ export const HomeDashboardTab: React.FC<Props> = ({
                             <td colSpan={5} className="py-1 text-center text-[10px] text-slate-600 font-mono">•••</td>
                           </tr>
                         )}
-                        <tr className={isUser ? 'bg-blue-600/20 text-white' : isRelZone ? 'bg-red-950/20 text-slate-300' : 'text-slate-300'}>
+                        <tr
+                          onClick={() => onSelectClub?.(row.clubId)}
+                          title={tx('タップして所属選手一覧を見る', 'Tap to view squad')}
+                          className={`transition-colors ${onSelectClub ? 'cursor-pointer hover:bg-white/[0.06]' : ''} ${isUser ? 'bg-blue-600/20 text-white' : isRelZone ? 'bg-red-950/20 text-slate-300' : 'text-slate-300'}`}
+                        >
                           <td className="py-2 px-3 text-center font-mono font-bold tabular-nums">
                             <span className={isRelZone ? 'text-red-400' : isUser ? 'text-blue-400' : 'text-slate-400'}>
                               {rank}
@@ -1010,13 +1037,23 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   <span className="text-slate-400">{tr(boardBreakdown.stage)}</span>
                   <span className={`font-mono font-bold ${confClass}`}>{confVal}%</span>
                 </div>
-                <div className="h-2 rounded-full bg-white/[0.08] overflow-hidden">
+                <div className="relative h-2 rounded-full bg-white/[0.08] overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all ${
                       confVal >= 60 ? 'bg-green-500' : confVal >= 40 ? 'bg-amber-500' : 'bg-red-500'
                     }`}
                     style={{ width: `${Math.max(4, Math.min(100, confVal))}%` }}
                   />
+                  <div
+                    className="absolute top-0 bottom-0 w-0.5 bg-rose-400"
+                    style={{ left: '30%' }}
+                    title={tx('解任ライン 30%', 'Sack line 30%')}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+                  <span>0%</span>
+                  <span className="text-rose-400">{tx('解任ライン 30%以下', 'Sack line ≤ 30%')}</span>
+                  <span>100%</span>
                 </div>
               </div>
               <div className="pt-2 border-t border-white/[0.08] space-y-2 text-xs">

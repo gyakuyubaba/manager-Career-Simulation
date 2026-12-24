@@ -37,7 +37,8 @@ import {
   applyMatchResultToWorld,
   simulatePendingAIFixturesForDate,
   advanceDeadlineHours,
-  calculateAge
+  calculateAge,
+  applyContractRenewal
 } from './engine/dateEngine';
 import {
   applyDiminishingTrustDelta,
@@ -101,6 +102,8 @@ const SmartphoneModal = lazy(() => import('./components/SmartphoneModal').then(m
 const TeamHubModal = lazy(() => import('./components/TeamHubModal').then(m => ({ default: m.TeamHubModal })));
 const TransferInterviewModal = lazy(() => import('./components/tabs/TransferInterviewModal').then(m => ({ default: m.TransferInterviewModal })));
 const SeasonSummaryModal = lazy(() => import('./components/SeasonSummaryModal').then(m => ({ default: m.SeasonSummaryModal })));
+const ContractRenewalModal = lazy(() => import('./components/ContractRenewalModal').then(m => ({ default: m.ContractRenewalModal })));
+const ClubSquadModal = lazy(() => import('./components/ClubSquadModal').then(m => ({ default: m.ClubSquadModal })));
 
 const STOP_IMPORTANT_MATCH_KEY = 'fm_stop_important_match';
 
@@ -148,6 +151,8 @@ export default function App() {
   const [showResetConfirmModal, setShowResetConfirmModal] = useState<boolean>(false);
   const [showSmartphone, setShowSmartphone] = useState<boolean>(false);
   const [showTeamHub, setShowTeamHub] = useState<boolean>(false);
+  const [showContractRenewalModal, setShowContractRenewalModal] = useState<boolean>(false);
+  const [inspectingClubId, setInspectingClubId] = useState<string | null>(null);
   const [activeTransferInterview, setActiveTransferInterview] = useState<TransferInterviewRequest | null>(null);
 
   const enqueueDayAlert = (msg: string | null | undefined) => {
@@ -1439,6 +1444,8 @@ export default function App() {
               setGameState(next);
             }}
             onSelectPlayer={(p) => setInspectingPlayer(p)}
+            onOpenBatchRenewal={() => setShowContractRenewalModal(true)}
+            onSelectClub={(cid) => setInspectingClubId(cid)}
           />
         )}
 
@@ -1550,6 +1557,7 @@ export default function App() {
             onOpenSeasonSummary={(seasonId) => {
               setGameState(prev => (prev ? { ...prev, pendingSeasonSummarySeasonId: seasonId } : prev));
             }}
+            onSelectClub={(cid) => setInspectingClubId(cid)}
           />
         )}
 
@@ -1901,6 +1909,23 @@ export default function App() {
             }
             return { success: res.success, message: res.message };
           }}
+          onRenewContract={(playerId, offeredWage, offeredYears) => {
+            if (!gameState) return { status: 'rejected' as const, message: 'ゲーム状態が無効です' };
+            const res = applyContractRenewal(gameState, playerId, offeredWage, offeredYears);
+            if (res.status === 'accepted') {
+              saveGameState(res.updatedState);
+              setGameState(res.updatedState);
+              if (res.updatedState.players[playerId]) {
+                setInspectingPlayer(res.updatedState.players[playerId]);
+              }
+            }
+            return {
+              status: res.status,
+              message: res.message,
+              counterWage: res.counterWage,
+              counterYears: res.counterYears
+            };
+          }}
           seasonalTerminationsUsed={gameState.seasonalTerminations?.[gameState.season] || 0}
           userClubGkCount={
             gameState.userClubId
@@ -2035,6 +2060,49 @@ export default function App() {
               }}
               onInspectPlayer={(p) => setInspectingPlayer(p)}
               onClose={() => setShowTeamHub(false)}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* BATCH CONTRACT RENEWAL MODAL */}
+      {showContractRenewalModal && gameState && Boolean(gameState.userClubId) && (
+        <ErrorBoundary
+          fallbackTitle={tx('契約一括更新の表示エラー', 'Batch Renewal Error')}
+          resetLabel={tx('閉じる', 'Close')}
+          onResetView={() => setShowContractRenewalModal(false)}
+        >
+          <Suspense fallback={null}>
+            <ContractRenewalModal
+              state={gameState}
+              onUpdateState={(ns) => {
+                saveGameState(ns);
+                setGameState(ns);
+              }}
+              onInspectPlayer={(p) => {
+                setShowContractRenewalModal(false);
+                setInspectingPlayer(p);
+              }}
+              onClose={() => setShowContractRenewalModal(false)}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* CLUB SQUAD INSPECTOR MODAL */}
+      {inspectingClubId && gameState && gameState.clubs[inspectingClubId] && (
+        <ErrorBoundary
+          fallbackTitle={tx('クラブ所属選手一覧の表示エラー', 'Club Squad Display Error')}
+          resetLabel={tx('閉じる', 'Close')}
+          onResetView={() => setInspectingClubId(null)}
+        >
+          <Suspense fallback={null}>
+            <ClubSquadModal
+              club={gameState.clubs[inspectingClubId]}
+              state={gameState}
+              isTopModal={!inspectingPlayer}
+              onSelectPlayer={(p) => setInspectingPlayer(p)}
+              onClose={() => setInspectingClubId(null)}
             />
           </Suspense>
         </ErrorBoundary>

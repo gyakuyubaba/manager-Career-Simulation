@@ -290,8 +290,33 @@ export function buildAllLeaguesBestXi(
     const leaguePlayers = allPlayers.filter(p => leagueClubIds.has(p.clubId));
     if (leaguePlayers.length === 0) continue;
 
+    // Cap appearances at actual league matchdays (e.g., 38 for 20-team leagues, 34 for 18-team leagues)
+    const maxLeagueApps = rows.length >= 2
+      ? Math.min(38, (rows.length - 1) * 2)
+      : (['bundesliga', '2-bundesliga', 'ligue-1', 'ligue-2', 'eredivisie', 'pro-league', 'j1-league', 'j2-league', 'j3-league'].includes(meta.key) ? 34 : 38);
+
     // Prefer players who actually appeared during the season; supplement if fewer than 11
-    const activePlayers = leaguePlayers.filter(p => (p.stats?.appearances || 0) > 0);
+    const getLgStats = (p: Player) => {
+      const lg = p.competitionStats?.league;
+      if (lg && lg.appearances > 0) {
+        return {
+          appearances: Math.min(maxLeagueApps, lg.appearances),
+          goals: lg.goals || 0,
+          assists: lg.assists || 0,
+          cleanSheets: lg.cleanSheets || 0,
+          avgRating: lg.avgRating || p.stats?.avgRating || 0
+        };
+      }
+      return {
+        appearances: Math.min(maxLeagueApps, p.stats?.appearances || 0),
+        goals: p.stats?.goals || 0,
+        assists: p.stats?.assists || 0,
+        cleanSheets: p.stats?.cleanSheets || 0,
+        avgRating: p.stats?.avgRating || 0
+      };
+    };
+
+    const activePlayers = leaguePlayers.filter(p => getLgStats(p).appearances > 0);
     const activeIds = new Set(activePlayers.map(p => p.id));
     const pool = activePlayers.length >= 11
       ? activePlayers
@@ -303,15 +328,18 @@ export function buildAllLeaguesBestXi(
             .slice(0, Math.max(22, 11 - activePlayers.length))
         ];
 
-    const candidates: BestXiCandidate[] = pool.map(p => ({
-      player: p,
-      appearances: p.stats?.appearances || 0,
-      goals: p.stats?.goals || 0,
-      assists: p.stats?.assists || 0,
-      cleanSheets: p.stats?.cleanSheets || 0,
-      avgRating: p.stats?.avgRating || 0,
-      bonus: championClubId && p.clubId === championClubId ? 3 : 0
-    }));
+    const candidates: BestXiCandidate[] = pool.map(p => {
+      const st = getLgStats(p);
+      return {
+        player: p,
+        appearances: st.appearances,
+        goals: st.goals,
+        assists: st.assists,
+        cleanSheets: st.cleanSheets,
+        avgRating: st.avgRating,
+        bonus: championClubId && p.clubId === championClubId ? 3 : 0
+      };
+    });
 
     const picked = pickStrictFormationBestXi(candidates, clubs);
     result[meta.key] = {

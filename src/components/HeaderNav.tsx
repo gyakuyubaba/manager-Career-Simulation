@@ -47,6 +47,10 @@ export const HeaderNav: React.FC<Props> = ({
     ? state.fifaRankings?.find(r => r.nationCode === activeNt.activeNationCode)?.rank
     : undefined;
 
+  const userStandingsRow = userClub
+    ? (state.standings?.[userClub.league] || []).find(r => r.clubId === userClub.id)
+    : undefined;
+  const isPreSeasonNoGames = Boolean(userClub && (userStandingsRow?.played || 0) === 0);
   const boardBreakdown = getBoardConfidenceBreakdown(state);
   const confidenceVal = boardBreakdown.confidence;
   const confidenceColor =
@@ -91,9 +95,9 @@ export const HeaderNav: React.FC<Props> = ({
                 {userClub ? (
                   <>
                     <span className="text-slate-200 font-semibold truncate">{tr(userClub.shortName)}</span>
-                    {leagueRank ? (
-                      <span className="text-white font-bold whitespace-nowrap">{tx(`${leagueRank}位`, `#${leagueRank}`)}</span>
-                    ) : null}
+                    <span className="text-white font-bold whitespace-nowrap">
+                      {isPreSeasonNoGames ? tx('開幕前', 'Pre') : leagueRank ? tx(`${leagueRank}位`, `#${leagueRank}`) : '—'}
+                    </span>
                     <span className="whitespace-nowrap">€{(userClub.transferBudget / 1_000_000).toFixed(1)}M</span>
                     <span className={`${confidenceColor} font-bold whitespace-nowrap`}>{confidenceVal}%</span>
                   </>
@@ -112,8 +116,8 @@ export const HeaderNav: React.FC<Props> = ({
             <div className="hidden lg:flex items-center divide-x divide-white/[0.08] shrink-0">
               <div className="px-4 flex items-baseline gap-2">
                 <span className="text-[11px] font-semibold text-slate-400">{tx('順位', 'Rank')}</span>
-                <span className="text-xl font-bold text-white font-num leading-none">
-                  {leagueRank ? tx(`${leagueRank}位`, `#${leagueRank}`) : '—'}
+                <span className="text-xl font-bold text-white font-num leading-none whitespace-nowrap">
+                  {isPreSeasonNoGames ? tx('開幕前', 'Pre-season') : leagueRank ? tx(`${leagueRank}位`, `#${leagueRank}`) : '—'}
                 </span>
               </div>
               <div className="px-4 flex items-baseline gap-2">
@@ -235,7 +239,8 @@ export const HeaderNav: React.FC<Props> = ({
                     { type: 'days_7' as FastForwardTargetType, label: t.skip7Days, meta: skipPreviews?.days_7 || '+7d' },
                     { type: 'end_of_month' as FastForwardTargetType, label: t.skipMonthEnd, meta: skipPreviews?.end_of_month || 'EOM' },
                     { type: 'transfer_window_open' as FastForwardTargetType, label: t.skipTransferOpen, meta: skipPreviews?.transfer_window_open || '1/1 · 7/1' },
-                    { type: 'transfer_window_close' as FastForwardTargetType, label: t.skipDeadline, meta: skipPreviews?.transfer_window_close || '8/31' }
+                    { type: 'transfer_window_close' as FastForwardTargetType, label: t.skipDeadline, meta: skipPreviews?.transfer_window_close || '8/31' },
+                    { type: 'season_end' as FastForwardTargetType, label: tx('シーズン終了まで', 'End of Season', 'Fin de Temporada'), meta: skipPreviews?.season_end || '6/30' }
                   ].map(item => (
                     <button
                       key={item.type}

@@ -12,6 +12,7 @@ interface Props {
   state: GameWorldState;
   onOpenMatch: (fixture: MatchFixture) => void;
   onOpenSeasonSummary?: (seasonId: string) => void;
+  onSelectClub?: (clubId: string) => void;
 }
 
 const ALL_LEAGUE_NAMES: Record<LeagueKey, string> = {
@@ -36,7 +37,7 @@ const ALL_LEAGUE_NAMES: Record<LeagueKey, string> = {
 
 const LEAGUE_NAMES: Partial<Record<LeagueKey, string>> = ALL_LEAGUE_NAMES;
 
-export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSeasonSummary }) => {
+export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSeasonSummary, onSelectClub }) => {
   const { t, tx, tr, localizeComp, language } = useI18n();
   const fmtDate = (d: string) => (language === 'ja' ? formatDateJP(d) : d);
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
@@ -380,15 +381,17 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                     return (
                       <tr
                         key={row.clubId}
-                        className={`transition-colors ${zoneBg} ${
-                          isUserClub ? 'bg-blue-950/25 text-emerald-300 font-bold' : 'hover:bg-slate-800/30 text-slate-300'
+                        onClick={() => onSelectClub?.(row.clubId)}
+                        title={tx('タップして所属選手一覧を見る', 'Tap to view squad')}
+                        className={`transition-colors ${onSelectClub ? 'cursor-pointer' : ''} ${zoneBg} ${
+                          isUserClub ? 'bg-blue-950/25 text-emerald-300 font-bold hover:bg-blue-950/40' : 'hover:bg-slate-800/45 text-slate-300'
                         }`}
                       >
                         <td className="py-3 px-3 text-center font-mono font-bold">
                           {idx + 1}
                         </td>
                         <td className="py-3 px-4 flex items-center gap-2">
-                          <span className="font-bold text-white truncate max-w-[180px]">
+                          <span className="font-bold text-white truncate max-w-[180px] group-hover:text-blue-300">
                             {tr(clubObj?.name || row.clubName || '')}
                           </span>
                           {zoneBadge && (
@@ -646,8 +649,10 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
                       return (
                         <tr
                           key={row.clubId}
-                          className={`transition-colors ${borderClass} ${
-                            isUserClub ? 'bg-blue-950/25 text-emerald-300 font-bold' : 'hover:bg-slate-800/30 text-slate-300'
+                          onClick={() => onSelectClub?.(row.clubId)}
+                          title={tx('タップして所属選手一覧を見る', 'Tap to view squad')}
+                          className={`transition-colors ${onSelectClub ? 'cursor-pointer' : ''} ${borderClass} ${
+                            isUserClub ? 'bg-blue-950/25 text-emerald-300 font-bold hover:bg-blue-950/40' : 'hover:bg-slate-800/45 text-slate-300'
                           }`}
                         >
                           <td className={`py-3 px-3 text-center font-mono font-bold ${rankTextColor}`}>
