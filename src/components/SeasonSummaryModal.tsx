@@ -408,35 +408,126 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
               </div>
             </section>
 
-            {/* User Club Season Highlights (Domestic Cup Result & Club Top Scorer) */}
-            {(summary.clubCupResult || summary.clubTopScorer) && (
-              <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {summary.clubCupResult && (
-                  <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-semibold text-blue-400">{tx('自クラブ 国内カップ成績', 'Club Domestic Cup')}</div>
-                      <div className="text-sm font-bold text-white truncate mt-0.5">{tr(summary.clubCupResult.competitionName)}</div>
+            {/* User Club Season Highlights (Domestic Cups & Separated Top Scorers) */}
+            {(summary.clubCupResult || (summary.clubCupResults && summary.clubCupResults.length > 0) || summary.clubTopScorer || summary.clubLeagueTopScorer) && (
+              <section className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(summary.clubCupResults && summary.clubCupResults.length > 0
+                    ? summary.clubCupResults
+                    : summary.clubCupResult
+                      ? [{ competitionId: 'primary_cup', ...summary.clubCupResult, isChampion: Boolean(summary.clubCupResult.isChampion) }]
+                      : []
+                  ).map(cup => (
+                    <div key={cup.competitionId} className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-semibold text-blue-400">{tx('自クラブ 国内カップ成績', 'Club Domestic Cup')}</div>
+                        <div className="text-sm font-bold text-white truncate mt-0.5">{tr(cup.competitionName)}</div>
+                        {(cup.lastOpponentName || cup.lastScore) && (
+                          <div className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
+                            {cup.lastOpponentName ? `vs ${tr(cup.lastOpponentName)}` : ''} {cup.lastScore || ''}
+                          </div>
+                        )}
+                      </div>
+                      <span className={`px-2.5 py-1 rounded-lg font-mono text-xs font-bold shrink-0 ${
+                        cup.isChampion ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40' : 'bg-[#121926] text-slate-200 border border-white/[0.08]'
+                      }`}>
+                        {tr(cup.roundLabel)}
+                      </span>
                     </div>
-                    <span className={`px-2.5 py-1 rounded-lg font-mono text-xs font-bold shrink-0 ${
-                      summary.clubCupResult.isChampion ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40' : 'bg-[#121926] text-slate-200 border border-white/[0.08]'
-                    }`}>
-                      {tr(summary.clubCupResult.roundLabel)}
-                    </span>
-                  </div>
-                )}
-                {summary.clubTopScorer && (
-                  <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-semibold text-blue-400">{tx('クラブ得点王（全大会）', 'Club Top Scorer (All Comps)')}</div>
-                      <div className="text-sm font-bold text-white truncate mt-0.5">
-                        {tr(summary.clubTopScorer.playerName)}
-                        <span className="ml-1.5 text-[11px] font-mono text-slate-400">{summary.clubTopScorer.position}</span>
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {summary.clubLeagueTopScorer && (
+                    <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-semibold text-emerald-400">{tx('クラブ得点王（リーグ戦）', 'Club Top Scorer (League)')}</div>
+                        <div className="text-sm font-bold text-white truncate mt-0.5">
+                          {tr(summary.clubLeagueTopScorer.playerName)}
+                          <span className="ml-1.5 text-[11px] font-mono text-slate-400">{summary.clubLeagueTopScorer.position}</span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 font-mono tabular-nums">
+                        <div className="text-base font-bold text-white">{summary.clubLeagueTopScorer.goals}{tx('得点', 'G')}</div>
+                        <div className="text-[10px] text-slate-400">{summary.clubLeagueTopScorer.assists}A · {summary.clubLeagueTopScorer.appearances}{tx('試合', ' Apps')}</div>
                       </div>
                     </div>
-                    <div className="text-right shrink-0 font-mono tabular-nums">
-                      <div className="text-base font-bold text-white">{summary.clubTopScorer.goals}{tx('得点', 'G')}</div>
-                      <div className="text-[10px] text-slate-400">{summary.clubTopScorer.assists}A · {summary.clubTopScorer.appearances}{tx('試合', ' Apps')}</div>
+                  )}
+                  {summary.clubTopScorer && (
+                    <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-semibold text-blue-400">{tx('クラブ得点王（全大会）', 'Club Top Scorer (All Comps)')}</div>
+                        <div className="text-sm font-bold text-white truncate mt-0.5">
+                          {tr(summary.clubTopScorer.playerName)}
+                          <span className="ml-1.5 text-[11px] font-mono text-slate-400">{summary.clubTopScorer.position}</span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 font-mono tabular-nums">
+                        <div className="text-base font-bold text-white">{summary.clubTopScorer.goals}{tx('得点', 'G')}</div>
+                        <div className="text-[10px] text-slate-400">{summary.clubTopScorer.assists}A · {summary.clubTopScorer.appearances}{tx('試合', ' Apps')}</div>
+                      </div>
                     </div>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {/* Squad Count Reconciliation Breakdown Table */}
+            {summary.squadAudit && (
+              <section className="rounded-xl bg-[#0e1420] border border-white/[0.08] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2">
+                  <span className="text-xs font-bold text-white">{tx('スカッド人数増減内訳（完全突合）', 'Squad Headcount Breakdown')}</span>
+                  <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${
+                    summary.squadAudit.reconciled
+                      ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                      : 'bg-red-950/60 border-red-500/40 text-red-300'
+                  }`}>
+                    {summary.squadAudit.reconciled ? tx('人数一致・説明なし減少0名', 'Reconciled (0 unexplained)') : tx('要確認', 'Check')}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center font-mono tabular-nums">
+                  <div className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06]">
+                    <span className="text-[10px] text-slate-400 block font-sans">{tx('期首人数', 'Start')}</span>
+                    <span className="text-base font-bold text-white">{summary.squadAudit.prevCount}名</span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06]">
+                    <span className="text-[10px] text-slate-400 block font-sans">{tx('加入・昇格', 'Arrivals')}</span>
+                    <span className="text-base font-bold text-emerald-400">+{summary.squadAudit.arrivals}</span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06]">
+                    <span className="text-[10px] text-slate-400 block font-sans">{tx('退団合計', 'Departures')}</span>
+                    <span className="text-base font-bold text-red-400">-{summary.squadAudit.departures}</span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06]">
+                    <span className="text-[10px] text-slate-400 block font-sans">{tx('補充救済', 'Rescued')}</span>
+                    <span className="text-base font-bold text-blue-300">+{summary.squadAudit.rescued}</span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#121926] border border-blue-500/35 col-span-2 sm:col-span-1">
+                    <span className="text-[10px] text-blue-300 block font-sans">{tx('期末人数', 'End')}</span>
+                    <span className="text-base font-bold text-white">{summary.squadAudit.currentCount}名</span>
+                  </div>
+                </div>
+                {summary.departures && summary.departures.length > 0 && (
+                  <div className="max-h-40 overflow-y-auto border-t border-white/[0.06] pt-2">
+                    <table className="w-full text-left text-[11px]">
+                      <thead>
+                        <tr className="text-slate-500 border-b border-white/[0.06]">
+                          <th className="py-1 pr-2">{tx('選手名', 'Player')}</th>
+                          <th className="py-1 pr-2">{tx('Pos', 'Pos')}</th>
+                          <th className="py-1 pr-2">{tx('理由', 'Reason')}</th>
+                          <th className="py-1">{tx('行き先', 'Destination')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {summary.departures.map((d, i) => (
+                          <tr key={`${d.playerId}_${i}`} className="border-b border-white/[0.04] last:border-b-0">
+                            <td className="py-1 pr-2 text-white font-semibold truncate">{tr(d.playerName)}</td>
+                            <td className="py-1 pr-2 font-mono text-slate-400">{d.position}</td>
+                            <td className="py-1 pr-2 text-amber-300 font-semibold">{d.reason}</td>
+                            <td className="py-1 text-slate-400 truncate">{tr(d.destinationName)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </section>

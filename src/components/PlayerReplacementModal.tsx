@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 import { matchesPlayerSearch } from '../utils/entitySearch';
-import { calculatePlayerPositionProficiency } from '../data/playerPositionsHelper';
+import { getPositionFitOvr } from '../engine/tacticsEngine';
 
 interface Props {
   isOpen: boolean;
@@ -349,7 +349,8 @@ export const PlayerReplacementModal: React.FC<Props> = ({
               const candidateIsStarter = isStarter(candidate.id);
               const candidateIsBench = isBench(candidate.id);
               const isExactPos = candidate.position === oldPlayer.position;
-              const fitPct = Math.round(calculatePlayerPositionProficiency(candidate, oldPlayer.position) * 100);
+              const fitInfo = getPositionFitOvr(candidate, oldPlayer.position);
+              const fitPct = fitInfo.proficiencyPercent;
               const fitBadgeCls =
                 fitPct >= 90
                   ? 'bg-emerald-950/90 text-emerald-300 border-emerald-700/80'
@@ -404,9 +405,16 @@ export const PlayerReplacementModal: React.FC<Props> = ({
                   </div>
 
                   <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                    <div className="text-right">
-                      <div className="text-sm font-mono font-bold text-emerald-400">{candidate.ovr}</div>
-                      <div className="text-[10px] text-slate-500">{tx('疲労:', 'Fatigue:', 'Fatiga:')} {candidate.fatigue}%</div>
+                    <div className="text-right font-mono tabular-nums">
+                      <div className="text-xs font-bold text-white">
+                        {tx('実効', 'Eff', 'Ef.')}{' '}
+                        <span className={fitPct >= 90 ? 'text-emerald-400' : fitPct >= 75 ? 'text-amber-300' : 'text-red-400'}>
+                          {fitInfo.effectiveOvr}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {tx('表OVR', 'Base', 'Base')} {candidate.ovr} · {tx('疲労', 'Fat.', 'Fat.')} {candidate.fatigue}%
+                      </div>
                     </div>
 
                     {!isSelectable ? (

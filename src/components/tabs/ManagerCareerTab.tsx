@@ -22,6 +22,8 @@ import { generateRandomYouthAcademy } from '../../data/youthGenerator';
 import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '../../data/tacticsHelper';
 import { getBoardConfidenceBreakdown, calculateAppointmentInitialConfidence, isClubDismissedInSeason } from '../../engine/boardConfidenceEngine';
 import { SettingsPanel } from '../SettingsPanel';
+import { investInClubFacility, getFacilityUpgradeCost, ClubFacilityKey } from '../../engine/dateEngine';
+import stadiumNightBackdrop from '../../assets/images/stadium_night_backdrop_1798029750299.jpg';
 import {
   AbstractPlayerAvatar,
   AbilityRadarChart,
@@ -299,9 +301,10 @@ export const ManagerCareerTab: React.FC<Props> = ({
       {/* Header with Career Banner */}
       <div className="relative rounded-2xl overflow-hidden border border-white/[0.08] shadow-2xl bg-[#121926]">
         <img
-          src="/src/assets/images/trophy_celebration_1790585081399.jpg"
-          alt="Trophy Celebration"
+          src={stadiumNightBackdrop}
+          alt=""
           referrerPolicy="no-referrer"
+          onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
           className="w-full h-40 sm:h-52 object-cover opacity-60"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
@@ -904,6 +907,60 @@ export const ManagerCareerTab: React.FC<Props> = ({
                     </>
                   );
                 })()}
+              </div>
+            </div>
+
+            {/* Facility Investment (Budget Sink & Board Demands) */}
+            <div className="mt-4 pt-4 border-t border-white/[0.07] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
+                  {tx('クラブ施設投資（予算使途・長期強化）', 'Facility Investments (Budget Sink)', 'Inversiones en Instalaciones')}
+                </h4>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {tx('残予算', 'Available', 'Disponible')}: €{((userClub?.transferBudget || 0) / 1_000_000).toFixed(1)}M
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {([
+                  { key: 'training' as ClubFacilityKey, label: tx('練習施設', 'Training Ground', 'Entrenamiento'), effect: tx('成長速度+信頼度', 'Growth + Trust', 'Progreso') },
+                  { key: 'youth' as ClubFacilityKey, label: tx('ユース施設', 'Youth Academy', 'Cantera'), effect: tx('昇格選手品質', 'Prospect Quality', 'Calidad Juvenil') },
+                  { key: 'medical' as ClubFacilityKey, label: tx('メディカル', 'Medical Center', 'Centro Médico'), effect: tx('回復・負傷軽減', 'Recovery', 'Recuperación') },
+                  { key: 'stadium' as ClubFacilityKey, label: tx('スタジアム設備', 'Stadium', 'Estadio'), effect: tx('週給枠+6%/信頼度', 'Wage Cap +6%', 'Límite +6%') }
+                ]).map(item => {
+                  const lv = state.clubFacilities?.[item.key] ?? 1;
+                  const cost = getFacilityUpgradeCost(lv);
+                  const canAfford = lv < 5 && (userClub?.transferBudget || 0) >= cost;
+                  return (
+                    <div key={item.key} className="p-3 rounded-xl bg-[#0b0f17] border border-white/[0.08] flex flex-col justify-between gap-2">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-white">{item.label}</span>
+                          <span className="text-[11px] font-mono font-bold text-blue-400">Lv.{lv}/5</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">{item.effect}</div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => {
+                          const res = investInClubFacility(state, item.key);
+                          if (res.success) {
+                            onUpdateState(res.state);
+                          }
+                        }}
+                        className={`w-full py-1.5 px-2 rounded-lg text-[11px] font-mono font-bold transition-colors ${
+                          lv >= 5
+                            ? 'bg-slate-800/60 text-slate-500 cursor-not-allowed'
+                            : canAfford
+                              ? 'bg-blue-600 hover:bg-blue-500 text-white cursor-pointer'
+                              : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        {lv >= 5 ? tx('最大Lv', 'MAX', 'MÁX') : tx(`強化 €${(cost / 1_000_000).toFixed(1)}M`, `Upgrade €${(cost / 1_000_000).toFixed(1)}M`, `Mejorar €${(cost / 1_000_000).toFixed(1)}M`)}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

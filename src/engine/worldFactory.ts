@@ -287,6 +287,30 @@ export function createNewGameWorld(
 
   const playersRegistry = buildCompletePlayersRegistry();
   const { clubs, players } = populateClubsWithDefaultSquads(initialClubsMap, playersRegistry);
+  // Differentiate flat default stamina=80 values realistically by position, physical rating, age, and deterministic hash
+  Object.values(players).forEach(p => {
+    const rawSta = p.stamina ?? 80;
+    if (rawSta === 80) {
+      let h = 2166136261;
+      const key = `${p.id}:${p.name}`;
+      for (let i = 0; i < key.length; i++) {
+        h ^= key.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      const jitter = (Math.abs(h) % 13) - 6; // -6 .. +6
+      const posBase =
+        p.position === 'GK' ? 72 :
+        ['CM', 'CDM', 'LM', 'RM', 'LWB', 'RWB'].includes(p.position) ? 84 :
+        ['LB', 'RB'].includes(p.position) ? 82 :
+        ['CAM', 'LW', 'RW'].includes(p.position) ? 79 :
+        p.position === 'CB' ? 76 : 75;
+      const ageAdj = p.age >= 33 ? -6 : p.age >= 30 ? -3 : p.age <= 24 ? 2 : 0;
+      const physAdj = Math.round(((p.physical ?? 72) - 72) * 0.3);
+      const differentiated = Math.max(60, Math.min(94, posBase + ageAdj + physAdj + jitter));
+      p.stamina = differentiated;
+      p.maxStamina = differentiated;
+    }
+  });
 
   const initialTactics: TeamTactics = {
     formation: '4-3-3',
@@ -639,6 +663,8 @@ export function createNewGameWorld(
     youthAcademy: generateRandomYouthAcademy(manager.nationality === '日本' ? '日本' : 'イングランド', 6, initialDate),
     careerHistory: [],
     trainingFocus: 'バランス総合',
+    contractExpiryNotified: {},
+    clubFacilities: { training: 1, youth: 1, medical: 1, stadium: 1 },
     opponentAnalysisCache: {},
     smartphone: ensureSmartphoneState({
       currentDate: initialDate,

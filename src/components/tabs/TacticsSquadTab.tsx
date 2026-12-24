@@ -1449,8 +1449,9 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                               </span>
                               <span
                                 className="font-mono font-black text-white tabular-nums"
-                                title={tx(`適性: ${fit.fitGrade} (${fitPct}%) / 実効OVR: ${fit.effectiveOvr}`, `Fit: ${fit.fitGrade} (${fitPct}%) / Eff. OVR: ${fit.effectiveOvr}`)}
+                                title={tx(`適性: ${fit.fitGrade} (${fitPct}%) / 実効OVR: ${fit.effectiveOvr} / 表OVR: ${p.ovr}`, `Fit: ${fit.fitGrade} (${fitPct}%) / Eff. OVR: ${fit.effectiveOvr} / Base: ${p.ovr}`)}
                               >
+                                <span className="text-[7px] sm:text-[8px] font-normal text-slate-400 mr-0.5">{tx('実効', 'Ef', 'Ef')}</span>
                                 {fit.effectiveOvr}
                               </span>
                             </div>
@@ -1629,7 +1630,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                       <th className="py-1.5 px-2">{tx('位置', 'Pos', 'Pos')}</th>
                       <th className="py-1.5 px-2">{tx('選手名', 'Player', 'Jugador')}</th>
                       <th className="py-1.5 px-1 text-center">{tx('調子', 'Form', 'Forma')}</th>
-                      <th className="py-1.5 px-2 text-right">OVR</th>
+                      <th className="py-1.5 px-2 text-right">{tx('表OVR', 'Base OVR', 'OVR Base')}</th>
                       <th className="py-1.5 px-2 text-center">{tx('成長', 'Grw', 'Cr.')}</th>
                       <th className="py-1.5 px-2 text-right">{tx('疲労', 'Cond.', 'Cond.')}</th>
                       <th className="py-1.5 px-2 text-center">{tx('状態', 'Status', 'Estado')}</th>

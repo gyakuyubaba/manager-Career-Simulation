@@ -473,17 +473,25 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
       }));
   }, [state.players, state.clubs, selectedLeague, searchQuery, competitionScope, selectedPastSeason, availablePastSeasons]);
 
-  // Rankings using currentScopedStats
+  // Rankings using currentScopedStats (tie-break by OVR so kickoff shows all leagues)
   const topScorers = useMemo(() => {
     return [...filteredPlayers]
       .filter(p => p.position !== 'GK')
-      .sort((a, b) => (b.currentScopedStats.goals || 0) - (a.currentScopedStats.goals || 0) || (b.currentScopedStats.avgRating || 0) - (a.currentScopedStats.avgRating || 0));
+      .sort((a, b) =>
+        (b.currentScopedStats.goals || 0) - (a.currentScopedStats.goals || 0) ||
+        (b.currentScopedStats.avgRating || 0) - (a.currentScopedStats.avgRating || 0) ||
+        b.ovr - a.ovr
+      );
   }, [filteredPlayers]);
 
   const topAssists = useMemo(() => {
     return [...filteredPlayers]
       .filter(p => p.position !== 'GK')
-      .sort((a, b) => (b.currentScopedStats.assists || 0) - (a.currentScopedStats.assists || 0) || (b.currentScopedStats.avgRating || 0) - (a.currentScopedStats.avgRating || 0));
+      .sort((a, b) =>
+        (b.currentScopedStats.assists || 0) - (a.currentScopedStats.assists || 0) ||
+        (b.currentScopedStats.avgRating || 0) - (a.currentScopedStats.avgRating || 0) ||
+        b.ovr - a.ovr
+      );
   }, [filteredPlayers]);
 
   const topGKs = useMemo(() => {

@@ -1384,7 +1384,17 @@ export async function clearAllGameStorage(): Promise<boolean> {
       await writeEnvelopeToIDB({ ...current, id: BACKUP_PRE_RESET_SLOT_ID });
     }
 
-    // 2. Delete primary, live-match snapshot, and rolling fallback slots
+    // 2. Delete primary, live-match snapshot, rolling fallback slots, and structured backup history
+    const manifestRec = await readRecordFromIDB<BackupManifestRecord>(BACKUP_MANIFEST_ID).catch(() => null);
+    if (manifestRec?.entries?.length) {
+      for (const entry of manifestRec.entries) {
+        if (entry?.id) {
+          await deleteEnvelopeFromIDB(entry.id).catch(() => undefined);
+        }
+      }
+    }
+    await deleteEnvelopeFromIDB(BACKUP_MANIFEST_ID).catch(() => undefined);
+    await deleteEnvelopeFromIDB(BACKUP_PRE_MIGRATION_SLOT_ID).catch(() => undefined);
     await deleteEnvelopeFromIDB(PRIMARY_SLOT_ID);
     await deleteEnvelopeFromIDB(BACKUP_PREV_SLOT_ID);
     await deleteEnvelopeFromIDB(BACKUP_OLD_SLOT_ID);

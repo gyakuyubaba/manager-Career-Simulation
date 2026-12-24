@@ -1438,6 +1438,7 @@ export default function App() {
               saveGameState(next);
               setGameState(next);
             }}
+            onSelectPlayer={(p) => setInspectingPlayer(p)}
           />
         )}
 

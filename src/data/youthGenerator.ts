@@ -418,13 +418,13 @@ export function generateSingleRandomYouthProspect(
 
   const roll = Math.random();
   if (isJapanClub) {
-    if (roll < 0.85) {
-      // Domestic Japanese academy talent (including ~8% dual-nationality Japanese-raised prospects)
+    if (roll < 0.92) {
+      // Domestic Japanese academy talent (including ~6% dual-nationality Japanese-raised prospects)
       nationality = '日本';
       birthCountry = '日本';
-      const hasDualHeritage = Math.random() < 0.08;
+      const hasDualHeritage = Math.random() < 0.06;
       if (hasDualHeritage) {
-        const heritagePool = ['ブラジル', 'ナイジェリア', '韓国', 'ドイツ', 'スペイン'];
+        const heritagePool = ['ブラジル', '韓国'];
         const secondNat = heritagePool[Math.floor(Math.random() * heritagePool.length)];
         eligibleNationalities = ['日本', secondNat];
       } else {
@@ -432,10 +432,10 @@ export function generateSingleRandomYouthProspect(
       }
       name = buildNameForNationality('日本');
     } else {
-      // Realistic J.League academy foreign / Asian quota / Brazilian-heritage prospects
-      const foreignPool = ['ブラジル', '韓国', 'タイ', 'インドネシア'];
+      // Realistic J.League academy foreign / heritage prospects (Brazil / Korea)
+      const foreignPool = ['ブラジル', '韓国'];
       nationality = foreignPool[Math.floor(Math.random() * foreignPool.length)];
-      birthCountry = Math.random() < 0.35 ? '日本' : nationality;
+      birthCountry = Math.random() < 0.4 ? '日本' : nationality;
       eligibleNationalities = birthCountry === '日本' ? [nationality, '日本'] : [nationality];
       name = buildNameForNationality(nationality);
     }

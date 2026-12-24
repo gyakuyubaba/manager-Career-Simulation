@@ -637,7 +637,7 @@ export function getPositionFitOvr(player: Player, targetPosition: Position): {
   const effectiveOvr = Math.max(40, Math.round(player.ovr * prof));
   const penalty = Math.max(0, player.ovr - effectiveOvr);
 
-  if (prof >= 0.99) {
+  if (player.position === targetPosition || prof >= 0.995) {
     return { effectiveOvr: player.ovr, penalty: 0, fitGrade: 'S', fitSymbol: '◎', proficiencyPercent: 100, description: '本職・最適正 (100%)' };
   }
   if (prof >= 0.94) {

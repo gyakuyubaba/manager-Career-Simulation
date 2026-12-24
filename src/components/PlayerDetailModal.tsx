@@ -1428,7 +1428,11 @@ export const PlayerDetailModal: React.FC<Props> = ({
                         onClick={() => {
                           const res = onTerminateContract(player.id);
                           setConfirmRelease(false);
-                          setReleaseMsg({ success: res.success, text: res.message });
+                          if (res.success) {
+                            onClose();
+                          } else {
+                            setReleaseMsg({ success: res.success, text: res.message });
+                          }
                         }}
                         className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                       >

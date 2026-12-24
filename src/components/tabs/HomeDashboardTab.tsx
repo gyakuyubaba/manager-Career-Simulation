@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { GameWorldState, MatchFixture, TransferInterviewRequest } from '../../types/game';
-import { formatDateJP, addDays } from '../../engine/dateEngine';
+import { GameWorldState, MatchFixture, Player, TransferInterviewRequest } from '../../types/game';
+import { formatDateJP, addDays, getExpiringContractAlerts } from '../../engine/dateEngine';
 import { generatePreSeasonInvitations } from '../../engine/preSeasonEngine';
 import { loadActiveLiveMatchSync, isLiveMatchClearedSync } from '../../engine/gameState';
 import { generateClubVisionRoadmap } from '../../engine/clubVisionEngine';
@@ -30,6 +30,7 @@ interface Props {
   onOpenSmartphone?: () => void;
   onOpenTransferInterview?: (interview: TransferInterviewRequest, updatedState?: GameWorldState) => void;
   onDismissPreSeasonBanner?: (year: number) => void;
+  onSelectPlayer?: (player: Player) => void;
 }
 
 const WEEKDAY_JA = ['日', '月', '火', '水', '木', '金', '土'];
@@ -42,7 +43,8 @@ export const HomeDashboardTab: React.FC<Props> = ({
   onOpenClubSection,
   onOpenSmartphone,
   onOpenTransferInterview,
-  onDismissPreSeasonBanner
+  onDismissPreSeasonBanner,
+  onSelectPlayer
 }) => {
   const { t: i18n, tx, tr, language, localizeComp, localizeNewsCat, localizeNat } = useI18n();
   const fmtDate = (d: string) => (language === 'ja' ? formatDateJP(d) : d);
@@ -423,6 +425,88 @@ export const HomeDashboardTab: React.FC<Props> = ({
           ) : null}
         </div>
       </div>
+
+      {/* Squad Minimum Alert & Auto-Replenishment Proposals */}
+      {userClub && userClub.playerIds.length < 22 && (
+        <div className="rounded-xl bg-rose-950/35 border border-rose-500/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5 min-w-0">
+            <div className="text-xs font-bold text-rose-300">
+              {tx(`スカッド最低人数アラート（現在 ${userClub.playerIds.length}名 / 推奨22名以上）`, `Low Squad Size Alert (${userClub.playerIds.length} / min 22 recommended)`, `Alerta de Plantilla Reducida (${userClub.playerIds.length})`)}
+            </div>
+            <p className="text-[11px] text-rose-200/80">
+              {tx('負傷・出場停止時にベンチが組めなくなる恐れがあります。ユース昇格またはフリー選手の獲得で補充してください。', 'Risk of failing to fill a full bench. Promote youth players or sign free agents.', 'Riesgo de no completar banquillo. Asciende juveniles o ficha libres.')}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => (onOpenClubSection ? onOpenClubSection('academy_training') : onNavigateTab('club'))}
+              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+            >
+              {tx('ユース昇格へ', 'Youth Academy', 'Cantera')}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('transfers')}
+              className="px-3 py-1.5 rounded-lg bg-[#121926] hover:bg-[#1a2436] border border-white/[0.15] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+            >
+              {tx('フリー獲得へ', 'Free Agents', 'Libres')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Contract Expiry Advance Notices (12m / 6m / 3m) */}
+      {(() => {
+        const expiring = getExpiringContractAlerts(state).slice(0, 5);
+        if (!userClub || expiring.length === 0) return null;
+        return (
+          <div className="rounded-xl bg-[#121926] border border-amber-500/35 p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-amber-300">
+                {tx(`契約満了の事前通知（更新しないと退団）· ${expiring.length}名`, `Contract Expiry Alerts (${expiring.length})`, `Avisos de Fin de Contrato (${expiring.length})`)}
+              </div>
+              <span className="text-[10px] font-mono text-slate-400">
+                {tx('12ヶ月 / 6ヶ月 / 3ヶ月前通知', '12m / 6m / 3m Notices', 'Avisos 12m / 6m / 3m')}
+              </span>
+            </div>
+            <div className="divide-y divide-white/[0.06]">
+              {expiring.map(alert => {
+                const pObj = state.players[alert.playerId];
+                const tierColor =
+                  alert.tier === '3m'
+                    ? 'bg-rose-950/70 text-rose-300 border-rose-500/40'
+                    : alert.tier === '6m'
+                      ? 'bg-amber-950/70 text-amber-300 border-amber-500/40'
+                      : 'bg-blue-950/70 text-blue-300 border-blue-500/40';
+                return (
+                  <div key={alert.playerId} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 ${tierColor}`}>
+                        {tx(`残${alert.monthsRemaining}ヶ月`, `${alert.monthsRemaining}m`, `${alert.monthsRemaining}m`)}
+                      </span>
+                      <span className="font-mono text-slate-400 text-[11px] shrink-0">{alert.position}</span>
+                      <span className="font-bold text-white truncate">{alert.playerName}</span>
+                      <span className="text-[11px] font-mono text-slate-400 hidden sm:inline">
+                        {tx(`満了日 ${alert.expiryDate}`, `Exp. ${alert.expiryDate}`, `Fin ${alert.expiryDate}`)}
+                      </span>
+                    </div>
+                    {onSelectPlayer && pObj && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer(pObj)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        {tx('契約更新交渉へ', 'Renew Contract', 'Renovar')}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Weekly Calendar Strip */}
       <div className="rounded-xl bg-[#121926] border border-white/[0.08] p-3 overflow-x-auto no-scrollbar">

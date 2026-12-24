@@ -11,6 +11,7 @@ import {
 } from '../../engine/interviewEngine';
 import { MessageSquare, Send, CheckCircle, ThumbsUp, Activity, Sparkles, ChevronRight } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
+import clubPressBackdrop from '../../assets/images/club_press_backdrop_1798029748489.jpg';
 
 export interface CompletedInterviewRecord {
   id: string;
@@ -230,9 +231,10 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
           {/* Header Hero with Press Room Asset */}
           <div className="relative h-44 sm:h-48 w-full bg-[#0b0f17] overflow-hidden">
             <img
-              src="/src/assets/images/press_conference_room_1790585065670.jpg"
-              alt="Press Room"
+              src={clubPressBackdrop}
+              alt=""
               referrerPolicy="no-referrer"
+              onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
               className="w-full h-full object-cover opacity-55"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/65 to-transparent" />

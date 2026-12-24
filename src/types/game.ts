@@ -1762,6 +1762,13 @@ export interface GameWorldState {
   // Tournaments State (CL, Cups)
   tournaments?: Record<CupKey, TournamentCompetition>;
   pendingTransfers?: PendingTransfer[];
+  contractExpiryNotified?: Record<string, string[]>;
+  clubFacilities?: {
+    training: number;
+    youth: number;
+    medical: number;
+    stadium: number;
+  };
   clubTitlesHistory?: Record<string, { year: number; competitionName: string; category: string }[]>;
 
   // Unexpected Events System (「予期せぬ出来事」)
@@ -2010,11 +2017,29 @@ export interface SeasonSummaryData {
     assists: number;
     appearances: number;
   };
+  clubLeagueTopScorer?: {
+    playerId: string;
+    playerName: string;
+    position: string;
+    goals: number;
+    assists: number;
+    appearances: number;
+  };
   clubCupResult?: {
     competitionName: string;
     roundLabel: string;
+    lastOpponentName?: string;
+    lastScore?: string;
     isChampion?: boolean;
   };
+  clubCupResults?: Array<{
+    competitionId: string;
+    competitionName: string;
+    roundLabel: string;
+    lastOpponentName?: string;
+    lastScore?: string;
+    isChampion: boolean;
+  }>;
   finalStandingsTop10?: StandingsRow[];
   financialSummary: {
     startingBudget: number;

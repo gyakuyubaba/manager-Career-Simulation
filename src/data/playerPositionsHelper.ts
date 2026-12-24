@@ -111,10 +111,9 @@ export function playerHasCfAptitude(player: {
   positionProficiency?: Partial<Record<Position, number>>;
 }): boolean {
   if (player.position === 'CF') return true;
-  if (player.preferredPositions?.includes('CF')) return true;
-  if (player.altPositions?.includes('CF')) return true;
-  if (player.secondaryPositions?.includes('CF')) return true;
-  if ((player.positionProficiency?.CF ?? 0) >= 0.90) return true;
+  if (player.preferredPositions?.includes('CF') || player.preferredPositions?.includes('ST')) return true;
+  if (player.altPositions?.includes('ST') || player.secondaryPositions?.includes('ST')) return true;
+  if ((player.positionProficiency?.CF ?? 0) >= 0.96) return true;
   return false;
 }
 

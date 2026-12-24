@@ -2425,6 +2425,54 @@ export const MatchSimulationView: React.FC<Props> = ({
         </div>
       </div>
 
+      {/* LIVE MOMENTUM BAR */}
+      {(() => {
+        const recentEvs = revealedEvents.filter(ev => ev.minute >= Math.max(0, minute - 15));
+        let homeM = 50 + (homeGoals.length - awayGoals.length) * 4;
+        recentEvs.forEach(ev => {
+          const isH = ev.clubId === homeClub?.id;
+          const weight =
+            ev.type === 'goal' || ev.type === 'penalty' ? 14 :
+            ev.type === 'big_chance' || ev.type === 'woodwork' ? 6 :
+            ev.type === 'save' ? -3 :
+            ev.type === 'red_card' ? -12 :
+            ev.type === 'yellow_card' ? -2 : 0;
+          homeM += isH ? weight : -weight;
+        });
+        const homePct = Math.max(15, Math.min(85, Math.round(homeM)));
+        const awayPct = 100 - homePct;
+        const momLabel =
+          homePct >= 62
+            ? `${homeClub?.shortName || 'HOME'} ${tx('攻勢', 'Momentum', 'Dominio')}`
+            : awayPct >= 62
+              ? `${awayClub?.shortName || 'AWAY'} ${tx('攻勢', 'Momentum', 'Dominio')}`
+              : tx('拮抗', 'Balanced', 'Equilibrado');
+        return (
+          <div className="bg-[#0b0f17]/95 border-b border-white/[0.08] px-4 py-1.5">
+            <div className="max-w-7xl mx-auto flex items-center gap-3 text-[10px] font-mono tabular-nums">
+              <span className="text-blue-400 font-bold w-10 text-right shrink-0">{homePct}%</span>
+              <div className="flex-1 flex flex-col gap-0.5">
+                <div className="flex items-center justify-between text-[9px] text-slate-400 uppercase tracking-wider">
+                  <span>{tx('モメンタム（直近15分）', 'MOMENTUM (15m)', 'IMPULSO (15m)')}</span>
+                  <span className="text-white font-bold font-sans">{momLabel}</span>
+                </div>
+                <div className="h-1.5 w-full rounded-full overflow-hidden bg-slate-800 flex">
+                  <div
+                    className="h-full bg-blue-500 transition-all duration-500"
+                    style={{ width: `${homePct}%` }}
+                  />
+                  <div
+                    className="h-full bg-rose-500/85 transition-all duration-500"
+                    style={{ width: `${awayPct}%` }}
+                  />
+                </div>
+              </div>
+              <span className="text-rose-400 font-bold w-10 text-left shrink-0">{awayPct}%</span>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* DRAMATIC GOAL & EVENT HIGHLIGHT BANNER POPUP (Requirements 3 & 4) */}
       {activeHighlightEvent && (
         <div className={`py-3.5 px-4 shadow-2xl animate-in slide-in-from-top duration-300 z-30 flex items-center justify-center gap-3 ${
@@ -5201,68 +5249,121 @@ export const MatchSimulationView: React.FC<Props> = ({
         {/* TAB 1: PITCH & SQUAD FATIGUE GAUGES (Requirements 6 & 7) */}
         {activeTab === 'pitch' && matchPhase !== 'pre' && (
           <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
               <div>
                 <h3 className="text-sm font-bold text-white">
                   {tx('出場選手のスタミナ・疲労・回復状態一覧', 'Player Stamina, Fatigue & Recovery Status', 'Resistencia, Fatiga y Recuperación')}
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
                   {tx(
-                    '※選手ごとの基礎スタミナ・役割・出場時間に応じて消耗し、試合終了直後から全画面へ即時反映されます。',
-                    'Stamina drains individually by base stamina, role, tactics & minutes played, syncing immediately after full-time.',
-                    'La resistencia disminuye según atributos, rol y minutos jugados, sincronizándose al final del partido.'
+                    '※途中交代で退いた選手・途中出場の選手を含む出場者全員を表示し、試合前→試合後を同期します。',
+                    'Shows ALL players who appeared (incl. subbed-off & subbed-on) with accurate pre→post stamina.',
+                    'Muestra a TODOS los jugadores participantes con resistencia exacta pre→post.'
                   )}
                 </p>
               </div>
-              <span className="text-xs font-mono text-emerald-400 font-bold">{userStarters.length} Players</span>
+              {(() => {
+                const initIds = isUserHome ? initialHomeStarterIdsRef.current : initialAwayStarterIdsRef.current;
+                const subIds = new Set<string>();
+                revealedEvents.forEach(ev => {
+                  if (ev.type === 'sub' && ev.clubId === effectiveUserClubId) {
+                    if (ev.subInPlayerId || ev.playerId) subIds.add(ev.subInPlayerId || ev.playerId!);
+                    if (ev.subOutPlayerId) subIds.add(ev.subOutPlayerId);
+                  }
+                });
+                const allIds = Array.from(new Set([
+                  ...initIds,
+                  ...tactics.lineup.starters.map(s => s.playerId),
+                  ...subIds
+                ])).filter(id => Boolean(simPlayers[id] || completedUpdatedPlayersRef.current?.[id]));
+                return <span className="text-xs font-mono text-emerald-400 font-bold">{allIds.length} Players</span>;
+              })()}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-1">
-              {tactics.lineup.starters.map(slot => {
-                const baseP = simPlayers[slot.playerId];
-                const postP = completedUpdatedPlayersRef.current?.[slot.playerId];
-                const p = matchPhase === 'finished' && postP ? postP : baseP;
-                if (!p) return null;
-                const dynamicFatigue = getLiveInMatchFatigue(p, effectiveUserClubId, minute, revealedEvents, tactics.instructions, slot.position);
-                const remainingStamina = Math.max(0, Math.min(100, Math.round(100 - dynamicFatigue)));
-                const preStamina =
-                  matchPhase === 'finished' && typeof p.matchStartStamina === 'number'
-                    ? p.matchStartStamina
-                    : Math.max(0, Math.min(100, Math.round(100 - (baseP?.fatigue ?? 0))));
-                const naturalSta = p.stamina ?? 75;
-                const recState = localizeRecoveryState(p.recoveryState || deriveRecoveryStateLabel(dynamicFatigue), language);
+              {(() => {
+                const initIds = isUserHome ? initialHomeStarterIdsRef.current : initialAwayStarterIdsRef.current;
+                const slotByPid = new Map<string, Position>();
+                tactics.lineup.starters.forEach(s => slotByPid.set(s.playerId, s.position));
+                const subInIds = new Set<string>();
+                const subOutIds = new Set<string>();
+                revealedEvents.forEach(ev => {
+                  if (ev.type === 'sub' && ev.clubId === effectiveUserClubId) {
+                    if (ev.subInPlayerId || ev.playerId) subInIds.add(ev.subInPlayerId || ev.playerId!);
+                    if (ev.subOutPlayerId) subOutIds.add(ev.subOutPlayerId);
+                  }
+                });
+                const orderedIds: string[] = [];
+                const pushId = (id: string) => {
+                  if (id && !orderedIds.includes(id) && (simPlayers[id] || completedUpdatedPlayersRef.current?.[id])) {
+                    orderedIds.push(id);
+                  }
+                };
+                initIds.forEach(pushId);
+                tactics.lineup.starters.forEach(s => pushId(s.playerId));
+                subOutIds.forEach(pushId);
+                subInIds.forEach(pushId);
 
-                return (
-                  <div key={p.id} className="p-3 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[10px] text-slate-500 font-mono">
-                          {p.shirtNumber >= 1 && p.shirtNumber <= 99 ? `#${p.shirtNumber}` : '--'}
-                        </span>
-                        <span className="text-xs font-bold text-blue-400 font-mono w-7 shrink-0">{p.position}</span>
-                        <span className="text-xs font-bold text-white truncate">{p.name}</span>
+                return orderedIds.map(pid => {
+                  const baseP = simPlayers[pid];
+                  const postP = completedUpdatedPlayersRef.current?.[pid];
+                  const p = matchPhase === 'finished' && postP ? postP : baseP;
+                  if (!p) return null;
+                  const slotPos = slotByPid.get(pid) || p.position;
+                  const dynamicFatigue =
+                    matchPhase === 'finished' && postP
+                      ? (postP.fatigue ?? 0)
+                      : getLiveInMatchFatigue(p, effectiveUserClubId, minute, revealedEvents, tactics.instructions, slotPos);
+                  const remainingStamina = Math.max(0, Math.min(100, Math.round(100 - dynamicFatigue)));
+                  const preStamina =
+                    typeof postP?.matchStartStamina === 'number'
+                      ? postP.matchStartStamina
+                      : typeof baseP?.matchStartStamina === 'number'
+                        ? baseP.matchStartStamina
+                        : Math.max(0, Math.min(100, Math.round(100 - (baseP?.fatigue ?? 0))));
+                  const naturalSta = p.stamina ?? 75;
+                  const recState = localizeRecoveryState(p.recoveryState || deriveRecoveryStateLabel(dynamicFatigue), language);
+                  const isSubbedOut = subOutIds.has(pid) && !slotByPid.has(pid);
+                  const isSubbedIn = subInIds.has(pid);
+
+                  return (
+                    <div key={p.id} className="p-3 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[10px] text-slate-500 font-mono">
+                            {p.shirtNumber >= 1 && p.shirtNumber <= 99 ? `#${p.shirtNumber}` : '--'}
+                          </span>
+                          <span className="text-xs font-bold text-blue-400 font-mono w-7 shrink-0">{p.position}</span>
+                          <span className="text-xs font-bold text-white truncate">{p.name}</span>
+                          {isSubbedOut && (
+                            <span className="text-[9px] px-1 py-0.5 rounded bg-slate-800 text-amber-300 border border-amber-500/30 shrink-0">{tx('交代済', 'OFF', 'SALE')}</span>
+                          )}
+                          {isSubbedIn && (
+                            <span className="text-[9px] px-1 py-0.5 rounded bg-blue-950/70 text-blue-300 border border-blue-500/30 shrink-0">{tx('途中出場', 'SUB', 'ENTRA')}</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <ConditionDot condition={p.condition} showLabel />
+                          <span className="text-xs font-mono font-bold text-slate-300 tabular-nums">OVR {p.ovr}</span>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <ConditionDot condition={p.condition} showLabel />
-                        <span className="text-xs font-mono font-bold text-slate-300 tabular-nums">OVR {p.ovr}</span>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-400">
+                        <span>{t.naturalStaminaLabel}: <strong className="text-slate-200">{naturalSta}</strong></span>
+                        <span>{t.remainingStaminaLabel}: <strong className={getStaminaTier(remainingStamina).textColor}>{remainingStamina}%</strong></span>
+                        <span>{t.preMatchStaminaLabel} {preStamina}% → {remainingStamina}%</span>
+                        <span className="px-1.5 py-0.5 rounded bg-[#121926] border border-white/[0.08] text-slate-300">{recState}</span>
                       </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-400">
-                      <span>{t.naturalStaminaLabel}: <strong className="text-slate-200">{naturalSta}</strong></span>
-                      <span>{t.remainingStaminaLabel}: <strong className={getStaminaTier(remainingStamina).textColor}>{remainingStamina}%</strong></span>
-                      <span>{t.preMatchStaminaLabel} {preStamina}% → {remainingStamina}%</span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#121926] border border-white/[0.08] text-slate-300">{recState}</span>
+                      <FatigueGauge 
+                        fatigue={dynamicFatigue}
+                        size="sm"
+                        showFraction
+                      />
                     </div>
-
-                    <FatigueGauge 
-                      fatigue={dynamicFatigue}
-                      size="sm"
-                      showFraction
-                    />
-                  </div>
-                );
-              })}
+                  );
+                });
+              })()}
             </div>
           </div>
         )}
