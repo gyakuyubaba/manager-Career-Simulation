@@ -1197,11 +1197,23 @@ export const ManagerCareerTab: React.FC<Props> = ({
                                   importance: 'high'
                                 };
 
+                                const oldClubId = state.userClubId;
+                                const nextFixtures = state.fixtures.map(f => ({
+                                  ...f,
+                                  isUserMatch: (f.homeClubId === offer.clubId || f.awayClubId === offer.clubId) && f.status === 'upcoming'
+                                }));
+                                const nextYouth =
+                                  oldClubId !== offer.clubId
+                                    ? generateRandomYouthAcademy(targetClubObj?.country || 'イングランド', 6, state.currentDate)
+                                    : state.youthAcademy;
+
                                 onUpdateState({
                                   ...state,
                                   userClubId: offer.clubId,
                                   clubs: nextClubs,
                                   tactics: nextTactics,
+                                  fixtures: nextFixtures,
+                                  youthAcademy: nextYouth,
                                   isManagerFreeAgent: false,
                                   managerJobOffers: [],
                                   boardConfidence: calculateAppointmentInitialConfidence(state.manager, targetClubObj),

@@ -13,7 +13,7 @@ import {
 import { useI18n } from '../i18n/LanguageContext';
 import { localizeRecoveryState } from '../i18n/translations';
 import { getSkillDefinition, SKILL_CATEGORY_LABELS } from '../engine/skillEngine';
-import { syncPlayerGkAttributes } from '../engine/valuationEngine';
+import { explainPlayerMarketValue, syncPlayerGkAttributes } from '../engine/valuationEngine';
 import { calculatePlayerInterestInUserClub, calculateContractTerminationFee } from '../engine/transferEngine';
 import { Shield, Heart, Zap, Award, AlertTriangle, Calendar, DollarSign, X, TrendingUp, UserCheck, ArrowRightLeft } from 'lucide-react';
 
@@ -1137,35 +1137,62 @@ export const PlayerDetailModal: React.FC<Props> = ({
             </div>
 
             {/* Dynamic Market Value Breakdown */}
-            <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-4 mb-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <DollarSign className="w-4 h-4 text-emerald-400" />
-                  <span>{tx('リアルタイム市場価値推移', 'Live Market Value History', 'Evolución del Valor de Mercado')}</span>
-                </span>
-                <span className="font-mono font-black text-emerald-400 text-sm tabular-nums">
-                  €{((player.marketValue ?? 0) / 1000000).toFixed(1)}M
-                </span>
-              </div>
-              {player.marketValueHistory && player.marketValueHistory.length > 0 ? (
-                <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
-                  {player.marketValueHistory.slice(-4).reverse().map((entry, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-[#121926] border border-white/[0.07]">
-                      <span className="text-slate-400 font-mono tabular-nums">{entry.date} · {tr(entry.reason)}</span>
-                      <span className="font-mono font-bold text-emerald-300 tabular-nums">€{((entry.value ?? 0) / 1000000).toFixed(1)}M</span>
+            {(() => {
+              const mvExplain = explainPlayerMarketValue(player, club?.league);
+              return (
+                <div className="bg-[#0e1420]/85 border border-white/[0.08] rounded-2xl p-4 mb-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <DollarSign className="w-4 h-4 text-emerald-400" />
+                      <span>{tx('リアルタイム市場価値推移', 'Live Market Value History', 'Evolución del Valor de Mercado')}</span>
+                    </span>
+                    <span className="font-mono font-black text-emerald-400 text-sm tabular-nums">
+                      €{((player.marketValue ?? 0) / 1000000).toFixed(1)}M
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-[#121926] border border-white/[0.07] p-2.5 space-y-1.5">
+                    <div className="text-[11px] font-bold text-slate-200">
+                      {tx('変動要因: ', 'Drivers: ', 'Factores: ')}
+                      <span className="text-sky-300">{tx(mvExplain.summaryJa, mvExplain.summaryEn, mvExplain.summaryEs)}</span>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-[11px] text-slate-400">
-                  {tx(
-                    '年齢・OVR・ポテンシャル・直近評価点・スキル習熟度・契約残年数に応じて市場価値が毎月・試合後に変動します。',
-                    'Market value updates monthly and after matches based on age, OVR, potential, form, skills, and contract length.',
-                    'El valor de mercado cambia mensualmente y tras los partidos según edad, media, potencial, forma, habilidades y contrato.'
+                    {mvExplain.factors.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {mvExplain.factors.map(f => (
+                          <span
+                            key={f.key}
+                            className={`px-2 py-0.5 rounded border text-[10px] font-mono tabular-nums ${
+                              f.deltaPct > 0
+                                ? 'bg-emerald-950/60 border-emerald-500/35 text-emerald-300'
+                                : 'bg-rose-950/60 border-rose-500/35 text-rose-300'
+                            }`}
+                          >
+                            {tx(f.labelJa, f.labelEn, f.labelEs)} {f.deltaPct > 0 ? '+' : ''}{f.deltaPct}%
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {player.marketValueHistory && player.marketValueHistory.length > 0 ? (
+                    <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                      {player.marketValueHistory.slice(-4).reverse().map((entry, idx) => (
+                        <div key={idx} className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-[#121926] border border-white/[0.07]">
+                          <span className="text-slate-400 font-mono tabular-nums">{entry.date} · {tr(entry.reason)}</span>
+                          <span className="font-mono font-bold text-emerald-300 tabular-nums">€{((entry.value ?? 0) / 1000000).toFixed(1)}M</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      {tx(
+                        '同じ日・同じ条件では同一の評価値になり、成績・年齢・残契約・需要の変化に応じて更新されます。',
+                        'Values stay consistent on the same day and update with form, age, remaining contract, and market demand.',
+                        'El valor se mantiene igual el mismo día y cambia según rendimiento, edad, contrato restante y demanda.'
+                      )}
+                    </p>
                   )}
-                </p>
-              )}
-            </div>
+                </div>
+              );
+            })()}
 
             {/* Calibrated OVR Growth Progress & History */}
             {(player.ovrGrowthProgress !== undefined || (player.growthHistory && player.growthHistory.length > 0)) && (

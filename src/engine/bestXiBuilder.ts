@@ -261,6 +261,82 @@ export function pickStrictFormationBestXi(
   };
 }
 
+const ALL_DOMESTIC_LEAGUE_KEYS = new Set<string>(ALL_BEST_XI_LEAGUES.map(l => l.key));
+
+export interface PlayerLeagueStatSnapshot {
+  appearances: number;
+  goals: number;
+  assists: number;
+  cleanSheets: number;
+  avgRating: number;
+}
+
+/**
+ * Returns strictly domestic-league stats from `player.competitionStats[leagueKey]`.
+ * Falls back to legacy `.league` if present, or sums domestic league keys when requested
+ * (e.g. a player who transferred mid-season between domestic leagues).
+ * Returns zeros if the player only recorded non-league matches (cups/Europe/national team).
+ */
+export function getPlayerLeagueStats(
+  p: Player,
+  leagueKey: string,
+  maxLeagueApps: number,
+  options?: { allowOtherDomesticLeagues?: boolean }
+): PlayerLeagueStatSnapshot {
+  const compStats = p.competitionStats;
+  const direct = compStats?.[leagueKey] || compStats?.league;
+  if (direct) {
+    return {
+      appearances: Math.min(maxLeagueApps, direct.appearances || 0),
+      goals: direct.goals || 0,
+      assists: direct.assists || 0,
+      cleanSheets: direct.cleanSheets || 0,
+      avgRating: direct.avgRating || p.stats?.avgRating || 0
+    };
+  }
+
+  if (compStats && Object.keys(compStats).length > 0) {
+    if (options?.allowOtherDomesticLeagues) {
+      let apps = 0;
+      let goals = 0;
+      let assists = 0;
+      let cs = 0;
+      let weightedRating = 0;
+      for (const [key, bucket] of Object.entries(compStats)) {
+        if (!bucket || !ALL_DOMESTIC_LEAGUE_KEYS.has(key)) continue;
+        const a = bucket.appearances || 0;
+        apps += a;
+        goals += bucket.goals || 0;
+        assists += bucket.assists || 0;
+        cs += bucket.cleanSheets || 0;
+        weightedRating += (bucket.avgRating || 0) * a;
+      }
+      return {
+        appearances: Math.min(maxLeagueApps, apps),
+        goals,
+        assists,
+        cleanSheets: cs,
+        avgRating: apps > 0 ? weightedRating / apps : 0
+      };
+    }
+    return {
+      appearances: 0,
+      goals: 0,
+      assists: 0,
+      cleanSheets: 0,
+      avgRating: 0
+    };
+  }
+
+  return {
+    appearances: Math.min(maxLeagueApps, p.stats?.appearances || 0),
+    goals: p.stats?.goals || 0,
+    assists: p.stats?.assists || 0,
+    cleanSheets: p.stats?.cleanSheets || 0,
+    avgRating: p.stats?.avgRating || 0
+  };
+}
+
 export function buildAllLeaguesBestXi(
   state: GameWorldState,
   standingsSource?: Record<string, StandingsRow[]>
@@ -295,26 +371,7 @@ export function buildAllLeaguesBestXi(
       ? Math.min(38, (rows.length - 1) * 2)
       : (['bundesliga', '2-bundesliga', 'ligue-1', 'ligue-2', 'eredivisie', 'pro-league', 'j1-league', 'j2-league', 'j3-league'].includes(meta.key) ? 34 : 38);
 
-    // Prefer players who actually appeared during the season; supplement if fewer than 11
-    const getLgStats = (p: Player) => {
-      const lg = p.competitionStats?.league;
-      if (lg && lg.appearances > 0) {
-        return {
-          appearances: Math.min(maxLeagueApps, lg.appearances),
-          goals: lg.goals || 0,
-          assists: lg.assists || 0,
-          cleanSheets: lg.cleanSheets || 0,
-          avgRating: lg.avgRating || p.stats?.avgRating || 0
-        };
-      }
-      return {
-        appearances: Math.min(maxLeagueApps, p.stats?.appearances || 0),
-        goals: p.stats?.goals || 0,
-        assists: p.stats?.assists || 0,
-        cleanSheets: p.stats?.cleanSheets || 0,
-        avgRating: p.stats?.avgRating || 0
-      };
-    };
+    const getLgStats = (p: Player) => getPlayerLeagueStats(p, meta.key, maxLeagueApps);
 
     const activePlayers = leaguePlayers.filter(p => getLgStats(p).appearances > 0);
     const activeIds = new Set(activePlayers.map(p => p.id));

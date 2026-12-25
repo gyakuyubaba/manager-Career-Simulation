@@ -2,8 +2,9 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Club, GameWorldState, Player } from '../types/game';
 import { recalculateDynamicMarketValue } from '../engine/valuationEngine';
 import { upsertTransferRumorAndPost } from '../engine/socialRumorEngine';
-import { Check, MessageSquare, Search, Shield, Users, X, Globe } from 'lucide-react';
+import { Check, MessageSquare, Search, Shield, Users, X, Globe, AlertTriangle } from 'lucide-react';
 import { isPlayerUnavailableDueToNationalDuty } from '../engine/nationalTeamEngine';
+import { getExpiringContractAlerts } from '../engine/dateEngine';
 import { useI18n } from '../i18n/LanguageContext';
 import { localizeRecoveryState } from '../i18n/translations';
 import { AbstractPlayerAvatar } from './common/FootballVisuals';
@@ -14,6 +15,7 @@ interface Props {
   state: GameWorldState;
   onUpdateState: (newState: GameWorldState) => void;
   onInspectPlayer: (player: Player) => void;
+  onOpenBatchRenewal?: () => void;
   onClose: () => void;
 }
 
@@ -26,6 +28,7 @@ export const TeamHubModal: React.FC<Props> = ({
   state,
   onUpdateState,
   onInspectPlayer,
+  onOpenBatchRenewal,
   onClose
 }) => {
   const { tx, tr, t, language } = useI18n();
@@ -293,6 +296,8 @@ export const TeamHubModal: React.FC<Props> = ({
   if (!userClub) return null;
 
   const availWage = Math.max(0, userClub.wageBudget - userClub.currentWageSpend);
+  const expiringAlerts = getExpiringContractAlerts(state);
+  const expiringByPlayerId = new Map(expiringAlerts.map(a => [a.playerId, a]));
 
   return (
     <div
@@ -484,6 +489,53 @@ export const TeamHubModal: React.FC<Props> = ({
           ) : (
             /* Squad List Overview */
             <>
+              {expiringAlerts.length > 0 && (
+                <div className="rounded-2xl bg-amber-950/45 border border-amber-500/40 p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>
+                        {tx(
+                          `契約満了12ヶ月以内の選手: ${expiringAlerts.length}名（未更新だと退団）`,
+                          `${expiringAlerts.length} player(s) expiring within 12 months`,
+                          `${expiringAlerts.length} jugador(es) vencen en 12 meses`
+                        )}
+                      </span>
+                    </div>
+                    {onOpenBatchRenewal && (
+                      <button
+                        type="button"
+                        onClick={onOpenBatchRenewal}
+                        className="min-h-[36px] px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        {tx('一括更新', 'Batch Renew', 'Renovar Todos')}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {expiringAlerts.slice(0, 6).map(a => (
+                      <span
+                        key={a.playerId}
+                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono tabular-nums ${
+                          a.tier === '3m'
+                            ? 'bg-rose-950/70 border-rose-500/40 text-rose-300'
+                            : a.tier === '6m'
+                              ? 'bg-amber-950/70 border-amber-500/40 text-amber-300'
+                              : 'bg-blue-950/70 border-blue-500/40 text-blue-300'
+                        }`}
+                      >
+                        {a.playerName} · {tx(`残${a.monthsRemaining}ヶ月`, `${a.monthsRemaining}m`, `${a.monthsRemaining}m`)}
+                      </span>
+                    ))}
+                    {expiringAlerts.length > 6 && (
+                      <span className="px-2 py-0.5 text-[10px] text-amber-300/90 font-mono">
+                        +{expiringAlerts.length - 6}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row gap-2">
                 <div className="relative flex-1">
                   <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -619,8 +671,25 @@ export const TeamHubModal: React.FC<Props> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between text-[11px] text-slate-300 font-mono tabular-nums pt-1 border-t border-white/[0.07]">
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300 font-mono tabular-nums pt-1 border-t border-white/[0.07] flex-wrap">
                         <span>{t.wage} €{p.wage.toLocaleString()}</span>
+                        {(() => {
+                          const expAlert = expiringByPlayerId.get(p.id);
+                          const yrs = p.contractYears ?? 0;
+                          const cls =
+                            expAlert?.tier === '3m' || yrs <= 0
+                              ? 'bg-rose-950/70 border-rose-500/40 text-rose-300'
+                              : expAlert || yrs <= 1
+                                ? 'bg-amber-950/70 border-amber-500/40 text-amber-300'
+                                : 'bg-[#121926] border-white/[0.08] text-slate-300';
+                          return (
+                            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${cls}`}>
+                              {expAlert
+                                ? tx(`残${expAlert.monthsRemaining}ヶ月`, `${expAlert.monthsRemaining}m left`, `${expAlert.monthsRemaining}m`)
+                                : tx(`残${yrs}年`, `${yrs}y left`, `${yrs}a`)}
+                            </span>
+                          );
+                        })()}
                         <span>STA {p.stamina ?? 75} (<span className={`font-bold ${tier.textColor}`}>{remSta}%</span>)</span>
                         <span className="text-slate-400 font-sans text-[10px]">{localizeRecoveryState(p.recoveryState, language)}</span>
                         <span className="text-emerald-400">€{(p.marketValue / 1000000).toFixed(1)}M</span>

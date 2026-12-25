@@ -2224,19 +2224,14 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
           const buyer = aiBuyers[Math.floor(Math.random() * aiBuyers.length)];
           const isLoanOffer = targetPlayer.isLoanListed || (!targetPlayer.isTransferListed && targetPlayer.age <= 22 && Math.random() < 0.40);
           
-          const contractFactor = targetPlayer.contractYears <= 1 ? 0.65 : targetPlayer.contractYears <= 2 ? 0.85 : 1.0;
-          const ageFactor =
-            targetPlayer.age >= 34 ? 0.42 :
-            targetPlayer.age >= 32 ? 0.62 :
-            targetPlayer.age >= 30 ? 0.82 :
-            targetPlayer.age <= 22 ? 1.06 : 1.0;
-          const monthNum = parseInt((updatedState.currentDate || '2026-07-01').slice(5, 7), 10) || 7;
-          const isMidOrLateSeason = monthNum >= 1 && monthNum <= 6;
-          const appsFactor = isMidOrLateSeason && (targetPlayer.stats?.appearances || 0) < 10 ? 0.78 : 1.0;
-          const feeMultiplier = (0.78 + Math.random() * 0.24) * contractFactor * ageFactor * appsFactor;
+          const isListed = Boolean(targetPlayer.isTransferListed);
+          const contractAdj = targetPlayer.contractYears <= 1 ? 0.90 : targetPlayer.contractYears >= 4 ? 1.06 : 1.0;
+          const ageAdj = targetPlayer.age >= 33 ? 0.88 : targetPlayer.age <= 22 ? 1.05 : 1.0;
+          const baseMult = isListed ? (0.84 + Math.random() * 0.14) : (0.94 + Math.random() * 0.18);
+          const feeMultiplier = Math.max(isListed ? 0.76 : 0.84, Math.min(1.22, baseMult * contractAdj * ageAdj));
           const maxAffordableByBuyer = Math.max(500000, Math.floor(buyer.transferBudget * 0.85));
           const calculatedFee = isLoanOffer
-            ? Math.round(targetPlayer.marketValue * 0.08 * ageFactor)
+            ? Math.round(targetPlayer.marketValue * 0.08 * (targetPlayer.age <= 22 ? 1.05 : 0.95))
             : Math.round(targetPlayer.marketValue * feeMultiplier);
           const fee = Math.max(250000, Math.min(maxAffordableByBuyer, calculatedFee));
           const remainingForBonus = Math.max(0, maxAffordableByBuyer - fee);

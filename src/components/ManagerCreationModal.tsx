@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ManagerProfile,
   ManagerStyle,
@@ -18,7 +18,6 @@ import { computeTacticalSliderEffects } from '../engine/tacticsSliders';
 import { ArrowLeft, ChevronRight, Check, Star, Shuffle } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 import { Language } from '../i18n/translations';
-import { ManagerAvatar3D, DEFAULT_MANAGER_3D_CONFIG, Manager3DConfig, ManagerAvatar3DHandle } from './common/ManagerAvatar3D';
 import {
   ManagerAvatarSvg,
   ManagerAppearanceConfig,
@@ -124,14 +123,8 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
   const [specialty, setSpecialty] = useState<ManagerSpecialty>('攻撃戦術');
   const [startMode, setStartMode] = useState<'preseason' | 'midseason'>('preseason');
 
-  // Step 2: Appearance & 3D Model
+  // Step 2: Appearance (2D Avatar)
   const [appearance, setAppearance] = useState<ManagerAppearanceConfig>(DEFAULT_MANAGER_APPEARANCE);
-  const [avatar3d, setAvatar3d] = useState<Required<Manager3DConfig>>(DEFAULT_MANAGER_3D_CONFIG);
-  const [previewMode, setPreviewMode] = useState<'3d' | '2d'>('3d');
-  const avatar3dRef = useRef<ManagerAvatar3DHandle | null>(null);
-  const updateAvatar3d = <K extends keyof Manager3DConfig>(key: K, val: NonNullable<Manager3DConfig[K]>) => {
-    setAvatar3d(prev => ({ ...prev, [key]: val }));
-  };
 
   // Step 3: Tactics
   const [tacticalType, setTacticalType] = useState<TacticalType>('ティキタカ（ポゼッション）');
@@ -312,8 +305,6 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
     if (e) e.preventDefault();
     if (!name.trim()) return;
     const encodedAvatar = encodeManagerAppearance(appearance);
-    const avatarSnapshot =
-      previewMode === '3d' ? (avatar3dRef.current?.captureSnapshot() || undefined) : undefined;
     const profile: ManagerProfile = {
       name: name.trim(),
       nationality,
@@ -349,9 +340,7 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
         buildUp,
         attackingWidth,
         tempo
-      },
-      avatar3d,
-      avatarSnapshot
+      }
     };
     onComplete(profile, startMode);
   };
@@ -426,20 +415,9 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
           <div className="lg:col-span-4 lg:order-2 lg:sticky lg:top-6">
             <div className="rounded-2xl overflow-hidden bg-[#121926] border border-white/[0.1] shadow-2xl">
               <div className="relative bg-[#0c1320]">
-                {previewMode === '3d' ? (
-                  <ManagerAvatar3D
-                    ref={avatar3dRef}
-                    appearance={appearance}
-                    config3d={avatar3d}
-                    height={310}
-                    interactive
-                    showControls
-                  />
-                ) : (
-                  <div className="h-56 manager-card-stripes flex items-end justify-center px-5 pt-4">
-                    <ManagerAvatarSvg appearance={appearance} size={172} />
-                  </div>
-                )}
+                <div className="h-56 manager-card-stripes flex items-end justify-center px-5 pt-4">
+                  <ManagerAvatarSvg appearance={appearance} size={172} />
+                </div>
                 <div className="absolute top-3 left-3 pointer-events-none">
                   <div className="text-4xl font-black text-white font-num leading-none tracking-tight">
                     {stats.ovr}
@@ -449,26 +427,6 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
                   </div>
                 </div>
                 <div className="absolute top-3 right-3 flex items-center gap-1.5">
-                  <div className="inline-flex rounded-md bg-[#0b0f17]/90 border border-white/15 p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewMode('3d')}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
-                        previewMode === '3d' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      3D
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewMode('2d')}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
-                        previewMode === '2d' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      2D
-                    </button>
-                  </div>
                   <span className="px-2 py-0.5 rounded border border-white/25 bg-[#0b0f17]/80 text-[10px] font-bold font-mono text-white">
                     {NAT_CODES[nationality] || 'JP'}
                   </span>
@@ -1292,113 +1250,6 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
                   )}
                 </div>
 
-                {/* 3D Fine Sculpture & Studio Controls */}
-                <div className="pt-4 border-t border-white/[0.08] space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold text-blue-300 tracking-wide">
-                      {tx('3Dモデル詳細調整（ドラッグ回転・ズーム対応）', '3D Model Fine Tuning', 'Ajuste fino del modelo 3D')}
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAvatar3d(DEFAULT_MANAGER_3D_CONFIG);
-                        setPreviewMode('3d');
-                      }}
-                      className="px-2.5 py-1 rounded bg-[#0e1420] border border-white/[0.1] text-[10px] font-bold text-slate-300 hover:text-white cursor-pointer"
-                    >
-                      {tx('初期値に戻す', 'Reset 3D', 'Restablecer')}
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-                    {[
-                      { key: 'headWidth' as const, label: tx('輪郭の幅', 'Head Width'), min: 0.88, max: 1.14, step: 0.01 },
-                      { key: 'headHeight' as const, label: tx('顔の長さ', 'Head Height'), min: 0.90, max: 1.12, step: 0.01 },
-                      { key: 'jawSharpness' as const, label: tx('アゴのシャープさ', 'Jaw Sharpness'), min: 0, max: 1, step: 0.05 },
-                      { key: 'noseSize' as const, label: tx('鼻の大きさ', 'Nose Size'), min: 0.78, max: 1.28, step: 0.02 },
-                      { key: 'browHeight' as const, label: tx('眉の高さ', 'Brow Height'), min: -1, max: 1, step: 0.1 },
-                      { key: 'browAngle' as const, label: tx('眉の角度', 'Brow Angle'), min: -1, max: 1, step: 0.1 },
-                      { key: 'shoulderWidth' as const, label: tx('肩幅', 'Shoulder Width'), min: 0.88, max: 1.18, step: 0.01 },
-                      { key: 'hairVolume' as const, label: tx('髪のボリューム', 'Hair Volume'), min: 0.80, max: 1.35, step: 0.05 },
-                      { key: 'beardLength' as const, label: tx('ヒゲの長さ', 'Beard Length'), min: 0.60, max: 1.50, step: 0.05 },
-                      { key: 'skinShine' as const, label: tx('肌のツヤ', 'Skin Sheen'), min: 0, max: 1, step: 0.05 }
-                    ].map(ctrl => (
-                      <div key={ctrl.key} className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-slate-300 font-medium">{ctrl.label}</span>
-                          <span className="font-mono text-blue-300 tabular-nums">{Number(avatar3d[ctrl.key]).toFixed(2)}</span>
-                        </div>
-                        <input
-                          type="range"
-                          min={ctrl.min}
-                          max={ctrl.max}
-                          step={ctrl.step}
-                          value={avatar3d[ctrl.key]}
-                          onChange={e => {
-                            setPreviewMode('3d');
-                            updateAvatar3d(ctrl.key, Number(e.target.value));
-                          }}
-                          className="w-full accent-blue-500 cursor-pointer"
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <div className="text-[11px] font-medium text-slate-400 mb-1.5">{tx('ポーズ', 'Pose', 'Pose')}</div>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {([
-                          { id: 'arms_crossed', label: tx('腕組み', 'Crossed') },
-                          { id: 'standing', label: tx('直立', 'Stand') },
-                          { id: 'pointing', label: tx('指示', 'Direct') }
-                        ] as const).map(p => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => {
-                              setPreviewMode('3d');
-                              updateAvatar3d('pose', p.id);
-                            }}
-                            className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                              avatar3d.pose === p.id
-                                ? 'bg-blue-600 border-blue-500 text-white'
-                                : 'bg-[#0e1420] border-white/[0.08] text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            {p.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] font-medium text-slate-400 mb-1.5">{tx('照明・背景', 'Lighting', 'Iluminación')}</div>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {([
-                          { id: 'studio', label: tx('スタジオ', 'Studio') },
-                          { id: 'stadium', label: tx('スタジアム', 'Stadium') },
-                          { id: 'press', label: tx('会見場', 'Press') }
-                        ] as const).map(l => (
-                          <button
-                            key={l.id}
-                            type="button"
-                            onClick={() => {
-                              setPreviewMode('3d');
-                              updateAvatar3d('lighting', l.id);
-                            }}
-                            className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                              avatar3d.lighting === l.id
-                                ? 'bg-blue-600 border-blue-500 text-white'
-                                : 'bg-[#0e1420] border-white/[0.08] text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            {l.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
               </section>
             )}
 

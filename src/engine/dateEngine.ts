@@ -3,7 +3,7 @@ import { ENABLE_J_LEAGUE } from '../data/clubsData';
 import { simulateFullMatch, calculatePlayerInjuryRisk, INJURY_VARIETIES, getRandomWeightedInjury } from './matchEngine';
 import { simulateAITransfers, processShortlistCompetingOffers, terminatePlayerContract, calculateContractTerminationFee } from './transferEngine';
 import { autoArrangeTacticsLineup } from './tacticsEngine';
-import { buildAllLeaguesBestXi, pickStrictFormationBestXi } from './bestXiBuilder';
+import { buildAllLeaguesBestXi, getPlayerLeagueStats, pickStrictFormationBestXi } from './bestXiBuilder';
 import { appendFinancialLedgerEntry, recordUserFinancialLedgerEntry, computeSeasonFinancialSummary } from './financialLedger';
 import { appendSquadEvent, computeSeasonSquadAudit } from './squadLedger';
 import { getDefaultTacticsForClub } from '../data/tacticsHelper';
@@ -66,19 +66,22 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
   const seenHeadKeys = new Set<string>();
   const seenBodies = new Set<string>();
   const seenPlayerActionDates: Array<{ playerId: string; action: string; ms: number }> = [];
+  const seenClubCatHeads: Array<{ clubId: string; category: string; prefix: string; ms: number }> = [];
+  const normalizeText = (s: string) =>
+    (s || '')
+      .replace(/^【[^】]*】/, '')
+      .replace(/€\s*[\d,.]+\s*[mkMK万億]?/g, '#')
+      .replace(/[\s　・、。!！?？\(\)（）【】\[\]「」『』:：,.-]/g, '')
+      .toLowerCase();
+
   const result: NewsItem[] = [];
   for (const item of items) {
     if (!item) continue;
     if (item.id && seenIds.has(item.id)) continue;
-    const normHead = (item.headline || '')
-      .replace(/^【[^】]*】/, '')
-      .replace(/[\s　・、。!！?？\(\)（）【】\[\]「」『』:：,.-]/g, '')
-      .toLowerCase();
+    const normHead = normalizeText(item.headline || '');
     const headKey = `${item.category || ''}|${item.relatedPlayerId || ''}|${normHead}`;
     const normHeadOnly = normHead ? `H|${normHead}` : '';
-    const normBody = (item.body || '')
-      .replace(/[\s　・、。!！?？\(\)（）【】\[\]「」『』:：,.-]/g, '')
-      .toLowerCase();
+    const normBody = normalizeText(item.body || '');
     if (normHead && (seenHeadKeys.has(headKey) || seenHeadKeys.has(normHeadOnly))) {
       continue;
     }
@@ -87,17 +90,36 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
     }
     const rawHead = item.headline || '';
     const actionTag =
-      /契約更新/.test(rawHead) ? 'renew' :
+      /(契約更新|契約延長)/.test(rawHead) ? 'renew' :
       /(完全移籍|電撃フリー獲得|大型移籍決定|期限付き移籍|買取OP行使|獲得合意|プロ契約|トップ昇格)/.test(rawHead) ? 'sign' :
       /(契約解除|退団|現役引退)/.test(rawHead) ? 'depart' :
+      /(解任警告|最後通告)/.test(rawHead) ? 'board_warn' :
       '';
     const itemMs = item.date ? Date.parse(item.date) : NaN;
     if (item.relatedPlayerId && actionTag && Number.isFinite(itemMs)) {
       const dupAction = seenPlayerActionDates.some(
-        x => x.playerId === item.relatedPlayerId && x.action === actionTag && Math.abs(x.ms - itemMs) <= 3 * 86400000
+        x => x.playerId === item.relatedPlayerId && x.action === actionTag && Math.abs(x.ms - itemMs) <= 7 * 86400000
       );
       if (dupAction) continue;
       seenPlayerActionDates.push({ playerId: item.relatedPlayerId, action: actionTag, ms: itemMs });
+    } else if (actionTag === 'board_warn' && item.relatedClubId && Number.isFinite(itemMs)) {
+      const dupWarn = seenPlayerActionDates.some(
+        x => x.playerId === `club:${item.relatedClubId}` && x.action === 'board_warn' && Math.abs(x.ms - itemMs) <= 14 * 86400000
+      );
+      if (dupWarn) continue;
+      seenPlayerActionDates.push({ playerId: `club:${item.relatedClubId}`, action: 'board_warn', ms: itemMs });
+    }
+    if (item.relatedClubId && item.category && normHead.length >= 16 && Number.isFinite(itemMs)) {
+      const prefix = normHead.slice(0, 18);
+      const dupPrefix = seenClubCatHeads.some(
+        x =>
+          x.clubId === item.relatedClubId &&
+          x.category === item.category &&
+          x.prefix === prefix &&
+          Math.abs(x.ms - itemMs) <= 3 * 86400000
+      );
+      if (dupPrefix) continue;
+      seenClubCatHeads.push({ clubId: item.relatedClubId, category: item.category, prefix, ms: itemMs });
     }
     if (item.id) seenIds.add(item.id);
     if (normHead) {
@@ -6122,25 +6144,7 @@ export function buildSeasonSummaryData(
       ? new Set(lkRows.map(r => r.clubId))
       : new Set(Object.values(clubs).filter(c => c.league === lkKey).map(c => c.id));
     const lkPlayers = Object.values(players).filter(p => p && lkClubIds.has(p.clubId));
-    const getLgStats = (p: Player) => {
-      const lg = p.competitionStats?.league;
-      if (lg && (lg.appearances > 0 || lg.goals > 0 || lg.assists > 0)) {
-        return {
-          appearances: Math.min(maxAppsForLk, lg.appearances || 0),
-          goals: lg.goals || 0,
-          assists: lg.assists || 0,
-          cleanSheets: lg.cleanSheets || 0,
-          avgRating: lg.avgRating || p.stats?.avgRating || 6.5
-        };
-      }
-      return {
-        appearances: Math.min(maxAppsForLk, p.stats?.appearances || 0),
-        goals: p.stats?.goals || 0,
-        assists: p.stats?.assists || 0,
-        cleanSheets: p.stats?.cleanSheets || 0,
-        avgRating: p.stats?.avgRating || 6.5
-      };
-    };
+    const getLgStats = (p: Player) => getPlayerLeagueStats(p, lkKey, maxAppsForLk);
     const lkEntries = lkPlayers.map(p => ({ p, st: getLgStats(p) }));
     const lkActive = lkEntries.filter(e => e.st.appearances > 0);
     const lkPool = lkActive.length > 0 ? lkActive : lkEntries;
@@ -6165,17 +6169,24 @@ export function buildSeasonSummaryData(
   });
 
   const userBestXiSnapshot = leagueBestXiByLeague[userLeagueKey];
+  const fallbackUserRows = standingsSource[userLeagueKey] || [];
+  const fallbackMaxUserApps = fallbackUserRows.length >= 2
+    ? Math.min(38, (fallbackUserRows.length - 1) * 2)
+    : (['bundesliga', '2-bundesliga', 'ligue-1', 'ligue-2', 'eredivisie', 'pro-league', 'j1-league', 'j2-league', 'j3-league'].includes(userLeagueKey) ? 34 : 38);
   const fallbackUserBestXi = userBestXiSnapshot
     ? userBestXiSnapshot
     : pickStrictFormationBestXi(
-        awardPool.map(p => ({
-          player: p,
-          appearances: p.stats?.appearances || 0,
-          goals: p.stats?.goals || 0,
-          assists: p.stats?.assists || 0,
-          cleanSheets: p.stats?.cleanSheets || 0,
-          avgRating: p.stats?.avgRating || 0
-        })),
+        awardPool.map(p => {
+          const lg = getPlayerLeagueStats(p, userLeagueKey, fallbackMaxUserApps);
+          return {
+            player: p,
+            appearances: lg.appearances,
+            goals: lg.goals,
+            assists: lg.assists,
+            cleanSheets: lg.cleanSheets,
+            avgRating: lg.avgRating
+          };
+        }),
         clubs
       );
   const leagueBestXi = fallbackUserBestXi.players;
@@ -6227,12 +6238,14 @@ export function buildSeasonSummaryData(
 
   const clubLeagueScorerEntry = clubActivePlayers
     .map(p => {
-      const lgSt = p.competitionStats?.league;
+      const lgSt = getPlayerLeagueStats(p, userLeagueKey, maxLeagueGamesForUser, {
+        allowOtherDomesticLeagues: true
+      });
       return {
         p,
-        goals: lgSt ? lgSt.goals : (p.stats?.goals || 0),
-        assists: lgSt ? lgSt.assists : (p.stats?.assists || 0),
-        appearances: Math.min(maxLeagueGamesForUser, lgSt ? lgSt.appearances : (p.stats?.appearances || 0))
+        goals: lgSt.goals,
+        assists: lgSt.assists,
+        appearances: lgSt.appearances
       };
     })
     .filter(x => x.appearances > 0)

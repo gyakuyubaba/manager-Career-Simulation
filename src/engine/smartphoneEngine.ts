@@ -18,6 +18,7 @@ import { generateDiverseSnsComments } from './socialRumorEngine';
 import { upsertActivePlayerPromise } from './promiseEngine';
 import { calculateAppointmentInitialConfidence, isClubDismissedInSeason } from './boardConfidenceEngine';
 import { recordUserFinancialLedgerEntry } from './financialLedger';
+import { generateRandomYouthAcademy } from '../data/youthGenerator';
 
 const LEAGUE_LABELS: Record<string, string> = {
   'j1-league': '明治安田J1リーグ',
@@ -1435,6 +1436,10 @@ export function respondToManagerJobOffer(
     clubs: updatedClubs,
     tactics: newTactics,
     fixtures: updatedFixtures,
+    youthAcademy:
+      oldClubId !== targetClub.id
+        ? generateRandomYouthAcademy(targetClub.country || 'イングランド', 6, withSp.currentDate)
+        : withSp.youthAcademy,
     managerJobOffers: remainingOffers,
     news: [
       {

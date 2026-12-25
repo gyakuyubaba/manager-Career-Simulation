@@ -2085,6 +2085,10 @@ export default function App() {
                 setGameState(ns);
               }}
               onInspectPlayer={(p) => setInspectingPlayer(p)}
+              onOpenBatchRenewal={() => {
+                setShowTeamHub(false);
+                setShowContractRenewalModal(true);
+              }}
               onClose={() => setShowTeamHub(false)}
             />
           </Suspense>

@@ -333,6 +333,186 @@ export function recalculateDynamicMarketValue(
   };
 }
 
+export interface MarketValueFactor {
+  key: 'age' | 'position' | 'form' | 'contract' | 'growth';
+  labelJa: string;
+  labelEn: string;
+  labelEs: string;
+  deltaPct: number;
+}
+
+export interface MarketValueExplanation {
+  summaryJa: string;
+  summaryEn: string;
+  summaryEs: string;
+  factors: MarketValueFactor[];
+}
+
+/**
+ * Pure deterministic breakdown explaining WHY a player's market value moved
+ * (form/performance, age/potential, remaining contract, demand/position, growth trend).
+ * Always returns the exact same output for the same player state on the same day.
+ */
+export function explainPlayerMarketValue(
+  player: Player,
+  clubLeague?: LeagueKey | string
+): MarketValueExplanation {
+  void clubLeague;
+  const ovr = Math.max(50, Math.min(99, player.ovr || 70));
+  const potential = Math.max(ovr, Math.min(99, player.potential || ovr));
+  const age = Math.max(15, Math.min(45, player.age || 24));
+  const potGap = Math.max(0, potential - ovr);
+  const factors: MarketValueFactor[] = [];
+
+  // 1. Age & Potential
+  let ageFactor = 0;
+  if (age <= 20) {
+    const eliteYouthBonus = potential >= 88 ? 0.14 + Math.min(0.56, potGap * 0.065) : Math.min(0.24, potGap * 0.025);
+    ageFactor = 0.08 + eliteYouthBonus;
+  } else if (age <= 23) {
+    const youngStarBonus = potential >= 88 ? 0.08 + Math.min(0.32, potGap * 0.045) : Math.min(0.16, potGap * 0.02);
+    ageFactor = 0.06 + youngStarBonus;
+  } else if (age <= 26) {
+    ageFactor = 0.03 + Math.min(0.08, potGap * 0.015);
+  } else if (age === 29) ageFactor = -0.10;
+  else if (age === 30) ageFactor = -0.18;
+  else if (age === 31) ageFactor = -0.28;
+  else if (age === 32) ageFactor = -0.38;
+  else if (age === 33) ageFactor = -0.48;
+  else if (age === 34) ageFactor = -0.58;
+  else if (age === 35) ageFactor = -0.68;
+  else if (age >= 36) ageFactor = -0.76;
+
+  if (Math.round(ageFactor * 100) !== 0) {
+    const pct = Math.round(ageFactor * 100);
+    factors.push({
+      key: 'age',
+      labelJa: age <= 23 ? '若手・将来性で上昇' : age <= 26 ? '全盛期手前で上昇' : '年齢上昇で下落',
+      labelEn: age <= 23 ? 'Youth & potential boost' : age <= 26 ? 'Prime-age upside' : 'Age depreciation',
+      labelEs: age <= 23 ? 'Subida por juventud/potencial' : age <= 26 ? 'Edad ideal en alza' : 'Bajada por edad',
+      deltaPct: pct
+    });
+  }
+
+  // 2. Position demand / supply
+  let posFactor = 0;
+  if (player.position === 'ST' || player.position === 'CF' || player.position === 'LW' || player.position === 'RW') {
+    posFactor = 0.05;
+  } else if (player.position === 'CAM' || player.position === 'CM') {
+    posFactor = 0.02;
+  } else if (player.position === 'GK') {
+    posFactor = -0.12;
+  } else {
+    posFactor = -0.02;
+  }
+  const posPct = Math.round(posFactor * 100);
+  if (posPct !== 0) {
+    factors.push({
+      key: 'position',
+      labelJa: posPct > 0 ? '攻撃的Posの市場需要で上昇' : player.position === 'GK' ? 'GK需要相場により調整' : '守備的Pos相場で調整',
+      labelEn: posPct > 0 ? 'High attacker demand' : player.position === 'GK' ? 'GK market pricing' : 'Defender demand balance',
+      labelEs: posPct > 0 ? 'Alta demanda ofensiva' : player.position === 'GK' ? 'Ajuste de mercado GK' : 'Balance de demanda defensiva',
+      deltaPct: posPct
+    });
+  }
+
+  // 3. Match performance / form
+  let perfFactor = 0;
+  const apps = player.stats?.appearances || 0;
+  const avgR = player.stats?.avgRating || 0;
+  if (apps >= 2 && avgR > 0) {
+    if (avgR >= 7.8) perfFactor += 0.06;
+    else if (avgR >= 7.3) perfFactor += 0.035;
+    else if (avgR >= 6.9) perfFactor += 0.015;
+    else if (avgR <= 5.9) perfFactor -= 0.08;
+    else if (avgR <= 6.2) perfFactor -= 0.04;
+  }
+  perfFactor += Math.min(
+    0.06,
+    (player.stats?.goals || 0) * 0.003 +
+      (player.stats?.assists || 0) * 0.0025 +
+      (player.position === 'GK' || player.position === 'CB' ? (player.stats?.cleanSheets || 0) * 0.002 : 0)
+  );
+  if ((player.stats?.minutes || 0) >= 900) perfFactor += 0.015;
+  const perfPct = Math.round(perfFactor * 100);
+  if (perfPct !== 0) {
+    factors.push({
+      key: 'form',
+      labelJa: perfPct > 0 ? '好調で上昇' : '不調で下落',
+      labelEn: perfPct > 0 ? 'Rising on strong form' : 'Falling on poor form',
+      labelEs: perfPct > 0 ? 'Sube por buen momento' : 'Baja por bajo rendimiento',
+      deltaPct: perfPct
+    });
+  }
+
+  // 4. Contract remaining
+  const yearsLeft = player.contractYearsRemaining ?? player.contractYears ?? 3;
+  let contractFactor = 0;
+  if (player.clubId === 'free_agent') contractFactor = -0.28;
+  else if (yearsLeft <= 0.5) contractFactor = -0.25;
+  else if (yearsLeft <= 1) contractFactor = -0.15;
+  else if (yearsLeft === 2) contractFactor = -0.04;
+  else if (yearsLeft >= 4) contractFactor = 0.04;
+  const contractPct = Math.round(contractFactor * 100);
+  if (contractPct !== 0) {
+    const yrsLabel = Math.max(0, Math.round(yearsLeft));
+    factors.push({
+      key: 'contract',
+      labelJa:
+        player.clubId === 'free_agent'
+          ? '無所属のため下落'
+          : contractPct < 0
+            ? yearsLeft <= 0.5
+              ? '残契約半年以下で下落'
+              : `残契約${yrsLabel}年で下落`
+            : `長期契約（残${yrsLabel}年）で上昇`,
+      labelEn:
+        player.clubId === 'free_agent'
+          ? 'Free agent discount'
+          : contractPct < 0
+            ? `${yrsLabel <= 0 ? '<1' : yrsLabel}y contract left`
+            : `Long deal (${yrsLabel}y)`,
+      labelEs:
+        player.clubId === 'free_agent'
+          ? 'Descuento agente libre'
+          : contractPct < 0
+            ? `Contrato restante (${yrsLabel <= 0 ? '<1' : yrsLabel}a)`
+            : `Contrato largo (${yrsLabel}a)`,
+      deltaPct: contractPct
+    });
+  }
+
+  // 5. Net growth / decline momentum
+  const netOvrDelta = (player.exactOvr ?? ovr) - (player.initialOvr ?? ovr);
+  const momentumPct = Math.round(Math.max(-0.05, Math.min(0.05, netOvrDelta * 0.012)) * 100);
+  if (momentumPct !== 0) {
+    factors.push({
+      key: 'growth',
+      labelJa: momentumPct > 0 ? '能力成長で上昇' : '能力低下で下落',
+      labelEn: momentumPct > 0 ? 'Rating growth boost' : 'Rating decline',
+      labelEs: momentumPct > 0 ? 'Sube por progresión' : 'Baja por descenso de media',
+      deltaPct: momentumPct
+    });
+  }
+
+  const ordered = [...factors].sort((a, b) => Math.abs(b.deltaPct) - Math.abs(a.deltaPct));
+  const top = ordered.slice(0, 2);
+  if (top.length === 0) {
+    return {
+      summaryJa: '標準的な相場水準で安定',
+      summaryEn: 'Stable at baseline market value',
+      summaryEs: 'Estable en valor base de mercado',
+      factors: []
+    };
+  }
+  return {
+    summaryJa: top.map(f => f.labelJa).join('・'),
+    summaryEn: top.map(f => f.labelEn).join(' · '),
+    summaryEs: top.map(f => f.labelEs).join(' · '),
+    factors: ordered
+  };
+}
+
 /**
  * Individually normalizes all players' market values using the non-compounding formula.
  * Replaces inflated values from legacy versions without blind flat percentage cuts.

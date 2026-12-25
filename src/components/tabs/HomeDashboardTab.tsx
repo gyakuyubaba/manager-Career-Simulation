@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { GameWorldState, MatchFixture, Player, TransferInterviewRequest } from '../../types/game';
-import { formatDateJP, addDays, getExpiringContractAlerts, isNewsRelevantToUserClub } from '../../engine/dateEngine';
+import { formatDateJP, addDays, deduplicateNewsItems, getExpiringContractAlerts, isNewsRelevantToUserClub } from '../../engine/dateEngine';
 import { generatePreSeasonInvitations } from '../../engine/preSeasonEngine';
 import { loadActiveLiveMatchSync, isLiveMatchClearedSync } from '../../engine/gameState';
 import { generateClubVisionRoadmap } from '../../engine/clubVisionEngine';
@@ -472,8 +472,9 @@ export const HomeDashboardTab: React.FC<Props> = ({
 
       {/* Contract Expiry Advance Notices (12m / 6m / 3m) */}
       {(() => {
-        const expiring = getExpiringContractAlerts(state).slice(0, 5);
-        if (!userClub || expiring.length === 0) return null;
+        const expiringAll = getExpiringContractAlerts(state);
+        const expiring = expiringAll.slice(0, 5);
+        if (!userClub || expiringAll.length === 0) return null;
         return (
           <div
             data-tutorial-target="home-contract-renewal"
@@ -481,7 +482,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-bold text-amber-300">
-                {tx(`契約満了の事前通知（更新しないと退団）· ${expiring.length}名`, `Contract Expiry Alerts (${expiring.length})`, `Avisos de Fin de Contrato (${expiring.length})`)}
+                {tx(`契約満了の事前通知（更新しないと退団）· ${expiringAll.length}名`, `Contract Expiry Alerts (${expiringAll.length})`, `Avisos de Fin de Contrato (${expiringAll.length})`)}
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-mono text-slate-400 hidden sm:inline">
@@ -810,8 +811,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
 
               {/* News Feed (filtered by relevance to user club country/competitions) */}
               {(inboxFilter === 'all' || inboxFilter === 'news') &&
-                state.news
-                  .filter(n => isNewsRelevantToUserClub(n, userClub))
+                deduplicateNewsItems(state.news.filter(n => isNewsRelevantToUserClub(n, userClub)))
                   .slice(0, inboxFilter === 'news' ? 8 : 5)
                   .map(item => {
                   const headlineText = tr(item.headline);

@@ -461,26 +461,25 @@ export function evaluateMatchBoardConfidence(
     if (isTitleTargetDeepSlump) {
       const deepDrop =
         userScore < oppScore
-          ? (currentRank! >= 7 ? -4 : -3)
+          ? (currentRank! >= 8 ? -3 : -2)
           : userScore === oppScore
-            ? (currentRank! >= 7 ? -3 : -2)
-            : (currentRank! >= 7 ? -2 : -1);
+            ? -1
+            : 0;
       rawBoardDelta = Math.min(rawBoardDelta, deepDrop);
-      reason += `（優勝目標に対し現在${currentRank}位と深刻に低迷・理事会の不満が上昇）`;
+      reason += `（優勝目標に対し現在${currentRank}位と低迷・理事会が挽回を期待）`;
     } else if (userScore > oppScore) {
-      // Dampen praise for wins while still well below target rank
       if (isSevereUnderperforming) {
-        rawBoardDelta = Math.min(rawBoardDelta, -1);
-        reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位のため厳しい評価）`;
-      } else if (isUnderperformingRank) {
         rawBoardDelta = Math.min(rawBoardDelta, 0);
         reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位のため評価据置）`;
+      } else if (isUnderperformingRank) {
+        rawBoardDelta = Math.min(rawBoardDelta, 1);
+        reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位のため控えめな評価）`;
       }
     } else if (userScore === oppScore) {
-      rawBoardDelta = Math.min(rawBoardDelta, isSevereUnderperforming ? -3 : -2);
-      reason += `（目標圏外の現在${currentRank}位でのドローを理事会が問題視）`;
+      rawBoardDelta = Math.min(rawBoardDelta, isSevereUnderperforming ? -2 : -1);
+      reason += `（目標圏外の現在${currentRank}位でのドローを理事会が注視）`;
     } else {
-      rawBoardDelta = isSevereUnderperforming ? -4 : Math.min(rawBoardDelta, -3);
+      rawBoardDelta = isSevereUnderperforming ? -3 : Math.min(rawBoardDelta, -2);
       reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位と低迷）`;
     }
   }
@@ -509,10 +508,10 @@ export function evaluateMatchBoardConfidence(
   const allowSteepDrop = isTitleTargetDeepSlump || isSevereUnderperforming;
   const monthlyRoll = applyRollingMonthlyBoardDelta(
     state.boardConfidence,
-    Math.max(allowSteepDrop ? -4 : -3, Math.min(3, diminishedCandidate)),
+    Math.max(allowSteepDrop ? -3 : -2, Math.min(3, diminishedCandidate)),
     matchDate,
     state.boardConfidenceRollingLog || [],
-    { singleStepMin: allowSteepDrop ? -4 : -3, singleStepMax: 3, monthlyCap: allowSteepDrop ? 16 : 10 }
+    { singleStepMin: allowSteepDrop ? -3 : -2, singleStepMax: 3, monthlyCap: allowSteepDrop ? 12 : 9 }
   );
   const newConfidence = monthlyRoll.newConfidence;
   const appliedDelta = monthlyRoll.appliedDelta;
@@ -529,9 +528,9 @@ export function evaluateMatchBoardConfidence(
   let warningMatches = state.boardWarningMatchCount || 0;
   let sackTriggered = false;
 
-  const crisisThreshold = isTopClub ? 32 : 28;
-  const warningThreshold = isTopClub ? 44 : 38;
-  const recoveryThreshold = isTopClub ? 48 : 42;
+  const crisisThreshold = isTopClub ? 30 : 25;
+  const warningThreshold = isTopClub ? 52 : 45;
+  const recoveryThreshold = isTopClub ? 55 : 48;
 
   if (isOfficial) {
     const inCrisisBand =
@@ -559,10 +558,10 @@ export function evaluateMatchBoardConfidence(
         };
       } else {
         warningMatches += 1;
-        // Trigger dismissal ONLY after prolonged low confidence across >= 3 post-warning matches without recovery
-        if (warningMatches >= 4 && newConfidence <= 25) {
+        // Trigger dismissal ONLY after prolonged low confidence without recovery
+        if (warningMatches >= 6 && newConfidence <= 20) {
           sackTriggered = true;
-        } else if (warningMatches >= 6 && newConfidence <= crisisThreshold) {
+        } else if (warningMatches >= 8 && newConfidence <= crisisThreshold) {
           sackTriggered = true;
         }
       }
@@ -665,22 +664,22 @@ export function evaluateSeasonObjectivesBoardConfidence(
     if (finishRank > 4) {
       failedObjectives = true;
       if (finishRank >= 8) {
-        confidenceDelta = -12;
-        reason = `【重大な目標未達】名門${userClub.name}において今季リーグ${finishRank}位でフィニッシュ。CL出場権を逃す厳しい結果となりました。`;
-      } else {
         confidenceDelta = -8;
+        reason = `【目標未達】名門${userClub.name}において今季リーグ${finishRank}位でフィニッシュ。CL出場権を逃し改善が求められます。`;
+      } else {
+        confidenceDelta = -5;
         reason = `【目標未達】${userClub.name}の目標であるチャンピオンズリーグ（トップ4）出場権を逃しリーグ${finishRank}位。`;
       }
     } else if (userClub.target === 'リーグ優勝' && finishRank >= 2 && !wonSeasonTrophy) {
       failedObjectives = true;
       const consec = (state.consecutiveFailedObjectiveYears || 0) + 1;
-      confidenceDelta = finishRank >= 4 ? -10 : finishRank === 3 ? -8 : consec >= 2 ? -7 : -5;
-      reason = `【優勝目標未達】「リーグ優勝」を掲げた${userClub.name}が無冠かつリーグ${finishRank}位に終わり、理事会の評価が厳しくなりました。`;
+      confidenceDelta = finishRank >= 4 ? -6 : finishRank === 3 ? -5 : consec >= 2 ? -5 : -3;
+      reason = `【優勝目標未達】「リーグ優勝」を掲げた${userClub.name}が無冠かつリーグ${finishRank}位に終わりました。`;
     }
   } else if (userClub.tier === 'Upper') {
     if (finishRank > 7) {
       failedObjectives = true;
-      confidenceDelta = -7;
+      confidenceDelta = -5;
       reason = `【目標未達】欧州カップ戦出場権獲得ラインを下回り、リーグ${finishRank}位で終了。`;
     }
   }
@@ -714,7 +713,7 @@ export function evaluateSeasonObjectivesBoardConfidence(
   let newsBody = '';
 
   const alreadyWarned = Boolean(state.boardWarningIssued || state.objectiveWarningIssuedSeason);
-  if ((consecutiveFailed >= 2 && newConfidence <= 34) || (alreadyWarned && newConfidence <= 22)) {
+  if ((consecutiveFailed >= 2 && newConfidence <= 25) || (alreadyWarned && newConfidence <= 18)) {
     isSacked = true;
     newsTitle = `【解任決定】${userClub.name}、複数年の目標未達と信任低下を受け${state.manager.name}監督を解任`;
     newsBody = `${userClub.name}取締役会は緊急会合を開き、継続的な目標未達（リーグ${finishRank}位）および理事会信頼度の長期低迷（${newConfidence}%）を重く受け止め、${state.manager.name}監督との契約解除を正式決定しました。`;

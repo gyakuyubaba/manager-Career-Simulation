@@ -34,7 +34,7 @@ import { GROUP_B_TOURNAMENT_CLUBS, resolveEuropeanParticipantIds } from '../data
 import { injectGroupBRostersIntoRegistry } from '../data/europeanGroupBRosters2026';
 import { ensurePlayerStaminaProfile, normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
 import { deduplicateClubShirtNumbers, EXTERNAL_SEARCHABLE_CLUBS } from '../data/official2026_27RosterPatch';
-import { getDaysUntilDeadline, calculateAge, rebuildStandingsFromMatchResults, determineMatchOutcome } from './dateEngine';
+import { getDaysUntilDeadline, calculateAge, deduplicateNewsItems, rebuildStandingsFromMatchResults, determineMatchOutcome } from './dateEngine';
 import { generateSeasonFixtures } from './fixtureGenerator';
 import { createPreSeasonScheduleNews, generatePreSeasonInvitations } from './preSeasonEngine';
 import { generateClubVisionRoadmap } from './clubVisionEngine';
@@ -816,7 +816,9 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
   }
 
   const clubCountry = chosenClub?.country || 'イングランド';
+  const isClubSwitch = Boolean(state.userClubId && state.userClubId !== chosenClubId);
   const youthMatchesClubCountry = Boolean(
+    !isClubSwitch &&
     state.youthAcademy &&
     state.youthAcademy.length >= 5 &&
     !state.youthAcademy.some(y => y.id === 'youth_1' || y.name.includes('高橋 蓮') || y.name.includes('(')) &&
@@ -1008,6 +1010,10 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
       ? migrated.clubs[migrated.userClubId].country
       : '日本';
     migrated.youthAcademy = generateRandomYouthAcademy(clubCountry, 6, migrated.currentDate || '2026-07-01');
+  }
+
+  if (Array.isArray(migrated.news) && migrated.news.length > 1) {
+    migrated.news = deduplicateNewsItems(migrated.news);
   }
 
   if (migrated.fixtures && Array.isArray(migrated.fixtures)) {

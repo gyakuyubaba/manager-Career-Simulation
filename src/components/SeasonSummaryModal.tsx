@@ -690,14 +690,24 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                   {tx('主要リーグ優勝', 'League Champions')}
                 </div>
                 <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1 text-xs">
-                  {orderedLeagueChampions.map(([lk, ch]) => (
-                    <div key={lk} className="flex items-center justify-between gap-2 py-1 border-b border-white/[0.04] last:border-b-0">
-                      <span className="text-slate-400 truncate">{tr(ch.leagueName)}</span>
-                      <span className="font-bold text-white shrink-0 font-mono tabular-nums">
-                        {tr(ch.clubName)} <span className="text-slate-400">({ch.points})</span>
-                      </span>
-                    </div>
-                  ))}
+                  {orderedLeagueChampions.map(([lk, ch]) => {
+                    const meta = ALL_BEST_XI_LEAGUES.find(l => l.key === lk);
+                    const rawName = (ch.leagueName || '').trim();
+                    const resolvedLabel =
+                      rawName && rawName !== lk
+                        ? tr(rawName)
+                        : meta
+                          ? tx(meta.labelJa, meta.labelEn, meta.labelEs)
+                          : tr(lk);
+                    return (
+                      <div key={lk} className="flex items-center justify-between gap-2 py-1 border-b border-white/[0.04] last:border-b-0">
+                        <span className="text-slate-400 truncate">{resolvedLabel}</span>
+                        <span className="font-bold text-white shrink-0 font-mono tabular-nums">
+                          {tr(ch.clubName)} <span className="text-slate-400">({ch.points})</span>
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
