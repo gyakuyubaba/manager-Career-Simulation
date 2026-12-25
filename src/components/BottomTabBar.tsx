@@ -191,6 +191,7 @@ export const BottomTabBar: React.FC<Props> = ({
               <button
                 key={tab.id}
                 type="button"
+                data-tutorial-target={`bottom-nav-${tab.id}`}
                 onClick={() => handlePrimaryClick(tab.id)}
                 className={`flex flex-col items-center justify-center relative min-h-[44px] px-0.5 transition-colors cursor-pointer ${
                   isActive ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'

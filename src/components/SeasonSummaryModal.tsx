@@ -363,12 +363,15 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
               {typeof summary.financialSummary.rolloverPrizeAdjustment === 'number' && summary.financialSummary.rolloverPrizeAdjustment !== 0 && (
                 <div className="px-3 py-2 rounded-lg bg-blue-950/35 border border-blue-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
                   <span className="text-blue-200 font-sans font-semibold">
-                    {tr(summary.financialSummary.rolloverPrizeLabel || tx('順位賞金・来季予算改定', 'Ranking Prize / Next-Season Budget Bonus'))}
+                    {tr(summary.financialSummary.rolloverPrizeLabel || tx('順位賞金・年次維持調整', 'Ranking Prize / Annual Adjustment'))}
                   </span>
                   <span className="text-white">
-                    {formatMillions(summary.financialSummary.endingBudgetBeforeBonus ?? (summary.financialSummary.endingBudget - summary.financialSummary.rolloverPrizeAdjustment))}
-                    {' '}+{' '}
-                    <span className="text-emerald-400 font-bold">{formatMillions(summary.financialSummary.rolloverPrizeAdjustment)}</span>
+                    {formatMillions(summary.financialSummary.endingBudgetBeforeBonus ?? summary.financialSummary.endingBudget)}
+                    {' '}
+                    <span className={summary.financialSummary.rolloverPrizeAdjustment >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                      {summary.financialSummary.rolloverPrizeAdjustment >= 0 ? '+' : ''}
+                      {formatMillions(summary.financialSummary.rolloverPrizeAdjustment)}
+                    </span>
                     {' '}→{' '}
                     {tx('翌季期首', 'Next Start')} <span className="font-bold text-blue-300">{formatMillions(summary.financialSummary.nextSeasonStartingBudget ?? summary.financialSummary.endingBudget)}</span>
                   </span>
@@ -420,7 +423,11 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                   ).map(cup => (
                     <div key={cup.competitionId} className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] flex items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-blue-400">{tx('自クラブ 国内カップ成績', 'Club Domestic Cup')}</div>
+                        <div className="text-[11px] font-semibold text-blue-400">
+                          {['ucl', 'uel', 'uecl'].includes(cup.competitionId)
+                            ? tx('自クラブ 欧州大会成績', 'Club European Competition')
+                            : tx('自クラブ 国内カップ成績', 'Club Domestic Cup')}
+                        </div>
                         <div className="text-sm font-bold text-white truncate mt-0.5">{tr(cup.competitionName)}</div>
                         {(cup.lastOpponentName || cup.lastScore) && (
                           <div className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
@@ -481,30 +488,36 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                       ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
                       : 'bg-red-950/60 border-red-500/40 text-red-300'
                   }`}>
-                    {summary.squadAudit.reconciled ? tx('人数一致・説明なし減少0名', 'Reconciled (0 unexplained)') : tx('要確認', 'Check')}
+                    {summary.squadAudit.reconciled
+                      ? tx('人数一致・説明なし減少0名', 'Reconciled (0 unexplained)')
+                      : tx(`要確認（差分 ${summary.squadAudit.unexplained ?? 0}名）`, `Check (diff ${summary.squadAudit.unexplained ?? 0})`)}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center font-mono tabular-nums">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono tabular-nums">
                   <div className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06]">
                     <span className="text-[10px] text-slate-400 block font-sans">{tx('期首人数', 'Start')}</span>
                     <span className="text-base font-bold text-white">{summary.squadAudit.prevCount}名</span>
                   </div>
                   <div className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06]">
-                    <span className="text-[10px] text-slate-400 block font-sans">{tx('加入・昇格', 'Arrivals')}</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">{tx('加入・昇格合計', 'Arrivals Total')}</span>
                     <span className="text-base font-bold text-emerald-400">+{summary.squadAudit.arrivals}</span>
                   </div>
                   <div className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06]">
                     <span className="text-[10px] text-slate-400 block font-sans">{tx('退団合計', 'Departures')}</span>
                     <span className="text-base font-bold text-red-400">-{summary.squadAudit.departures}</span>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06]">
-                    <span className="text-[10px] text-slate-400 block font-sans">{tx('補充救済', 'Rescued')}</span>
-                    <span className="text-base font-bold text-blue-300">+{summary.squadAudit.rescued}</span>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-[#121926] border border-blue-500/35 col-span-2 sm:col-span-1">
+                  <div className="p-2.5 rounded-lg bg-[#121926] border border-blue-500/35">
                     <span className="text-[10px] text-blue-300 block font-sans">{tx('期末人数', 'End')}</span>
                     <span className="text-base font-bold text-white">{summary.squadAudit.currentCount}名</span>
                   </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
+                  <span>
+                    {tx('加入内訳:', 'In:')} {tx('移籍', 'TR')} {summary.squadAudit.transferIns ?? 0} · {tx('ローン', 'LN')} {summary.squadAudit.loanIns ?? 0} · {tx('フリー', 'FA')} {summary.squadAudit.freeIns ?? 0} · {tx('スカウト', 'SC')} {summary.squadAudit.scoutSignings ?? 0} · {tx('ユース', 'YA')} {summary.squadAudit.youthPromotions ?? 0} · {tx('補充', 'RS')} {summary.squadAudit.rescued}
+                  </span>
+                  <span>
+                    {summary.squadAudit.prevCount} + {summary.squadAudit.arrivals} − {summary.squadAudit.departures} = {summary.squadAudit.prevCount + summary.squadAudit.arrivals - summary.squadAudit.departures}
+                  </span>
                 </div>
                 {summary.departures && summary.departures.length > 0 && (
                   <div className="max-h-40 overflow-y-auto border-t border-white/[0.06] pt-2">
@@ -626,10 +639,10 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
 
               {activeAwards && (activeAwards.leagueMvp || activeAwards.leagueTopScorer || activeAwards.leagueTopAssister || activeAwards.leagueYoungPlayer) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {renderAwardRow(tx('年間MVP（全大会基準）', 'MVP (All Comps)'), activeAwards.leagueMvp)}
-                  {renderAwardRow(tx('得点王（全大会基準）', 'Top Scorer (All Comps)'), activeAwards.leagueTopScorer)}
-                  {renderAwardRow(tx('アシスト王（全大会基準）', 'Top Assister (All Comps)'), activeAwards.leagueTopAssister)}
-                  {renderAwardRow(tx('最優秀若手賞 (U-21)', 'Young Player'), activeAwards.leagueYoungPlayer)}
+                  {renderAwardRow(tx('年間MVP（リーグ戦基準）', 'MVP (League)'), activeAwards.leagueMvp)}
+                  {renderAwardRow(tx('リーグ得点王（リーグ戦基準）', 'Top Scorer (League)'), activeAwards.leagueTopScorer)}
+                  {renderAwardRow(tx('リーグアシスト王（リーグ戦基準）', 'Top Assister (League)'), activeAwards.leagueTopAssister)}
+                  {renderAwardRow(tx('最優秀若手賞 (U-21・リーグ戦)', 'Young Player (League)'), activeAwards.leagueYoungPlayer)}
                 </div>
               )}
 

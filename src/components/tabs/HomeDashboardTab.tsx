@@ -232,7 +232,10 @@ export const HomeDashboardTab: React.FC<Props> = ({
       {/* Top Row: Hero Next Match + Club KPI Trio */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
         {/* Featured Next Match Broadcast Card */}
-        <div className="xl:col-span-8 rounded-2xl bg-[#121926] border border-white/[0.08] overflow-hidden flex flex-col justify-between">
+        <div
+          data-tutorial-target="home-next-match"
+          className="xl:col-span-8 rounded-2xl bg-[#121926] border border-white/[0.08] overflow-hidden flex flex-col justify-between"
+        >
           {nextFixture && homeClub && awayClub ? (
             <>
               <div className="px-5 py-3 bg-[#0e1420] border-b border-white/[0.08] flex items-center justify-between gap-2 text-xs">
@@ -383,6 +386,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
 
               <button
                 type="button"
+                data-tutorial-target="home-budget"
                 onClick={() => onNavigateTab('transfers')}
                 className="rounded-xl bg-[#121926] border border-white/[0.08] hover:border-white/20 p-4 text-left flex flex-col justify-between cursor-pointer transition-colors"
               >
@@ -399,6 +403,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
 
               <button
                 type="button"
+                data-tutorial-target="home-board-trust"
                 onClick={() => (onOpenClubSection ? onOpenClubSection('finance_board') : onNavigateTab('club'))}
                 className="rounded-xl bg-[#121926] border border-white/[0.08] hover:border-white/20 p-4 text-left flex flex-col justify-between cursor-pointer transition-colors"
               >
@@ -470,7 +475,10 @@ export const HomeDashboardTab: React.FC<Props> = ({
         const expiring = getExpiringContractAlerts(state).slice(0, 5);
         if (!userClub || expiring.length === 0) return null;
         return (
-          <div className="rounded-xl bg-[#121926] border border-amber-500/35 p-4 space-y-2.5">
+          <div
+            data-tutorial-target="home-contract-renewal"
+            className="rounded-xl bg-[#121926] border border-amber-500/35 p-4 space-y-2.5"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-bold text-amber-300">
                 {tx(`契約満了の事前通知（更新しないと退団）· ${expiring.length}名`, `Contract Expiry Alerts (${expiring.length})`, `Avisos de Fin de Contrato (${expiring.length})`)}

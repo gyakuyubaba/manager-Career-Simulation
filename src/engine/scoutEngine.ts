@@ -17,6 +17,7 @@
 import { GameWorldState, ScoutProspect, Player, Position, PlayStyle, PlayerPersonality, NewsItem } from '../types/game';
 import { recalculateDynamicMarketValue } from './valuationEngine';
 import { upsertTransferRumorAndPost } from './socialRumorEngine';
+import { recordUserSquadEvent } from './squadLedger';
 
 export interface ScoutRegion {
   id: string;
@@ -203,22 +204,24 @@ export function dispatchMonthlyScout(
                                pos === 'RB' ? ['RWB', 'RM'] :
                                pos === 'GK' ? [] : ['CM', 'CAM'];
 
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // Ultra-rare generational prodigy roll (1.5% chance)
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    const isGenerational = Math.random() < 0.015 || (i === 4 && Math.random() < 0.03);
+    // Ultra-rare generational prodigy roll (0.2% chance; realistic teenage starting OVR & capped POT)
+    const isGenerational = Math.random() < 0.002;
+    const isWonderkid = !isGenerational && Math.random() < 0.05;
 
     let ovr: number;
     let potential: number;
 
     if (isGenerational) {
-      // "10年に1人の怪物" (OVR 92-95, POT 98-99)
-      ovr = 90 + Math.floor(Math.random() * 6); // 90 - 95
-      potential = 98 + Math.floor(Math.random() * 2); // 98 - 99
+      // Generational teenager: strong immediately, NOT already 90+ at 16yo
+      ovr = 78 + Math.floor(Math.random() * 6); // 78 - 83
+      potential = 91 + Math.floor(Math.random() * 4); // 91 - 94
+    } else if (isWonderkid) {
+      ovr = 66 + Math.floor(Math.random() * 6); // 66 - 71
+      potential = Math.min(90, ovr + 14 + Math.floor(Math.random() * 7)); // 80 - 90
     } else {
-      // High-grade youth prospect (OVR 68-78, POT 83-93)
-      ovr = 67 + Math.floor(Math.random() * 11);
-      potential = Math.min(94, ovr + 12 + Math.floor(Math.random() * 10));
+      // Standard academy/high-school scout prospect (OVR 56-70, POT 70-85)
+      ovr = 56 + Math.floor(Math.random() * 14);
+      potential = Math.min(85, ovr + 10 + Math.floor(Math.random() * 9));
     }
 
     const school = isJapan && region.schools ? region.schools[i % region.schools.length] : undefined;
@@ -274,7 +277,7 @@ export function dispatchMonthlyScout(
       shirtNumber: 30,
       stats: { appearances: 0, starts: 0, minutes: 0, goals: 0, assists: 0, cleanSheets: 0, yellowCards: 0, redCards: 0, avgRating: 0, saves: 0, goalsConceded: 0 }
     } as Player).marketValue;
-    const baseWage = isGenerational ? 55000 : (ovr >= 75 ? 18000 : 5000);
+    const baseWage = isGenerational ? 22000 : (ovr >= 70 ? 10000 : 4000);
 
     prospects.push({
       id: `scout_prospect_${Date.now()}_${i}`,
@@ -392,7 +395,16 @@ export function signScoutedProspect(
       redCards: 0,
       avgRating: 0
     },
-    shirtNumber: Math.floor(Math.random() * 50) + 35,
+    shirtNumber: (() => {
+      const usedNums = new Set(userClub.playerIds.map(id => state.players[id]?.shirtNumber || 0));
+      for (let num = 30; num <= 99; num++) {
+        if (!usedNums.has(num)) return num;
+      }
+      for (let num = 1; num <= 29; num++) {
+        if (!usedNums.has(num)) return num;
+      }
+      return 99;
+    })(),
     // Type 2 High School registration settings
     isType2Registered: asType2,
     type2HighSchool: asType2 ? (prospect.schoolOrAcademy || '提携高校') : undefined,
@@ -446,6 +458,20 @@ export function signScoutedProspect(
     news: updatedNews,
     scoutMonthlyState: updatedScoutState
   };
+
+  updatedState = recordUserSquadEvent(updatedState, {
+    id: `sq_scout_${state.currentDate}_${newPlayer.id}`,
+    date: state.currentDate,
+    season: state.season,
+    clubId: userClub.id,
+    playerId: newPlayer.id,
+    playerName: newPlayer.name,
+    position: newPlayer.position,
+    age: newPlayer.age,
+    direction: 'in',
+    reason: 'scout_sign',
+    counterpartyName: asType2 ? (newPlayer.type2HighSchool || '2種登録') : prospect.originRegion
+  });
 
   updatedState = upsertTransferRumorAndPost(updatedState, {
     scenario: 'official_signing',

@@ -40,6 +40,7 @@ import {
   calculateAge,
   applyContractRenewal
 } from './engine/dateEngine';
+import { recordUserSquadEvent } from './engine/squadLedger';
 import {
   applyDiminishingTrustDelta,
   applyRollingMonthlyBoardDelta,
@@ -240,18 +241,19 @@ export default function App() {
     if (!isStorageReady || !gameState || hasCheckedTutorialRef.current) return;
     if (!gameState.userClubId && gameState.nationalManager?.status !== 'active') return;
     hasCheckedTutorialRef.current = true;
-    try {
-      const done = typeof window !== 'undefined' && window.localStorage?.getItem(TUTORIAL_STORAGE_KEY) === '1';
-      if (!done) {
-        setShowTutorial(true);
-      }
-    } catch {
-      // Ignore storage read errors
+    if (gameState.tutorialCompleted !== true) {
+      setShowTutorial(true);
     }
   }, [isStorageReady, gameState]);
 
   const markTutorialDone = () => {
     setShowTutorial(false);
+    setGameState(prev => {
+      if (!prev || prev.tutorialCompleted === true) return prev;
+      const updated: GameWorldState = { ...prev, tutorialCompleted: true };
+      saveGameState(updated);
+      return updated;
+    });
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem(TUTORIAL_STORAGE_KEY, '1');
@@ -962,13 +964,28 @@ export default function App() {
       importance: 'medium'
     };
 
-    setGameState({
-      ...gameState,
-      clubs: updatedClubs,
-      players: updatedPlayers,
-      youthAcademy: updatedYouth,
-      news: [promoteNews, ...gameState.news]
-    });
+    const nextStateAfterPromotion = recordUserSquadEvent(
+      {
+        ...gameState,
+        clubs: updatedClubs,
+        players: updatedPlayers,
+        youthAcademy: updatedYouth,
+        news: [promoteNews, ...gameState.news]
+      },
+      {
+        id: `sq_youth_${newPlayerId}`,
+        date: gameState.currentDate,
+        clubId: userClub.id,
+        playerId: newPlayerId,
+        playerName: prospect.name,
+        position: prospect.position,
+        age: resolvedAge,
+        direction: 'in',
+        reason: 'youth_promote',
+        counterpartyName: 'ユースアカデミー'
+      }
+    );
+    setGameState(nextStateAfterPromotion);
 
     enqueueDayAlert(`【昇格完了】${prospect.name}（#${assignedShirtNumber}）がトップチームに登録されました！`);
   };
@@ -1028,6 +1045,15 @@ export default function App() {
 
     await clearAllGameStorage().catch(err => console.error('Error during storage clear:', err));
     clearGameState();
+    hasCheckedTutorialRef.current = false;
+    setShowTutorial(false);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(TUTORIAL_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
     setGameState(null);
     setPendingInaugurationClubId(null);
     setAppPhase('title');

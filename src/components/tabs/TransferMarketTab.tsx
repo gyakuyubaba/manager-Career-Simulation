@@ -7,6 +7,7 @@ import {
   evaluateAICounterProposal,
   calculatePlayerInterestInUserClub,
   calculatePlayerValuation,
+  calculateTransferWageDemand,
   createTransferNegotiation,
   evaluateTransferPackageValue,
   finalizeAgreedTransfer,
@@ -480,6 +481,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     const existing = state.negotiations?.[targetPlayer.id];
     if (
       existing &&
+      existing.playerId === targetPlayer.id &&
       ['club_negotiating', 'club_agreed', 'player_negotiating', 'terms_agreed'].includes(existing.status)
     ) {
       // Refresh interest readout and resume persisted negotiation
@@ -2449,8 +2451,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
       )}
 
       {/* 2-STAGE TRANSFER NEGOTIATION MODAL (Smartphone Messaging Chat UI) */}
-      {activeNegotiation && targetPlayerInNeg && sellerClubInNeg && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md">
+      {activeNegotiation && targetPlayerInNeg && sellerClubInNeg && activeNegotiation.playerId === targetPlayerInNeg.id && (
+        <div key={activeNegotiation.playerId} className="fixed inset-0 z-50 overflow-y-auto bg-black/85 backdrop-blur-md">
           <div className="flex min-h-full items-start justify-center p-2 sm:p-6">
             <div className="w-full max-w-2xl bg-slate-900 border-2 border-slate-700/80 rounded-[28px] shadow-2xl my-3 sm:my-6 text-left overflow-hidden">
             
@@ -2625,8 +2627,15 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           type="number"
                           step={500000}
                           min={0}
-                          value={bidFee}
-                          onChange={e => setBidFee(Math.max(0, Number(e.target.value)))}
+                          max={500000000}
+                          value={bidFee === 0 ? '' : bidFee}
+                          placeholder="0"
+                          onFocus={e => e.currentTarget.select()}
+                          onChange={e => {
+                            const cleaned = e.target.value.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+                            const parsed = cleaned === '' ? 0 : Math.min(500000000, parseInt(cleaned, 10) || 0);
+                            setBidFee(parsed);
+                          }}
                           className="w-36 min-h-[40px] bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-2.5 py-1 text-xs font-mono font-bold text-emerald-400 text-right tabular-nums"
                         />
                         <span className="font-mono text-emerald-400 font-bold text-sm tabular-nums">
@@ -2805,13 +2814,40 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       <input
                         type="number"
                         step={5000}
-                        value={wageOffer}
-                        onChange={e => setWageOffer(Number(e.target.value))}
+                        min={0}
+                        max={Math.max(2000000, (targetPlayerInNeg.wage || 10000) * 5)}
+                        value={wageOffer === 0 ? '' : wageOffer}
+                        placeholder="0"
+                        onFocus={e => e.currentTarget.select()}
+                        onChange={e => {
+                          const maxWage = Math.max(2000000, (targetPlayerInNeg.wage || 10000) * 5);
+                          const cleaned = e.target.value.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+                          const parsed = cleaned === '' ? 0 : Math.min(maxWage, parseInt(cleaned, 10) || 0);
+                          setWageOffer(parsed);
+                        }}
                         className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white tabular-nums"
                       />
-                      <span className="text-[10px] text-slate-400 font-mono tabular-nums">
-                        {tx('現在給与:', 'Current Wage:', 'Salario actual:')} €{targetPlayerInNeg.wage.toLocaleString()} {tx('/週', '/wk', '/sem')}
-                      </span>
+                      {(() => {
+                        const demand = userClub
+                          ? calculateTransferWageDemand(
+                              targetPlayerInNeg,
+                              userClub,
+                              activeNegotiation.interestScore ?? 55,
+                              squadRole
+                            )
+                          : null;
+                        return (
+                          <div className="mt-1 space-y-0.5 text-[10px] text-slate-400 font-mono tabular-nums">
+                            <div>{tx('現在給与:', 'Current Wage:', 'Salario actual:')} €{targetPlayerInNeg.wage.toLocaleString()} {tx('/週', '/wk', '/sem')}</div>
+                            {demand && (
+                              <div className="text-emerald-300">
+                                {tx('希望目安:', 'Expected:', 'Esperado:')} €{Math.round(demand.wageDemand / 1000).toLocaleString()}k/週 ({tx('最低', 'Min')} €{Math.round(demand.minAcceptableWage / 1000).toLocaleString()}k)
+                                {demand.minRequiredBonus > 0 ? ` · ${tx('最低契約金', 'Min Bonus')} €${(demand.minRequiredBonus / 1000000).toFixed(2)}M` : ''}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div>
@@ -2863,8 +2899,16 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       <input
                         type="number"
                         step={100000}
-                        value={signingBonus}
-                        onChange={e => setSigningBonus(Number(e.target.value))}
+                        min={0}
+                        max={50000000}
+                        value={signingBonus === 0 ? '' : signingBonus}
+                        placeholder="0"
+                        onFocus={e => e.currentTarget.select()}
+                        onChange={e => {
+                          const cleaned = e.target.value.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+                          const parsed = cleaned === '' ? 0 : Math.min(50000000, parseInt(cleaned, 10) || 0);
+                          setSigningBonus(parsed);
+                        }}
                         className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold text-white tabular-nums"
                       />
                     </div>

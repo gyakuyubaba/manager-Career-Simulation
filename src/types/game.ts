@@ -1876,6 +1876,9 @@ export interface GameWorldState {
   sponsorContracts?: SponsorContract[];
   seasonSummaries?: Record<string, SeasonSummaryData>;
   pendingSeasonSummarySeasonId?: string | null;
+  squadEventLedger?: SquadEventRecord[];
+  seasonStartingSquadCounts?: Record<string, number>;
+  tutorialCompleted?: boolean;
   matchViewMode?: MatchViewingMode;
 }
 
@@ -2080,10 +2083,45 @@ export interface SeasonSummaryData {
     arrivals: number;
     departures: number;
     rescued: number;
+    transferIns?: number;
+    loanIns?: number;
+    freeIns?: number;
+    scoutSignings?: number;
+    youthPromotions?: number;
+    unexplained?: number;
     currentCount: number;
     reconciled: boolean;
   };
   generatedAt: string;
+}
+
+export type SquadEventReason =
+  | 'transfer_in'
+  | 'loan_in'
+  | 'free_in'
+  | 'scout_sign'
+  | 'youth_promote'
+  | 'rescue'
+  | 'transfer_out'
+  | 'loan_out'
+  | 'loan_return'
+  | 'release'
+  | 'contract_expiry'
+  | 'retirement'
+  | 'squad_adjust';
+
+export interface SquadEventRecord {
+  id: string;
+  season: string;
+  date: string;
+  clubId: string;
+  playerId: string;
+  playerName: string;
+  position: string;
+  age: number;
+  direction: 'in' | 'out';
+  reason: SquadEventReason;
+  counterpartyName?: string;
 }
 
 export interface ManagerJobOffer {

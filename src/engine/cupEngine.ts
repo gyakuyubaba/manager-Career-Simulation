@@ -598,7 +598,10 @@ export function getTournamentBracket(
     const roundFixtures = sortByMatchIndex(cupFixtures.filter(f => {
       if (isEuro) {
         if (rIdx === 4) {
-          return f.round === 'Final' || f.isFinal || Boolean(f.competitionName?.includes('決勝') && !f.competitionName?.includes('準'));
+          const compStr = f.competitionName || '';
+          const roundStr = f.round || '';
+          const isNonFinal = /play-?off|round of 16|quarter|semi|プレーオフ|ラウンド16|準々決勝|準決勝/i.test(`${roundStr} ${compStr}`);
+          return !isNonFinal && (roundStr === 'Final' || f.isFinal === true || (compStr.includes('決勝') && !compStr.includes('準')));
         }
         const isLeg2Only = f.leg === 2 || f.round?.includes('Leg 2') || f.competitionName?.includes('第2戦');
         if (isLeg2Only) return false;
@@ -1149,8 +1152,22 @@ export function advanceEuropeanKnockoutBrackets(state: GameWorldState): boolean 
     const r16 = getLegs('Round of 16 Leg 1', 'Round of 16 Leg 2', 'ラウンド16');
     const qf = getLegs('Quarter-Final Leg 1', 'Quarter-Final Leg 2', '準々決勝');
     const sf = getLegs('Semi-Final Leg 1', 'Semi-Final Leg 2', '準決勝');
+    const isNonFinalEuroFixture = (f: MatchFixture) =>
+      /play-?off|round of 16|quarter|semi|プレーオフ|ラウンド16|準々決勝|準決勝/i.test(`${f.round || ''} ${f.competitionName || ''}`);
+    // Repair any erroneously stamped isFinal flag on playoff/R16/QF/SF fixtures
+    [...po.leg1, ...po.leg2, ...r16.leg1, ...r16.leg2, ...qf.leg1, ...qf.leg2, ...sf.leg1, ...sf.leg2].forEach(f => {
+      if (f.isFinal) f.isFinal = false;
+    });
     const finalFixtures = sortByMatchIndex(
-      cupSeasonFixtures.filter(f => f.round === 'Final' || f.isFinal || (f.competitionName?.includes('決勝') && !f.competitionName?.includes('準')))
+      cupSeasonFixtures.filter(f => {
+        if (isNonFinalEuroFixture(f)) return false;
+        return (
+          f.round === 'Final' ||
+          f.round === '決勝' ||
+          f.isFinal === true ||
+          Boolean(f.competitionName?.includes('決勝') && !f.competitionName?.includes('準'))
+        );
+      })
     );
 
     // Ensure explicit leg flags on all rounds

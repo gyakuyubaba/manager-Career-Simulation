@@ -15,6 +15,7 @@ import {
 import { addDays, isTransferWindow } from './dateEngine';
 import { upsertTransferRumorAndPost } from './socialRumorEngine';
 import { recordUserFinancialLedgerEntry, pruneAndPreserveUserTransfers } from './financialLedger';
+import { recordUserSquadEvent } from './squadLedger';
 import { isJLeagueClub } from './skillEngine';
 import { assignAvailableShirtNumber } from '../data/youthGenerator';
 
@@ -509,6 +510,39 @@ export function handleClubNegotiationStep(
   return { updatedNegotiation: updated, responseMessage: msg, isAgreed: false, isCollapsed: false };
 }
 
+export function calculateTransferWageDemand(
+  player: Player,
+  buyerClub: Club,
+  interestScore: number,
+  role: Player['squadRole']
+): {
+  wageDemand: number;
+  minAcceptableWage: number;
+  minRequiredBonus: number;
+  isRival: boolean;
+  allowedRoles: Player['squadRole'][];
+} {
+  const isRival = isRivalClub(player.clubId, buyerClub.id);
+  let wageDemand = Math.round((player.wage || 10000) * 1.12);
+  if (role === '絶対的主力') wageDemand = Math.round(wageDemand * 1.06);
+  if (interestScore < 35) wageDemand = Math.round(wageDemand * 1.20);
+  else if (interestScore >= 78) wageDemand = Math.round(wageDemand * 0.95);
+
+  if (isRival && player.contractYears > 1 && player.personality !== '野心的') {
+    wageDemand = Math.round(wageDemand * 1.22);
+  }
+  const minAcceptableWage = Math.round(wageDemand * 0.94);
+  const minRequiredBonus = isRival ? Math.round(Math.min(2500000, (player.marketValue || 0) * 0.04)) : 0;
+  const allowedRoles: Player['squadRole'][] =
+    interestScore < 25
+      ? ['絶対的主力']
+      : player.age >= 33
+        ? ['絶対的主力', '重要選手', 'ローテーション']
+        : ['絶対的主力', '重要選手'];
+
+  return { wageDemand, minAcceptableWage, minRequiredBonus, isRival, allowedRoles };
+}
+
 export function handlePlayerNegotiationStep(
   negotiation: TransferNegotiation,
   wageOffered: number,
@@ -536,46 +570,35 @@ export function handlePlayerNegotiationStep(
   }
 
   const dateLabel = currentDate || negotiation.lastUpdatedDate || '今日';
-  const isRival = isRivalClub(player.clubId, buyerClub.id);
   const interestScore = negotiation.interestScore ?? 55;
+  const safeWageOffered = Math.max(0, Math.round(Number.isFinite(wageOffered) ? wageOffered : 0));
+  const safeBonus = Math.max(0, Math.round(Number.isFinite(bonus) ? bonus : 0));
   const updated: TransferNegotiation = {
     ...negotiation,
-    wageOffered,
+    wageOffered: safeWageOffered,
     contractYearsOffered: contractYears,
     squadRoleOffered: role,
-    signingBonusOffered: bonus,
+    signingBonusOffered: safeBonus,
     lastUpdatedDate: dateLabel,
     playerMessages: [
       ...(negotiation.playerMessages || []),
       {
         sender: 'user',
-        text: `週給 €${Math.round(wageOffered / 1000)}k · 契約 ${contractYears}年 · 役割「${role}」· 契約金 €${(bonus / 1000000).toFixed(1)}M を提示しました。`,
+        text: `週給 €${Math.round(safeWageOffered / 1000).toLocaleString()}k · 契約 ${contractYears}年 · 役割「${role}」· 契約金 €${(safeBonus / 1000000).toFixed(1)}M を提示しました。`,
         date: dateLabel
       }
     ]
   };
 
-  // Base wage demand adjusted by player's interest in buyerClub
-  let wageDemand = Math.round((player.wage || 10000) * 1.12);
-  if (role === '絶対的主力') wageDemand = Math.round(wageDemand * 1.06);
-  if (interestScore < 35) wageDemand = Math.round(wageDemand * 1.20);
-  else if (interestScore >= 78) wageDemand = Math.round(wageDemand * 0.95);
-
-  if (isRival && player.contractYears > 1 && player.personality !== '野心的') {
-    wageDemand = Math.round(wageDemand * 1.22);
-  }
+  const evalReq = calculateTransferWageDemand(player, buyerClub, interestScore, role);
+  const { wageDemand, minAcceptableWage, minRequiredBonus, isRival, allowedRoles } = evalReq;
   updated.wageDemanded = wageDemand;
 
-  // Very low interest blocks weak roles or lowball wages
-  const isWageOk = wageOffered >= wageDemand * 0.94;
-  const isRoleOk =
-    interestScore < 25
-      ? role === '絶対的主力'
-      : role === '絶対的主力' || role === '重要選手' || (player.age >= 33 && role === 'ローテーション');
-  const isBonusOk = isRival ? bonus >= Math.min(2500000, player.marketValue * 0.04) : bonus >= 0;
+  const isWageOk = safeWageOffered >= minAcceptableWage;
+  const isRoleOk = allowedRoles.includes(role);
+  const isBonusOk = safeBonus >= minRequiredBonus;
 
   if (isWageOk && isRoleOk && isBonusOk) {
-    // Transition to 'terms_agreed' — explicit user finalization required to complete joining!
     updated.status = 'terms_agreed';
     updated.acquisitionProbability = Math.min(
       97,
@@ -596,15 +619,27 @@ export function handlePlayerNegotiationStep(
   }
 
   updated.playerPatience -= isRival ? 2 : 1;
+  const unmetParts: string[] = [];
+  if (!isWageOk) {
+    unmetParts.push(
+      `週給 €${Math.round(safeWageOffered / 1000).toLocaleString()}k（最低合意ライン €${Math.round(minAcceptableWage / 1000).toLocaleString()}k / 希望 €${Math.round(wageDemand / 1000).toLocaleString()}k）`
+    );
+  }
+  if (!isRoleOk) {
+    unmetParts.push(`起用役割「${role}」（希望: ${allowedRoles.join('または')}）`);
+  }
+  if (!isBonusOk) {
+    unmetParts.push(`契約金 €${(safeBonus / 1000000).toFixed(2)}M（最低要求 €${(minRequiredBonus / 1000000).toFixed(2)}M）`);
+  }
+  const unmetSummary = unmetParts.join('・');
+
   if (updated.playerPatience <= 0) {
     updated.status = 'collapsed';
     updated.cooldownUntil = addDays(currentDate || '2026-07-01', 10);
-    updated.outcomeReason = !isRoleOk
-      ? `希望する起用役割（${role}）やクラブ関心度の不足により個人条件交渉が決裂`
-      : `提示週給（€${Math.round(wageOffered / 1000)}k）が要求水準（€${Math.round(wageDemand / 1000)}k）に達せず決裂`;
+    updated.outcomeReason = `条件不一致（${unmetSummary}）により個人条件交渉が決裂`;
     const msg = isRival
-      ? `「ライバル移籍のリスクに見合う条件ではないと判断しました。交渉を終了します。」(10日間再交渉不可)`
-      : `「希望する待遇・起用方針と乖離しているため、今回の移籍は見送らせていただきます。」(10日間再交渉不可)`;
+      ? `「ライバル移籍のリスクに見合う条件ではないと判断しました（不足: ${unmetSummary}）。交渉を終了します。」(10日間再交渉不可)`
+      : `「以下の条件が希望と一致しなかったため、今回の移籍は見送ります：${unmetSummary}。」(10日間再交渉不可)`;
 
     updated.playerMessages.push({ sender: 'agent', text: msg, date: dateLabel });
     return {
@@ -616,11 +651,19 @@ export function handlePlayerNegotiationStep(
     };
   }
 
-  const counterWage = Math.round(wageDemand * 1.05);
-  const roleHint = !isRoleOk ? '「絶対的主力」など主力級の起用確約と、' : '';
+  const askParts: string[] = [];
+  if (!isRoleOk) {
+    askParts.push(`起用役割は「${allowedRoles[0]}」${allowedRoles.length > 1 ? `または「${allowedRoles[1]}」` : ''}`);
+  }
+  if (!isWageOk) {
+    askParts.push(`週給は €${Math.round(wageDemand / 1000).toLocaleString()}k 前後（最低 €${Math.round(minAcceptableWage / 1000).toLocaleString()}k）`);
+  }
+  if (!isBonusOk) {
+    askParts.push(`契約金は €${(minRequiredBonus / 1000000).toFixed(2)}M 以上`);
+  }
   const msg = isRival
-    ? `「ライバル移籍のため${roleHint}週給 €${Math.round(counterWage / 1000)}k 以上・契約金を希望しています。(残忍耐度: ${updated.playerPatience})」`
-    : `「${roleHint}週給 €${Math.round(counterWage / 1000)}k 程度の条件をご検討いただけますか？(残忍耐度: ${updated.playerPatience})」`;
+    ? `「ライバル移籍のため、${askParts.join('・')}をご提示ください。(残忍耐度: ${updated.playerPatience})」`
+    : `「${askParts.join('・')}であれば前向きに検討します。(残忍耐度: ${updated.playerPatience})」`;
 
   updated.playerMessages.push({ sender: 'agent', text: msg, date: dateLabel });
   return {
@@ -1239,6 +1282,35 @@ export function executeTransferCompletion(
         category: 'transfer_out',
         amount: Math.round(transferFee * 0.95),
         description: `${player.name} 売却 (${buyerClub.name})`
+      });
+    }
+  }
+  if (state.userClubId) {
+    if (buyerClub.id === state.userClubId && sellerClub?.id !== state.userClubId) {
+      completedNextState = recordUserSquadEvent(completedNextState, {
+        id: `sq_in_${completedTrId}`,
+        date: state.currentDate,
+        clubId: buyerClub.id,
+        playerId: player.id,
+        playerName: player.name,
+        position: player.position,
+        age: player.age,
+        direction: 'in',
+        reason: isLoan ? 'loan_in' : isFreeAgent ? 'free_in' : 'transfer_in',
+        counterpartyName: sellerClub?.name || 'フリーエージェント'
+      });
+    } else if (sellerClub && sellerClub.id === state.userClubId && buyerClub.id !== state.userClubId) {
+      completedNextState = recordUserSquadEvent(completedNextState, {
+        id: `sq_out_${completedTrId}`,
+        date: state.currentDate,
+        clubId: sellerClub.id,
+        playerId: player.id,
+        playerName: player.name,
+        position: player.position,
+        age: player.age,
+        direction: 'out',
+        reason: isLoan ? 'loan_out' : 'transfer_out',
+        counterpartyName: buyerClub.name
       });
     }
   }
@@ -2152,13 +2224,23 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
           const buyer = aiBuyers[Math.floor(Math.random() * aiBuyers.length)];
           const isLoanOffer = targetPlayer.isLoanListed || (!targetPlayer.isTransferListed && targetPlayer.age <= 22 && Math.random() < 0.40);
           
-          const contractFactor = targetPlayer.contractYears <= 1 ? 0.85 : 1.10;
-          const feeMultiplier = (0.95 + Math.random() * 0.25) * contractFactor;
-          const maxAffordableByBuyer = Math.max(500000, Math.floor(buyer.transferBudget * 0.90));
-          const calculatedFee = isLoanOffer ? Math.round(targetPlayer.marketValue * 0.12) : Math.round(targetPlayer.marketValue * feeMultiplier);
-          const fee = Math.min(maxAffordableByBuyer, calculatedFee);
+          const contractFactor = targetPlayer.contractYears <= 1 ? 0.65 : targetPlayer.contractYears <= 2 ? 0.85 : 1.0;
+          const ageFactor =
+            targetPlayer.age >= 34 ? 0.42 :
+            targetPlayer.age >= 32 ? 0.62 :
+            targetPlayer.age >= 30 ? 0.82 :
+            targetPlayer.age <= 22 ? 1.06 : 1.0;
+          const monthNum = parseInt((updatedState.currentDate || '2026-07-01').slice(5, 7), 10) || 7;
+          const isMidOrLateSeason = monthNum >= 1 && monthNum <= 6;
+          const appsFactor = isMidOrLateSeason && (targetPlayer.stats?.appearances || 0) < 10 ? 0.78 : 1.0;
+          const feeMultiplier = (0.78 + Math.random() * 0.24) * contractFactor * ageFactor * appsFactor;
+          const maxAffordableByBuyer = Math.max(500000, Math.floor(buyer.transferBudget * 0.85));
+          const calculatedFee = isLoanOffer
+            ? Math.round(targetPlayer.marketValue * 0.08 * ageFactor)
+            : Math.round(targetPlayer.marketValue * feeMultiplier);
+          const fee = Math.max(250000, Math.min(maxAffordableByBuyer, calculatedFee));
           const remainingForBonus = Math.max(0, maxAffordableByBuyer - fee);
-          const bonusFee = isLoanOffer ? 0 : Math.min(remainingForBonus, Math.round(targetPlayer.marketValue * 0.10));
+          const bonusFee = isLoanOffer ? 0 : Math.min(remainingForBonus, Math.round(fee * 0.08));
           
           const newOffer: IncomingAIOffer = {
             id: `in_offer_${Date.now()}_${targetPlayer.id}`,
@@ -2720,6 +2802,20 @@ export function terminatePlayerContract(
       category: 'severance',
       amount: -severanceFee,
       description: `${player.name} 契約解除違約金`
+    });
+  }
+  if (isUserClub) {
+    updatedState = recordUserSquadEvent(updatedState, {
+      id: `sq_rel_${releaseRecordId}`,
+      date: state.currentDate,
+      clubId: club.id,
+      playerId: player.id,
+      playerName: player.name,
+      position: player.position,
+      age: player.age,
+      direction: 'out',
+      reason: 'release',
+      counterpartyName: 'フリーエージェント'
     });
   }
 

@@ -200,6 +200,7 @@ export const HeaderNav: React.FC<Props> = ({
               type="button"
               onClick={onAdvanceDay}
               disabled={isSimulating}
+              data-tutorial-target="header-advance-day"
               className="min-h-[40px] sm:min-h-[42px] px-3 sm:px-4 rounded-lg bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-bold text-xs sm:text-sm transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
               <Play className="w-3.5 h-3.5 fill-current shrink-0" />
@@ -210,6 +211,7 @@ export const HeaderNav: React.FC<Props> = ({
               type="button"
               onClick={() => setShowSkipMenu(prev => !prev)}
               disabled={isSimulating}
+              data-tutorial-target="header-fast-forward"
               aria-expanded={showSkipMenu}
               aria-haspopup="menu"
               aria-label={tx('早送りメニューを開く', 'Open Fast Forward Menu')}

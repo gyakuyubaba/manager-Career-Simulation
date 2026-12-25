@@ -1926,17 +1926,39 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                                   : pct >= 75
                                     ? 'bg-amber-950/70 text-amber-300 border-amber-500/40'
                                     : 'bg-rose-950/70 text-rose-300 border-rose-500/40';
+                              const bestAlt = !selectedStarterSlot
+                                ? (p.altPositions || []).find(ap => ap !== p.position)
+                                : undefined;
+                              const altPct = bestAlt
+                                ? Math.min(95, Math.round(calculatePlayerPositionProficiency(p, bestAlt) * 100))
+                                : null;
+                              const altCls =
+                                altPct !== null && altPct >= 90
+                                  ? 'bg-emerald-950/50 text-emerald-300 border-emerald-500/30'
+                                  : altPct !== null && altPct >= 75
+                                    ? 'bg-amber-950/50 text-amber-300 border-amber-500/30'
+                                    : 'bg-rose-950/50 text-rose-300 border-rose-500/30';
                               return (
-                                <span
-                                  className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 whitespace-nowrap tabular-nums ${badgeCls}`}
-                                  title={
-                                    selectedStarterSlot
-                                      ? tx(`${evalPos}起用時の適性: ${pct}%`, `Fit at ${evalPos}: ${pct}%`)
-                                      : tx(`適性: ${pct}%`, `Fit: ${pct}%`)
-                                  }
-                                >
-                                  {selectedStarterSlot ? `${evalPos} ${pct}%` : tx(`適性 ${pct}%`, `${pct}%`)}
-                                </span>
+                                <>
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 whitespace-nowrap tabular-nums ${badgeCls}`}
+                                    title={
+                                      selectedStarterSlot
+                                        ? tx(`${evalPos}起用時の適性: ${pct}%`, `Fit at ${evalPos}: ${pct}%`)
+                                        : tx(`本職${p.position}適性: ${pct}%`, `Fit at ${p.position}: ${pct}%`)
+                                    }
+                                  >
+                                    {selectedStarterSlot ? `${evalPos} ${pct}%` : tx(`適性 ${pct}%`, `${pct}%`)}
+                                  </span>
+                                  {bestAlt && altPct !== null && (
+                                    <span
+                                      className={`px-1 py-0.5 rounded border text-[10px] font-mono font-semibold shrink-0 whitespace-nowrap tabular-nums ${altCls}`}
+                                      title={tx(`サブ${bestAlt}適性: ${altPct}%`, `Secondary ${bestAlt}: ${altPct}%`)}
+                                    >
+                                      {bestAlt} {altPct}%
+                                    </span>
+                                  )}
+                                </>
                               );
                             })()}
                             <span className="text-xs sm:text-sm font-bold text-white truncate">{tr(p.name)}</span>

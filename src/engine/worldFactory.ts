@@ -905,6 +905,13 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
         ? { [cleanedBaseState.season]: chosenClub.transferBudget }
         : {})
     },
+    seasonStartingSquadCounts: {
+      ...(cleanedBaseState.seasonStartingSquadCounts || {}),
+      ...(chosenClub && cleanedBaseState.seasonStartingSquadCounts?.[cleanedBaseState.season] === undefined
+        ? { [cleanedBaseState.season]: (chosenClub.playerIds || []).length }
+        : {})
+    },
+    tutorialCompleted: cleanedBaseState.tutorialCompleted ?? false,
     smartphone: ensureSmartphoneState(cleanedBaseState).smartphone
   };
 

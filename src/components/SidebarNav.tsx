@@ -185,6 +185,7 @@ export const SidebarNav: React.FC<Props> = ({
             <button
               key={item.id}
               type="button"
+              data-tutorial-target={`nav-${item.id}`}
               onClick={item.onClick}
               className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
                 item.active
@@ -224,7 +225,10 @@ export const SidebarNav: React.FC<Props> = ({
           <span>{tx('設定', 'Settings', 'Ajustes')}</span>
         </button>
 
-        <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-[#141c2b] border border-white/[0.06]">
+        <div
+          data-tutorial-target="manager-profile"
+          className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-[#141c2b] border border-white/[0.06]"
+        >
           <div className="w-9 h-9 rounded-md overflow-hidden manager-card-stripes border border-white/[0.08] shrink-0 flex items-end justify-center bg-[#0c1320]">
             {state.manager.avatarSnapshot ? (
               <img

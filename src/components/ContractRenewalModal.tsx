@@ -37,6 +37,9 @@ export const ContractRenewalModal: React.FC<Props> = ({
   }, [onClose]);
 
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
+  const currentWageSpend = userClub?.currentWageSpend || 0;
+  const wageBudget = userClub?.wageBudget || 0;
+  const remainingWageCap = wageBudget > 0 ? wageBudget - currentWageSpend : Infinity;
   const selectedWageDelta = useMemo(() => {
     return selectedIds.reduce((sum, pid) => {
       const p = state.players[pid];
@@ -46,6 +49,7 @@ export const ContractRenewalModal: React.FC<Props> = ({
       return sum + (next - base);
     }, 0);
   }, [selectedIds, state.players, wageBoostPct]);
+  const isOverWageCap = wageBudget > 0 && selectedWageDelta > remainingWageCap;
 
   const toggleId = (pid: string) => {
     setSelectedIds(prev => (prev.includes(pid) ? prev.filter(id => id !== pid) : [...prev, pid]));
@@ -132,6 +136,22 @@ export const ContractRenewalModal: React.FC<Props> = ({
               </div>
             </div>
           </div>
+
+          {wageBudget > 0 && (
+            <div className={`rounded-xl px-4 py-2.5 border text-xs font-mono tabular-nums flex flex-wrap items-center justify-between gap-2 ${
+              isOverWageCap
+                ? 'bg-rose-950/50 border-rose-500/50 text-rose-200'
+                : 'bg-[#0b0f17] border-white/[0.08] text-slate-300'
+            }`}>
+              <span>
+                {tx('現在の週給枠', 'Weekly Payroll')}: €{Math.round(currentWageSpend / 1000).toLocaleString()}k / €{Math.round(wageBudget / 1000).toLocaleString()}k
+              </span>
+              <span className={isOverWageCap ? 'text-rose-300 font-bold' : 'text-emerald-400 font-bold'}>
+                {tx('提示後', 'After Offer')}: €{Math.round((currentWageSpend + selectedWageDelta) / 1000).toLocaleString()}k
+                {isOverWageCap ? ` (${tx('超過', 'Over')})` : ''}
+              </span>
+            </div>
+          )}
 
           {summary && (
             <div className="rounded-xl bg-[#0e1420] border border-white/[0.1] p-3.5 space-y-2 text-xs">
@@ -240,10 +260,12 @@ export const ContractRenewalModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleBatchSubmit}
-            disabled={selectedIds.length === 0}
-            className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+            disabled={selectedIds.length === 0 || isOverWageCap}
+            className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer"
           >
-            {tx(`選択した${selectedIds.length}名に一括提示する`, `Renew ${selectedIds.length} Selected`)}
+            {isOverWageCap
+              ? tx('給与枠超過のため提示不可', 'Exceeds Wage Cap')
+              : tx(`選択した${selectedIds.length}名に一括提示する`, `Renew ${selectedIds.length} Selected`)}
           </button>
         </div>
       </div>

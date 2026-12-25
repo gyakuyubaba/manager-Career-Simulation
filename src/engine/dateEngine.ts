@@ -5,6 +5,7 @@ import { simulateAITransfers, processShortlistCompetingOffers, terminatePlayerCo
 import { autoArrangeTacticsLineup } from './tacticsEngine';
 import { buildAllLeaguesBestXi, pickStrictFormationBestXi } from './bestXiBuilder';
 import { appendFinancialLedgerEntry, recordUserFinancialLedgerEntry, computeSeasonFinancialSummary } from './financialLedger';
+import { appendSquadEvent, computeSeasonSquadAudit } from './squadLedger';
 import { getDefaultTacticsForClub } from '../data/tacticsHelper';
 import { generateSeasonFixtures, deconflictClubFixtureDates } from './fixtureGenerator';
 import {
@@ -64,6 +65,7 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
   const seenIds = new Set<string>();
   const seenHeadKeys = new Set<string>();
   const seenBodies = new Set<string>();
+  const seenPlayerActionDates: Array<{ playerId: string; action: string; ms: number }> = [];
   const result: NewsItem[] = [];
   for (const item of items) {
     if (!item) continue;
@@ -82,6 +84,20 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
     }
     if (normBody.length >= 20 && seenBodies.has(normBody)) {
       continue;
+    }
+    const rawHead = item.headline || '';
+    const actionTag =
+      /契約更新/.test(rawHead) ? 'renew' :
+      /(完全移籍|電撃フリー獲得|大型移籍決定|期限付き移籍|買取OP行使|獲得合意|プロ契約|トップ昇格)/.test(rawHead) ? 'sign' :
+      /(契約解除|退団|現役引退)/.test(rawHead) ? 'depart' :
+      '';
+    const itemMs = item.date ? Date.parse(item.date) : NaN;
+    if (item.relatedPlayerId && actionTag && Number.isFinite(itemMs)) {
+      const dupAction = seenPlayerActionDates.some(
+        x => x.playerId === item.relatedPlayerId && x.action === actionTag && Math.abs(x.ms - itemMs) <= 3 * 86400000
+      );
+      if (dupAction) continue;
+      seenPlayerActionDates.push({ playerId: item.relatedPlayerId, action: actionTag, ms: itemMs });
     }
     if (item.id) seenIds.add(item.id);
     if (normHead) {
@@ -3526,6 +3542,26 @@ export function advanceOneDay(
       return offerDaysOld <= 21;
     });
   }
+  // 1b. Auto-expire stale outgoing negotiations (collapsed >3d, inactive >21d, or player departed/retired/already signed)
+  if (state.negotiations && Object.keys(state.negotiations).length > 0 && state.userClubId) {
+    const nextNegs: NonNullable<GameWorldState['negotiations']> = {};
+    for (const [pid, neg] of Object.entries(state.negotiations)) {
+      if (!neg) continue;
+      const pRef = state.players[pid];
+      if (!pRef || pRef.isRetired) continue;
+      if (neg.status === 'completed' || neg.status === 'hijacked') {
+        const ageDays = neg.lastUpdatedDate ? daysBetweenDates(neg.lastUpdatedDate, nextDate) : 0;
+        if (ageDays <= 3) nextNegs[pid] = neg;
+        continue;
+      }
+      if (pRef.clubId === state.userClubId) continue;
+      const ageDays = neg.lastUpdatedDate ? daysBetweenDates(neg.lastUpdatedDate, nextDate) : 0;
+      if (neg.status === 'collapsed' && ageDays > 7) continue;
+      if (ageDays > 21) continue;
+      nextNegs[pid] = neg;
+    }
+    state.negotiations = nextNegs;
+  }
 
   // 2. Contract expiry advance notifications (12m / 6m / 3m) with player name, expiry date, remaining period
   if (state.userClubId && state.clubs[state.userClubId]) {
@@ -4602,13 +4638,17 @@ export function processSeasonEndPromotionsAndRelegations(
     }
   });
 
-  // Annual mandatory facility upkeep / board dividend / wage-pool reset so idle budgets cannot double over 4 seasons
+  // Annual mandatory facility upkeep / board dividend / wage-pool reset so idle budgets cannot balloon endlessly
   if (state.userClubId && clubs[state.userClubId]) {
     const uClub = clubs[state.userClubId];
     const curBudget = uClub.transferBudget || 0;
     const annualWage = Math.max(2_000_000, (uClub.currentWageSpend || uClub.wageBudget || 100_000) * 52);
-    const softReserveCap = Math.max(25_000_000, annualWage * 0.95);
-    const mandatoryMaintenance = Math.round(curBudget * 0.08 + (curBudget > softReserveCap ? (curBudget - softReserveCap) * 0.25 : 0));
+    const softReserveCap = Math.max(25_000_000, annualWage * 0.85);
+    const excessOverCap = Math.max(0, curBudget - softReserveCap);
+    const excessOver200M = Math.max(0, curBudget - 200_000_000);
+    const mandatoryMaintenance = Math.round(
+      curBudget * 0.10 + excessOverCap * 0.30 + excessOver200M * 0.20
+    );
     const adjustedBudget = Math.max(0, curBudget - mandatoryMaintenance);
     if (adjustedBudget !== curBudget) {
       clubs[uClub.id] = { ...uClub, transferBudget: adjustedBudget };
@@ -4809,6 +4849,7 @@ export function processSeasonEndPromotionsAndRelegations(
     : 0;
   const rolloverDepartures: NonNullable<SeasonSummaryData['departures']> = [];
   const rolloverTransferHistoryEntries: GameWorldState['transferHistory'] = [];
+  let nextSquadEventLedger = Array.isArray(state.squadEventLedger) ? [...state.squadEventLedger] : [];
   let updatedSeasonTactics = state.tactics ? {
     ...state.tactics,
     lineup: {
@@ -5021,6 +5062,21 @@ export function processSeasonEndPromotionsAndRelegations(
         timingTag: 'post_appointment',
         managerClubId: uClubId || undefined
       });
+      if (uClubId) {
+        nextSquadEventLedger = appendSquadEvent(nextSquadEventLedger, {
+          id: `sq_exp_${endingSeason}_${pId}`,
+          season: endingSeason,
+          date: nextDate,
+          clubId: uClubId,
+          playerId: pId,
+          playerName: p.name,
+          position: p.position,
+          age: nextAge,
+          direction: 'out',
+          reason: 'contract_expiry',
+          counterpartyName: 'フリーエージェント'
+        });
+      }
     } else if (newlyRetired && isUserPlayer) {
       retiredUserPlayersForNews.push(updatedPlayers[pId]);
       rolloverDepartures.push({
@@ -5044,6 +5100,21 @@ export function processSeasonEndPromotionsAndRelegations(
         timingTag: 'post_appointment',
         managerClubId: uClubId || undefined
       });
+      if (uClubId) {
+        nextSquadEventLedger = appendSquadEvent(nextSquadEventLedger, {
+          id: `sq_ret_${endingSeason}_${pId}`,
+          season: endingSeason,
+          date: nextDate,
+          clubId: uClubId,
+          playerId: pId,
+          playerName: p.name,
+          position: p.position,
+          age: nextAge,
+          direction: 'out',
+          reason: 'retirement',
+          counterpartyName: '現役引退'
+        });
+      }
     }
   });
 
@@ -5091,6 +5162,19 @@ export function processSeasonEndPromotionsAndRelegations(
         };
         uClubObj.playerIds.push(freeCandidate.id);
         rescuedCount += 1;
+        nextSquadEventLedger = appendSquadEvent(nextSquadEventLedger, {
+          id: `sq_rescue_fa_${endingSeason}_${freeCandidate.id}`,
+          season: endingSeason,
+          date: nextDate,
+          clubId: uClubId,
+          playerId: freeCandidate.id,
+          playerName: freeCandidate.name,
+          position: pos,
+          age: freeCandidate.age,
+          direction: 'in',
+          reason: 'rescue',
+          counterpartyName: 'フリー補充'
+        });
         rescuedNewsItems.push({
           id: `news_rescue_fa_${nextYear}_${freeCandidate.id}`,
           date: nextDate,
@@ -5172,6 +5256,19 @@ export function processSeasonEndPromotionsAndRelegations(
       updatedPlayers[yId] = recalculateDynamicMarketValue(newPlayer);
       uClubObj.playerIds.push(yId);
       rescuedCount += 1;
+      nextSquadEventLedger = appendSquadEvent(nextSquadEventLedger, {
+        id: `sq_rescue_youth_${endingSeason}_${yId}`,
+        season: endingSeason,
+        date: nextDate,
+        clubId: uClubId,
+        playerId: yId,
+        playerName: youth.name,
+        position: pos,
+        age: newPlayer.age,
+        direction: 'in',
+        reason: 'rescue',
+        counterpartyName: 'ユース緊急昇格'
+      });
       rescuedNewsItems.push({
         id: `news_rescue_youth_${nextYear}_${yId}`,
         date: nextDate,
@@ -5255,68 +5352,134 @@ export function processSeasonEndPromotionsAndRelegations(
       t.date >= `${currentYear}-07-01` &&
       t.date <= `${nextYear}-06-30`
   ).length;
-  // Exact set reconciliation: guarantee ZERO unexplained squad removals during rollover
+  // Single-ledger reconciliation: backfill any unlogged in-season transfer/rollover movements so arithmetic always equals actual count
   const uFinalIdSet = new Set<string>(uClubObj ? uClubObj.playerIds : []);
-  const depSeenIds = new Set<string>(rolloverDepartures.map(d => d.playerId));
+  const ledgerInIds = new Set(
+    nextSquadEventLedger
+      .filter(e => e.clubId === uClubId && e.season === endingSeason && e.direction === 'in')
+      .map(e => e.playerId)
+  );
+  const ledgerOutIds = new Set(
+    nextSquadEventLedger
+      .filter(e => e.clubId === uClubId && e.season === endingSeason && e.direction === 'out')
+      .map(e => e.playerId)
+  );
+
+  // Backfill any unlogged rollover departures from pre-rollover snapshot
   uPreRolloverIds.forEach(pid => {
-    if (!uFinalIdSet.has(pid) && !depSeenIds.has(pid)) {
+    if (!uFinalIdSet.has(pid) && !ledgerOutIds.has(pid) && uClubId) {
       const pRef = updatedPlayers[pid] || state.players[pid];
       if (!pRef) return;
-      const inferredReason: NonNullable<SeasonSummaryData['departures']>[number]['reason'] =
-        pRef.isRetired
-          ? '引退'
-          : pRef.clubId === 'free_agent'
-            ? (pRef.departureReason === '契約解除' ? '契約解除' : '契約満了')
-            : pRef.departureReason === 'レンタル満了'
-              ? 'レンタル満了'
-              : '移籍';
-      rolloverDepartures.push({
+      const inferredReason = pRef.isRetired
+        ? 'retirement'
+        : pRef.clubId === 'free_agent'
+          ? (pRef.departureReason === '契約解除' ? 'release' : 'contract_expiry')
+          : pRef.departureReason === 'レンタル満了'
+            ? 'loan_return'
+            : 'transfer_out';
+      nextSquadEventLedger = appendSquadEvent(nextSquadEventLedger, {
+        id: `sq_bf_out_${endingSeason}_${pid}`,
+        season: endingSeason,
+        date: nextDate,
+        clubId: uClubId,
         playerId: pid,
         playerName: pRef.name,
         position: pRef.position,
         age: pRef.age,
+        direction: 'out',
         reason: inferredReason,
-        destinationName:
-          inferredReason === '引退'
+        counterpartyName:
+          inferredReason === 'retirement'
             ? '現役引退'
             : pRef.clubId === 'free_agent'
               ? 'フリーエージェント'
-              : clubs[pRef.clubId]?.name || pRef.clubId,
-        date: nextDate
+              : clubs[pRef.clubId]?.name || pRef.clubId
       });
-      depSeenIds.add(pid);
+      ledgerOutIds.add(pid);
     }
   });
-  const allSeenIds = new Set<string>();
-  const allSeasonDepartures = [...rolloverDepartures, ...seasonTransferOuts].filter(d => {
-    if (allSeenIds.has(d.playerId)) return false;
-    allSeenIds.add(d.playerId);
-    return true;
+
+  // Backfill any unlogged transfer outs / ins recorded in transferHistory for this season
+  (state.transferHistory || []).forEach(t => {
+    if (
+      !uClubId ||
+      t.timingTag === 'pre_appointment' ||
+      t.timingTag === 'preseason_history' ||
+      t.id.startsWith('pre_tr_') ||
+      t.id.startsWith('tr_exp_') ||
+      t.id.startsWith('tr_ret_') ||
+      t.date < `${currentYear}-07-01` ||
+      t.date > `${nextYear}-06-30`
+    ) {
+      return;
+    }
+    const pRef = updatedPlayers[t.playerId] || state.players[t.playerId];
+    if (t.sellerClubId === uClubId && t.buyerClubId !== uClubId && !ledgerOutIds.has(t.playerId)) {
+      nextSquadEventLedger = appendSquadEvent(nextSquadEventLedger, {
+        id: `sq_hist_out_${endingSeason}_${t.playerId}_${t.date}`,
+        season: endingSeason,
+        date: t.date,
+        clubId: uClubId,
+        playerId: t.playerId,
+        playerName: t.playerName || pRef?.name || t.playerId,
+        position: pRef?.position || '-',
+        age: pRef?.age || 0,
+        direction: 'out',
+        reason: t.type === 'loan_return' ? 'loan_return' : t.buyerClubId === 'free_agent' ? 'release' : t.type === 'loan' || t.type === 'dev_loan' ? 'loan_out' : 'transfer_out',
+        counterpartyName: clubs[t.buyerClubId]?.name || t.buyerClubId
+      });
+      ledgerOutIds.add(t.playerId);
+    }
+    if (t.buyerClubId === uClubId && t.sellerClubId !== uClubId && !ledgerInIds.has(t.playerId)) {
+      nextSquadEventLedger = appendSquadEvent(nextSquadEventLedger, {
+        id: `sq_hist_in_${endingSeason}_${t.playerId}_${t.date}`,
+        season: endingSeason,
+        date: t.date,
+        clubId: uClubId,
+        playerId: t.playerId,
+        playerName: t.playerName || pRef?.name || t.playerId,
+        position: pRef?.position || '-',
+        age: pRef?.age || 0,
+        direction: 'in',
+        reason: t.sellerClubId === 'free_agent' ? 'free_in' : t.type === 'loan' || t.type === 'dev_loan' ? 'loan_in' : 'transfer_in',
+        counterpartyName: clubs[t.sellerClubId]?.name || 'フリーエージェント'
+      });
+      ledgerInIds.add(t.playerId);
+    }
   });
+
   const uFinalCount = uClubObj ? uClubObj.playerIds.length : 0;
-  const rolloverAddedCount = [...uFinalIdSet].filter(id => !uPreRolloverIds.has(id)).length;
-  const rolloverRemovedCount = [...uPreRolloverIds].filter(id => !uFinalIdSet.has(id)).length;
-  const expectedFinal = uPreRolloverCount + rolloverAddedCount - rolloverRemovedCount;
-  endingSeasonSummary.departures = allSeasonDepartures;
-  endingSeasonSummary.squadAudit = {
-    prevCount: uPreRolloverCount,
-    arrivals: seasonTransferInsCount + rescuedCount,
-    departures: allSeasonDepartures.length,
-    rescued: rescuedCount,
-    currentCount: uFinalCount,
-    reconciled: expectedFinal === uFinalCount && rolloverRemovedCount <= rolloverDepartures.length
-  };
-  // Attach rollover prize bonus reconciliation so endingBudget + adjustment === nextSeasonStartingBudget
+  const seasonLedgerIns = nextSquadEventLedger.filter(
+    e => e.clubId === uClubId && e.season === endingSeason && e.direction === 'in'
+  ).length;
+  const seasonLedgerOuts = nextSquadEventLedger.filter(
+    e => e.clubId === uClubId && e.season === endingSeason && e.direction === 'out'
+  ).length;
+  const seasonStartingSquadCount =
+    state.seasonStartingSquadCounts?.[endingSeason] ??
+    Math.max(0, uPreRolloverCount - Math.max(0, seasonLedgerIns - rescuedCount) + Math.max(0, seasonLedgerOuts - rolloverDepartures.length));
+
+  const ledgerAudit = computeSeasonSquadAudit(
+    nextSquadEventLedger,
+    uClubId,
+    endingSeason,
+    seasonStartingSquadCount,
+    uFinalCount
+  );
+  endingSeasonSummary.departures = ledgerAudit.departures;
+  endingSeasonSummary.squadAudit = ledgerAudit.squadAudit;
+
+  // Keep endingBudget strictly equal to pre-rollover HUD budget; expose adjustment bridge explicitly!
   const postRolloverUserBudget = uClubObj ? uClubObj.transferBudget : preRolloverUserBudget;
   if (typeof preRolloverUserBudget === 'number' && typeof postRolloverUserBudget === 'number') {
     const bonusDiff = postRolloverUserBudget - preRolloverUserBudget;
+    endingSeasonSummary.financialSummary.endingBudget = preRolloverUserBudget;
     endingSeasonSummary.financialSummary.endingBudgetBeforeBonus = preRolloverUserBudget;
     endingSeasonSummary.financialSummary.nextSeasonStartingBudget = postRolloverUserBudget;
     endingSeasonSummary.financialSummary.rolloverPrizeAdjustment = bonusDiff;
-    endingSeasonSummary.financialSummary.endingBudget = postRolloverUserBudget;
     if (bonusDiff !== 0) {
       endingSeasonSummary.financialSummary.rolloverPrizeLabel =
-        rolloverLedgerEntries.find(e => e.category === 'season_adjustment')?.description || '順位賞金・来季予算改定';
+        rolloverLedgerEntries.find(e => e.category === 'season_adjustment')?.description || '順位賞金・年次維持調整';
     }
   }
 
@@ -5449,6 +5612,14 @@ export function processSeasonEndPromotionsAndRelegations(
     }),
     contractExpiryNotified: {},
     ...(nextFinancialLedger ? { financialLedger: nextFinancialLedger } : {}),
+    squadEventLedger: nextSquadEventLedger,
+    seasonStartingSquadCounts: {
+      ...(state.seasonStartingSquadCounts || {}),
+      ...(state.seasonStartingSquadCounts?.[endingSeason] === undefined
+        ? { [endingSeason]: seasonStartingSquadCount }
+        : {}),
+      [nextSeason]: uFinalCount
+    },
     seasonStartingBudgets: {
       ...(state.seasonStartingBudgets || {}),
       ...(state.seasonStartingBudgets?.[endingSeason] === undefined
@@ -5939,34 +6110,57 @@ export function buildSeasonSummaryData(
   );
 
   const leagueBestXiByLeague = buildAllLeaguesBestXi(state, standingsSource);
-  // Build consistent per-league awards for ALL leagues matching Best XI MVP
+  // Build consistent per-league awards strictly from LEAGUE competition stats (never mixing cups/Europe)
   const leagueAwardsByLeague: NonNullable<SeasonSummaryData['leagueAwardsByLeague']> = {};
   Object.entries(leagueBestXiByLeague).forEach(([lk, snap]) => {
     const lkKey = lk as LeagueKey;
     const lkRows = standingsSource[lkKey] || [];
+    const maxAppsForLk = lkRows.length >= 2
+      ? Math.min(38, (lkRows.length - 1) * 2)
+      : (['bundesliga', '2-bundesliga', 'ligue-1', 'ligue-2', 'eredivisie', 'pro-league'].includes(lkKey) ? 34 : 38);
     const lkClubIds = lkRows.length > 0
       ? new Set(lkRows.map(r => r.clubId))
       : new Set(Object.values(clubs).filter(c => c.league === lkKey).map(c => c.id));
     const lkPlayers = Object.values(players).filter(p => p && lkClubIds.has(p.clubId));
-    const lkActive = lkPlayers.filter(p => (p.stats?.appearances || 0) > 0);
-    const lkPool = lkActive.length > 0 ? lkActive : lkPlayers;
+    const getLgStats = (p: Player) => {
+      const lg = p.competitionStats?.league;
+      if (lg && (lg.appearances > 0 || lg.goals > 0 || lg.assists > 0)) {
+        return {
+          appearances: Math.min(maxAppsForLk, lg.appearances || 0),
+          goals: lg.goals || 0,
+          assists: lg.assists || 0,
+          cleanSheets: lg.cleanSheets || 0,
+          avgRating: lg.avgRating || p.stats?.avgRating || 6.5
+        };
+      }
+      return {
+        appearances: Math.min(maxAppsForLk, p.stats?.appearances || 0),
+        goals: p.stats?.goals || 0,
+        assists: p.stats?.assists || 0,
+        cleanSheets: p.stats?.cleanSheets || 0,
+        avgRating: p.stats?.avgRating || 6.5
+      };
+    };
+    const lkEntries = lkPlayers.map(p => ({ p, st: getLgStats(p) }));
+    const lkActive = lkEntries.filter(e => e.st.appearances > 0);
+    const lkPool = lkActive.length > 0 ? lkActive : lkEntries;
     if (lkPool.length === 0) return;
 
     const mvpFromXi = snap.mvpPlayerId ? players[snap.mvpPlayerId] : undefined;
-    const lkByScorer = [...lkPool].sort((a, b) => (b.stats?.goals || 0) - (a.stats?.goals || 0) || (b.stats?.assists || 0) - (a.stats?.assists || 0) || b.ovr - a.ovr);
-    const lkByAssister = [...lkPool].sort((a, b) => (b.stats?.assists || 0) - (a.stats?.assists || 0) || (b.stats?.goals || 0) - (a.stats?.goals || 0) || b.ovr - a.ovr);
-    const lkYoung = lkPool.filter(p => p.age <= 21);
+    const lkByScorer = [...lkPool].sort((a, b) => b.st.goals - a.st.goals || b.st.assists - a.st.assists || b.p.ovr - a.p.ovr);
+    const lkByAssister = [...lkPool].sort((a, b) => b.st.assists - a.st.assists || b.st.goals - a.st.goals || b.p.ovr - a.p.ovr);
+    const lkYoung = lkPool.filter(e => e.p.age <= 21);
     const lkByYoung = [...(lkYoung.length > 0 ? lkYoung : lkPool)].sort((a, b) =>
-      ((b.stats?.avgRating || 6.5) * 10 + (b.stats?.goals || 0) + (b.stats?.assists || 0)) -
-      ((a.stats?.avgRating || 6.5) * 10 + (a.stats?.goals || 0) + (a.stats?.assists || 0)) || b.ovr - a.ovr
+      (b.st.avgRating * 10 + b.st.goals + b.st.assists) -
+      (a.st.avgRating * 10 + a.st.goals + a.st.assists) || b.p.ovr - a.p.ovr
     );
     const fallbackMvp = snap.players.find(p => p.isMvp) || snap.players[0];
 
     leagueAwardsByLeague[lk] = {
-      leagueMvp: mvpFromXi ? toSeasonAwardPlayer(mvpFromXi, clubs) : fallbackMvp,
-      leagueTopScorer: lkByScorer[0] ? toSeasonAwardPlayer(lkByScorer[0], clubs) : undefined,
-      leagueTopAssister: lkByAssister[0] ? toSeasonAwardPlayer(lkByAssister[0], clubs) : undefined,
-      leagueYoungPlayer: lkByYoung[0] ? toSeasonAwardPlayer(lkByYoung[0], clubs) : undefined
+      leagueMvp: mvpFromXi ? toSeasonAwardPlayer(mvpFromXi, clubs, getLgStats(mvpFromXi)) : fallbackMvp,
+      leagueTopScorer: lkByScorer[0] ? toSeasonAwardPlayer(lkByScorer[0].p, clubs, lkByScorer[0].st) : undefined,
+      leagueTopAssister: lkByAssister[0] ? toSeasonAwardPlayer(lkByAssister[0].p, clubs, lkByAssister[0].st) : undefined,
+      leagueYoungPlayer: lkByYoung[0] ? toSeasonAwardPlayer(lkByYoung[0].p, clubs, lkByYoung[0].st) : undefined
     };
   });
 
@@ -6133,6 +6327,77 @@ export function buildSeasonSummaryData(
         });
       }
     }
+    // Also include European competitions (UCL / UEL / UECL) reached round
+    const euroIds = ['ucl', 'uel', 'uecl'] as const;
+    const euroLabelMap: Record<string, string> = {
+      ucl: 'UEFAチャンピオンズリーグ',
+      uel: 'UEFAヨーロッパリーグ',
+      uecl: 'UEFAカンファレンスリーグ'
+    };
+    euroIds.forEach(eid => {
+      if (clubCupResults.some(r => r.competitionId === eid)) return;
+      const euroFx = allSeasonFixtures
+        .filter(f => f.competition === eid && (f.homeClubId === userClub.id || f.awayClubId === userClub.id))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const champInfo = cupChampions[eid];
+      if (euroFx.length === 0 && champInfo?.championClubId !== userClub.id && champInfo?.runnerUpClubId !== userClub.id) {
+        return;
+      }
+      if (champInfo?.championClubId === userClub.id) {
+        clubCupResults.push({
+          competitionId: eid,
+          competitionName: champInfo.competitionName || euroLabelMap[eid],
+          roundLabel: '優勝',
+          isChampion: true
+        });
+        return;
+      }
+      if (champInfo?.runnerUpClubId === userClub.id) {
+        clubCupResults.push({
+          competitionId: eid,
+          competitionName: champInfo.competitionName || euroLabelMap[eid],
+          roundLabel: '準優勝',
+          isChampion: false
+        });
+        return;
+      }
+      const last = euroFx[0];
+      const isHome = last.homeClubId === userClub.id;
+      const oppId = isHome ? last.awayClubId : last.homeClubId;
+      const oppName = clubs[oppId]?.name || oppId;
+      const myGoals = isHome ? (last.homeScore ?? 0) : (last.awayScore ?? 0);
+      const oppGoals = isHome ? (last.awayScore ?? 0) : (last.homeScore ?? 0);
+      const roundRaw = String(last.round || '');
+      const pkPart = last.penaltyShootout
+        ? ` (PK ${isHome ? last.penaltyShootout.homeScore : last.penaltyShootout.awayScore}-${isHome ? last.penaltyShootout.awayScore : last.penaltyShootout.homeScore})`
+        : '';
+      const isActualFinal =
+        Boolean(last.isFinal) &&
+        !/play-?off|round of 16|quarter|semi|プレーオフ|ラウンド16|準々決勝|準決勝/i.test(roundRaw);
+      const wonLast =
+        last.winnerClubId === userClub.id ||
+        last.penaltyShootout?.winnerClubId === userClub.id ||
+        myGoals > oppGoals;
+      const roundLabel = isActualFinal
+        ? (wonLast ? '優勝' : '準優勝')
+        : /準決勝|semi/i.test(roundRaw)
+          ? '準決勝敗退'
+          : /準々決勝|quarter/i.test(roundRaw)
+            ? '準々決勝敗退'
+            : /ラウンド16|round of 16/i.test(roundRaw)
+              ? 'ラウンド16敗退'
+              : /プレーオフ|play-?off/i.test(roundRaw)
+                ? 'プレーオフ敗退'
+                : 'リーグフェーズ敗退';
+      clubCupResults.push({
+        competitionId: eid,
+        competitionName: last.competitionName || euroLabelMap[eid],
+        roundLabel,
+        lastOpponentName: oppName,
+        lastScore: `${myGoals}-${oppGoals}${pkPart}`,
+        isChampion: isActualFinal && wonLast
+      });
+    });
   }
   const clubCupResult: SeasonSummaryData['clubCupResult'] = clubCupResults[0]
     ? {
@@ -6166,7 +6431,7 @@ export function buildSeasonSummaryData(
   const conf = state.boardConfidence ?? 75;
 
   let expectedRankMax = 10;
-  if (userClub?.target === 'リーグ優勝') expectedRankMax = 2;
+  if (userClub?.target === 'リーグ優勝') expectedRankMax = 1;
   else if (userClub?.target === 'チャンピオンズリーグ出場圏') expectedRankMax = 4;
   else if (userClub?.target === '欧州大会圏内' || userClub?.target === '1部昇格') expectedRankMax = 6;
   else if (userClub?.target === '上位進出' || userClub?.target === '昇格プレーオフ進出') expectedRankMax = 8;
@@ -7720,14 +7985,23 @@ export function investInClubFacility(
     relatedClubId: club.id,
     importance: 'medium'
   };
+  let nextStateWithFacility: GameWorldState = {
+    ...state,
+    clubs: { ...state.clubs, [club.id]: nextClub },
+    clubFacilities: { ...facilities, [facility]: nextLv },
+    boardConfidence: Math.min(100, (state.boardConfidence ?? 70) + 2),
+    news: [nextNews, ...(state.news || [])].slice(0, 150)
+  };
+  nextStateWithFacility = recordUserFinancialLedgerEntry(nextStateWithFacility, {
+    id: `led_fac_${facility}_${nextLv}_${state.currentDate}`,
+    date: state.currentDate,
+    clubId: club.id,
+    category: 'event_adjustment',
+    amount: -cost,
+    description: `${labelMap[facility]} Lv.${nextLv} 投資`
+  });
   return {
-    state: {
-      ...state,
-      clubs: { ...state.clubs, [club.id]: nextClub },
-      clubFacilities: { ...facilities, [facility]: nextLv },
-      boardConfidence: Math.min(100, (state.boardConfidence ?? 70) + 2),
-      news: [nextNews, ...(state.news || [])].slice(0, 150)
-    },
+    state: nextStateWithFacility,
     success: true,
     message: `${labelMap[facility]}をLv.${nextLv}へ投資強化しました（-€${(cost / 1_000_000).toFixed(1)}M / 信頼度+2）`
   };
@@ -7901,11 +8175,20 @@ export function applyBatchContractRenewals(
     if (!p || p.clubId !== nextState.userClubId || p.isRetired || p.isLoaned) continue;
     const baseWage = Math.max(2000, p.wage || 5000);
     const offeredWage = Math.round((baseWage * (1 + wageBoostPct / 100)) / 500) * 500;
+    const wageDelta = offeredWage - baseWage;
+    const activeClub = nextState.userClubId ? nextState.clubs[nextState.userClubId] : null;
+    if (activeClub && activeClub.wageBudget > 0 && (activeClub.currentWageSpend || 0) + wageDelta > activeClub.wageBudget) {
+      failed.push({
+        name: p.name,
+        reason: `給与枠超過（残枠 €${Math.max(0, Math.round((activeClub.wageBudget - (activeClub.currentWageSpend || 0)) / 1000))}k/週）`
+      });
+      continue;
+    }
     const res = applyContractRenewal(nextState, pid, offeredWage, contractYears);
     if (res.status === 'accepted') {
       nextState = res.updatedState;
       renewed.push(p.name);
-      totalWeeklyWageDelta += offeredWage - baseWage;
+      totalWeeklyWageDelta += wageDelta;
     } else if (res.status === 'counter' && res.counterWage && res.counterYears) {
       failed.push({
         name: p.name,

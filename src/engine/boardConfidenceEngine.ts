@@ -81,7 +81,7 @@ export function getBoardConfidenceBreakdown(state: GameWorldState): {
     const table = state.standings?.[userClub.league] || [];
     const idx = table.findIndex(r => r.clubId === userClub.id);
     if (idx !== -1 && (table[idx]?.played || 0) > 0) rank = idx + 1;
-    if (userClub.target === 'リーグ優勝') expectedRankMax = 2;
+    if (userClub.target === 'リーグ優勝') expectedRankMax = 1;
     else if (userClub.target === 'チャンピオンズリーグ出場圏') expectedRankMax = 4;
     else if (userClub.target === '欧州大会圏内' || userClub.target === '1部昇格') expectedRankMax = 6;
     else if (userClub.target === '上位進出' || userClub.target === '昇格プレーオフ進出') expectedRankMax = 7;
@@ -330,7 +330,7 @@ export function evaluateMatchBoardConfidence(
   const userRow = rankIdx !== -1 ? table[rankIdx] : undefined;
   const currentRank = rankIdx !== -1 && (userRow?.played || 0) > 0 ? rankIdx + 1 : null;
   let expectedRankMax = 10;
-  if (userClub.target === 'リーグ優勝') expectedRankMax = 2;
+  if (userClub.target === 'リーグ優勝') expectedRankMax = 1;
   else if (userClub.target === 'チャンピオンズリーグ出場圏') expectedRankMax = 4;
   else if (userClub.target === '欧州大会圏内' || userClub.target === '1部昇格') expectedRankMax = 6;
   else if (userClub.target === '上位進出' || userClub.target === '昇格プレーオフ進出') expectedRankMax = 7;
@@ -450,51 +450,69 @@ export function evaluateMatchBoardConfidence(
   // Target-rank gap linkage: board confidence MUST reflect distance vs objective
   // (e.g., title target sitting in 7th place should trend down, never rise to 89%)
   // -------------------------------------------------------------
+  const isTitleTargetDeepSlump =
+    isOfficial &&
+    userClub.target === 'リーグ優勝' &&
+    currentRank !== null &&
+    playedMatches >= 4 &&
+    currentRank >= 5;
+
   if (isOfficial && isBelowTarget && !isFinal) {
-    if (userScore > oppScore) {
+    if (isTitleTargetDeepSlump) {
+      const deepDrop =
+        userScore < oppScore
+          ? (currentRank! >= 7 ? -4 : -3)
+          : userScore === oppScore
+            ? (currentRank! >= 7 ? -3 : -2)
+            : (currentRank! >= 7 ? -2 : -1);
+      rawBoardDelta = Math.min(rawBoardDelta, deepDrop);
+      reason += `（優勝目標に対し現在${currentRank}位と深刻に低迷・理事会の不満が上昇）`;
+    } else if (userScore > oppScore) {
       // Dampen praise for wins while still well below target rank
       if (isSevereUnderperforming) {
+        rawBoardDelta = Math.min(rawBoardDelta, -1);
+        reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位のため厳しい評価）`;
+      } else if (isUnderperformingRank) {
         rawBoardDelta = Math.min(rawBoardDelta, 0);
         reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位のため評価据置）`;
-      } else if (isUnderperformingRank) {
-        rawBoardDelta = Math.min(rawBoardDelta, 1);
       }
     } else if (userScore === oppScore) {
-      rawBoardDelta = Math.min(rawBoardDelta, isSevereUnderperforming ? -2 : -1);
+      rawBoardDelta = Math.min(rawBoardDelta, isSevereUnderperforming ? -3 : -2);
       reason += `（目標圏外の現在${currentRank}位でのドローを理事会が問題視）`;
     } else {
-      rawBoardDelta = isSevereUnderperforming ? -3 : Math.min(rawBoardDelta, -2);
+      rawBoardDelta = isSevereUnderperforming ? -4 : Math.min(rawBoardDelta, -3);
       reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位と低迷）`;
     }
   }
 
-  // Consecutive Winless Nudge (kept within strict +/-3 match bound)
+  // Consecutive Winless Nudge
   // -------------------------------------------------------------
   const isTopClub = userClub.tier === 'Elite' || userClub.reputation >= 80;
   if (isOfficial && userScore <= oppScore) {
     if (isTopClub && newConsecutiveWinless >= 4) {
-      rawBoardDelta = -3;
+      rawBoardDelta = Math.min(rawBoardDelta, -3);
       rawFanDelta = Math.min(rawFanDelta, -3);
       reason += `（未勝利継続により改善圧力が高まる）`;
     } else if (!isTopClub && newConsecutiveWinless >= 5) {
-      rawBoardDelta = -3;
+      rawBoardDelta = Math.min(rawBoardDelta, -3);
       rawFanDelta = Math.min(rawFanDelta, -3);
       reason += `（未勝利が続き理事会が危機感を強める）`;
     }
   }
 
-  // Diminishing upward step + strict per-match +/-3 & rolling 30-day +/-10 caps
+  // Diminishing upward step + downward allowance for deep title slumps
   const matchDate = fixture.date || state.currentDate;
   const diminishedCandidate = rawBoardDelta > 0
     ? applyDiminishingTrustDelta(state.boardConfidence, rawBoardDelta, 0, 100) - Math.round(state.boardConfidence ?? 65)
     : rawBoardDelta;
 
+  const allowSteepDrop = isTitleTargetDeepSlump || isSevereUnderperforming;
   const monthlyRoll = applyRollingMonthlyBoardDelta(
     state.boardConfidence,
-    Math.max(-3, Math.min(3, diminishedCandidate)),
+    Math.max(allowSteepDrop ? -4 : -3, Math.min(3, diminishedCandidate)),
     matchDate,
     state.boardConfidenceRollingLog || [],
-    { singleStepMin: -3, singleStepMax: 3, monthlyCap: 10 }
+    { singleStepMin: allowSteepDrop ? -4 : -3, singleStepMax: 3, monthlyCap: allowSteepDrop ? 16 : 10 }
   );
   const newConfidence = monthlyRoll.newConfidence;
   const appliedDelta = monthlyRoll.appliedDelta;

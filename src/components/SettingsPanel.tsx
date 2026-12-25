@@ -590,10 +590,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08]/90">
               <div className="min-w-0">
                 <div className="text-xs sm:text-sm font-bold text-white">
-                  {tx('初回チュートリアル・監督ガイド', 'First-Week Tutorial Guide', 'Tutorial de Primera Semana')}
+                  {tx('監督ガイド・チュートリアル（全12ステップ）', 'Manager Tutorial Guide (12 Steps)', 'Guía de Mánager (12 Pasos)')}
                 </div>
                 <div className="text-xs text-slate-400 mt-0.5 leading-snug">
-                  {tx('最初の1週間の流れと基本操作ガイドをもう一度表示します', 'Replay the 8-step walkthrough covering squad, tactics, tour, and matchday', 'Vuelve a ver la guía de 8 pasos con lo básico para empezar')}
+                  {tx('基本操作に加え、就任会見・早送り注意点・移籍交渉・契約管理まで全12ステップを再表示します', 'Replay the 12-step walkthrough covering setup, press trust, fast-forward notices, negotiations, and contracts', 'Vuelve a ver la guía de 12 pasos: inicio, rueda de prensa, avisos de avance, fichajes y contratos')}
                 </div>
               </div>
               <button
