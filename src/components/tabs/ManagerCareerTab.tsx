@@ -22,7 +22,7 @@ import { generateRandomYouthAcademy } from '../../data/youthGenerator';
 import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '../../data/tacticsHelper';
 import { getBoardConfidenceBreakdown, calculateAppointmentInitialConfidence, isClubDismissedInSeason } from '../../engine/boardConfidenceEngine';
 import { SettingsPanel } from '../SettingsPanel';
-import { investInClubFacility, getFacilityUpgradeCost, ClubFacilityKey } from '../../engine/dateEngine';
+import { investInClubFacility, getFacilityUpgradeCost, ClubFacilityKey, deduplicateNewsItems } from '../../engine/dateEngine';
 import stadiumNightBackdrop from '../../assets/images/stadium_night_backdrop_1798029750299.jpg';
 import {
   AbstractPlayerAvatar,
@@ -918,6 +918,36 @@ export const ManagerCareerTab: React.FC<Props> = ({
               </div>
             </div>
 
+            {/* Board Confidence Fluctuation Breakdown */}
+            {(state.boardConfidenceAuditLog || []).length > 0 && (
+              <div className="mt-4 pt-3.5 border-t border-white/[0.07] space-y-2">
+                <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
+                  {tx('理事会信頼度の変動内訳（直近6件）', 'Board Confidence Breakdown (Last 6)', 'Historial de Confianza')}
+                </h4>
+                <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                  {(state.boardConfidenceAuditLog || []).slice(-6).reverse().map((entry, idx) => (
+                    <div key={`${entry.date}_${entry.matchId || idx}`} className="flex items-start justify-between gap-3 rounded-xl bg-[#0b0f17] border border-white/[0.06] px-3 py-2 text-[11px]">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 font-mono text-[10px] text-slate-400">
+                          <span>{entry.date}</span>
+                          {entry.opponentName && <span className="text-slate-300 font-sans">vs {tr(entry.opponentName)}</span>}
+                          <span className="text-slate-500">→ {entry.newConfidence}% ({tr(entry.stage)})</span>
+                        </div>
+                        <p className="text-slate-300 mt-0.5 leading-snug">
+                          {tr((entry.reason || '').replace(/\s*\(信頼度:.*?\)\s*$/, ''))}
+                        </p>
+                      </div>
+                      <span className={`font-mono font-bold shrink-0 tabular-nums ${
+                        entry.delta > 0 ? 'text-emerald-400' : entry.delta < 0 ? 'text-rose-400' : 'text-slate-400'
+                      }`}>
+                        {entry.delta > 0 ? `+${entry.delta}%` : `${entry.delta}%`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Facility Investment (Budget Sink & Board Demands) */}
             <div className="mt-4 pt-4 border-t border-white/[0.07] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1105,7 +1135,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                         userClubId: '',
                         isManagerFreeAgent: true,
                         managerJobOffers: generatedOffers as any,
-                        news: [resignationNews, ...state.news]
+                        news: deduplicateNewsItems([resignationNews, ...state.news]).slice(0, 150)
                       });
                     }}
                     className="min-h-[36px] px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
@@ -1231,7 +1261,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                                   boardWarningIssued: false,
                                   boardWarningMatchCount: 0,
                                   boardConfidenceRollingLog: [],
-                                  news: [appointmentNews, ...state.news]
+                                  news: deduplicateNewsItems([appointmentNews, ...state.news]).slice(0, 150)
                                 });
                               }}
                               className={`flex-1 py-2.5 rounded-xl font-black text-xs transition-all shadow-md whitespace-nowrap ${
@@ -1258,7 +1288,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                                 onUpdateState({
                                   ...state,
                                   managerJobOffers: (state.managerJobOffers || []).filter((o: any) => o.id !== offer.id),
-                                  news: [declineNews, ...state.news]
+                                  news: deduplicateNewsItems([declineNews, ...state.news]).slice(0, 150)
                                 });
                               }}
                               className="px-4 py-2.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-rose-950/70 hover:text-rose-200 hover:border-rose-500/50 border border-white/[0.10] text-slate-300 transition-all cursor-pointer whitespace-nowrap"

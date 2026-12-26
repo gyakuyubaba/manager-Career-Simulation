@@ -391,7 +391,7 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
           <div className="text-xs font-bold text-slate-300">
             {tx('表示言語', 'Display Language', 'Idioma')}
           </div>
-          <div className="inline-flex rounded-lg bg-[#0b0f17] border border-white/[0.08] p-1 gap-1 w-full sm:w-auto">
+          <div className="inline-flex rounded-lg bg-[#0b0f17] border border-white/[0.08] p-1 gap-1 w-full sm:w-auto notranslate" translate="no">
             {LANG_OPTIONS.map(opt => {
               const active = language === opt.id;
               return (

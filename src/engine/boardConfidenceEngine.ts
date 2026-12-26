@@ -341,10 +341,12 @@ export function evaluateMatchBoardConfidence(
   else expectedRankMax = 17;
 
   const playedMatches = userRow?.played || 0;
+  const isEarlySeason = playedMatches < 12;
+  const isTopThree = currentRank !== null && currentRank <= 3;
   const rankGap = currentRank !== null ? currentRank - expectedRankMax : 0; // positive = below target
-  const isBelowTarget = currentRank !== null && playedMatches >= 4 && rankGap > 0;
-  const isUnderperformingRank = currentRank !== null && playedMatches >= 4 && rankGap >= 2;
-  const isSevereUnderperforming = currentRank !== null && playedMatches >= 6 && rankGap >= 4;
+  const isBelowTarget = currentRank !== null && !isTopThree && playedMatches >= 10 && rankGap > 0;
+  const isUnderperformingRank = currentRank !== null && !isTopThree && playedMatches >= 10 && rankGap >= 2;
+  const isSevereUnderperforming = currentRank !== null && !isTopThree && playedMatches >= 14 && rankGap >= 4;
   const isOverachievingRank = currentRank !== null && playedMatches >= 5 && currentRank <= Math.max(1, expectedRankMax - 2);
 
   let rawBoardDelta = 0;
@@ -382,8 +384,9 @@ export function evaluateMatchBoardConfidence(
       rawFanDelta = isOfficial ? (userScore >= 2 ? 0 : -1) : 0;
       reason = `強豪${oppClub.name}相手の善戦及ばず敗戦。理事会は内容も踏まえ冷静に評価。`;
     } else {
-      rawBoardDelta = isOfficial ? (goalDiff >= 3 || isUnderperformingRank ? -3 : -2) : -1;
-      rawFanDelta = isOfficial ? (isUserHome && goalDiff >= 2 ? -4 : -2) : -1;
+      const baseLossDrop = isEarlySeason ? (goalDiff >= 3 ? -2 : -1) : (goalDiff >= 3 || isUnderperformingRank ? -2 : -2);
+      rawBoardDelta = isOfficial ? baseLossDrop : -1;
+      rawFanDelta = isOfficial ? (isUserHome && goalDiff >= 2 ? -3 : -2) : -1;
       reason = `${oppClub.name}に競り負け（${userScore}-${oppScore}）。`;
     }
   }
@@ -399,7 +402,7 @@ export function evaluateMatchBoardConfidence(
     );
 
     if (isMinnowDraw && isOfficial) {
-      rawBoardDelta = -1;
+      rawBoardDelta = playedMatches < 6 ? 0 : -1;
       rawFanDelta = -1;
       reason = `格下${oppClub.name}相手に勝ち点2を取りこぼし。決定力不足が指摘される。`;
     } else if (statureDiff <= -18 && isOfficial) {
@@ -407,7 +410,7 @@ export function evaluateMatchBoardConfidence(
       rawFanDelta = userScore >= 2 ? +2 : +1;
       reason = `強豪${oppClub.name}から貴重な勝ち点1を獲得。戦術的な規律が評価される。`;
     } else {
-      rawBoardDelta = isOfficial && isUnderperformingRank && isUserHome ? -1 : 0;
+      rawBoardDelta = isOfficial && !isEarlySeason && isUnderperformingRank && isUserHome ? -1 : 0;
       rawFanDelta = userScore >= 2 ? 1 : 0;
       reason = `${oppClub.name}と痛み分けのドロー。`;
     }
@@ -458,15 +461,21 @@ export function evaluateMatchBoardConfidence(
     }
   }
 
+  // Top-3 recovery boost: when sitting in the top 3 with depressed trust (<65%), wins clearly restore confidence
+  if (isOfficial && userScore > oppScore && isTopThree && (state.boardConfidence ?? 65) < 65 && !isFinal) {
+    rawBoardDelta = Math.max(rawBoardDelta, 2);
+    reason += `（上位${currentRank}位圏内での勝利により信頼回復）`;
+  }
+
   // -------------------------------------------------------------
-  // Target-rank gap linkage: board confidence MUST reflect distance vs objective
-  // (e.g., title target sitting in 7th place should trend down, never rise to 89%)
+  // Target-rank gap linkage: board confidence reflects distance vs objective
+  // after an early-season grace period (matchday 10-14+)
   // -------------------------------------------------------------
   const isTitleTargetDeepSlump =
     isOfficial &&
     userClub.target === 'リーグ優勝' &&
     currentRank !== null &&
-    playedMatches >= 4 &&
+    playedMatches >= 12 &&
     currentRank >= 5;
 
   if (isOfficial && isBelowTarget && !isFinal) {
@@ -481,17 +490,17 @@ export function evaluateMatchBoardConfidence(
       reason += `（優勝目標に対し現在${currentRank}位・理事会が挽回を期待）`;
     } else if (userScore > oppScore) {
       if (isSevereUnderperforming) {
-        rawBoardDelta = Math.min(rawBoardDelta, 0);
-        reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位のため評価据置）`;
+        rawBoardDelta = Math.min(rawBoardDelta, 1);
+        reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位のため控えめな評価）`;
       } else if (isUnderperformingRank) {
         rawBoardDelta = Math.min(rawBoardDelta, 1);
         reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位のため控えめな評価）`;
       }
     } else if (userScore === oppScore) {
-      rawBoardDelta = Math.min(rawBoardDelta, isSevereUnderperforming ? -2 : -1);
+      rawBoardDelta = Math.min(rawBoardDelta, isSevereUnderperforming ? -1 : 0);
       reason += `（目標圏外の現在${currentRank}位でのドローを理事会が注視）`;
     } else {
-      rawBoardDelta = isSevereUnderperforming ? -3 : Math.min(rawBoardDelta, -2);
+      rawBoardDelta = isSevereUnderperforming ? -2 : Math.min(rawBoardDelta, -1);
       reason += `（目標${expectedRankMax}位以内に対し現在${currentRank}位と低迷）`;
     }
   }
@@ -529,12 +538,13 @@ export function evaluateMatchBoardConfidence(
       : rawBoardDelta;
 
     const allowSteepDrop = isTitleTargetDeepSlump || isSevereUnderperforming;
+    const monthlyCapVal = isEarlySeason && rawBoardDelta < 0 ? 5 : allowSteepDrop ? 7 : 6;
     const monthlyRoll = applyRollingMonthlyBoardDelta(
       state.boardConfidence,
-      Math.max(-2, Math.min(3, diminishedCandidate)),
+      Math.max(isEarlySeason ? -1 : -2, Math.min(3, diminishedCandidate)),
       matchDate,
       state.boardConfidenceRollingLog || [],
-      { singleStepMin: -2, singleStepMax: 3, monthlyCap: allowSteepDrop ? 8 : 6 }
+      { singleStepMin: isEarlySeason ? -1 : -2, singleStepMax: 3, monthlyCap: monthlyCapVal }
     );
     newConfidence = monthlyRoll.newConfidence;
     appliedDelta = monthlyRoll.appliedDelta;

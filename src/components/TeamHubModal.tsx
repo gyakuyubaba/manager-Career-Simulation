@@ -46,6 +46,7 @@ export const TeamHubModal: React.FC<Props> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [negotiatingPlayerId, setNegotiatingPlayerId] = useState<string | null>(null);
   const [proposedWage, setProposedWage] = useState<number>(20000);
+  const [proposedWageInput, setProposedWageInput] = useState<string>('20000');
   const [proposedYears, setProposedYears] = useState<number>(3);
   const [proposedRole, setProposedRole] = useState<Player['squadRole']>('重要選手');
   const [chatHistory, setChatHistory] = useState<HubChatEntry[]>([]);
@@ -72,7 +73,9 @@ export const TeamHubModal: React.FC<Props> = ({
         ? p.salaryPromise
         : null;
     const defaultSuggested = Math.max(5000, Math.round((p.wage * 1.1) / 1000) * 1000);
-    setProposedWage(activeProm ? Math.max(defaultSuggested, activeProm.promisedWage) : defaultSuggested);
+    const initialWage = activeProm ? Math.max(defaultSuggested, activeProm.promisedWage) : defaultSuggested;
+    setProposedWage(initialWage);
+    setProposedWageInput(String(initialWage));
     setProposedYears(Math.min(5, Math.max(2, (p.contractYears || 2) + 1)));
     setProposedRole(p.squadRole);
     setNegotiationDone(false);
@@ -163,6 +166,7 @@ export const TeamHubModal: React.FC<Props> = ({
         }
       ]);
       setProposedWage(counterWage);
+      setProposedWageInput(String(counterWage));
       return;
     }
 
@@ -422,11 +426,24 @@ export const TeamHubModal: React.FC<Props> = ({
                   <div>
                     <label className="text-xs font-semibold text-slate-300 block mb-1">{tx('提示週給 (€)', 'Proposed Wage (€/wk)', 'Salario Propuesto (€/sem)')}</label>
                     <input
-                      type="number"
-                      step={1000}
-                      min={1000}
-                      value={proposedWage}
-                      onChange={e => setProposedWage(Math.max(1000, Number(e.target.value)))}
+                      type="text"
+                      inputMode="numeric"
+                      value={proposedWageInput}
+                      onFocus={e => e.currentTarget.select()}
+                      onChange={e => {
+                        const raw = e.target.value.replace(/[^\d]/g, '');
+                        setProposedWageInput(raw);
+                        if (raw) {
+                          const parsed = Math.min(2000000, Number(raw));
+                          if (Number.isFinite(parsed)) setProposedWage(parsed);
+                        }
+                      }}
+                      onBlur={() => {
+                        const raw = proposedWageInput.replace(/[^\d]/g, '');
+                        const clamped = Math.max(1000, Math.min(2000000, Number(raw) || negotiatingPlayer.wage || 5000));
+                        setProposedWage(clamped);
+                        setProposedWageInput(String(clamped));
+                      }}
                       className="w-full min-h-[44px] bg-[#121926] border border-white/[0.10] rounded-xl px-3 text-xs font-mono font-bold text-emerald-400 tabular-nums"
                     />
                   </div>
@@ -489,52 +506,99 @@ export const TeamHubModal: React.FC<Props> = ({
           ) : (
             /* Squad List Overview */
             <>
-              {expiringAlerts.length > 0 && (
-                <div className="rounded-2xl bg-amber-950/45 border border-amber-500/40 p-3.5 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
-                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>
-                        {tx(
-                          `契約満了12ヶ月以内の選手: ${expiringAlerts.length}名（未更新だと退団）`,
-                          `${expiringAlerts.length} player(s) expiring within 12 months`,
-                          `${expiringAlerts.length} jugador(es) vencen en 12 meses`
-                        )}
-                      </span>
+              {(() => {
+                const simPlayers = expiringAlerts
+                  .map(a => state.players[a.playerId])
+                  .filter((pl): pl is Player => Boolean(pl && !pl.isRetired && !pl.isLoaned));
+                const simDelta = simPlayers.reduce((sum, pl) => {
+                  const baseW = Math.max(2000, pl.wage || 5000);
+                  const nextW = Math.round((baseW * 1.1) / 500) * 500;
+                  return sum + Math.max(0, nextW - baseW);
+                }, 0);
+                const projectedSpend = (userClub.currentWageSpend || 0) + simDelta;
+                const fitsBudget = userClub.wageBudget <= 0 || projectedSpend <= userClub.wageBudget;
+                return (
+                  <div className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                    expiringAlerts.length > 0
+                      ? 'bg-amber-950/45 border-amber-500/40'
+                      : 'bg-[#0e1420]/85 border-white/[0.08]'
+                  }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
+                        <AlertTriangle className={`w-4 h-4 shrink-0 ${expiringAlerts.length > 0 ? 'text-amber-400' : 'text-emerald-400'}`} />
+                        <span className={expiringAlerts.length > 0 ? 'text-amber-200' : 'text-slate-200'}>
+                          {expiringAlerts.length > 0
+                            ? tx(
+                                `契約満了12ヶ月以内の選手: ${expiringAlerts.length}名（未更新だと退団）`,
+                                `${expiringAlerts.length} player(s) expiring within 12 months`,
+                                `${expiringAlerts.length} jugador(es) vencen en 12 meses`
+                              )
+                            : tx(
+                                '契約満了12ヶ月以内の選手: 0名（全員契約安定）',
+                                '0 players expiring within 12 months',
+                                '0 jugadores vencen en 12 meses'
+                              )}
+                        </span>
+                      </div>
+                      {onOpenBatchRenewal && (
+                        <button
+                          type="button"
+                          onClick={onOpenBatchRenewal}
+                          className="min-h-[36px] px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          {tx('一括更新シミュレーション', 'Batch Renewal Sim', 'Simular Renovación')}
+                        </button>
+                      )}
                     </div>
-                    {onOpenBatchRenewal && (
-                      <button
-                        type="button"
-                        onClick={onOpenBatchRenewal}
-                        className="min-h-[36px] px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
-                      >
-                        {tx('一括更新', 'Batch Renew', 'Renovar Todos')}
-                      </button>
+
+                    {/* Live Wage Simulation Summary */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono tabular-nums">
+                      <div className="rounded-xl bg-[#0b0f17]/80 border border-white/[0.07] px-2.5 py-1.5">
+                        <span className="text-[10px] text-slate-400 font-sans block">{tx('現在週給総額', 'Current Payroll', 'Masa Actual')}</span>
+                        <span className="text-white font-bold">€{Math.round((userClub.currentWageSpend || 0) / 1000).toLocaleString()}k</span>
+                      </div>
+                      <div className="rounded-xl bg-[#0b0f17]/80 border border-white/[0.07] px-2.5 py-1.5">
+                        <span className="text-[10px] text-slate-400 font-sans block">{tx('週給予算空き枠', 'Wage Room', 'Margen')}</span>
+                        <span className="text-emerald-400 font-bold">€{Math.round(availWage / 1000).toLocaleString()}k</span>
+                      </div>
+                      <div className="rounded-xl bg-[#0b0f17]/80 border border-white/[0.07] px-2.5 py-1.5">
+                        <span className="text-[10px] text-slate-400 font-sans block">{tx('全員+10%更新試算', 'All +10% Est.', 'Est. +10%')}</span>
+                        <span className="text-amber-300 font-bold">+€{Math.round(simDelta / 1000).toLocaleString()}k/{tx('週', 'wk', 'sem')}</span>
+                      </div>
+                      <div className="rounded-xl bg-[#0b0f17]/80 border border-white/[0.07] px-2.5 py-1.5">
+                        <span className="text-[10px] text-slate-400 font-sans block">{tx('予算枠判定', 'Cap Check', 'Límite')}</span>
+                        <span className={`font-bold ${fitsBudget ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {fitsBudget ? tx('予算内OK', 'Within Cap', 'OK') : tx('超過注意', 'Over Cap', 'Exceso')}
+                        </span>
+                      </div>
+                    </div>
+
+                    {expiringAlerts.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {expiringAlerts.slice(0, 8).map(a => (
+                          <span
+                            key={a.playerId}
+                            className={`px-2 py-0.5 rounded-md border text-[10px] font-mono tabular-nums ${
+                              a.tier === '3m'
+                                ? 'bg-rose-950/70 border-rose-500/40 text-rose-300'
+                                : a.tier === '6m'
+                                  ? 'bg-amber-950/70 border-amber-500/40 text-amber-300'
+                                  : 'bg-blue-950/70 border-blue-500/40 text-blue-300'
+                            }`}
+                          >
+                            {a.playerName} · {tx(`残${a.monthsRemaining}ヶ月`, `${a.monthsRemaining}m`, `${a.monthsRemaining}m`)}
+                          </span>
+                        ))}
+                        {expiringAlerts.length > 8 && (
+                          <span className="px-2 py-0.5 text-[10px] text-amber-300/90 font-mono">
+                            +{expiringAlerts.length - 8}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {expiringAlerts.slice(0, 6).map(a => (
-                      <span
-                        key={a.playerId}
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono tabular-nums ${
-                          a.tier === '3m'
-                            ? 'bg-rose-950/70 border-rose-500/40 text-rose-300'
-                            : a.tier === '6m'
-                              ? 'bg-amber-950/70 border-amber-500/40 text-amber-300'
-                              : 'bg-blue-950/70 border-blue-500/40 text-blue-300'
-                        }`}
-                      >
-                        {a.playerName} · {tx(`残${a.monthsRemaining}ヶ月`, `${a.monthsRemaining}m`, `${a.monthsRemaining}m`)}
-                      </span>
-                    ))}
-                    {expiringAlerts.length > 6 && (
-                      <span className="px-2 py-0.5 text-[10px] text-amber-300/90 font-mono">
-                        +{expiringAlerts.length - 6}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               <div className="flex flex-col sm:flex-row gap-2">
                 <div className="relative flex-1">

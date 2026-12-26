@@ -21,7 +21,7 @@ import { AbstractPlayerAvatar, TacticalOverlaySVG, getContrastInkColor } from '.
 import { useI18n } from '../../i18n/LanguageContext';
 import { localizeRecoveryState } from '../../i18n/translations';
 import { formatPlayerShortName } from '../../utils/playerNameFormat';
-import { calculateDailyFatigueRecovery, daysBetweenDates } from '../../engine/dateEngine';
+import { calculateDailyFatigueRecovery, daysBetweenDates, deduplicateNewsItems } from '../../engine/dateEngine';
 import { getPlayablePositionsWithGrades, calculatePlayerPositionProficiency } from '../../data/playerPositionsHelper';
 import { FormationPicker, CORE_22_FORMATIONS } from '../common/FormationPicker';
 import { TacticalSlidersPanel } from '../common/TacticalSlidersPanel';
@@ -203,7 +203,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
     if (onUpdateState) {
       onUpdateState({
         ...state,
-        news: [speculationNews, ...state.news]
+        news: deduplicateNewsItems([speculationNews, ...state.news]).slice(0, 150)
       });
     }
   };

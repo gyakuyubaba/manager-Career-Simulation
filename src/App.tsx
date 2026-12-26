@@ -1150,7 +1150,7 @@ export default function App() {
               </div>
               <div className="space-y-2">
                 <div className="text-xs font-semibold text-slate-400">{tx('表示言語', 'Language')}</div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-2 notranslate" translate="no">
                   {([
                     { code: 'ja', label: '日本語' },
                     { code: 'en', label: 'English' },

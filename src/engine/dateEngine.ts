@@ -90,16 +90,18 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
     }
     const rawHead = item.headline || '';
     const actionTag =
-      /(契約更新|契約延長)/.test(rawHead) ? 'renew' :
+      /(契約更新|契約延長|昇給約束達成)/.test(rawHead) ? 'renew' :
       /(契約満了.*通知|もう少しで満了退団)/.test(rawHead) ? 'exp_warn' :
-      /(完全移籍|電撃フリー獲得|大型移籍決定|期限付き移籍|買取OP行使|獲得合意|プロ契約|トップ昇格)/.test(rawHead) ? 'sign' :
+      /(完全移籍|電撃フリー獲得|大型移籍決定|期限付き移籍|買取OP行使|獲得合意|移籍合意|ライバル移籍|プロ契約|トップ昇格)/.test(rawHead) ? 'sign' :
       /(契約解除|契約満了.*退団|退団決定|現役引退・退団|現役引退)/.test(rawHead) ? 'depart' :
       /(現役引退表明)/.test(rawHead) ? 'ret_ann' :
       /(移籍市場閉幕|移籍市場終了|移籍ウィンドウがクローズ)/.test(rawHead) ? 'window_close' :
       /(スカッド人数警告)/.test(rawHead) ? 'squad_min' :
+      /(同時満了防止)/.test(rawHead) ? 'auto_ext' :
       /(解任警告|最後通告)/.test(rawHead) ? 'board_warn' :
       /(電撃解任|解任決定)/.test(rawHead) ? 'board_sack' :
       /(月次決算)/.test(rawHead) ? 'monthly_finance' :
+      /(リーグフェーズ.*(進出|敗退))/.test(rawHead) ? 'lp_finish' :
       /(負傷離脱|全治)/.test(rawHead) ? 'injury' :
       /(戦線復帰|負傷復帰|復帰)/.test(rawHead) ? 'recovery' :
       /(アカデミー昇格)/.test(rawHead) ? 'youth_grad' :
@@ -109,7 +111,9 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
       const windowDays =
         actionTag === 'exp_warn' ? 180 :
         actionTag === 'ret_ann' ? 3650 :
-        7;
+        actionTag === 'renew' ? 30 :
+        actionTag === 'sign' ? 30 :
+        14;
       const dupAction = seenPlayerActionDates.some(
         x => x.playerId === item.relatedPlayerId && x.action === actionTag && Math.abs(x.ms - itemMs) <= windowDays * 86400000
       );
@@ -122,7 +126,7 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
       if (dupWarn) continue;
       seenPlayerActionDates.push({ playerId: `club:${item.relatedClubId}`, action: 'board_warn', ms: itemMs });
     } else if (
-      ['window_close', 'monthly_finance', 'squad_min', 'youth_grad', 'board_sack'].includes(actionTag) &&
+      ['window_close', 'monthly_finance', 'squad_min', 'auto_ext', 'youth_grad', 'board_sack', 'lp_finish'].includes(actionTag) &&
       Number.isFinite(itemMs)
     ) {
       const windowDays = actionTag === 'window_close' ? 14 : actionTag === 'monthly_finance' ? 20 : 30;
@@ -133,17 +137,16 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
       if (dupGlobal) continue;
       seenPlayerActionDates.push({ playerId: scopeKey, action: actionTag, ms: itemMs });
     }
-    if (item.relatedClubId && item.category && normHead.length >= 16 && Number.isFinite(itemMs)) {
-      const prefix = normHead.slice(0, 18);
+    if (item.relatedClubId && normHead.length >= 14 && Number.isFinite(itemMs)) {
+      const prefix = normHead.slice(0, 16);
       const dupPrefix = seenClubCatHeads.some(
         x =>
           x.clubId === item.relatedClubId &&
-          x.category === item.category &&
           x.prefix === prefix &&
-          Math.abs(x.ms - itemMs) <= 7 * 86400000
+          Math.abs(x.ms - itemMs) <= 14 * 86400000
       );
       if (dupPrefix) continue;
-      seenClubCatHeads.push({ clubId: item.relatedClubId, category: item.category, prefix, ms: itemMs });
+      seenClubCatHeads.push({ clubId: item.relatedClubId, category: item.category || '', prefix, ms: itemMs });
     }
     if (item.id) seenIds.add(item.id);
     if (normHead) {
@@ -4931,8 +4934,8 @@ export function processSeasonEndPromotionsAndRelegations(
   const rolloverDepartures: NonNullable<SeasonSummaryData['departures']> = [];
   const rolloverTransferHistoryEntries: GameWorldState['transferHistory'] = [];
   const autoExtendedUserPlayersForNews: Player[] = [];
-  const MAX_SIMULTANEOUS_EXPIRATIONS = 4;
-  // Determine which expiring user players are allowed to leave this rollover (lowest OVR surplus first, max 4)
+  const MAX_SIMULTANEOUS_EXPIRATIONS = 2;
+  // Determine which expiring user players are allowed to leave this rollover (lowest OVR surplus first, max 2)
   const expiringUserCandidates = uClubId && uClubObj
     ? Object.values(state.players)
         .filter(
@@ -5017,7 +5020,7 @@ export function processSeasonEndPromotionsAndRelegations(
     const canExpireUserPlayer =
       isExpiringUserPlayer &&
       allowedExpireUserIds.has(pId) &&
-      uRemainingCount > 22 &&
+      uRemainingCount > 24 &&
       (p.position !== 'GK' || uGkCount > 2);
 
     let finalClubId = p.clubId;
@@ -8209,8 +8212,9 @@ export function applyContractRenewal(
   const safeYears = Math.max(1, Math.min(5, Math.round(offeredYears)));
   const safeWage = Math.max(1000, Math.round(offeredWage));
   const evalRes = evaluateContractRenewalOffer(state, playerId, safeWage, safeYears);
+  const roll = Math.random() * 100;
 
-  if (evalRes.acceptancePercent >= 68) {
+  if (roll < evalRes.acceptancePercent) {
     const oldWage = player.wage || 0;
     const wageDelta = safeWage - oldWage;
     const nextYears = safeYears;
@@ -8246,11 +8250,11 @@ export function applyContractRenewal(
         news: deduplicateNewsItems([renewalNews, ...(state.news || [])]).slice(0, 120)
       },
       status: 'accepted',
-      message: `${player.name}が契約更新を受諾しました（${nextYears}年 / 週給 €${(safeWage / 1000).toFixed(1)}k）。`
+      message: `${player.name}が契約更新を受諾しました（${nextYears}年 / 週給 €${(safeWage / 1000).toFixed(1)}k・受諾率 ${evalRes.acceptancePercent}%）。`
     };
   }
 
-  if (evalRes.acceptancePercent >= 40) {
+  if (evalRes.acceptancePercent >= 40 || roll < Math.min(92, evalRes.acceptancePercent + 30)) {
     const counterWage = Math.max(
       safeWage + 1000,
       Math.round(((safeWage + evalRes.expectedWage) / 2) / 500) * 500
@@ -8261,14 +8265,14 @@ export function applyContractRenewal(
       status: 'counter',
       counterWage,
       counterYears,
-      message: `${player.name}側からカウンター提示：${counterYears}年・週給 €${(counterWage / 1000).toFixed(1)}k であればサイン可能です。`
+      message: `${player.name}側からカウンター提示（受諾率 ${evalRes.acceptancePercent}% で不成立）：${counterYears}年・週給 €${(counterWage / 1000).toFixed(1)}k であれば再交渉可能です。`
     };
   }
 
   return {
     updatedState: state,
     status: 'rejected',
-    message: `${player.name}は提示条件を拒否しました（希望目安：${evalRes.preferredYears}年 / 週給 €${(evalRes.expectedWage / 1000).toFixed(1)}k 前後）。`
+    message: `${player.name}は提示条件を拒否しました（受諾率 ${evalRes.acceptancePercent}%・希望目安：${evalRes.preferredYears}年 / 週給 €${(evalRes.expectedWage / 1000).toFixed(1)}k 前後）。`
   };
 }
 

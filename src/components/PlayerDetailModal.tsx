@@ -85,6 +85,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
   const [releaseMsg, setReleaseMsg] = useState<{ success: boolean; text: string } | null>(null);
   const [showRenewalPanel, setShowRenewalPanel] = useState<boolean>(Boolean(player && (player.contractYears ?? 2) <= 1));
   const [offerWage, setOfferWage] = useState<number>(Math.max(2000, Math.round(((player?.wage || 5000) * 1.1) / 500) * 500));
+  const [offerWageInput, setOfferWageInput] = useState<string>(String(Math.max(2000, Math.round(((player?.wage || 5000) * 1.1) / 500) * 500)));
   const [offerYears, setOfferYears] = useState<number>(player && player.age >= 33 ? 1 : player && player.age >= 30 ? 2 : 3);
   const [renewalResult, setRenewalResult] = useState<{
     status: 'accepted' | 'counter' | 'rejected';
@@ -95,7 +96,9 @@ export const PlayerDetailModal: React.FC<Props> = ({
 
   useEffect(() => {
     if (!player) return;
-    setOfferWage(Math.max(2000, Math.round(((player.wage || 5000) * 1.1) / 500) * 500));
+    const initialW = Math.max(2000, Math.round(((player.wage || 5000) * 1.1) / 500) * 500);
+    setOfferWage(initialW);
+    setOfferWageInput(String(initialW));
     setOfferYears(player.age >= 33 ? 1 : player.age >= 30 ? 2 : 3);
     setRenewalResult(null);
     setShowRenewalPanel((player.contractYears ?? 2) <= 1);
@@ -1443,9 +1446,15 @@ export const PlayerDetailModal: React.FC<Props> = ({
                       </div>
                     </div>
                     <div className="text-right font-mono tabular-nums">
-                      <span className="text-[10px] text-slate-400 block">{tx('推定受諾率', 'Est. Acceptance')}</span>
+                      <span className="text-[10px] text-slate-400 block">{tx('実受諾確率（抽選判定）', 'Acceptance Prob.')}</span>
                       <span className={`text-lg font-black ${estColor}`}>{estPct}%</span>
                     </div>
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    {tx(
+                      `提示時の受諾確率 ${estPct}% で即決合意判定を行います（不成立時はカウンター提示または拒否）。`,
+                      `Live probabilistic check at ${estPct}% chance to sign immediately (counter or reject otherwise).`
+                    )}
                   </div>
 
                   {/* Wage Slider + Input */}
@@ -1453,12 +1462,24 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="text-slate-300 font-semibold">{tx('提示週給 (€)', 'Weekly Wage (€)')}</span>
                       <input
-                        type="number"
-                        min={minWage}
-                        max={Math.round(maxWage)}
-                        step={500}
-                        value={offerWage}
-                        onChange={(e) => setOfferWage(Math.max(1000, Number(e.target.value) || 0))}
+                        type="text"
+                        inputMode="numeric"
+                        value={offerWageInput}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^\d]/g, '');
+                          setOfferWageInput(raw);
+                          if (raw) {
+                            const parsed = Math.min(Math.round(maxWage), Number(raw));
+                            if (Number.isFinite(parsed)) setOfferWage(parsed);
+                          }
+                        }}
+                        onBlur={() => {
+                          const raw = offerWageInput.replace(/[^\d]/g, '');
+                          const clamped = Math.max(minWage, Math.min(Math.round(maxWage), Number(raw) || curWage));
+                          setOfferWage(clamped);
+                          setOfferWageInput(String(clamped));
+                        }}
                         className="w-32 px-2.5 py-1 rounded-lg bg-[#121926] border border-white/[0.14] text-right font-mono font-bold text-white text-xs"
                       />
                     </div>
@@ -1468,7 +1489,11 @@ export const PlayerDetailModal: React.FC<Props> = ({
                       max={Math.round(maxWage)}
                       step={500}
                       value={Math.min(Math.round(maxWage), Math.max(minWage, offerWage))}
-                      onChange={(e) => setOfferWage(Number(e.target.value))}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setOfferWage(v);
+                        setOfferWageInput(String(v));
+                      }}
                       className="w-full accent-emerald-500 cursor-pointer"
                     />
                   </div>
@@ -1509,6 +1534,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                           onClick={() => {
                             const res = onRenewContract(player.id, renewalResult.counterWage!, renewalResult.counterYears!);
                             setOfferWage(renewalResult.counterWage!);
+                            setOfferWageInput(String(renewalResult.counterWage!));
                             setOfferYears(renewalResult.counterYears!);
                             setRenewalResult(res);
                           }}

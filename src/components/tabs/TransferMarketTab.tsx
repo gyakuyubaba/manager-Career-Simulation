@@ -830,6 +830,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [directNegotiatingOfferId, activeNegotiation]);
   const [proposedFee, setProposedFee] = useState<number>(0);
+  const [proposedFeeInput, setProposedFeeInput] = useState<string>('0');
   const [proposedBonus, setProposedBonus] = useState<number>(0);
   const [installments, setInstallments] = useState<number>(1);
   const [counterSellOnPercentage, setCounterSellOnPercentage] = useState<number>(0);
@@ -839,6 +840,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
   const startDirectNegotiation = (offer: IncomingAIOffer) => {
     setDirectNegotiatingOfferId(offer.id);
     setProposedFee(offer.fee);
+    setProposedFeeInput(String(offer.fee));
     setProposedBonus(offer.bonusFee || 0);
     setInstallments(offer.installments || 1);
     setCounterSellOnPercentage(offer.sellOnPercentage || 0);
@@ -901,7 +903,10 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
       onUpdateState({ ...state, incomingOffers: updatedOffers });
     } else {
       // Counter offer from AI
-      if (result.counterFee) setProposedFee(result.counterFee);
+      if (result.counterFee) {
+        setProposedFee(result.counterFee);
+        setProposedFeeInput(String(result.counterFee));
+      }
       if (result.counterBonus !== undefined) setProposedBonus(result.counterBonus);
       const updatedOffer: IncomingAIOffer = {
         ...offer,
@@ -1036,9 +1041,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
             </div>
             <span className="text-[11px] text-slate-400">
               {tx(
-                '受諾すると移籍金がクラブ資金へ即時反映されます',
-                'Accepting immediately credits the transfer fee to club funds',
-                'Al aceptar, el monto se añade de inmediato al presupuesto'
+                '受諾時は移籍金の95%がクラブ資金へ即時反映（仲介・連盟売却手数料5%差引）',
+                'Accepting immediately credits 95% of fee to club funds (5% sale fee deducted)',
+                'Al aceptar se acredita el 95% al presupuesto (comisión de venta del 5%)'
               )}
             </span>
           </div>
@@ -1069,6 +1074,11 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     <div className="text-xs font-mono font-bold text-emerald-400 mt-1">
                       {tx('提示額', 'Offer', 'Oferta')}: €{(offer.fee / 1000000).toFixed(1)}M {offer.buyOptionFee ? `(${tx('買取OP', 'Buy Opt.', 'Op. compra')} €${(offer.buyOptionFee / 1000000).toFixed(1)}M)` : ''}
                     </div>
+                    {!isLoan && offer.fee > 0 && (
+                      <div className="text-[10px] font-mono text-slate-400 mt-0.5 tabular-nums">
+                        {tx('売却手数料(5%)', 'Fee(5%)', 'Comisión(5%)')}: -€{((offer.fee - Math.round(offer.fee * 0.95)) / 1000000).toFixed(2)}M · {tx('手取り(95%)', 'Net(95%)', 'Neto(95%)')}: <span className="text-emerald-300 font-bold">€{(Math.round(offer.fee * 0.95) / 1000000).toFixed(2)}M</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2 pt-2 border-t border-slate-800/80">
@@ -1218,11 +1228,24 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         <div className="flex items-center gap-2">
                           <span className="text-[11px] text-slate-400 font-mono">{tx('直接数値入力: €', 'Exact: €', 'Importe: €')}</span>
                           <input
-                            type="number"
-                            step={500000}
-                            min={100000}
-                            value={proposedFee}
-                            onChange={e => setProposedFee(Math.max(100000, Number(e.target.value)))}
+                            type="text"
+                            inputMode="numeric"
+                            value={proposedFeeInput}
+                            onFocus={e => e.currentTarget.select()}
+                            onChange={e => {
+                              const raw = e.target.value.replace(/[^\d]/g, '');
+                              setProposedFeeInput(raw);
+                              if (raw) {
+                                const parsed = Math.min(500000000, Number(raw));
+                                if (Number.isFinite(parsed)) setProposedFee(parsed);
+                              }
+                            }}
+                            onBlur={() => {
+                              const raw = proposedFeeInput.replace(/[^\d]/g, '');
+                              const clamped = Math.max(100000, Math.min(500000000, Number(raw) || offer.fee || 1000000));
+                              setProposedFee(clamped);
+                              setProposedFeeInput(String(clamped));
+                            }}
                             className="w-36 bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-2.5 py-1.5 text-xs font-mono font-bold text-emerald-400 text-right tabular-nums"
                           />
                           <span className="font-mono font-bold text-emerald-400 text-xs tabular-nums">
@@ -1235,7 +1258,13 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           <button
                             key={delta}
                             type="button"
-                            onClick={() => setProposedFee(prev => Math.max(1000000, prev + delta))}
+                            onClick={() => {
+                              setProposedFee(prev => {
+                                const next = Math.max(1000000, prev + delta);
+                                setProposedFeeInput(String(next));
+                                return next;
+                              });
+                            }}
                             className="min-h-[38px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-mono cursor-pointer tabular-nums"
                           >
                             {delta > 0 ? `+€${delta / 1000000}M` : `-€${Math.abs(delta) / 1000000}M`}
@@ -1318,6 +1347,24 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     <p className="mt-1 text-slate-400">
                       {tx('相手クラブは提示条件に反発し、オファーを取り下げました。', 'The buying club rejected the terms and withdrew their offer.', 'El club comprador rechazó los términos y retiró su oferta.')}
                     </p>
+                  </div>
+                )}
+
+                {/* Sale Commission Breakdown Strip */}
+                {!isRejected && offer.type === 'permanent' && offer.fee > 0 && (
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 text-[11px] font-mono tabular-nums">
+                    <div>
+                      <span className="text-[10px] text-slate-400 font-sans block">{tx('現在提示額（総額）', 'Gross Offer', 'Oferta Bruta')}</span>
+                      <span className="text-white font-bold">€{(offer.fee / 1000000).toFixed(2)}M</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 font-sans block">{tx('売却手数料（5%）', 'Sale Fee (5%)', 'Comisión (5%)')}</span>
+                      <span className="text-rose-400 font-bold">-€{((offer.fee - Math.round(offer.fee * 0.95)) / 1000000).toFixed(2)}M</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 font-sans block">{tx('クラブ手取り（95%）', 'Net Proceeds (95%)', 'Neto Club (95%)')}</span>
+                      <span className="text-emerald-400 font-bold">€{(Math.round(offer.fee * 0.95) / 1000000).toFixed(2)}M</span>
+                    </div>
                   </div>
                 )}
 

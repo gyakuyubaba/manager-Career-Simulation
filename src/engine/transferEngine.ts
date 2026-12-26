@@ -12,7 +12,7 @@ import {
   StandingsRow,
   TournamentCompetitionsState
 } from '../types/game';
-import { addDays, isTransferWindow } from './dateEngine';
+import { addDays, isTransferWindow, deduplicateNewsItems } from './dateEngine';
 import { upsertTransferRumorAndPost } from './socialRumorEngine';
 import { recordUserFinancialLedgerEntry, pruneAndPreserveUserTransfers } from './financialLedger';
 import { recordUserSquadEvent } from './squadLedger';
@@ -553,14 +553,16 @@ export function handleClubNegotiationStep(
     }
   }
 
-  // Strategic concession counteroffer based on stance, round, and gap ratio
+  // Strategic concession counteroffer based on stance, round, and gap ratio — strictly capped at valuation
   const concessionRatio = Math.min(0.85, (roundCount - 1) * (stance === '売却容認' ? 0.35 : stance === '堅硬' ? 0.18 : 0.28));
   const rawCounter = askingPrice - (askingPrice - minAcceptableFee) * concessionRatio - Math.max(0, pkg.effectivePackageValue - minAcceptableFee * 0.72) * 0.35;
   const stepSize = rawCounter >= 5000000 ? 250000 : rawCounter >= 1000000 ? 100000 : 50000;
-  const counterFee = Math.max(minAcceptableFee, Math.round(rawCounter / stepSize) * stepSize);
+  const valuationCapFee = Math.max(stepSize, Math.floor(targetValuation / stepSize) * stepSize);
+  const clampedMinFee = Math.min(minAcceptableFee, valuationCapFee);
+  const counterFee = Math.min(valuationCapFee, Math.max(clampedMinFee, Math.round(rawCounter / stepSize) * stepSize));
   const msg = isRival
-    ? `「総額 €${(counterFee / 1000000).toFixed(2)}M 相当（一括比率増または出来高付加）であれば宿敵への移籍であっても承認せざるを得ません。」`
-    : `「${player.name}の役割（${stance}）を踏まえ、実質総額 €${(counterFee / 1000000).toFixed(2)}M 相当の条件（ボーナスや転売条項の調整可）であれば合意可能です。」`;
+    ? `「総額 €${(counterFee / 1000000).toFixed(2)}M 相当（一括比率増または出来高付加・査定上限内）であれば宿敵への移籍であっても承認せざるを得ません。」`
+    : `「${player.name}の役割（${stance}）を踏まえ、実質総額 €${(counterFee / 1000000).toFixed(2)}M 相当（査定額 €${(targetValuation / 1000000).toFixed(2)}M 上限内・ボーナスや転売条項の調整可）であれば合意可能です。」`;
 
   updated.clubMessages.push({ sender: 'ai', text: msg, date: dateLabel });
   return { updatedNegotiation: updated, responseMessage: msg, isAgreed: false, isCollapsed: false };
@@ -931,11 +933,13 @@ export function executeTransferCompletion(
     };
 
     const timingLabel = actualTiming === 'next_season' ? '来シーズン開始時' : '次の移籍期間開始時';
+    const pendingSaleComm = Math.max(0, transferFee - Math.round(transferFee * 0.95));
+    const pendingSaleNet = Math.round(transferFee * 0.95);
     const pendingNews: NewsItem = {
       id: `news_pending_agree_${Date.now()}_${player.id}`,
       date: state.currentDate,
       headline: `【移籍合意】${buyerClub.name}、${player.name}の獲得合意を正式発表！${timingLabel}に加入へ`,
-      body: `${buyerClub.name}は${sellerClub?.name || '無所属'}所属の${player.name}（${player.age}歳）について、移籍金€${(transferFee / 1000000).toFixed(1)}Mでの獲得合意を発表しました。合流日は${joinDate}付となり、それまでは現所属に留まります。`,
+      body: `${buyerClub.name}は${sellerClub?.name || '無所属'}所属の${player.name}（${player.age}歳）について、移籍金€${(transferFee / 1000000).toFixed(1)}Mでの獲得合意を発表しました${!isFreeAgent && transferFee > 0 && sellerClub?.id === state.userClubId ? `（売却手数料5%: -€${(pendingSaleComm / 1000000).toFixed(2)}M / 手取り受取額95%: €${(pendingSaleNet / 1000000).toFixed(2)}M）` : ''}。合流日は${joinDate}付となり、それまでは現所属に留まります。`,
       category: 'transfer',
       relatedClubId: buyerClub.id,
       relatedPlayerId: player.id,
@@ -950,7 +954,7 @@ export function executeTransferCompletion(
         ...(sellerClub && sellerClub.id !== 'free_agent' ? { [sellerClub.id]: sellerClub } : {})
       },
       pendingTransfers: [...(state.pendingTransfers || []), pendingRecord],
-      news: [pendingNews, ...state.news]
+      news: deduplicateNewsItems([pendingNews, ...state.news]).slice(0, 150)
     };
     if (transferFee > 0) {
       if (buyerClub.id === state.userClubId) {
@@ -969,8 +973,8 @@ export function executeTransferCompletion(
           date: state.currentDate,
           clubId: sellerClub.id,
           category: 'transfer_out',
-          amount: Math.round(transferFee * 0.95),
-          description: `${player.name} 放出合意 (${buyerClub.name})`
+          amount: pendingSaleNet,
+          description: `${player.name} 放出合意 (${buyerClub.name} / 総額€${(transferFee / 1000000).toFixed(1)}M・手数料5%-€${(pendingSaleComm / 1000000).toFixed(2)}M)`
         });
       }
     }
@@ -1282,6 +1286,12 @@ export function executeTransferCompletion(
   let newsTitle = '';
   let newsBody = '';
 
+  const saleNetAmount = Math.round(transferFee * 0.95);
+  const saleCommissionAmount = Math.max(0, transferFee - saleNetAmount);
+  const saleBreakdownNote =
+    !isFreeAgent && transferFee > 0 && sellerClub?.id === state.userClubId
+      ? `（移籍金総額 €${(transferFee / 1000000).toFixed(2)}M / 売却手数料5% -€${(saleCommissionAmount / 1000000).toFixed(2)}M / 手取り受取額95% €${(saleNetAmount / 1000000).toFixed(2)}M）`
+      : '';
   if (negotiation.negotiationType === 'dev_loan') {
     newsTitle = `【育成型レンタル】若手有望株${player.name}が${buyerClub.name}へ期限付き移籍加入！`;
     newsBody = `出場機会の確保と急成長を目指し、${sellerClub?.name || '前所属クラブ'}所属の${player.name}が${buyerClub.name}への育成型期限付き移籍で合意しました。`;
@@ -1295,10 +1305,10 @@ export function executeTransferCompletion(
     newsBody = `移籍市場に激震！無所属（フリーエージェント）となっていた世界的スーパースター${player.name}（${player.age}歳）に対し、${buyerClub.name}が熱烈なオファーを提示。移籍金ゼロでの電撃契約が正式発表されました。新天地での背番号や活躍に世界中のフットボールファンから熱い視線が注がれています。`;
   } else if (isRival) {
     newsTitle = `【禁断のライバル移籍】${player.name}が宿敵${buyerClub.name}へ電撃加入！移籍金€${(transferFee / 1000000).toFixed(1)}Mの衝撃`;
-    newsBody = `サッカー界に激震。${sellerClub?.name || '前所属クラブ'}の主力である${player.name}が長年の宿敵${buyerClub.name}への完全移籍を正式発表しました。`;
+    newsBody = `サッカー界に激震。${sellerClub?.name || '前所属クラブ'}の主力である${player.name}が長年の宿敵${buyerClub.name}への完全移籍を正式発表しました。${saleBreakdownNote}`;
   } else {
     newsTitle = `【大型移籍決定】${player.name}が${buyerClub.name}へ完全移籍！移籍金€${(transferFee / 1000000).toFixed(1)}Mでサイン`;
-    newsBody = `移籍市場にビッグニュース。${player.name}が${sellerClub?.name || '前所属クラブ'}から${buyerClub.name}への移籍を完了しました。新天地での背番号やデビュー戦に早くも大きな注目が集まっています。`;
+    newsBody = `移籍市場にビッグニュース。${player.name}が${sellerClub?.name || '前所属クラブ'}から${buyerClub.name}への移籍を完了しました。${saleBreakdownNote}新天地での背番号やデビュー戦に早くも大きな注目が集まっています。`;
   }
 
   const transferNews: NewsItem = {
@@ -1330,7 +1340,7 @@ export function executeTransferCompletion(
       ...state.players,
       [player.id]: updatedPlayer
     },
-    news: [...additionalNews, ...state.news],
+    news: deduplicateNewsItems([...additionalNews, ...state.news]).slice(0, 150),
     transferHistory: historyList
   };
   if (transferFee > 0) {
@@ -1350,8 +1360,8 @@ export function executeTransferCompletion(
         date: state.currentDate,
         clubId: sellerClub.id,
         category: 'transfer_out',
-        amount: Math.round(transferFee * 0.95),
-        description: `${player.name} 売却 (${buyerClub.name})`
+        amount: saleNetAmount,
+        description: `${player.name} 売却 (${buyerClub.name} / 総額€${(transferFee / 1000000).toFixed(1)}M・手数料5%-€${(saleCommissionAmount / 1000000).toFixed(2)}M)`
       });
     }
   }
@@ -1523,7 +1533,7 @@ export function exerciseLoanBuyOption(
       ...state.players,
       [player.id]: updatedPlayer
     },
-    news: [buyNews, ...state.news],
+    news: deduplicateNewsItems([buyNews, ...state.news]).slice(0, 150),
     transferHistory: historyList
   };
   if (buyFee > 0) {
@@ -1622,8 +1632,13 @@ export function evaluateAICounterProposal(
     };
   }
 
-  // Counter proposal from AI with multi-stage patience (Requirement 8)
-  const compromiseFee = Math.round((offer.fee + proposedFee) / 2 / 500000) * 500000;
+  // Counter proposal from AI with multi-stage patience — strictly capped at club valuation (non-rival 100%, rival 110%)
+  const incomingValuationCap = Math.min(
+    Math.round(maxAffordable),
+    Math.max(500000, Math.floor((fairMarketValue * (isRival ? 1.1 : 1.0)) / 500000) * 500000)
+  );
+  const rawCompromiseFee = Math.round((offer.fee + proposedFee) / 2 / 500000) * 500000;
+  const compromiseFee = Math.min(incomingValuationCap, Math.max(500000, rawCompromiseFee));
   const compromiseBonus = proposedBonus > 0 ? Math.round(proposedBonus * 0.8 / 500000) * 500000 : Math.round(fairMarketValue * 0.08 / 500000) * 500000;
   const isFinalWarning = (currentPatience - 1) <= 1;
 

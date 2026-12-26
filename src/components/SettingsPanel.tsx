@@ -804,7 +804,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               'Cambia al instante el idioma de toda la interfaz, noticias y análisis sin afectar tus datos guardados.'
             )}
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 notranslate" translate="no">
             {[
               { code: 'ja' as const, label: '日本語 (Japanese)', native: '日本語' },
               { code: 'en' as const, label: 'English', native: 'English' },

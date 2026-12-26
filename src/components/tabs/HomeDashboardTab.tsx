@@ -53,6 +53,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
   const { t: i18n, tx, tr, language, localizeComp, localizeNewsCat, localizeNat } = useI18n();
   const fmtDate = (d: string) => (language === 'ja' ? formatDateJP(d) : d);
   const [expandedNewsIds, setExpandedNewsIds] = useState<Record<string, boolean>>({});
+  const [showTrustBreakdown, setShowTrustBreakdown] = useState<boolean>(true);
   const [inboxFilter, setInboxFilter] = useState<'all' | 'news' | 'rumors'>('all');
 
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
@@ -1084,6 +1085,35 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   <span className="text-slate-400 block">{tx('クラブ方針', 'Club Vision')}</span>
                   <span className="text-slate-300 mt-0.5 block leading-relaxed">{tr(vision.shortTermObjective)}</span>
                 </div>
+                {(state.boardConfidenceAuditLog || []).length > 0 && (
+                  <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowTrustBreakdown(v => !v)}
+                      className="w-full flex items-center justify-between text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      <span>{tx('信頼度の変動内訳（直近）', 'Recent Trust Breakdown', 'Desglose reciente')}</span>
+                      <span className="text-blue-400">{showTrustBreakdown ? tx('隠す', 'Hide') : tx('表示', 'Show')}</span>
+                    </button>
+                    {showTrustBreakdown && (
+                      <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
+                        {(state.boardConfidenceAuditLog || []).slice(-5).reverse().map((entry, idx) => (
+                          <div key={`${entry.date}_${entry.matchId || idx}`} className="flex items-start justify-between gap-2 text-[10px] py-1 border-b border-white/[0.04] last:border-b-0">
+                            <div className="min-w-0">
+                              <span className="text-slate-500 font-mono mr-1.5">{entry.date.slice(5)}</span>
+                              <span className="text-slate-300 truncate">{tr((entry.reason || '').replace(/\s*\(信頼度:.*?\)\s*$/, ''))}</span>
+                            </div>
+                            <span className={`font-mono font-bold shrink-0 tabular-nums ${
+                              entry.delta > 0 ? 'text-emerald-400' : entry.delta < 0 ? 'text-rose-400' : 'text-slate-400'
+                            }`}>
+                              {entry.delta > 0 ? `+${entry.delta}%` : `${entry.delta}%`}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </section>
           )}

@@ -724,13 +724,13 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                     const rawName = (ch.leagueName || '').trim();
                     const translatedRaw = rawName && rawName !== lk ? (tr(rawName) || '').trim() : '';
                     const resolvedLabel =
-                      translatedRaw ||
                       (meta ? tx(meta.labelJa, meta.labelEn, meta.labelEs) : '') ||
+                      translatedRaw ||
                       rawName ||
                       lk;
                     return (
-                      <div key={lk} className="flex items-center justify-between gap-3 py-1 border-b border-white/[0.04] last:border-b-0">
-                        <span className="text-slate-400 shrink-0 whitespace-nowrap">{resolvedLabel}</span>
+                      <div key={lk} className="grid grid-cols-[minmax(120px,auto)_minmax(0,1fr)] items-center gap-3 py-1 border-b border-white/[0.04] last:border-b-0">
+                        <span className="text-slate-300 font-medium shrink-0 whitespace-nowrap notranslate" translate="no">{resolvedLabel}</span>
                         <span className="font-bold text-white min-w-0 truncate text-right font-mono tabular-nums">
                           {tr(ch.clubName)} <span className="text-slate-400">({ch.points})</span>
                         </span>
