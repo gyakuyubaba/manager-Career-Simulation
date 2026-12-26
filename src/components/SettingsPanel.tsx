@@ -45,6 +45,7 @@ import {
   saveGameToStorage
 } from '../engine/storageEngine';
 import type { TestResult } from '../engine/testSuite';
+import { ThemeSwitcher } from './common/ThemeSwitcher';
 
 interface SettingsPanelProps {
   state: GameWorldState;
@@ -558,6 +559,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <h4 className="text-sm font-bold text-white uppercase tracking-wider border-b border-white/[0.08] pb-2">
             1. {t.settingsCatGame}
           </h4>
+          <ThemeSwitcher variant="full" />
           {renderSegmentedRow(
             t.settingsSimSpeed,
             tx('日程送り・バックグラウンド進行の処理テンポを設定します', 'Controls calendar day progression speed', 'Controla la velocidad de avance del calendario'),

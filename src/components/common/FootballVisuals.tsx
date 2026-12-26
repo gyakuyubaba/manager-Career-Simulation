@@ -338,9 +338,9 @@ export const AbilityRadarChart: React.FC<{
           <polygon
             key={lvl}
             points={pts}
-            fill={lvl === 99 ? '#0f172a' : 'none'}
-            fillOpacity={lvl === 99 ? 0.55 : 0}
-            stroke="#334155"
+            fill={lvl === 99 ? 'var(--fm-chart-grid)' : 'none'}
+            fillOpacity={lvl === 99 ? 0.22 : 0}
+            stroke="var(--fm-chart-spoke)"
             strokeWidth={lvl === 99 ? '1.3' : '0.8'}
             strokeDasharray={lvl === 99 ? undefined : '2 2'}
           />
@@ -357,7 +357,7 @@ export const AbilityRadarChart: React.FC<{
             y1={cy}
             x2={edge.x}
             y2={edge.y}
-            stroke="#334155"
+            stroke="var(--fm-chart-spoke)"
             strokeWidth="0.9"
           />
         );
@@ -395,7 +395,7 @@ export const AbilityRadarChart: React.FC<{
             cy={pt.y}
             r="3"
             fill={accentColor}
-            stroke="#020617"
+            stroke="var(--fm-chart-dot-stroke)"
             strokeWidth="1"
           />
         );
@@ -413,7 +413,7 @@ export const AbilityRadarChart: React.FC<{
               x={lx}
               y={showValues ? ly - 3 : ly + 3}
               textAnchor="middle"
-              fill="#94a3b8"
+              fill="var(--fm-chart-label)"
               fontSize="10"
               fontWeight="700"
               fontFamily="JetBrains Mono, ui-monospace, monospace"
@@ -425,7 +425,7 @@ export const AbilityRadarChart: React.FC<{
                 x={lx}
                 y={ly + 10}
                 textAnchor="middle"
-                fill="#f8fafc"
+                fill="var(--fm-chart-value)"
                 fontSize="10.5"
                 fontWeight="800"
                 fontFamily="JetBrains Mono, ui-monospace, monospace"
@@ -632,8 +632,8 @@ export const GrowthTrajectoryChart: React.FC<{
         const val = Math.round(minVal + r * span);
         return (
           <g key={idx}>
-            <line x1="28" y1={y} x2="360" y2={y} stroke="#1e293b" strokeWidth="1" />
-            <text x="22" y={y + 3} textAnchor="end" fill="#64748b" fontSize="9" fontFamily="JetBrains Mono, monospace">
+            <line x1="28" y1={y} x2="360" y2={y} stroke="var(--fm-chart-grid)" strokeWidth="1" />
+            <text x="22" y={y + 3} textAnchor="end" fill="var(--fm-chart-muted)" fontSize="9" fontFamily="JetBrains Mono, monospace">
               {val}
             </text>
           </g>
@@ -652,11 +652,11 @@ export const GrowthTrajectoryChart: React.FC<{
         const col = idx <= 1 ? '#10b981' : '#38bdf8';
         return (
           <g key={pt.label}>
-            <circle cx={pt.x} cy={y} r={idx === 1 ? 5 : 4} fill={col} stroke="#020617" strokeWidth="1.5" />
-            <text x={pt.x} y={y - 9} textAnchor="middle" fill="#f8fafc" fontSize="10" fontWeight="800" fontFamily="JetBrains Mono, monospace">
+            <circle cx={pt.x} cy={y} r={idx === 1 ? 5 : 4} fill={col} stroke="var(--fm-chart-dot-stroke)" strokeWidth="1.5" />
+            <text x={pt.x} y={y - 9} textAnchor="middle" fill="var(--fm-chart-value)" fontSize="10" fontWeight="800" fontFamily="JetBrains Mono, monospace">
               {pt.val}
             </text>
-            <text x={pt.x} y="128" textAnchor="middle" fill="#94a3b8" fontSize="9" fontWeight="600">
+            <text x={pt.x} y="128" textAnchor="middle" fill="var(--fm-chart-label)" fontSize="9" fontWeight="600">
               {pt.label}
             </text>
           </g>
@@ -683,7 +683,7 @@ export const MatchRatingSparkline: React.FC<{
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto select-none" role="img" aria-label="Match Rating History">
       {/* 6.5 baseline */}
-      <line x1="8" y1={baseLineY} x2={width - 8} y2={baseLineY} stroke="#334155" strokeWidth="1" strokeDasharray="3 3" />
+      <line x1="8" y1={baseLineY} x2={width - 8} y2={baseLineY} stroke="var(--fm-chart-spoke)" strokeWidth="1" strokeDasharray="3 3" />
       {recent.map((r, i) => {
         const x = startX + i * (barW + gap);
         const y = toY(r);
@@ -696,7 +696,7 @@ export const MatchRatingSparkline: React.FC<{
               x={x + barW / 2}
               y={Math.max(10, y - 3)}
               textAnchor="middle"
-              fill="#e2e8f0"
+              fill="var(--fm-chart-value-soft)"
               fontSize="8.5"
               fontWeight="700"
               fontFamily="JetBrains Mono, monospace"

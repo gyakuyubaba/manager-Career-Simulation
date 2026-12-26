@@ -81,6 +81,7 @@ import { upsertTransferRumorAndPost } from './engine/socialRumorEngine';
 import { useI18n } from './i18n/LanguageContext';
 import { localizeDynamicText } from './i18n/dynamicTranslator';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { ThemeSwitcher } from './components/common/ThemeSwitcher';
 import { Bell, Database, X } from 'lucide-react';
 
 const ManagerCreationModal = lazy(() => import('./components/ManagerCreationModal').then(m => ({ default: m.ManagerCreationModal })));
@@ -1170,6 +1171,10 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+              </div>
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-400">{tx('表示テーマ', 'Appearance Theme', 'Tema de Apariencia')}</div>
+                <ThemeSwitcher variant="compact" className="w-full justify-between" />
               </div>
               <div className="flex items-center justify-between gap-3 pt-1">
                 <div>

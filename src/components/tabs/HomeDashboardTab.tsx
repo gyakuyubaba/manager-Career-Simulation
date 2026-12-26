@@ -10,6 +10,7 @@ import { getBoardConfidenceBreakdown } from '../../engine/boardConfidenceEngine'
 import { useI18n } from '../../i18n/LanguageContext';
 import { extractScoreFromText } from '../common/FootballVisuals';
 import { ClubEmblem } from '../common/ClubEmblem';
+import { ThemeSwitcher } from '../common/ThemeSwitcher';
 import {
   ArrowRight,
   ChevronRight,
@@ -230,6 +231,14 @@ export const HomeDashboardTab: React.FC<Props> = ({
 
   return (
     <div className="space-y-5 pb-6">
+      {/* Compact Theme Utility Bar */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="text-[11px] font-semibold text-slate-400">
+          {tx('テーマ', 'Theme', 'Tema')}
+        </span>
+        <ThemeSwitcher variant="compact" />
+      </div>
+
       {/* Top Row: Hero Next Match + Club KPI Trio */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
         {/* Featured Next Match Broadcast Card */}

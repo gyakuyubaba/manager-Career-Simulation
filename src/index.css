@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-:root {
+:root,
+html[data-theme="dark"] {
   --fm-bg: #0b0f17;
   --fm-surface: #121926;
   --fm-surface-elevated: #182234;
@@ -12,6 +13,34 @@
   --fm-text: #f8fafc;
   --fm-text-secondary: #94a3b8;
   --fm-text-muted: #64748b;
+  --fm-chart-grid: #1e293b;
+  --fm-chart-spoke: #334155;
+  --fm-chart-label: #94a3b8;
+  --fm-chart-muted: #64748b;
+  --fm-chart-value: #f8fafc;
+  --fm-chart-value-soft: #e2e8f0;
+  --fm-chart-dot-stroke: #020617;
+}
+
+html[data-theme="light"] {
+  --fm-bg: #f1f5f9;
+  --fm-surface: #ffffff;
+  --fm-surface-elevated: #f8fafc;
+  --fm-border: rgba(15, 23, 42, 0.12);
+  --fm-accent: #2563eb;
+  --fm-accent-hover: #1d4ed8;
+  --fm-win: #15803d;
+  --fm-loss: #dc2626;
+  --fm-text: #0f172a;
+  --fm-text-secondary: #475569;
+  --fm-text-muted: #64748b;
+  --fm-chart-grid: #cbd5e1;
+  --fm-chart-spoke: #cbd5e1;
+  --fm-chart-label: #475569;
+  --fm-chart-muted: #64748b;
+  --fm-chart-value: #0f172a;
+  --fm-chart-value-soft: #1e293b;
+  --fm-chart-dot-stroke: #ffffff;
 }
 
 @layer base {
@@ -42,7 +71,7 @@
   }
 }
 
-/* Custom calm dark scrollbars */
+/* Custom calm scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -61,6 +90,18 @@
   background: rgba(100, 116, 139, 0.85);
 }
 
+html[data-theme="light"] ::-webkit-scrollbar-track {
+  background: rgba(226, 232, 240, 0.9);
+}
+
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(71, 85, 105, 0.72);
+}
+
 /* Authentic broadcast turf pitch stripes */
 .pitch-pattern {
   background-color: #14432a;
@@ -75,6 +116,52 @@
     radial-gradient(ellipse at 50% 45%, rgba(34, 112, 69, 0.35), rgba(12, 39, 25, 0.92));
 }
 
+/* Daylight turf in light mode keeps pitch clear and vibrant */
+html[data-theme="light"] .pitch-pattern,
+html[data-theme="light"] .fm-pitch-surface {
+  background-color: #1e7442 !important;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.06) 0px,
+      rgba(255, 255, 255, 0.06) 38px,
+      transparent 38px,
+      transparent 76px
+    ),
+    radial-gradient(ellipse at 50% 45%, rgba(45, 148, 88, 0.35), rgba(20, 88, 49, 0.92)) !important;
+  border-color: rgba(22, 101, 52, 0.55) !important;
+}
+
+html[data-theme="light"] .fm-pitch-surface .border-blue-500\/30 {
+  border-color: rgba(255, 255, 255, 0.42) !important;
+}
+
+/* Hero backdrop scrims (Title screen & Inauguration press conference) */
+.fm-hero-scrim-title {
+  background: linear-gradient(180deg, rgba(11, 15, 23, 0.72) 0%, rgba(11, 15, 23, 0.58) 38%, rgba(11, 15, 23, 0.92) 78%, rgba(11, 15, 23, 0.98) 100%);
+}
+
+html[data-theme="light"] .fm-hero-scrim-title {
+  background: linear-gradient(180deg, rgba(241, 245, 249, 0.76) 0%, rgba(241, 245, 249, 0.72) 38%, rgba(241, 245, 249, 0.93) 78%, rgba(241, 245, 249, 0.98) 100%);
+}
+
+.fm-hero-scrim-press {
+  background: linear-gradient(180deg, rgba(11, 15, 23, 0.78) 0%, rgba(11, 15, 23, 0.9) 55%, rgba(11, 15, 23, 0.98) 100%);
+}
+
+html[data-theme="light"] .fm-hero-scrim-press {
+  background: linear-gradient(180deg, rgba(241, 245, 249, 0.80) 0%, rgba(241, 245, 249, 0.92) 55%, rgba(241, 245, 249, 0.98) 100%);
+}
+
+/* Tutorial spotlight cutout */
+.fm-tutorial-spotlight {
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.72), 0 0 24px rgba(16, 185, 129, 0.45);
+}
+
+html[data-theme="light"] .fm-tutorial-spotlight {
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.52), 0 0 24px rgba(16, 185, 129, 0.55);
+}
+
 /* Subtle diagonal stripe pattern used on manager portrait card */
 .manager-card-stripes {
   background-color: #162642;
@@ -87,7 +174,18 @@
   );
 }
 
-/* Consistent dark surface panel helper */
+html[data-theme="light"] .manager-card-stripes {
+  background-color: #dbeafe;
+  background-image: repeating-linear-gradient(
+    -52deg,
+    rgba(37, 99, 235, 0.14) 0px,
+    rgba(37, 99, 235, 0.14) 14px,
+    rgba(255, 255, 255, 0.35) 14px,
+    rgba(255, 255, 255, 0.35) 28px
+  );
+}
+
+/* Consistent surface panel helper */
 .fm-panel {
   background-color: rgba(18, 25, 38, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -96,6 +194,561 @@
 .fm-panel-elevated {
   background-color: #182234;
   border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+html[data-theme="light"] .fm-panel {
+  background-color: rgba(255, 255, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .fm-panel-elevated {
+  background-color: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+/* =====================================================================
+ * LIGHT THEME SYSTEM OVERRIDES (Unlayered to override Tailwind v4 utilities)
+ * Preserves club colors, semantic suitability badges (red/yellow/green),
+ * pitch turf legibility, and solid button contrast.
+ * ===================================================================== */
+
+html[data-theme="light"],
+html[data-theme="light"] body {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+/* --- Primary Canvas / Base Surfaces --- */
+html[data-theme="light"] [class*="bg-[#0b0f17]"],
+html[data-theme="light"] [class*="bg-[#0c1320]"],
+html[data-theme="light"] [class*="bg-[#0d1422]"],
+html[data-theme="light"] [class*="bg-slate-950"] {
+  background-color: #f1f5f9;
+}
+
+html[data-theme="light"] .bg-\[\#0b0f17\]\/95,
+html[data-theme="light"] .bg-\[\#0b0f17\]\/92,
+html[data-theme="light"] .bg-\[\#0b0f17\]\/90,
+html[data-theme="light"] .bg-slate-950\/95 {
+  background-color: rgba(241, 245, 249, 0.96);
+}
+
+html[data-theme="light"] .bg-\[\#0b0f17\]\/85,
+html[data-theme="light"] .bg-\[\#0b0f17\]\/80,
+html[data-theme="light"] .bg-slate-950\/80 {
+  background-color: rgba(241, 245, 249, 0.88);
+}
+
+html[data-theme="light"] .bg-\[\#0b0f17\]\/75,
+html[data-theme="light"] .bg-\[\#0b0f17\]\/70,
+html[data-theme="light"] .bg-slate-950\/70,
+html[data-theme="light"] .bg-slate-950\/60 {
+  background-color: rgba(241, 245, 249, 0.82);
+}
+
+html[data-theme="light"] .bg-\[\#0b0f17\]\/50,
+html[data-theme="light"] .bg-\[\#0b0f17\]\/40 {
+  background-color: rgba(226, 232, 240, 0.65);
+}
+
+/* --- Primary Cards --- */
+html[data-theme="light"] .bg-\[\#121926\],
+html[data-theme="light"] .bg-\[\#141c2b\],
+html[data-theme="light"] .bg-\[\#1a2436\],
+html[data-theme="light"] .bg-slate-900 {
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+html[data-theme="light"] .bg-\[\#121926\]\/95,
+html[data-theme="light"] .bg-\[\#121926\]\/90,
+html[data-theme="light"] .bg-\[\#121926\]\/85,
+html[data-theme="light"] .bg-\[\#121926\]\/80 {
+  background-color: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .bg-\[\#121926\]\/70,
+html[data-theme="light"] .bg-\[\#121926\]\/60,
+html[data-theme="light"] .bg-\[\#121926\]\/50,
+html[data-theme="light"] .bg-\[\#121926\]\/40,
+html[data-theme="light"] .bg-\[\#121926\]\/20,
+html[data-theme="light"] .bg-slate-900\/40 {
+  background-color: rgba(255, 255, 255, 0.85);
+}
+
+/* --- Secondary Inset / Header / Sidebar Surfaces --- */
+html[data-theme="light"] .bg-\[\#0e1420\],
+html[data-theme="light"] .bg-\[\#0e1420\]\/95,
+html[data-theme="light"] .bg-\[\#0e1420\]\/85,
+html[data-theme="light"] .bg-\[\#0e1420\]\/75,
+html[data-theme="light"] .bg-\[\#0e1420\]\/70,
+html[data-theme="light"] .bg-\[\#0e1420\]\/65,
+html[data-theme="light"] .bg-\[\#0e1420\]\/60 {
+  background-color: #f8fafc;
+}
+
+/* --- Elevated Controls / Chips / Secondary Buttons --- */
+html[data-theme="light"] .bg-\[\#182234\],
+html[data-theme="light"] .bg-\[\#1f2c42\],
+html[data-theme="light"] .bg-\[\#202d44\],
+html[data-theme="light"] .bg-\[\#223048\],
+html[data-theme="light"] .bg-\[\#22304a\],
+html[data-theme="light"] .bg-slate-800,
+html[data-theme="light"] .bg-slate-800\/95,
+html[data-theme="light"] .bg-slate-800\/90,
+html[data-theme="light"] .bg-slate-800\/80,
+html[data-theme="light"] .bg-slate-800\/70 {
+  background-color: #e2e8f0;
+}
+
+html[data-theme="light"] .bg-slate-800\/65,
+html[data-theme="light"] .bg-slate-800\/60,
+html[data-theme="light"] .bg-slate-800\/45,
+html[data-theme="light"] .bg-slate-800\/40,
+html[data-theme="light"] .bg-slate-800\/35,
+html[data-theme="light"] .bg-slate-800\/30,
+html[data-theme="light"] .bg-slate-800\/20 {
+  background-color: rgba(226, 232, 240, 0.72);
+}
+
+html[data-theme="light"] .bg-slate-700,
+html[data-theme="light"] .bg-slate-700\/40 {
+  background-color: #cbd5e1;
+}
+
+/* --- Hover Surfaces --- */
+html[data-theme="light"] .hover\:bg-\[\#182234\]:hover,
+html[data-theme="light"] .hover\:bg-\[\#202d44\]:hover,
+html[data-theme="light"] .hover\:bg-\[\#223048\]:hover,
+html[data-theme="light"] .hover\:bg-slate-800:hover,
+html[data-theme="light"] .hover\:bg-slate-800\/70:hover,
+html[data-theme="light"] .hover\:bg-slate-700:hover {
+  background-color: #cbd5e1;
+}
+
+html[data-theme="light"] .hover\:bg-white\/\[0\.02\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.03\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.04\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.05\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.06\]:hover,
+html[data-theme="light"] .hover\:bg-white\/\[0\.08\]:hover {
+  background-color: rgba(15, 23, 42, 0.05);
+}
+
+/* --- Gradients containing dark slate stops --- */
+html[data-theme="light"] .from-slate-900,
+html[data-theme="light"] .from-slate-950 {
+  --tw-gradient-from: #f8fafc var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(248 250 252 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-from), var(--tw-gradient-to));
+}
+
+html[data-theme="light"] .via-slate-900,
+html[data-theme="light"] .via-slate-900\/90,
+html[data-theme="light"] .via-slate-900\/65,
+html[data-theme="light"] .via-slate-950,
+html[data-theme="light"] .via-slate-950\/60,
+html[data-theme="light"] .via-slate-800 {
+  --tw-gradient-stops: var(--tw-gradient-from), #f1f5f9 var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+
+html[data-theme="light"] .to-slate-900,
+html[data-theme="light"] .to-slate-950 {
+  --tw-gradient-to: #e2e8f0 var(--tw-gradient-to-position);
+}
+
+/* --- Modal scrim backdrops remain translucent dark for elevation --- */
+html[data-theme="light"] .bg-black\/70,
+html[data-theme="light"] .bg-black\/75,
+html[data-theme="light"] .bg-black\/80,
+html[data-theme="light"] .bg-black\/85 {
+  background-color: rgba(15, 23, 42, 0.48);
+}
+
+/* --- Borders & Dividers --- */
+html[data-theme="light"] [class*="border-white/"],
+html[data-theme="light"] .border-slate-800,
+html[data-theme="light"] .border-slate-700,
+html[data-theme="light"] .border-\[\#0b0f17\] {
+  border-color: rgba(15, 23, 42, 0.13);
+}
+
+html[data-theme="light"] [class*="divide-white/"] > :not(:last-child),
+html[data-theme="light"] .divide-slate-800 > :not(:last-child) {
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="light"] .ring-\[\#0e1420\] {
+  --tw-ring-color: #f8fafc;
+}
+
+/* --- Semantic Soft Dark Tints -> Crisp Light Tints (Hue Preserved!) --- */
+html[data-theme="light"] [class*="bg-emerald-950"],
+html[data-theme="light"] [class*="bg-emerald-900"] {
+  background-color: #ecfdf5;
+}
+
+html[data-theme="light"] [class*="bg-green-950"],
+html[data-theme="light"] [class*="bg-green-900"] {
+  background-color: #f0fdf4;
+}
+
+html[data-theme="light"] [class*="bg-blue-950"],
+html[data-theme="light"] [class*="bg-blue-900"] {
+  background-color: #eff6ff;
+}
+
+html[data-theme="light"] [class*="bg-sky-950"],
+html[data-theme="light"] [class*="bg-sky-900"] {
+  background-color: #f0f9ff;
+}
+
+html[data-theme="light"] [class*="bg-cyan-950"],
+html[data-theme="light"] [class*="bg-cyan-900"] {
+  background-color: #ecfeff;
+}
+
+html[data-theme="light"] [class*="bg-amber-950"],
+html[data-theme="light"] [class*="bg-amber-900"] {
+  background-color: #fffbeb;
+}
+
+html[data-theme="light"] [class*="bg-yellow-950"],
+html[data-theme="light"] [class*="bg-yellow-900"] {
+  background-color: #fefce8;
+}
+
+html[data-theme="light"] [class*="bg-orange-950"],
+html[data-theme="light"] [class*="bg-orange-900"] {
+  background-color: #fff7ed;
+}
+
+html[data-theme="light"] [class*="bg-rose-950"],
+html[data-theme="light"] [class*="bg-rose-900"] {
+  background-color: #fff1f2;
+}
+
+html[data-theme="light"] [class*="bg-red-950"],
+html[data-theme="light"] [class*="bg-red-900"] {
+  background-color: #fef2f2;
+}
+
+html[data-theme="light"] [class*="bg-purple-950"],
+html[data-theme="light"] [class*="bg-purple-900"] {
+  background-color: #faf5ff;
+}
+
+html[data-theme="light"] [class*="bg-indigo-950"],
+html[data-theme="light"] [class*="bg-indigo-900"] {
+  background-color: #eef2ff;
+}
+
+/* Soft semantic borders slightly stronger in light mode for crisp definition */
+html[data-theme="light"] .border-emerald-800,
+html[data-theme="light"] .border-emerald-700 {
+  border-color: #6ee7b7;
+}
+html[data-theme="light"] .border-amber-800,
+html[data-theme="light"] .border-amber-700 {
+  border-color: #fcd34d;
+}
+html[data-theme="light"] .border-rose-800,
+html[data-theme="light"] .border-red-800 {
+  border-color: #fda4af;
+}
+html[data-theme="light"] .border-blue-800,
+html[data-theme="light"] .border-blue-700 {
+  border-color: #93c5fd;
+}
+
+/* --- Primary & Secondary Typography --- */
+html[data-theme="light"] .text-white {
+  color: #0f172a;
+}
+
+html[data-theme="light"] .text-slate-100 {
+  color: #0f172a;
+}
+
+html[data-theme="light"] .text-slate-200 {
+  color: #1e293b;
+}
+
+html[data-theme="light"] .text-slate-300 {
+  color: #334155;
+}
+
+html[data-theme="light"] .text-slate-400 {
+  color: #475569;
+}
+
+html[data-theme="light"] .text-slate-500 {
+  color: #64748b;
+}
+
+html[data-theme="light"] .hover\:text-white:hover,
+html[data-theme="light"] .hover\:text-slate-100:hover,
+html[data-theme="light"] .hover\:text-slate-200:hover {
+  color: #0f172a;
+}
+
+html[data-theme="light"] .hover\:text-blue-300:hover,
+html[data-theme="light"] .hover\:text-blue-200:hover {
+  color: #1d4ed8;
+}
+
+html[data-theme="light"] .hover\:text-emerald-300:hover {
+  color: #047857;
+}
+
+/* Subtle translucent white chips / progress bar tracks -> soft slate tint on white cards */
+html[data-theme="light"] .bg-white\/\[0\.04\],
+html[data-theme="light"] .bg-white\/\[0\.05\],
+html[data-theme="light"] .bg-white\/\[0\.06\],
+html[data-theme="light"] .bg-white\/\[0\.08\],
+html[data-theme="light"] .bg-white\/\[0\.1\],
+html[data-theme="light"] .bg-white\/\[0\.10\],
+html[data-theme="light"] .bg-white\/\[0\.12\],
+html[data-theme="light"] .bg-white\/10,
+html[data-theme="light"] .bg-white\/15 {
+  background-color: rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="light"] .hover\:bg-white\/\[0\.1\]:hover {
+  background-color: rgba(15, 23, 42, 0.13);
+}
+
+/* --- Semantic Pastel Text -> High-Contrast Readable Ink --- */
+html[data-theme="light"] .text-emerald-200,
+html[data-theme="light"] .text-emerald-300,
+html[data-theme="light"] .text-emerald-400 {
+  color: #047857;
+}
+
+html[data-theme="light"] .text-green-200,
+html[data-theme="light"] .text-green-300,
+html[data-theme="light"] .text-green-400 {
+  color: #15803d;
+}
+
+html[data-theme="light"] .text-blue-100,
+html[data-theme="light"] .text-blue-200,
+html[data-theme="light"] .text-blue-300,
+html[data-theme="light"] .text-blue-400 {
+  color: #1d4ed8;
+}
+
+html[data-theme="light"] .text-sky-200,
+html[data-theme="light"] .text-sky-300,
+html[data-theme="light"] .text-sky-400 {
+  color: #0369a1;
+}
+
+html[data-theme="light"] .text-cyan-200,
+html[data-theme="light"] .text-cyan-300,
+html[data-theme="light"] .text-cyan-400 {
+  color: #0e7490;
+}
+
+html[data-theme="light"] .text-amber-100,
+html[data-theme="light"] .text-amber-200,
+html[data-theme="light"] .text-amber-300,
+html[data-theme="light"] .text-amber-400 {
+  color: #b45309;
+}
+
+html[data-theme="light"] .text-yellow-200,
+html[data-theme="light"] .text-yellow-300,
+html[data-theme="light"] .text-yellow-400 {
+  color: #a16207;
+}
+
+html[data-theme="light"] .text-orange-200,
+html[data-theme="light"] .text-orange-300,
+html[data-theme="light"] .text-orange-400 {
+  color: #c2410c;
+}
+
+html[data-theme="light"] .text-rose-200,
+html[data-theme="light"] .text-rose-300,
+html[data-theme="light"] .text-rose-400 {
+  color: #be123c;
+}
+
+html[data-theme="light"] .text-red-200,
+html[data-theme="light"] .text-red-300,
+html[data-theme="light"] .text-red-400 {
+  color: #b91c1c;
+}
+
+html[data-theme="light"] .text-purple-200,
+html[data-theme="light"] .text-purple-300,
+html[data-theme="light"] .text-purple-400 {
+  color: #7e22ce;
+}
+
+html[data-theme="light"] .text-indigo-200,
+html[data-theme="light"] .text-indigo-300,
+html[data-theme="light"] .text-indigo-400 {
+  color: #4338ca;
+}
+
+/* --- CRITICAL CONTRAST GUARD: Keep white ink on solid saturated buttons & badges --- */
+html[data-theme="light"] .bg-blue-600,
+html[data-theme="light"] .bg-blue-500,
+html[data-theme="light"] .bg-blue-700,
+html[data-theme="light"] .bg-emerald-600,
+html[data-theme="light"] .bg-emerald-700,
+html[data-theme="light"] .bg-green-600,
+html[data-theme="light"] .bg-green-700,
+html[data-theme="light"] .bg-red-600,
+html[data-theme="light"] .bg-red-700,
+html[data-theme="light"] .bg-rose-500,
+html[data-theme="light"] .bg-rose-600,
+html[data-theme="light"] .bg-rose-700,
+html[data-theme="light"] .bg-amber-600,
+html[data-theme="light"] .bg-amber-700,
+html[data-theme="light"] .bg-orange-600,
+html[data-theme="light"] .bg-sky-600,
+html[data-theme="light"] .bg-indigo-600,
+html[data-theme="light"] .bg-purple-600,
+html[data-theme="light"] .bg-cyan-600,
+html[data-theme="light"] .bg-emerald-500.text-white,
+html[data-theme="light"] .bg-sky-500.text-white {
+  color: #ffffff;
+}
+
+html[data-theme="light"] .bg-blue-600 .text-white,
+html[data-theme="light"] .bg-blue-500 .text-white,
+html[data-theme="light"] .bg-blue-700 .text-white,
+html[data-theme="light"] .bg-emerald-600 .text-white,
+html[data-theme="light"] .bg-emerald-700 .text-white,
+html[data-theme="light"] .bg-green-600 .text-white,
+html[data-theme="light"] .bg-green-700 .text-white,
+html[data-theme="light"] .bg-red-600 .text-white,
+html[data-theme="light"] .bg-red-700 .text-white,
+html[data-theme="light"] .bg-rose-500 .text-white,
+html[data-theme="light"] .bg-rose-600 .text-white,
+html[data-theme="light"] .bg-rose-700 .text-white,
+html[data-theme="light"] .bg-amber-600 .text-white,
+html[data-theme="light"] .bg-amber-700 .text-white,
+html[data-theme="light"] .bg-orange-600 .text-white,
+html[data-theme="light"] .bg-sky-600 .text-white,
+html[data-theme="light"] .bg-indigo-600 .text-white,
+html[data-theme="light"] .bg-purple-600 .text-white,
+html[data-theme="light"] .bg-cyan-600 .text-white,
+html[data-theme="light"] .bg-emerald-500.text-white .text-white,
+html[data-theme="light"] .bg-sky-500.text-white .text-white {
+  color: #ffffff;
+}
+
+html[data-theme="light"] .bg-blue-600 .text-blue-100\/85,
+html[data-theme="light"] .bg-blue-600 .text-blue-100,
+html[data-theme="light"] .bg-blue-600 .text-blue-200 {
+  color: #dbeafe;
+}
+
+html[data-theme="light"] .bg-blue-600:hover,
+html[data-theme="light"] .bg-blue-500:hover,
+html[data-theme="light"] .bg-emerald-600:hover,
+html[data-theme="light"] .bg-red-600:hover,
+html[data-theme="light"] .bg-rose-600:hover,
+html[data-theme="light"] .bg-amber-600:hover,
+html[data-theme="light"] .bg-green-600:hover,
+html[data-theme="light"] .bg-indigo-600:hover {
+  color: #ffffff;
+}
+
+/* Keep toggle switch thumbs crisp white */
+html[data-theme="light"] button.rounded-full > span.bg-white {
+  background-color: #ffffff;
+}
+
+/* --- Pitch Marker Guard: Player badges on turf stay crisp dark translucent with white text --- */
+html[data-theme="light"] .fm-pitch-surface .bg-\[\#0b0f17\]\/90,
+html[data-theme="light"] .fm-pitch-surface .bg-\[\#0b0f17\]\/95,
+html[data-theme="light"] .fm-pitch-surface .bg-\[\#0b1220\]\/92,
+html[data-theme="light"] .pitch-pattern .bg-\[\#0b0f17\]\/90,
+html[data-theme="light"] .pitch-pattern .bg-\[\#0b0f17\]\/95,
+html[data-theme="light"] .pitch-pattern .bg-slate-950\/90,
+html[data-theme="light"] .pitch-pattern .bg-slate-950\/95 {
+  background-color: rgba(15, 23, 42, 0.90) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  color: #f8fafc !important;
+}
+
+html[data-theme="light"] .fm-pitch-surface .bg-\[\#1a1a10\]\/95 {
+  background-color: rgba(26, 26, 16, 0.95) !important;
+  border-color: #fbbf24 !important;
+  color: #fef3c7 !important;
+}
+
+html[data-theme="light"] .fm-pitch-surface .text-white,
+html[data-theme="light"] .pitch-pattern .text-white {
+  color: #f8fafc !important;
+}
+
+html[data-theme="light"] .fm-pitch-surface .text-slate-300,
+html[data-theme="light"] .fm-pitch-surface .text-slate-400,
+html[data-theme="light"] .pitch-pattern .text-slate-300,
+html[data-theme="light"] .pitch-pattern .text-slate-400 {
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="light"] .fm-pitch-surface .text-amber-300,
+html[data-theme="light"] .pitch-pattern .text-amber-300 {
+  color: #fcd34d !important;
+}
+
+html[data-theme="light"] .fm-pitch-surface .text-blue-300,
+html[data-theme="light"] .pitch-pattern .text-blue-300 {
+  color: #93c5fd !important;
+}
+
+html[data-theme="light"] .fm-pitch-surface .text-green-300,
+html[data-theme="light"] .fm-pitch-surface .text-emerald-400,
+html[data-theme="light"] .pitch-pattern .text-emerald-400,
+html[data-theme="light"] .pitch-pattern .text-emerald-300 {
+  color: #6ee7b7 !important;
+}
+
+html[data-theme="light"] .fm-pitch-surface .text-red-300,
+html[data-theme="light"] .pitch-pattern .text-red-300 {
+  color: #fca5a5 !important;
+}
+
+/* Keep MVP gold badge dark ink on amber-400 */
+html[data-theme="light"] .bg-amber-400 {
+  color: #0f172a !important;
+}
+
+/* --- Form Controls --- */
+html[data-theme="light"] input[type="text"],
+html[data-theme="light"] input[type="number"],
+html[data-theme="light"] input[type="search"],
+html[data-theme="light"] input[type="password"],
+html[data-theme="light"] select,
+html[data-theme="light"] textarea {
+  color: #0f172a;
+}
+
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder {
+  color: #64748b;
+}
+
+/* Subtle selection color */
+html[data-theme="light"] ::selection {
+  background-color: rgba(37, 99, 235, 0.2);
+  color: #0f172a;
+}
+
+/* Preserve club emblem contrast untouched */
+.fm-club-emblem,
+.fm-club-emblem * {
+  color: inherit;
 }
 
 .no-scrollbar::-webkit-scrollbar {

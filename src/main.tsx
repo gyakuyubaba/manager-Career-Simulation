@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { LanguageProvider } from './i18n/LanguageContext';
+import { ThemeProvider } from './theme/ThemeContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { getSavedLanguage } from './i18n/translations';
 
@@ -93,9 +94,11 @@ try {
         }
         onResetView={() => window.location.reload()}
       >
-        <LanguageProvider>
-          <App />
-        </LanguageProvider>
+        <ThemeProvider>
+          <LanguageProvider>
+            <App />
+          </LanguageProvider>
+        </ThemeProvider>
       </ErrorBoundary>
     </StrictMode>,
   );

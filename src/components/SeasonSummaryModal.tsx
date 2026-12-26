@@ -362,8 +362,8 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                     const y = padY + ((r - 1) / Math.max(1, maxRankPlot - 1)) * (chartH - padY * 2);
                     return (
                       <g key={r}>
-                        <line x1={padX} y1={y} x2={chartW - padX} y2={y} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 4" />
-                        <text x={4} y={y + 4} fill="#64748b" fontSize="10" fontFamily="JetBrains Mono, monospace">
+                        <line x1={padX} y1={y} x2={chartW - padX} y2={y} stroke="var(--fm-chart-grid)" strokeDasharray="3 4" />
+                        <text x={4} y={y + 4} fill="var(--fm-chart-muted)" fontSize="10" fontFamily="JetBrains Mono, monospace">
                           {r}
                         </text>
                       </g>
@@ -375,7 +375,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                     const last = trendSeries[trendSeries.length - 1];
                     const lx = chartW - padX;
                     const ly = padY + ((last.rank - 1) / Math.max(1, maxRankPlot - 1)) * (chartH - padY * 2);
-                    return <circle cx={lx} cy={ly} r="4.5" fill="#f8fafc" stroke="#2563eb" strokeWidth="2.5" />;
+                    return <circle cx={lx} cy={ly} r="4.5" fill="var(--fm-chart-dot-stroke)" stroke="#2563eb" strokeWidth="2.5" />;
                   })()}
                 </svg>
               </div>

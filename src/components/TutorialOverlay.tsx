@@ -383,13 +383,12 @@ export const TutorialOverlay: React.FC<Props> = ({
       {highlightRect && (
         <div
           aria-hidden="true"
-          className="fixed rounded-2xl pointer-events-none transition-all duration-200 border-2 border-emerald-400"
+          className="fixed rounded-2xl pointer-events-none transition-all duration-200 border-2 border-emerald-400 fm-tutorial-spotlight"
           style={{
             top: highlightRect.top,
             left: highlightRect.left,
             width: highlightRect.width,
-            height: highlightRect.height,
-            boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.72), 0 0 24px rgba(16, 185, 129, 0.45)'
+            height: highlightRect.height
           }}
         />
       )}

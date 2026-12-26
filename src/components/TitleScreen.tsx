@@ -33,13 +33,9 @@ export const TitleScreen: React.FC<Props> = ({
         style={{ backgroundImage: `url(${stadiumBackdrop})` }}
         aria-hidden="true"
       />
-      {/* Deep navy scrim for crisp readability */}
+      {/* Theme-aware scrim for crisp readability */}
       <div
-        className="absolute inset-0"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(11,15,23,0.72) 0%, rgba(11,15,23,0.58) 38%, rgba(11,15,23,0.92) 78%, rgba(11,15,23,0.98) 100%)'
-        }}
+        className="absolute inset-0 fm-hero-scrim-title"
         aria-hidden="true"
       />
 
@@ -128,7 +124,7 @@ export const TitleScreen: React.FC<Props> = ({
                   {tx('設定', 'Settings', 'Ajustes')}
                 </div>
                 <div className="text-xs text-slate-400 mt-0.5">
-                  {tx('難易度と表示言語の切り替え', 'Difficulty and display preferences', 'Dificultad e idioma')}
+                  {tx('難易度・表示言語・テーマの切り替え', 'Difficulty, language and theme', 'Dificultad, idioma y tema')}
                 </div>
               </div>
               <ChevronRight className="w-5 h-5 shrink-0 text-slate-400" />

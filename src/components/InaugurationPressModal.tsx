@@ -140,11 +140,7 @@ export const InaugurationPressModal: React.FC<Props> = ({
         aria-hidden="true"
       />
       <div
-        className="fixed inset-0"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(11,15,23,0.78) 0%, rgba(11,15,23,0.9) 55%, rgba(11,15,23,0.98) 100%)'
-        }}
+        className="fixed inset-0 fm-hero-scrim-press"
         aria-hidden="true"
       />
 

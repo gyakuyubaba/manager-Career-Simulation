@@ -3533,7 +3533,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         <div
                           ref={isEditableHome ? preUserPitchRef : undefined}
                           style={{ touchAction: isFree ? 'none' : 'auto' }}
-                          className={`relative w-full ${isEditableHome ? 'h-96 sm:h-[410px]' : 'h-80 md:h-[410px]'} bg-emerald-950/80 rounded-2xl border-2 ${
+                          className={`fm-pitch-surface relative w-full ${isEditableHome ? 'h-96 sm:h-[410px]' : 'h-80 md:h-[410px]'} bg-emerald-950/80 rounded-2xl border-2 ${
                             isFree ? 'border-indigo-500/60' : 'border-emerald-600/40'
                           } overflow-hidden shadow-inner select-none`}
                         >
@@ -3734,7 +3734,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         <div
                           ref={isEditableAway ? preUserPitchRef : undefined}
                           style={{ touchAction: isFree ? 'none' : 'auto' }}
-                          className={`relative w-full ${isEditableAway ? 'h-96 sm:h-[410px]' : 'h-80 md:h-[410px]'} bg-emerald-950/80 rounded-2xl border-2 ${
+                          className={`fm-pitch-surface relative w-full ${isEditableAway ? 'h-96 sm:h-[410px]' : 'h-80 md:h-[410px]'} bg-emerald-950/80 rounded-2xl border-2 ${
                             isFree ? 'border-indigo-500/60' : 'border-emerald-600/40'
                           } overflow-hidden shadow-inner select-none`}
                         >
@@ -4749,7 +4749,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     <div
                       ref={isEditableHome ? liveUserPitchRef : undefined}
                       style={{ touchAction: isFree ? 'none' : 'auto' }}
-                      className={`relative w-full ${isEditableHome ? 'h-96 sm:h-[410px]' : 'h-84 md:h-[410px]'} bg-emerald-950/80 rounded-2xl border-2 ${
+                      className={`fm-pitch-surface relative w-full ${isEditableHome ? 'h-96 sm:h-[410px]' : 'h-84 md:h-[410px]'} bg-emerald-950/80 rounded-2xl border-2 ${
                         isFree ? 'border-indigo-500/60' : 'border-emerald-600/40'
                       } overflow-hidden shadow-inner select-none`}
                     >
@@ -5019,7 +5019,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                     <div
                       ref={isEditableAway ? liveUserPitchRef : undefined}
                       style={{ touchAction: isFree ? 'none' : 'auto' }}
-                      className={`relative w-full ${isEditableAway ? 'h-96 sm:h-[410px]' : 'h-84 md:h-[410px]'} bg-emerald-950/80 rounded-2xl border-2 ${
+                      className={`fm-pitch-surface relative w-full ${isEditableAway ? 'h-96 sm:h-[410px]' : 'h-84 md:h-[410px]'} bg-emerald-950/80 rounded-2xl border-2 ${
                         isFree ? 'border-indigo-500/60' : 'border-emerald-600/40'
                       } overflow-hidden shadow-inner select-none`}
                     >

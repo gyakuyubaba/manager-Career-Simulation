@@ -62,7 +62,7 @@ export const BestXiPitchView: React.FC<Props> = ({ snapshot, seasonLabel }) => {
       </div>
 
       {/* Pitch Diagram */}
-      <div className="relative w-full aspect-[4/4.8] sm:aspect-[16/11] max-h-[540px] rounded-2xl overflow-hidden border border-white/[0.12] bg-[#124a2d] shadow-2xl select-none">
+      <div className="fm-pitch-surface relative w-full aspect-[4/4.8] sm:aspect-[16/11] max-h-[540px] rounded-2xl overflow-hidden border border-white/[0.12] bg-[#124a2d] shadow-2xl select-none">
         {/* Turf Stripes */}
         <div
           className="absolute inset-0 pointer-events-none"
