@@ -1311,7 +1311,7 @@ export interface IncomingAIOffer {
   wageContribution: number;
   loanDurationMonths?: number;
   buyOptionFee?: number;
-  status: 'pending' | 'accepted' | 'rejected' | 'negotiating';
+  status: 'pending' | 'accepted' | 'rejected' | 'negotiating' | 'expired';
   negotiationRounds?: number;
   aiPatience?: number;
   dialogueHistory?: { speaker: 'ai' | 'user'; message: string; termsSummary?: string }[];
@@ -1728,8 +1728,8 @@ export interface GameWorldState {
     date: string;
   };
 
-  // Board Confidence 4 Stages & Audit Log
-  boardConfidenceStage?: '通常' | '警告' | '解任危機' | '解任';
+  // Board Confidence 5 Stages (50%注意 / 40%警告 / 30%解任危機) & Audit Log
+  boardConfidenceStage?: '通常' | '注意' | '警告' | '解任危機' | '解任';
   boardConfidenceAuditLog?: {
     date: string;
     matchId?: string;
@@ -1737,7 +1737,7 @@ export interface GameWorldState {
     delta: number;
     newConfidence: number;
     reason: string;
-    stage: '通常' | '警告' | '解任危機' | '解任';
+    stage: '通常' | '注意' | '警告' | '解任危機' | '解任';
   }[];
   boardConfidenceRollingLog?: Array<{ date: string; delta: number }>;
   boardWarningMatchCount?: number;

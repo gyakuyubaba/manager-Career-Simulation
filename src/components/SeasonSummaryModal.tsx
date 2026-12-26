@@ -22,30 +22,59 @@ const formatMillions = (val: number): string => {
 export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, state, onClose }) => {
   const { tx, tr, language } = useI18n();
 
-  // Build ordered list of all archived seasons (newest first), always including the passed summary
+  // Build ordered list of all archived seasons (newest first), keeping dismissed + new-club summaries distinct
   const seasonOptions = useMemo(() => {
-    const map = new Map<string, SeasonSummaryData>();
+    const entries: Array<{ key: string; summary: SeasonSummaryData; isDismissed: boolean; label: string }> = [];
+    const seenKeys = new Set<string>();
     if (state?.seasonSummaries) {
-      Object.values(state.seasonSummaries).forEach(s => {
-        if (s && s.season) map.set(s.season, s);
+      Object.entries(state.seasonSummaries).forEach(([key, s]) => {
+        if (!s || !s.season) return;
+        const isDismissed = key.includes('_dismissed_');
+        const label = isDismissed
+          ? `${s.season} · ${tr(s.userClubName)} (${tx('解任時', 'Dismissed', 'Despedido')})`
+          : `${s.season} · ${tr(s.userClubName)}`;
+        entries.push({ key, summary: s, isDismissed, label });
+        seenKeys.add(key);
       });
     }
-    if (initialSummary?.season && !map.has(initialSummary.season)) {
-      map.set(initialSummary.season, initialSummary);
+    const initialKey =
+      entries.find(e => e.summary === initialSummary)?.key ||
+      entries.find(e => e.summary.season === initialSummary.season && e.summary.userClubId === initialSummary.userClubId)?.key ||
+      initialSummary.season;
+    if (initialSummary?.season && !seenKeys.has(initialKey)) {
+      entries.push({
+        key: initialKey,
+        summary: initialSummary,
+        isDismissed: initialKey.includes('_dismissed_'),
+        label: `${initialSummary.season} · ${tr(initialSummary.userClubName)}`
+      });
     }
-    return Array.from(map.values()).sort((a, b) => b.season.localeCompare(a.season));
-  }, [state?.seasonSummaries, initialSummary]);
+    return entries.sort((a, b) => {
+      const seasonCmp = b.summary.season.localeCompare(a.summary.season);
+      if (seasonCmp !== 0) return seasonCmp;
+      return Number(a.isDismissed) - Number(b.isDismissed);
+    });
+  }, [state?.seasonSummaries, initialSummary, tr, tx]);
 
-  const [selectedSeasonId, setSelectedSeasonId] = useState<string>(initialSummary.season);
+  const initialOptionKey = useMemo(() => {
+    return (
+      seasonOptions.find(e => e.summary === initialSummary)?.key ||
+      seasonOptions.find(e => e.summary.season === initialSummary.season && e.summary.userClubId === initialSummary.userClubId)?.key ||
+      seasonOptions[0]?.key ||
+      initialSummary.season
+    );
+  }, [seasonOptions, initialSummary]);
+
+  const [selectedSeasonId, setSelectedSeasonId] = useState<string>(initialOptionKey);
   const [selectedLeagueKey, setSelectedLeagueKey] = useState<LeagueKey>(initialSummary.leagueKey);
 
   useEffect(() => {
-    setSelectedSeasonId(initialSummary.season);
+    setSelectedSeasonId(initialOptionKey);
     setSelectedLeagueKey(initialSummary.leagueKey);
-  }, [initialSummary.season, initialSummary.leagueKey]);
+  }, [initialOptionKey, initialSummary.leagueKey]);
 
   const summary = useMemo(
-    () => seasonOptions.find(s => s.season === selectedSeasonId) || initialSummary,
+    () => seasonOptions.find(e => e.key === selectedSeasonId)?.summary || initialSummary,
     [seasonOptions, selectedSeasonId, initialSummary]
   );
 
@@ -262,9 +291,9 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                     aria-label={tx('シーズン切替', 'Select Season')}
                     className="ml-1 px-2 py-0.5 rounded bg-[#121926] border border-blue-500/40 text-white text-[11px] font-mono cursor-pointer focus:outline-none focus:border-blue-400"
                   >
-                    {seasonOptions.map(s => (
-                      <option key={s.season} value={s.season} className="bg-[#121926] text-white">
-                        {s.season}
+                    {seasonOptions.map(opt => (
+                      <option key={opt.key} value={opt.key} className="bg-[#121926] text-white">
+                        {opt.label}
                       </option>
                     ))}
                   </select>
@@ -614,9 +643,9 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                     aria-label={tx('シーズン選択', 'Season')}
                     className="min-h-[34px] px-2.5 rounded-lg bg-[#0e1420] border border-white/[0.12] text-xs font-mono font-bold text-white cursor-pointer focus:outline-none focus:border-blue-500"
                   >
-                    {seasonOptions.map(s => (
-                      <option key={s.season} value={s.season} className="bg-[#0e1420] text-white">
-                        {s.season}
+                    {seasonOptions.map(opt => (
+                      <option key={opt.key} value={opt.key} className="bg-[#0e1420] text-white">
+                        {opt.label}
                       </option>
                     ))}
                   </select>
@@ -693,16 +722,16 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                   {orderedLeagueChampions.map(([lk, ch]) => {
                     const meta = ALL_BEST_XI_LEAGUES.find(l => l.key === lk);
                     const rawName = (ch.leagueName || '').trim();
+                    const translatedRaw = rawName && rawName !== lk ? (tr(rawName) || '').trim() : '';
                     const resolvedLabel =
-                      rawName && rawName !== lk
-                        ? tr(rawName)
-                        : meta
-                          ? tx(meta.labelJa, meta.labelEn, meta.labelEs)
-                          : tr(lk);
+                      translatedRaw ||
+                      (meta ? tx(meta.labelJa, meta.labelEn, meta.labelEs) : '') ||
+                      rawName ||
+                      lk;
                     return (
-                      <div key={lk} className="flex items-center justify-between gap-2 py-1 border-b border-white/[0.04] last:border-b-0">
-                        <span className="text-slate-400 truncate">{resolvedLabel}</span>
-                        <span className="font-bold text-white shrink-0 font-mono tabular-nums">
+                      <div key={lk} className="flex items-center justify-between gap-3 py-1 border-b border-white/[0.04] last:border-b-0">
+                        <span className="text-slate-400 shrink-0 whitespace-nowrap">{resolvedLabel}</span>
+                        <span className="font-bold text-white min-w-0 truncate text-right font-mono tabular-nums">
                           {tr(ch.clubName)} <span className="text-slate-400">({ch.points})</span>
                         </span>
                       </div>

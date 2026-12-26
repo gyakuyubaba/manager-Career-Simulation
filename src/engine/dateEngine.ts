@@ -91,14 +91,27 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
     const rawHead = item.headline || '';
     const actionTag =
       /(契約更新|契約延長)/.test(rawHead) ? 'renew' :
+      /(契約満了.*通知|もう少しで満了退団)/.test(rawHead) ? 'exp_warn' :
       /(完全移籍|電撃フリー獲得|大型移籍決定|期限付き移籍|買取OP行使|獲得合意|プロ契約|トップ昇格)/.test(rawHead) ? 'sign' :
-      /(契約解除|退団|現役引退)/.test(rawHead) ? 'depart' :
+      /(契約解除|契約満了.*退団|退団決定|現役引退・退団|現役引退)/.test(rawHead) ? 'depart' :
+      /(現役引退表明)/.test(rawHead) ? 'ret_ann' :
+      /(移籍市場閉幕|移籍市場終了|移籍ウィンドウがクローズ)/.test(rawHead) ? 'window_close' :
+      /(スカッド人数警告)/.test(rawHead) ? 'squad_min' :
       /(解任警告|最後通告)/.test(rawHead) ? 'board_warn' :
+      /(電撃解任|解任決定)/.test(rawHead) ? 'board_sack' :
+      /(月次決算)/.test(rawHead) ? 'monthly_finance' :
+      /(負傷離脱|全治)/.test(rawHead) ? 'injury' :
+      /(戦線復帰|負傷復帰|復帰)/.test(rawHead) ? 'recovery' :
+      /(アカデミー昇格)/.test(rawHead) ? 'youth_grad' :
       '';
     const itemMs = item.date ? Date.parse(item.date) : NaN;
     if (item.relatedPlayerId && actionTag && Number.isFinite(itemMs)) {
+      const windowDays =
+        actionTag === 'exp_warn' ? 180 :
+        actionTag === 'ret_ann' ? 3650 :
+        7;
       const dupAction = seenPlayerActionDates.some(
-        x => x.playerId === item.relatedPlayerId && x.action === actionTag && Math.abs(x.ms - itemMs) <= 7 * 86400000
+        x => x.playerId === item.relatedPlayerId && x.action === actionTag && Math.abs(x.ms - itemMs) <= windowDays * 86400000
       );
       if (dupAction) continue;
       seenPlayerActionDates.push({ playerId: item.relatedPlayerId, action: actionTag, ms: itemMs });
@@ -108,6 +121,17 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
       );
       if (dupWarn) continue;
       seenPlayerActionDates.push({ playerId: `club:${item.relatedClubId}`, action: 'board_warn', ms: itemMs });
+    } else if (
+      ['window_close', 'monthly_finance', 'squad_min', 'youth_grad', 'board_sack'].includes(actionTag) &&
+      Number.isFinite(itemMs)
+    ) {
+      const windowDays = actionTag === 'window_close' ? 14 : actionTag === 'monthly_finance' ? 20 : 30;
+      const scopeKey = `global:${actionTag}:${item.relatedClubId || 'all'}`;
+      const dupGlobal = seenPlayerActionDates.some(
+        x => x.playerId === scopeKey && x.action === actionTag && Math.abs(x.ms - itemMs) <= windowDays * 86400000
+      );
+      if (dupGlobal) continue;
+      seenPlayerActionDates.push({ playerId: scopeKey, action: actionTag, ms: itemMs });
     }
     if (item.relatedClubId && item.category && normHead.length >= 16 && Number.isFinite(itemMs)) {
       const prefix = normHead.slice(0, 18);
@@ -116,7 +140,7 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
           x.clubId === item.relatedClubId &&
           x.category === item.category &&
           x.prefix === prefix &&
-          Math.abs(x.ms - itemMs) <= 3 * 86400000
+          Math.abs(x.ms - itemMs) <= 7 * 86400000
       );
       if (dupPrefix) continue;
       seenClubCatHeads.push({ clubId: item.relatedClubId, category: item.category, prefix, ms: itemMs });
@@ -1194,12 +1218,13 @@ function commitMatchApplyBatchContext(ctx: MatchApplyBatchContext): {
     ? ctx.processedMatchIds.slice(-2000)
     : ctx.processedMatchIds;
 
+  const dedupedBatchNews = deduplicateNewsItems(ctx.news);
   let nextState: GameWorldState = {
     ...ctx.state,
     processedMatchIds: trimmedProcessedIds,
     fixtures: ctx.fixtures,
     players: ctx.players,
-    news: ctx.news.length > 150 ? ctx.news.slice(0, 150) : ctx.news,
+    news: dedupedBatchNews.length > 150 ? dedupedBatchNews.slice(0, 150) : dedupedBatchNews,
     clubTitlesHistory: ctx.clubTitlesHistory,
     ...(ctx.tournaments ? { tournaments: ctx.tournaments } : {}),
     boardConfidence: ctx.boardConfidence,
@@ -1216,6 +1241,21 @@ function commitMatchApplyBatchContext(ctx: MatchApplyBatchContext): {
     isSacked: ctx.isSacked,
     manager: ctx.manager
   };
+
+  // Preserve dismissed-club season summary snapshot immediately before player switches clubs
+  if (ctx.isSacked && !ctx.state.isSacked && ctx.state.userClubId) {
+    const dismissedKey = `${ctx.state.season}_dismissed_${ctx.state.userClubId}`;
+    if (!nextState.seasonSummaries?.[dismissedKey]) {
+      const dismissedSummary = buildSeasonSummaryData(nextState, nextState.season, nextState.standings);
+      nextState = {
+        ...nextState,
+        seasonSummaries: {
+          ...(nextState.seasonSummaries || {}),
+          [dismissedKey]: dismissedSummary
+        }
+      };
+    }
+  }
 
   if (ctx.touchedUefa) {
     populateEuropeanKnockoutFixtures(nextState);
@@ -2062,13 +2102,14 @@ export function applyMatchResultToWorld(
     }
   }
 
+  const dedupedSingleNews = deduplicateNewsItems(updatedNews);
   const baseResultState: GameWorldState = {
     ...state,
     processedMatchIds: nextGlobalProcessedIds,
     fixtures,
     standings,
     players,
-    news: updatedNews,
+    news: dedupedSingleNews.length > 150 ? dedupedSingleNews.slice(0, 150) : dedupedSingleNews,
     clubTitlesHistory,
     ...(updatedTournaments ? { tournaments: updatedTournaments } : {}),
     boardConfidence,
@@ -2085,6 +2126,18 @@ export function applyMatchResultToWorld(
     isSacked,
     manager: managerStats
   };
+
+  // Preserve dismissed-club season summary snapshot immediately before player switches clubs
+  if (isSacked && !state.isSacked && state.userClubId) {
+    const dismissedKey = `${state.season}_dismissed_${state.userClubId}`;
+    if (!baseResultState.seasonSummaries?.[dismissedKey]) {
+      const dismissedSummary = buildSeasonSummaryData(baseResultState, baseResultState.season, baseResultState.standings);
+      baseResultState.seasonSummaries = {
+        ...(baseResultState.seasonSummaries || {}),
+        [dismissedKey]: dismissedSummary
+      };
+    }
+  }
 
   if (['ucl', 'uel', 'uecl'].includes(finalFixture.competition)) {
     populateEuropeanKnockoutFixtures(baseResultState);
@@ -2522,13 +2575,14 @@ export function advanceOneDay(
     let curPlayer = p;
     const shouldUpdateMonthlyValuation =
       isFirstOfMonth &&
-      (p.clubId === userClubId || (p.stats?.appearances || 0) > 0 || p.isTransferListed || nextMonthNum % 3 === 1);
+      (p.clubId === userClubId || (p.stats?.appearances || 0) > 0 || p.isTransferListed || p.ovr >= 82 || nextMonthNum % 3 === 1);
     if (ovrChanged || shouldUpdateMonthlyValuation) {
       const synced = syncPlayerGkAttributes(p);
       curPlayer = recalculateDynamicMarketValue(
         synced,
         nextDate,
-        physicalDropped ? '加齢に伴う評価調整' : ovrChanged ? '能力成長に伴う市場価値上昇' : '月次市場評価更新'
+        physicalDropped ? '加齢に伴う評価調整' : ovrChanged ? '能力成長に伴う市場価値上昇' : '月次市場評価更新',
+        state.clubs[p.clubId]?.league
       );
       if (curPlayer !== p) {
         updatedPlayers[pid] = curPlayer;
@@ -3403,10 +3457,15 @@ export function advanceOneDay(
 
   if ((currentState.isTransferWindowOpen && !state.isTransferWindowOpen) || nextDate.endsWith('-02-01')) {
     const isWinterPeriod = nextDate.slice(5, 7) <= '03';
+    const hasRecentCloseNews = state.news.some(n => {
+      if (!n || !/(移籍市場閉幕|移籍市場終了|移籍ウィンドウがクローズ)/.test(n.headline || '')) return false;
+      const diffMs = Math.abs(Date.parse(nextDate) - Date.parse(n.date || ''));
+      return Number.isFinite(diffMs) && diffMs <= 5 * 86400000;
+    });
     state = upsertTransferRumorAndPost(state, {
       scenario: 'window_closed',
       transferEventKey: `window_closed:${state.season}:${isWinterPeriod ? 'winter' : 'summer'}`,
-      skipNewsFeedItem: nextDate.endsWith('-02-01'),
+      skipNewsFeedItem: nextDate.endsWith('-02-01') || hasRecentCloseNews,
       isMajorStory: true
     });
   }
@@ -4871,6 +4930,26 @@ export function processSeasonEndPromotionsAndRelegations(
     : 0;
   const rolloverDepartures: NonNullable<SeasonSummaryData['departures']> = [];
   const rolloverTransferHistoryEntries: GameWorldState['transferHistory'] = [];
+  const autoExtendedUserPlayersForNews: Player[] = [];
+  const MAX_SIMULTANEOUS_EXPIRATIONS = 4;
+  // Determine which expiring user players are allowed to leave this rollover (lowest OVR surplus first, max 4)
+  const expiringUserCandidates = uClubId && uClubObj
+    ? Object.values(state.players)
+        .filter(
+          pl =>
+            pl &&
+            pl.clubId === uClubId &&
+            !pl.isRetired &&
+            !pl.retirementAnnounced &&
+            !pl.isLoaned &&
+            !pl.id.startsWith('youth_') &&
+            Math.max(0, (pl.contractYears ?? 2) - 1) <= 0
+        )
+        .sort((a, b) => (a.ovr || 60) - (b.ovr || 60) || (b.age || 25) - (a.age || 25))
+    : [];
+  const allowedExpireUserIds = new Set<string>(
+    expiringUserCandidates.slice(0, MAX_SIMULTANEOUS_EXPIRATIONS).map(pl => pl.id)
+  );
   let nextSquadEventLedger = Array.isArray(state.squadEventLedger) ? [...state.squadEventLedger] : [];
   let updatedSeasonTactics = state.tactics ? {
     ...state.tactics,
@@ -4927,14 +5006,18 @@ export function processSeasonEndPromotionsAndRelegations(
       !shouldRetire &&
       (p.retirementAnnounced || ((p.clubId === 'free_agent' || nextContractYears <= 0) && nextAge >= 41) || nextAge >= 43);
 
-    const canExpireUserPlayer =
+    const isExpiringUserPlayer =
       Boolean(uClubId && uClubObj) &&
       isUserPlayer &&
       !wantsToRetire &&
       !p.isLoaned &&
       !p.id.startsWith('youth_') &&
-      nextContractYears <= 0 &&
-      uRemainingCount > 20 &&
+      nextContractYears <= 0;
+
+    const canExpireUserPlayer =
+      isExpiringUserPlayer &&
+      allowedExpireUserIds.has(pId) &&
+      uRemainingCount > 22 &&
       (p.position !== 'GK' || uGkCount > 2);
 
     let finalClubId = p.clubId;
@@ -4949,6 +5032,8 @@ export function processSeasonEndPromotionsAndRelegations(
       if (p.position === 'GK') uGkCount -= 1;
       uClubObj.playerIds = uClubObj.playerIds.filter(id => id !== pId);
       uClubObj.currentWageSpend = Math.max(0, (uClubObj.currentWageSpend || 0) - (p.wage || 0));
+    } else if (isExpiringUserPlayer && !canExpireUserPlayer) {
+      autoExtendedUserPlayersForNews.push(p);
     }
 
     if (!shouldRetire && (wantsToRetire || (finalClubId === 'free_agent' && nextAge >= 41) || nextAge >= 43)) {
@@ -5660,6 +5745,17 @@ export function processSeasonEndPromotionsAndRelegations(
       ...targetBoostNews,
       ...transferListingNewsList,
       ...rescuedNewsItems,
+      ...(autoExtendedUserPlayersForNews.length > 0 && uClubId
+        ? [{
+            id: `news_auto_ext_${nextDate}_${uClubId}`,
+            date: nextDate,
+            headline: `【同時満了防止】クラブオプション行使により${autoExtendedUserPlayersForNews.length}名の契約を1年自動延長`,
+            body: `同時満了によるスカッド大幅減少を防ぐため、${autoExtendedUserPlayersForNews.map(pl => pl.name).join('、')}の契約を1年自動延長しました。必要に応じて個別更新・売却を行ってください。`,
+            category: 'board' as const,
+            relatedClubId: uClubId,
+            importance: 'high' as const
+          }]
+        : []),
       ...(uClubId && uClubObj && uClubObj.playerIds.length < 22
         ? [{
             id: `news_squad_min_${nextDate}_${uClubId}`,
@@ -5873,6 +5969,15 @@ export function buildSeasonSummaryData(
   const userRows = sortStandings(standingsSource[userLeagueKey] || []);
   const userRankIdx = state.userClubId ? userRows.findIndex(r => r.clubId === state.userClubId) : -1;
   const userRow = userRankIdx >= 0 ? userRows[userRankIdx] : undefined;
+  if (!leagueChampions[userLeagueKey] && userRows.length > 0 && (userRows[0]?.played || 0) > 0) {
+    const uChamp = userRows[0];
+    leagueChampions[userLeagueKey] = {
+      leagueName: LEAGUE_TITLE_MAP[userLeagueKey] || userLeagueKey,
+      clubId: uChamp.clubId,
+      clubName: clubs[uChamp.clubId]?.name || uChamp.clubName || uChamp.clubId,
+      points: uChamp.points || 0
+    };
+  }
 
   const cupChampions: SeasonSummaryData['cupChampions'] = {};
   const tournaments = (state.tournaments || {}) as Record<string, any>;
@@ -7890,7 +7995,7 @@ export function generateAIClubsYouthPromotions(currentState: GameWorldState): Ga
     category: 'youth',
     importance: 'medium'
   });
-  state.news = news.slice(0, 100);
+  state.news = deduplicateNewsItems(news).slice(0, 100);
 
   return state;
 }
@@ -8003,7 +8108,7 @@ export function investInClubFacility(
     clubs: { ...state.clubs, [club.id]: nextClub },
     clubFacilities: { ...facilities, [facility]: nextLv },
     boardConfidence: Math.min(100, (state.boardConfidence ?? 70) + 2),
-    news: [nextNews, ...(state.news || [])].slice(0, 150)
+    news: deduplicateNewsItems([nextNews, ...(state.news || [])]).slice(0, 150)
   };
   nextStateWithFacility = recordUserFinancialLedgerEntry(nextStateWithFacility, {
     id: `led_fac_${facility}_${nextLv}_${state.currentDate}`,

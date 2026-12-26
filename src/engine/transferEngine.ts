@@ -193,11 +193,66 @@ export function calculatePlayerValuation(player: Player, club: Club, buyerClubId
   }
 
   let rawFee = baseValue * multiplier;
+  // Cap club valuation / asking price at 150% of market value
+  rawFee = Math.min(rawFee, baseValue * 1.5);
   if (club.league === 'j1-league' && player.ovr >= 70 && player.ovr <= 74 && !(buyerClubId && isRivalClub(club.id, buyerClubId))) {
     rawFee = Math.min(2750000, Math.max(400000, rawFee));
   }
   const step = rawFee >= 5000000 ? 500000 : rawFee >= 1000000 ? 100000 : 50000;
-  return Math.max(minFloor, Math.round(rawFee / step) * step);
+  const maxAllowedFee = Math.floor((baseValue * 1.5) / step) * step;
+  return Math.max(minFloor, Math.min(maxAllowedFee, Math.round(rawFee / step) * step));
+}
+
+/**
+ * Automatically expires all competing pending incoming offers and active outgoing
+ * negotiations for a player once a transfer, loan, pending agreement, or release completes.
+ * Prevents double-selling the same player across simultaneous offers.
+ */
+export function expireOtherOffersForPlayer(
+  state: GameWorldState,
+  playerId: string,
+  options?: {
+    exceptOfferId?: string;
+    exceptNegotiationId?: string;
+    reasonText?: string;
+  }
+): GameWorldState {
+  const reasonText = options?.reasonText || '他クラブとの移籍・退団が成立したため自動失効しました。';
+  const prevOffers = state.incomingOffers || [];
+  let offersChanged = false;
+  const nextOffers = prevOffers.map(o => {
+    if (!o || o.playerId !== playerId) return o;
+    if (options?.exceptOfferId && o.id === options.exceptOfferId) return o;
+    if (o.status !== 'pending') return o;
+    offersChanged = true;
+    return {
+      ...o,
+      status: 'expired' as const,
+      dialogueHistory: [
+        ...(o.dialogueHistory || []),
+        { speaker: 'ai' as const, message: reasonText }
+      ]
+    };
+  });
+
+  const prevNegs = (state as GameWorldState & { activeNegotiations?: TransferNegotiation[] }).activeNegotiations;
+  let negsChanged = false;
+  const nextNegs = Array.isArray(prevNegs)
+    ? prevNegs.map(n => {
+        if (!n || n.playerId !== playerId) return n;
+        if (options?.exceptNegotiationId && n.id === options.exceptNegotiationId) return n;
+        if (n.status === 'completed' || n.status === 'collapsed' || n.status === 'hijacked' || n.status === 'terms_agreed') return n;
+        negsChanged = true;
+        return { ...n, status: 'collapsed' as const };
+      })
+    : prevNegs;
+
+  if (!offersChanged && !negsChanged) return state;
+  return {
+    ...state,
+    ...(offersChanged ? { incomingOffers: nextOffers } : {}),
+    ...(negsChanged && nextNegs ? { activeNegotiations: nextNegs } : {})
+  };
 }
 
 export function createTransferNegotiation(
@@ -429,8 +484,9 @@ export function handleClubNegotiationStep(
   const roundCount = (negotiation.clubMessages || []).filter(m => m.sender === 'user').length + 1;
   const stanceMinMult = stance === '宿敵警戒' ? 1.00 : stance === '堅硬' ? 0.94 : stance === '売却容認' ? 0.84 : 0.90;
   const stanceAskMult = stance === '宿敵警戒' ? 1.22 : stance === '堅硬' ? 1.14 : stance === '売却容認' ? 1.00 : 1.08;
-  const minAcceptableFee = Math.round(targetValuation * stanceMinMult);
-  const askingPrice = Math.round(targetValuation * stanceAskMult);
+  const marketCapBase = isLoan ? targetValuation : Math.max(100000, Math.round((player.marketValue || fullValuation) * 1.5));
+  const minAcceptableFee = Math.min(marketCapBase, Math.round(targetValuation * stanceMinMult));
+  const askingPrice = Math.min(marketCapBase, Math.round(targetValuation * stanceAskMult));
 
   const clauseParts: string[] = [`${pkg.installmentsCount}回払い`];
   if (pkg.performanceBonusFee > 0) clauseParts.push(`ボーナス €${(pkg.performanceBonusFee / 1000000).toFixed(2)}M`);
@@ -828,6 +884,17 @@ export function executeTransferCompletion(
     : undefined;
 
   const isFreeAgent = !sellerClub || sellerClub.id === 'free_agent' || negotiation.sellerClubId === 'free_agent';
+  // Prevent double-selling: refuse transfer if player already moved away from seller club or already has a pending agreement
+  if (!isFreeAgent && sellerClub && (player.clubId !== sellerClub.id || !sellerClub.playerIds.includes(player.id))) {
+    return expireOtherOffersForPlayer(state, player.id, {
+      reasonText: `${player.name}は既に他クラブへ移籍済みのため、このオファーは自動失効しました。`
+    });
+  }
+  if ((state.pendingTransfers || []).some(pt => pt.playerId === player.id)) {
+    return expireOtherOffersForPlayer(state, player.id, {
+      reasonText: `${player.name}は既に他クラブと移籍合意済みのため、このオファーは自動失効しました。`
+    });
+  }
   const isRival = isFreeAgent ? false : (sellerClub ? isRivalClub(sellerClub.id, buyerClub.id) : false);
   const transferFee = isFreeAgent ? 0 : negotiation.currentBidFee;
   const weeklyWage = negotiation.wageOffered;
@@ -907,7 +974,10 @@ export function executeTransferCompletion(
         });
       }
     }
-    return nextPendingState;
+    return expireOtherOffersForPlayer(nextPendingState, player.id, {
+      exceptNegotiationId: negotiation.id,
+      reasonText: `${buyerClub.name}との移籍合意が成立したため、このオファーは自動失効しました。`
+    });
   }
 
   // 1. Financial Movement
@@ -1345,7 +1415,10 @@ export function executeTransferCompletion(
     });
   }
 
-  return completedNextState;
+  return expireOtherOffersForPlayer(completedNextState, player.id, {
+    exceptNegotiationId: negotiation.id,
+    reasonText: `${buyerClub.name}への移籍が成立したため、このオファーは自動失効しました。`
+  });
 }
 
 // Exercise Loan Buy Option (Requirement 6)
@@ -2128,6 +2201,7 @@ export function processShortlistCompetingOffers(
         estimatedFee: aiFee,
         competingClubNames: [rivalClub.name],
         transferEventKey: `hijack:${player.id}:${currentDate}:${rivalClub.id}`,
+        skipNewsFeedItem: true,
         forceCreateInterview: true,
         isMajorStory: true
       });
@@ -2284,7 +2358,8 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
             player: targetPlayer,
             otherClub: buyer,
             estimatedFee: fee,
-            transferEventKey: `in_offer:${buyer.id}:${targetPlayer.id}:${updatedState.currentDate}`
+            transferEventKey: `in_offer:${buyer.id}:${targetPlayer.id}:${updatedState.currentDate}`,
+            skipNewsFeedItem: true
           });
         }
       }
@@ -2813,6 +2888,10 @@ export function terminatePlayerContract(
       counterpartyName: 'フリーエージェント'
     });
   }
+
+  updatedState = expireOtherOffersForPlayer(updatedState, playerId, {
+    reasonText: `${player.name}との契約が解除されたため、このオファーは自動失効しました。`
+  });
 
   return {
     success: true,

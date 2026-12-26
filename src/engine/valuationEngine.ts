@@ -161,15 +161,15 @@ function getOvrBandSpec(ovr: number): {
     return { mid: lerp(46000000, 68000000, (ovr - 85) / 2), bandMin: 35000000, bandMax: 115000000 };
   }
   if (ovr <= 90) {
-    return { mid: lerp(76000000, 102000000, (ovr - 88) / 2), bandMin: 55000000, bandMax: 165000000 };
+    return { mid: lerp(78000000, 112000000, (ovr - 88) / 2), bandMin: 58000000, bandMax: 175000000 };
   }
   if (ovr <= 93) {
-    return { mid: lerp(110000000, 142000000, (ovr - 91) / 2), bandMin: 85000000, bandMax: 175000000 };
+    return { mid: lerp(124000000, 168000000, (ovr - 91) / 2), bandMin: 95000000, bandMax: 235000000 };
   }
   if (ovr <= 96) {
-    return { mid: lerp(145000000, 168000000, (ovr - 94) / 2), bandMin: 105000000, bandMax: 180000000 };
+    return { mid: lerp(178000000, 218000000, (ovr - 94) / 2), bandMin: 135000000, bandMax: 280000000 };
   }
-  return { mid: lerp(165000000, 178000000, (ovr - 97) / 2), bandMin: 120000000, bandMax: 180000000 };
+  return { mid: lerp(228000000, 260000000, (ovr - 97) / 2), bandMin: 165000000, bandMax: 300000000 };
 }
 
 /**
@@ -297,7 +297,7 @@ export function recalculateDynamicMarketValue(
   else if (newValue >= 250000) newValue = Math.round(newValue / 50000) * 50000;
   else newValue = Math.round(newValue / 25000) * 25000;
 
-  newValue = Math.max(50000, Math.min(180000000, newValue));
+  newValue = Math.max(50000, Math.min(300000000, newValue));
 
   const prevValue = player.marketValue || newValue;
   const existingHistory = player.marketValueHistory || [];

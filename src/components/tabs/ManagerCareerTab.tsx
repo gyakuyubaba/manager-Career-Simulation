@@ -774,8 +774,16 @@ export const ManagerCareerTab: React.FC<Props> = ({
                         className="p-3.5 rounded-2xl bg-[#0b0f17] hover:bg-[#121926] border border-white/[0.08] hover:border-amber-500/40 text-left transition-all cursor-pointer flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
-                          <div className="text-sm font-bold text-white font-mono">{seasonId}</div>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-sm font-bold text-white font-mono shrink-0">{summary.season}</span>
+                            {seasonId.includes('_dismissed_') && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold shrink-0">
+                                {tx('解任時', 'Dismissed', 'Despedido')}
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[11px] text-slate-400 truncate">
+                            {tr(summary.userClubName)} ·{' '}
                             {summary.userLeagueFinish > 0
                               ? tx(`${summary.userLeagueFinish}位 · 評価 ${summary.managerGrade}`, `Rank #${summary.userLeagueFinish} · Grade ${summary.managerGrade}`)
                               : tx(`監督評価 ${summary.managerGrade}`, `Manager Grade ${summary.managerGrade}`)}

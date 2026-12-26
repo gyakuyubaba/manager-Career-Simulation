@@ -1524,11 +1524,17 @@ export function runAll27Tests(): TestResult[] {
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   try {
     const sNormal = getBoardConfidenceStage(75, false);
-    const sWarning = getBoardConfidenceStage(48, false);
+    const sCaution = getBoardConfidenceStage(48, false);
+    const sWarning = getBoardConfidenceStage(38, false);
     const sCrisis = getBoardConfidenceStage(25, false);
     const sSacked = getBoardConfidenceStage(15, true);
 
-    const stagesValid = sNormal === '通常' && sWarning === '警告' && sCrisis === '解任危機' && sSacked === '解任';
+    const stagesValid =
+      sNormal === '通常' &&
+      sCaution === '注意' &&
+      sWarning === '警告' &&
+      sCrisis === '解任危機' &&
+      sSacked === '解任';
 
     // Verify J-League match does NOT trigger giant-killing penalty (-18%)
     const j1ClubState: GameWorldState = {

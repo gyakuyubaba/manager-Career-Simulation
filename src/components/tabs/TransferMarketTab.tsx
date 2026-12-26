@@ -752,10 +752,24 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
       return;
     }
 
-    // Accept transfer / loan
+    // Accept transfer / loan (guard against double-sell)
     const targetPlayer = state.players[offer.playerId];
     const buyerClub = state.clubs[offer.buyerClubId];
     if (!targetPlayer || !buyerClub) return;
+    if (
+      targetPlayer.clubId !== userClub.id ||
+      !userClub.playerIds.includes(targetPlayer.id) ||
+      (state.pendingTransfers || []).some(pt => pt.playerId === targetPlayer.id)
+    ) {
+      const cleaned = (state.incomingOffers || []).map(o =>
+        o.playerId === offer.playerId && o.status === 'pending'
+          ? { ...o, status: 'expired' as const }
+          : o
+      );
+      onUpdateState({ ...state, incomingOffers: cleaned });
+      setDirectNegotiatingOfferId(null);
+      return;
+    }
 
     const mockNeg: TransferNegotiation = {
       id: `in_neg_${Date.now()}`,
@@ -780,7 +794,20 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     };
 
     const nextState = executeTransferCompletion(state, mockNeg);
-    const updatedOffers = nextState.incomingOffers?.map(o => o.id === offerId ? { ...o, status: 'accepted' as const } : o);
+    const updatedOffers = (nextState.incomingOffers || []).map(o => {
+      if (o.id === offerId) return { ...o, status: 'accepted' as const };
+      if (o.playerId === offer.playerId && o.status === 'pending') {
+        return {
+          ...o,
+          status: 'expired' as const,
+          dialogueHistory: [
+            ...(o.dialogueHistory || []),
+            { speaker: 'ai' as const, message: `${buyerClub.name}への移籍が成立したため自動失効しました。` }
+          ]
+        };
+      }
+      return o;
+    });
     onUpdateState({ ...nextState, incomingOffers: updatedOffers });
     setDirectNegotiatingOfferId(null);
   };

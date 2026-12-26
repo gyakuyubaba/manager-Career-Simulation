@@ -414,8 +414,8 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   </span>
                   <span className="hidden sm:inline text-[11px] text-slate-400 truncate">{tr(boardBreakdown.stage)}</span>
                 </div>
-                <span className="text-[10px] font-mono text-rose-400/90 mt-1">
-                  {tx('解任ライン 30%以下', 'Sack line ≤ 30%')}
+                <span className="text-[10px] font-mono text-slate-400 mt-1">
+                  {tx('50%注意 · 40%警告 · 30%解任', '50% Watch · 40% Warn · 30% Sack')}
                 </span>
               </button>
             </>
@@ -1045,22 +1045,33 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   <span className="text-slate-400">{tr(boardBreakdown.stage)}</span>
                   <span className={`font-mono font-bold ${confClass}`}>{confVal}%</span>
                 </div>
-                <div className="relative h-2 rounded-full bg-white/[0.08] overflow-hidden">
+                <div className="relative h-2.5 rounded-full bg-white/[0.08] overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all ${
-                      confVal >= 60 ? 'bg-green-500' : confVal >= 40 ? 'bg-amber-500' : 'bg-red-500'
+                      confVal > 50 ? 'bg-emerald-500' : confVal > 40 ? 'bg-yellow-400' : confVal > 30 ? 'bg-amber-500' : 'bg-rose-500'
                     }`}
                     style={{ width: `${Math.max(4, Math.min(100, confVal))}%` }}
                   />
                   <div
                     className="absolute top-0 bottom-0 w-0.5 bg-rose-400"
                     style={{ left: '30%' }}
-                    title={tx('解任ライン 30%', 'Sack line 30%')}
+                    title={tx('解任危機ライン 30%', 'Crisis / Sack line 30%')}
+                  />
+                  <div
+                    className="absolute top-0 bottom-0 w-0.5 bg-amber-400"
+                    style={{ left: '40%' }}
+                    title={tx('警告ライン 40%', 'Warning line 40%')}
+                  />
+                  <div
+                    className="absolute top-0 bottom-0 w-0.5 bg-yellow-300/80"
+                    style={{ left: '50%' }}
+                    title={tx('注意ライン 50%', 'Caution line 50%')}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
-                  <span>0%</span>
-                  <span className="text-rose-400">{tx('解任ライン 30%以下', 'Sack line ≤ 30%')}</span>
+                <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                  <span className="text-rose-400">{tx('30%解任', '30% Sack')}</span>
+                  <span className="text-amber-400">{tx('40%警告', '40% Warn')}</span>
+                  <span className="text-yellow-300">{tx('50%注意', '50% Watch')}</span>
                   <span>100%</span>
                 </div>
               </div>

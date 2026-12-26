@@ -18,7 +18,27 @@ export const ContractRenewalModal: React.FC<Props> = ({
   onClose
 }) => {
   const { tx, tr } = useI18n();
-  const alerts = useMemo(() => getExpiringContractAlerts(state), [state]);
+  const rawAlerts = useMemo(() => getExpiringContractAlerts(state), [state]);
+  const rolePriority = (role?: string): number => {
+    if (!role) return 2;
+    if (/(絶対的主力|重要選手|エース|スター|キーマン|Key|Important|Crucial)/i.test(role)) return 5;
+    if (/(主力|レギュラー|先発|First|Regular|Starter)/i.test(role)) return 4;
+    if (/(ローテーション|Rotation|Squad)/i.test(role)) return 3;
+    if (/(若手|育成|Prospect|Youth)/i.test(role)) return 2;
+    return 1;
+  };
+  const alerts = useMemo(() => {
+    const tierOrder: Record<string, number> = { '3m': 0, '6m': 1, '12m': 2 };
+    return [...rawAlerts].sort((a, b) => {
+      const pa = state.players[a.playerId];
+      const pb = state.players[b.playerId];
+      const tierDiff = (tierOrder[a.tier] ?? 9) - (tierOrder[b.tier] ?? 9);
+      if (tierDiff !== 0) return tierDiff;
+      const roleDiff = rolePriority(pb?.squadRole) - rolePriority(pa?.squadRole);
+      if (roleDiff !== 0) return roleDiff;
+      return (pb?.ovr || 0) - (pa?.ovr || 0);
+    });
+  }, [rawAlerts, state.players]);
   const [selectedIds, setSelectedIds] = useState<string[]>(() => alerts.map(a => a.playerId));
   const [years, setYears] = useState<number>(2);
   const [wageBoostPct, setWageBoostPct] = useState<number>(10);
@@ -49,7 +69,54 @@ export const ContractRenewalModal: React.FC<Props> = ({
       return sum + (next - base);
     }, 0);
   }, [selectedIds, state.players, wageBoostPct]);
+  const projectedWageSpend = currentWageSpend + selectedWageDelta;
+  const wageHeadroomAfter = wageBudget > 0 ? wageBudget - projectedWageSpend : Infinity;
   const isOverWageCap = wageBudget > 0 && selectedWageDelta > remainingWageCap;
+
+  const getPlayerWageDelta = (pid: string): number => {
+    const p = state.players[pid];
+    if (!p) return 0;
+    const base = Math.max(2000, p.wage || 5000);
+    const next = Math.round((base * (1 + wageBoostPct / 100)) / 500) * 500;
+    return Math.max(0, next - base);
+  };
+
+  const handleAutoSelectWithinBudget = () => {
+    const ranked = [...alerts].sort((a, b) => {
+      const pa = state.players[a.playerId];
+      const pb = state.players[b.playerId];
+      const roleDiff = rolePriority(pb?.squadRole) - rolePriority(pa?.squadRole);
+      if (roleDiff !== 0) return roleDiff;
+      const ovrDiff = (pb?.ovr || 0) - (pa?.ovr || 0);
+      if (ovrDiff !== 0) return ovrDiff;
+      return a.monthsRemaining - b.monthsRemaining;
+    });
+    let used = 0;
+    const picked: string[] = [];
+    for (const a of ranked) {
+      const d = getPlayerWageDelta(a.playerId);
+      if (wageBudget <= 0 || used + d <= remainingWageCap) {
+        picked.push(a.playerId);
+        used += d;
+      }
+    }
+    setSelectedIds(picked);
+  };
+
+  const handleAutoSelectKeyPlayers = () => {
+    const keys = alerts
+      .filter(a => {
+        const p = state.players[a.playerId];
+        return p && (rolePriority(p.squadRole) >= 4 || p.ovr >= 78);
+      })
+      .map(a => a.playerId);
+    setSelectedIds(keys);
+  };
+
+  const handleAutoSelectUrgent = () => {
+    const urgent = alerts.filter(a => a.tier === '3m' || a.monthsRemaining <= 3).map(a => a.playerId);
+    setSelectedIds(urgent.length > 0 ? urgent : alerts.filter(a => a.tier === '6m').map(a => a.playerId));
+  };
 
   const toggleId = (pid: string) => {
     setSelectedIds(prev => (prev.includes(pid) ? prev.filter(id => id !== pid) : [...prev, pid]));
@@ -138,18 +205,47 @@ export const ContractRenewalModal: React.FC<Props> = ({
           </div>
 
           {wageBudget > 0 && (
-            <div className={`rounded-xl px-4 py-2.5 border text-xs font-mono tabular-nums flex flex-wrap items-center justify-between gap-2 ${
+            <div className={`rounded-xl p-3.5 border space-y-2 ${
               isOverWageCap
-                ? 'bg-rose-950/50 border-rose-500/50 text-rose-200'
+                ? 'bg-rose-950/40 border-rose-500/50 text-rose-200'
                 : 'bg-[#0b0f17] border-white/[0.08] text-slate-300'
             }`}>
-              <span>
-                {tx('現在の週給枠', 'Weekly Payroll')}: €{Math.round(currentWageSpend / 1000).toLocaleString()}k / €{Math.round(wageBudget / 1000).toLocaleString()}k
-              </span>
-              <span className={isOverWageCap ? 'text-rose-300 font-bold' : 'text-emerald-400 font-bold'}>
-                {tx('提示後', 'After Offer')}: €{Math.round((currentWageSpend + selectedWageDelta) / 1000).toLocaleString()}k
-                {isOverWageCap ? ` (${tx('超過', 'Over')})` : ''}
-              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono tabular-nums">
+                <div>
+                  <span className="text-[10px] text-slate-400 block">{tx('現在の週給総額', 'Current')}</span>
+                  <span className="font-bold text-white">€{Math.round(currentWageSpend / 1000).toLocaleString()}k</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 block">{tx('今回の増額', 'Delta')}</span>
+                  <span className="font-bold text-sky-300">+€{(selectedWageDelta / 1000).toFixed(1)}k</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 block">{tx('提示後の週給', 'Projected')}</span>
+                  <span className={`font-bold ${isOverWageCap ? 'text-rose-300' : 'text-emerald-400'}`}>
+                    €{Math.round(projectedWageSpend / 1000).toLocaleString()}k
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 block">{tx('枠までの残り', 'Cap Room')}</span>
+                  <span className={`font-bold ${isOverWageCap ? 'text-rose-300' : 'text-emerald-400'}`}>
+                    {isOverWageCap ? '-' : '+'}€{Math.round(Math.abs(wageHeadroomAfter) / 1000).toLocaleString()}k
+                  </span>
+                </div>
+              </div>
+              <div className="h-2 rounded-full bg-white/[0.08] overflow-hidden relative">
+                <div
+                  className={`h-full transition-all ${isOverWageCap ? 'bg-rose-500' : 'bg-emerald-500'}`}
+                  style={{ width: `${Math.min(100, (projectedWageSpend / Math.max(1, wageBudget)) * 100)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                <span>{tx('週給予算上限', 'Wage Cap')}: €{Math.round(wageBudget / 1000).toLocaleString()}k/w</span>
+                <span className={isOverWageCap ? 'text-rose-300 font-bold' : 'text-emerald-400'}>
+                  {isOverWageCap
+                    ? tx('給与枠を超過しています。「予算内で自動選択」をご活用ください', 'Over cap — use Auto-select within budget')
+                    : tx('給与枠内に収まっています', 'Within wage cap')}
+                </span>
+              </div>
             </div>
           )}
 
@@ -190,16 +286,39 @@ export const ContractRenewalModal: React.FC<Props> = ({
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-slate-400">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedIds(selectedIds.length === alerts.length ? [] : alerts.map(a => a.playerId))
-                  }
-                  className="text-blue-400 hover:text-blue-300 font-semibold cursor-pointer"
-                >
-                  {selectedIds.length === alerts.length ? tx('全選択を解除', 'Clear All') : tx('すべて選択', 'Select All')}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleAutoSelectWithinBudget}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-bold text-[11px] cursor-pointer"
+                  >
+                    {tx('予算内で自動選択', 'Auto-fit Budget')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAutoSelectKeyPlayers}
+                    className="px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 font-bold text-[11px] cursor-pointer"
+                  >
+                    {tx('主力優先', 'Key Players')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAutoSelectUrgent}
+                    className="px-2.5 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 font-bold text-[11px] cursor-pointer"
+                  >
+                    {tx('満了直前優先', 'Urgent Expiry')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedIds(selectedIds.length === alerts.length ? [] : alerts.map(a => a.playerId))
+                    }
+                    className="px-2 py-1 text-slate-300 hover:text-white font-semibold text-[11px] cursor-pointer"
+                  >
+                    {selectedIds.length === alerts.length ? tx('全解除', 'Clear') : tx('全選択', 'All')}
+                  </button>
+                </div>
                 <span className="font-mono tabular-nums">
                   {tx('選択中', 'Selected')}: {selectedIds.length}/{alerts.length} · +{`€${(selectedWageDelta / 1000).toFixed(1)}k/w`}
                 </span>
