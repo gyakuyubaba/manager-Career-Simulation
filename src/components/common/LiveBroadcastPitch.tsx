@@ -5,6 +5,13 @@ import { formatPlayerShortName } from '../../utils/playerNameFormat';
 import { PITCH_H, PITCH_W } from './goalReplayChoreographer';
 import { TacticalMotionProfile, deriveTacticalMotionProfile } from './tacticsMotionProfile';
 import { resolveMatchKitColors } from './kitClashHelper';
+import {
+  ComboKind,
+  SimPlayerPos,
+  chooseNextLinkedPass,
+  computeLaneBlockTarget,
+  detectPassInterception
+} from './livePitchTactics';
 
 interface LiveBroadcastPitchProps {
   homeClub: Club | undefined;
@@ -169,9 +176,11 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
   const isPlayingRef = useRef(isPlaying);
   const simSpeedRef = useRef(simSpeed);
   const matchPhaseRef = useRef(matchPhase);
+  const languageRef = useRef(language);
   isPlayingRef.current = isPlaying;
   simSpeedRef.current = simSpeed;
   matchPhaseRef.current = matchPhase;
+  languageRef.current = language;
 
   // Base static player roster & formation slots using resolved clash-free kit colors
   const staticNodes: StaticPlayerNode[] = useMemo(() => {
@@ -406,6 +415,8 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
   const netGlowRightRef = useRef<SVGRectElement | null>(null);
   const homeLineRef = useRef<SVGLineElement | null>(null);
   const awayLineRef = useRef<SVGLineElement | null>(null);
+  const calloutElRef = useRef<HTMLDivElement | null>(null);
+  const calloutTextRef = useRef<HTMLSpanElement | null>(null);
 
   // Persistent continuous world physics state
   const physRef = useRef<{
@@ -418,14 +429,24 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     stateDuration: number;
     passFromX: number;
     passFromY: number;
+    passLeadX: number;
+    passLeadY: number;
     passIsLong: boolean;
     possessionHome: boolean;
     carrierId: string | null;
     receiverId: string | null;
     prevCarrierId: string | null;
+    lastOwnerId: string | null;
+    combo: ComboKind;
+    oneTwoPartnerId: string | null;
     counterTimer: number;
+    tackleImmunityTimer: number;
     netGlowGoalRight: boolean | null;
     netGlowTimer: number;
+    calloutTimer: number;
+    calloutDuration: number;
+    calloutX: number;
+    calloutY: number;
     simClock: number;
   }>({
     ballX: 50,
@@ -437,14 +458,24 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     stateDuration: 0.45,
     passFromX: 50,
     passFromY: 31,
+    passLeadX: 0,
+    passLeadY: 0,
     passIsLong: false,
     possessionHome: true,
     carrierId: null,
     receiverId: null,
     prevCarrierId: null,
+    lastOwnerId: null,
+    combo: 'none',
+    oneTwoPartnerId: null,
     counterTimer: 0,
+    tackleImmunityTimer: 0,
     netGlowGoalRight: null,
     netGlowTimer: 0,
+    calloutTimer: 0,
+    calloutDuration: 0.9,
+    calloutX: 50,
+    calloutY: 31,
     simClock: 0
   });
 
@@ -526,67 +557,125 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
       });
     };
 
+    const localTag = (ja: string, en: string, es: string) => {
+      const lang = languageRef.current;
+      return lang === 'en' ? en : lang === 'es' ? es : ja;
+    };
+
+    const showCallout = (
+      phys: typeof physRef.current,
+      text: string,
+      x: number,
+      y: number,
+      bgColor: string,
+      textColor = '#ffffff',
+      duration = 0.9
+    ) => {
+      phys.calloutX = Math.max(10, Math.min(90, x));
+      phys.calloutY = Math.max(7, Math.min(PITCH_H - 7, y - 4.2));
+      phys.calloutTimer = duration;
+      phys.calloutDuration = duration;
+      if (calloutTextRef.current) {
+        calloutTextRef.current.textContent = text;
+        calloutTextRef.current.style.backgroundColor = bgColor;
+        calloutTextRef.current.style.color = textColor;
+      }
+      if (calloutElRef.current) {
+        calloutElRef.current.style.transform = `translate3d(${phys.calloutX.toFixed(1)}%, ${((phys.calloutY / PITCH_H) * 100).toFixed(1)}%, 0)`;
+        calloutElRef.current.style.opacity = '1';
+      }
+    };
+
+    const buildSimPlayers = (
+      nodes: StaticPlayerNode[],
+      phys: typeof physRef.current
+    ): SimPlayerPos[] =>
+      nodes.map(n => {
+        const cur = phys.nodes[n.id] || { x: n.baseX, y: n.baseY };
+        return {
+          id: n.id,
+          isHome: n.isHome,
+          isGk: n.isGk,
+          isDefender: n.isDefender,
+          depthRank: n.depthRank,
+          baseX: n.baseX,
+          baseY: n.baseY,
+          x: cur.x,
+          y: cur.y,
+          idx: n.idx
+        };
+      });
+
     const pickNextPass = (
       nodes: StaticPlayerNode[],
       phys: typeof physRef.current,
-      atkProfile: TacticalMotionProfile
+      atkProfile: TacticalMotionProfile,
+      defProfile: TacticalMotionProfile,
+      simPlayers: SimPlayerPos[],
+      underHeavyPressure: boolean
     ) => {
       const fromNode = phys.carrierId ? nodes.find(n => n.id === phys.carrierId) : null;
+      const fromSim = fromNode ? simPlayers.find(p => p.id === fromNode.id) : null;
       const fromCur = fromNode ? phys.nodes[fromNode.id] || { x: fromNode.baseX, y: fromNode.baseY } : null;
       const originX = fromNode && fromCur ? getFootPos(fromNode, fromCur).x : phys.ballX;
       const originY = fromNode && fromCur ? getFootPos(fromNode, fromCur).y : phys.ballY;
 
-      const distToOppGoal = phys.possessionHome ? 97 - originX : originX - 3;
-      const isInFinalThird = distToOppGoal < 28;
-
-      const rawMates = nodes.filter(
-        n => n.isHome === phys.possessionHome && !n.isGk && n.id !== phys.carrierId
-      );
-      if (rawMates.length === 0) {
+      if (!fromSim) {
         phys.playState = 'carry';
         phys.stateTimer = 0;
         phys.stateDuration = atkProfile.carryDurationSec;
         return;
       }
 
-      const scored = rawMates
-        .map(n => {
-          const cur = phys.nodes[n.id] || { x: n.baseX, y: n.baseY };
-          const dx = cur.x - originX;
-          const dy = cur.y - originY;
-          const dist = Math.hypot(dx, dy);
-          const forward = phys.possessionHome ? dx : -dx;
-          const mateDistToOppGoal = phys.possessionHome ? 97 - cur.x : cur.x - 3;
+      const plan = chooseNextLinkedPass(
+        fromSim,
+        phys.prevCarrierId,
+        phys.combo,
+        phys.oneTwoPartnerId,
+        simPlayers,
+        atkProfile,
+        defProfile,
+        phys.counterTimer > 0,
+        underHeavyPressure
+      );
 
-          const withinRange = dist <= atkProfile.maxPassDist ? 3.5 : dist <= atkProfile.maxPassDist + 6 ? 0.4 : -12;
-          const zoneStayBonus = isInFinalThird ? (mateDistToOppGoal < 36 ? 2.8 : -9.0) : 0;
-          const minSpaceBonus = dist >= 5 ? 1.0 : -1.5;
-          const backToPrevPenalty = n.id === phys.prevCarrierId ? -1.4 : 0;
-          const counterBonus = phys.counterTimer > 0 && forward > 4 ? 2.5 : 0;
-          const wingBonus = atkProfile.wingBias > 0 && (cur.y < 18 || cur.y > PITCH_H - 18) ? atkProfile.wingBias : 0;
-          const forwardScore = (forward > 0 ? 1.0 : forward > -8 ? 0.45 : -0.6) * atkProfile.forwardBias;
+      if (!plan) {
+        phys.playState = 'carry';
+        phys.stateTimer = 0;
+        phys.stateDuration = atkProfile.carryDurationSec;
+        return;
+      }
 
-          return {
-            n,
-            dist,
-            score: withinRange + zoneStayBonus + minSpaceBonus + backToPrevPenalty + counterBonus + wingBonus + forwardScore + Math.random() * 1.4
-          };
-        })
-        .sort((a, b) => b.score - a.score);
+      const targetX = Math.max(4, Math.min(96, plan.receiver.x + plan.leadX));
+      const targetY = Math.max(4.5, Math.min(PITCH_H - 4.5, plan.receiver.y + plan.leadY));
+      const effectiveDist = Math.max(4, Math.hypot(targetX - originX, targetY - originY));
 
-      const pool = scored.slice(0, Math.min(2, scored.length));
-      const chosen = pool[Math.floor(Math.random() * pool.length)];
-
-      const effectiveDist = Math.max(4, chosen.dist);
+      phys.lastOwnerId = phys.carrierId;
       phys.prevCarrierId = phys.carrierId;
-      phys.receiverId = chosen.n.id;
+      phys.receiverId = plan.receiver.id;
       phys.passFromX = originX;
       phys.passFromY = originY;
-      phys.passIsLong = effectiveDist > 22;
+      phys.passLeadX = plan.leadX;
+      phys.passLeadY = plan.leadY;
+      phys.passIsLong = plan.isLong;
+      phys.combo = plan.nextCombo;
+      phys.oneTwoPartnerId = plan.nextOneTwoPartnerId;
       phys.playState = 'pass';
       phys.stateTimer = 0;
-      const passSpeed = 30 * atkProfile.tempoMult * (phys.counterTimer > 0 ? 1.25 : 1.0);
-      phys.stateDuration = Math.max(0.28, Math.min(0.95, effectiveDist / passSpeed));
+
+      const passSpeed =
+        (plan.isLong ? 34 : plan.nextCombo === 'through_ball' || plan.nextCombo === 'one_two_return' ? 36 : 31) *
+        atkProfile.tempoMult *
+        (phys.counterTimer > 0 ? 1.2 : 1.0);
+      phys.stateDuration = Math.max(0.24, Math.min(1.05, effectiveDist / passSpeed));
+
+      if (plan.calloutJa === 'ワンツー') {
+        showCallout(phys, localTag('ワンツー', '1-2 PASS', 'PARED'), originX, originY, 'rgba(14, 165, 233, 0.92)');
+      } else if (plan.calloutJa === 'スルーパス') {
+        showCallout(phys, localTag('スルーパス', 'THROUGH BALL', 'PASE FILTRADO'), originX, originY, 'rgba(16, 185, 129, 0.92)');
+      } else if (plan.calloutJa === 'クリア') {
+        showCallout(phys, localTag('クリア', 'CLEAR', 'DESPEJE'), originX, originY, 'rgba(100, 116, 139, 0.92)');
+      }
     };
 
     const computeTacticalTarget = (
@@ -598,24 +687,32 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     ) => {
       const dir = n.isHome ? 1 : -1;
       const ballRel = (phys.ballX - 50) * dir;
-      const linePush = isAttacking ? myProfile.lineShift * 0.72 * myProfile.attackPushMult : myProfile.lineShift;
-      const ballFollow = ballRel * (isAttacking ? 0.34 : 0.30);
+      // Realistic phase-of-play team shift:
+      // - Attacking block pushes across the halfway line (CB ~32, CM ~54, FW ~76) so real final-third combinations happen!
+      // - Defending block slides compactly toward its own goal based on defensiveLine instructions!
+      const inPossessionPush = isAttacking
+        ? (10 + n.depthRank * 24) * myProfile.attackPushMult
+        : -2 + (n.depthRank - 0.35) * 4;
+      const linePush = isAttacking
+        ? inPossessionPush + myProfile.lineShift * 0.55
+        : inPossessionPush + myProfile.lineShift * 0.9;
+      const ballFollow = ballRel * (isAttacking ? 0.38 : 0.42);
       const compactPull = (0.5 - n.depthRank) * (1 - myProfile.compactnessMult) * 16;
       const counterSprint =
-        isAttacking && phys.counterTimer > 0 && n.depthRank >= 0.45
-          ? 7.5 * (phys.counterTimer / Math.max(0.5, myProfile.counterWindowSec))
+        isAttacking && phys.counterTimer > 0 && n.depthRank >= 0.42
+          ? 9.5 * (phys.counterTimer / Math.max(0.5, myProfile.counterWindowSec))
           : 0;
-      const dribbleLead = isCarrier ? 3.2 : 0;
+      const dribbleLead = isCarrier ? 3.8 : 0;
 
       const baseLat = n.baseY - PITCH_H / 2;
-      const latScaled = baseLat * myProfile.widthMult;
-      const ballLatShift = (phys.ballY - PITCH_H / 2) * (isAttacking ? 0.18 : 0.24);
+      const latScaled = baseLat * (isAttacking ? myProfile.widthMult : Math.max(0.76, myProfile.widthMult * 0.86));
+      const ballLatShift = (phys.ballY - PITCH_H / 2) * (isAttacking ? 0.2 : 0.28);
 
-      const swayX = Math.sin(phys.simClock * 0.85 + n.idx * 1.7 + (n.isHome ? 0 : 2.1)) * (isCarrier ? 0.8 : 1.35);
-      const swayY = Math.cos(phys.simClock * 0.75 + n.idx * 1.35) * (isCarrier ? 0.9 : 1.15);
+      const swayX = Math.sin(phys.simClock * 0.85 + n.idx * 1.7 + (n.isHome ? 0 : 2.1)) * (isCarrier ? 0.9 : 1.5);
+      const swayY = Math.cos(phys.simClock * 0.75 + n.idx * 1.35) * (isCarrier ? 0.9 : 1.25);
 
       return {
-        x: Math.max(6.5, Math.min(93.5, n.baseX + dir * (linePush + ballFollow + compactPull + counterSprint + dribbleLead) + swayX)),
+        x: Math.max(7, Math.min(93, n.baseX + dir * (linePush + ballFollow + compactPull + counterSprint + dribbleLead) + swayX)),
         y: Math.max(4.5, Math.min(PITCH_H - 4.5, PITCH_H / 2 + latScaled + ballLatShift + swayY))
       };
     };
@@ -671,6 +768,20 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
         if (impactRingElRef.current) impactRingElRef.current.style.opacity = '0';
       }
 
+      // Smooth turf micro-callout decay (zero React re-renders!)
+      if (phys.calloutTimer > 0) {
+        phys.calloutTimer = Math.max(0, phys.calloutTimer - dt);
+        if (calloutElRef.current) {
+          const prog = 1 - phys.calloutTimer / Math.max(0.2, phys.calloutDuration);
+          const liftY = phys.calloutY - prog * 2.4;
+          const opacity = prog < 0.7 ? 1 : Math.max(0, (1 - prog) / 0.3);
+          calloutElRef.current.style.transform = `translate3d(${phys.calloutX.toFixed(1)}%, ${((liftY / PITCH_H) * 100).toFixed(1)}%, 0)`;
+          calloutElRef.current.style.opacity = opacity.toFixed(2);
+        }
+      } else if (calloutElRef.current) {
+        calloutElRef.current.style.opacity = '0';
+      }
+
       const isHalftimeOrIdle =
         phase === 'pre' || phase === 'halftime' || phase === 'et_halftime' || phase === 'finished';
 
@@ -683,7 +794,11 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
         phys.stateDuration = 0.4;
         phys.carrierId = null;
         phys.receiverId = null;
+        phys.lastOwnerId = null;
+        phys.combo = 'none';
+        phys.oneTwoPartnerId = null;
         phys.counterTimer = 0;
+        phys.calloutTimer = 0;
         const idleA = 1 - Math.exp(-5.0 * dt);
         phys.ballX += (50 - phys.ballX) * idleA;
         phys.ballY += (31 - phys.ballY) * idleA;
@@ -709,6 +824,7 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
           phys.simClock += simDt;
           phys.stateTimer += simDt;
           if (phys.counterTimer > 0) phys.counterTimer = Math.max(0, phys.counterTimer - simDt);
+          if (phys.tackleImmunityTimer > 0) phys.tackleImmunityTimer = Math.max(0, phys.tackleImmunityTimer - simDt);
 
           // =========================================================================
           // 1. CONTINUOUS LIVE ACTION (Build-up -> Cross/Spot -> Shot -> Goal/Save/Post)
@@ -998,29 +1114,36 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
             }
           }
           // =========================================================================
-          // 3. CONTINUOUS OPEN PLAY (kickoff -> carry -> pass + pressing + line height)
+          // 3. CONTINUOUS OPEN PLAY (kickoff -> carry -> pass + lane cuts + combos)
           // =========================================================================
           else {
             const defProfile = phys.possessionHome ? awayProf : homeProf;
             const atkProfile = phys.possessionHome ? homeProf : awayProf;
+            const simPlayers = buildSimPlayers(nodes, phys);
 
-            const presserIds = new Set<string>();
+            // Press #1 hunts the ball/carrier; Press #2 steps into the forward passing lane!
+            const presserRoles = new Map<string, 'chase' | 'lane'>();
             if (phys.playState !== 'kickoff') {
-              const defendingOutfield = nodes
-                .filter(n => n.isHome !== phys.possessionHome && !n.isGk)
-                .map(n => {
-                  const cur = phys.nodes[n.id] || { x: n.baseX, y: n.baseY };
-                  return { id: n.id, dist: Math.hypot(cur.x - phys.ballX, cur.y - phys.ballY) };
-                })
-                .filter(d => d.dist <= defProfile.pressTriggerDist)
+              const defendingOutfield = simPlayers
+                .filter(p => p.isHome !== phys.possessionHome && !p.isGk)
+                .map(p => ({ p, dist: Math.hypot(p.x - phys.ballX, p.y - phys.ballY) }))
+                .filter(d => d.dist <= Math.max(defProfile.pressTriggerDist, 18))
                 .sort((a, b) => a.dist - b.dist);
 
-              for (let i = 0; i < Math.min(defProfile.pressCount, defendingOutfield.length); i++) {
-                presserIds.add(defendingOutfield[i].id);
+              const maxPress = Math.min(Math.max(1, defProfile.pressCount), defendingOutfield.length);
+              if (maxPress >= 1) presserRoles.set(defendingOutfield[0].p.id, 'chase');
+              for (let i = 1; i < maxPress; i++) {
+                presserRoles.set(defendingOutfield[i].p.id, 'lane');
               }
             }
 
+            const laneBlockTarget =
+              phys.playState !== 'kickoff'
+                ? computeLaneBlockTarget(phys.ballX, phys.ballY, phys.possessionHome, simPlayers)
+                : null;
+
             let closestPresser: { node: StaticPlayerNode; dist: number } | null = null;
+            let pressersClose = 0;
             for (const n of nodes) {
               const cur = phys.nodes[n.id];
               const myProfile = n.isHome ? homeProf : awayProf;
@@ -1038,26 +1161,61 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
 
               const isCarrier = phys.playState === 'carry' && phys.carrierId === n.id;
               const isReceiver = phys.playState === 'pass' && phys.receiverId === n.id;
-              const isPressing = !isAttacking && presserIds.has(n.id);
+              const pressRole = !isAttacking ? presserRoles.get(n.id) : undefined;
+              const isPressing = pressRole !== undefined;
+              const isOneTwoRunner =
+                isAttacking && phys.combo === 'one_two_go' && phys.oneTwoPartnerId === n.id;
               cur.pressing = isPressing;
 
               let target = computeTacticalTarget(n, phys, myProfile, isAttacking, isCarrier);
-              if (isPressing) {
-                const pressOffset = phys.possessionHome ? -1.4 : 1.4;
+              if (pressRole === 'chase') {
+                const pressOffset = phys.possessionHome ? -1.1 : 1.1;
                 target = {
-                  x: Math.max(7, Math.min(93, phys.ballX + pressOffset)),
-                  y: Math.max(5, Math.min(PITCH_H - 5, phys.ballY + (n.idx % 2 === 0 ? 0.8 : -0.8)))
+                  x: Math.max(6.5, Math.min(93.5, phys.ballX + pressOffset)),
+                  y: Math.max(4.5, Math.min(PITCH_H - 4.5, phys.ballY))
                 };
+              } else if (pressRole === 'lane' && laneBlockTarget) {
+                target = laneBlockTarget;
+              } else if (isOneTwoRunner) {
+                // Passer actively darts beyond marker for the give-and-go return!
+                const dir = n.isHome ? 1 : -1;
+                target = {
+                  x: Math.max(8, Math.min(92, cur.x + dir * 10.5)),
+                  y: Math.max(5.5, Math.min(PITCH_H - 5.5, cur.y + (n.idx % 2 === 0 ? -1.8 : 1.8)))
+                };
+              } else if (isReceiver && (phys.combo === 'through_ball' || phys.combo === 'one_two_return' || phys.combo === 'overlap_run')) {
+                target = {
+                  x: Math.max(5.5, Math.min(94.5, cur.x + phys.passLeadX)),
+                  y: Math.max(4.5, Math.min(PITCH_H - 4.5, cur.y + phys.passLeadY))
+                };
+              } else if (!isAttacking && n.isDefender) {
+                // Defenders drop compactly toward goal when ball enters their penalty area
+                const defGoalX = n.isHome ? 3 : 97;
+                const ballInBox = Math.abs(phys.ballX - defGoalX) < 22;
+                if (ballInBox) {
+                  target.x = n.isHome ? Math.min(target.x, 18) : Math.max(target.x, 82);
+                  target.y = target.y * 0.65 + (PITCH_H / 2 + (phys.ballY - PITCH_H / 2) * 0.5) * 0.35;
+                }
               }
 
-              const moveRate = isPressing ? 3.8 * defProfile.pressSpeedMult : isCarrier ? 3.2 * atkProfile.tempoMult : 3.0;
+              const moveRate =
+                pressRole === 'chase'
+                  ? 3.75 * defProfile.pressSpeedMult
+                  : pressRole === 'lane'
+                    ? 3.45 * defProfile.pressSpeedMult
+                    : isOneTwoRunner || (isReceiver && phys.combo === 'through_ball')
+                      ? 4.4 * atkProfile.tempoMult
+                      : isCarrier
+                        ? 3.4 * atkProfile.tempoMult
+                        : 3.1;
               cur.x += (target.x - cur.x) * alpha(moveRate);
               cur.y += (target.y - cur.y) * alpha(moveRate);
-              const targetScale = isCarrier ? 1.12 : isPressing ? 1.07 : isReceiver ? 1.05 : 1.0;
+              const targetScale = isCarrier ? 1.12 : isPressing ? 1.07 : isReceiver ? 1.06 : isOneTwoRunner ? 1.06 : 1.0;
               cur.scale += (targetScale - cur.scale) * alpha(8);
 
-              if (isPressing) {
+              if (!isAttacking) {
                 const d = Math.hypot(cur.x - phys.ballX, cur.y - phys.ballY);
+                if (d < 4.2) pressersClose += 1;
                 if (!closestPresser || d < closestPresser.dist) {
                   closestPresser = { node: n, dist: d };
                 }
@@ -1075,8 +1233,13 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
                   .sort((a, b) => a.dist - b.dist)[0];
                 phys.carrierId = null;
                 phys.receiverId = starter?.n.id || null;
+                phys.lastOwnerId = null;
+                phys.combo = 'none';
+                phys.oneTwoPartnerId = null;
                 phys.passFromX = 50;
                 phys.passFromY = 31;
+                phys.passLeadX = 0;
+                phys.passLeadY = 0;
                 phys.passIsLong = false;
                 phys.playState = 'pass';
                 phys.stateTimer = 0;
@@ -1085,7 +1248,7 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
             } else if (phys.playState === 'carry') {
               const carrier = phys.carrierId ? nodes.find(n => n.id === phys.carrierId) : null;
               if (!carrier || !phys.nodes[carrier.id]) {
-                pickNextPass(nodes, phys, atkProfile);
+                pickNextPass(nodes, phys, atkProfile, defProfile, simPlayers, false);
               } else {
                 const foot = getFootPos(carrier, phys.nodes[carrier.id]);
                 phys.ballX = foot.x;
@@ -1093,45 +1256,222 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
                 phys.ballZ = 0;
 
                 const tackleDist = closestPresser ? closestPresser.dist : 999;
-                const tackleProb = tackleDist < 4.5 ? 0.55 * defProfile.pressSpeedMult * simDt : 0;
+                const underHeavyPressure = tackleDist < 6.0;
+                const doubleTeamBoost = pressersClose >= 2 ? 1.65 : 1.0;
+                const tackleProb =
+                  phys.tackleImmunityTimer <= 0 && tackleDist < 3.4
+                    ? 0.85 * defProfile.pressSpeedMult * doubleTeamBoost * simDt
+                    : 0;
+
+                const distToOppGoal = phys.possessionHome ? 97 - phys.ballX : phys.ballX - 3;
+
                 if (closestPresser && Math.random() < tackleProb) {
                   const winner = closestPresser.node;
                   phys.possessionHome = winner.isHome;
+                  phys.lastOwnerId = phys.carrierId;
                   phys.prevCarrierId = phys.carrierId;
                   phys.carrierId = winner.id;
                   phys.receiverId = null;
+                  phys.combo = 'none';
+                  phys.oneTwoPartnerId = null;
+                  phys.tackleImmunityTimer = 0.65;
                   phys.counterTimer = (winner.isHome ? homeProf : awayProf).counterWindowSec;
                   phys.playState = 'carry';
                   phys.stateTimer = 0;
-                  phys.stateDuration = Math.max(0.22, (winner.isHome ? homeProf : awayProf).carryDurationSec * 0.7);
+                  phys.stateDuration = Math.max(0.28, (winner.isHome ? homeProf : awayProf).carryDurationSec * 0.78);
+                  showCallout(
+                    phys,
+                    localTag('奪取', 'TACKLE', 'ROBO'),
+                    phys.ballX,
+                    phys.ballY,
+                    'rgba(249, 115, 22, 0.94)'
+                  );
+                } else if (
+                  distToOppGoal < 19 &&
+                  pendingQueueRef.current.length === 0 &&
+                  phys.stateTimer >= phys.stateDuration * 0.65 &&
+                  Math.random() < 0.28 * simDt * 3.0
+                ) {
+                  // Organic open-play box ending (blocked shot or GK catch — never fakes a goal!)
+                  const defOwner = !phys.possessionHome;
+                  const defGk = nodes.find(n => n.isHome === defOwner && n.isGk);
+                  const defOutfield = nodes
+                    .filter(n => n.isHome === defOwner && !n.isGk)
+                    .map(n => ({ n, d: Math.hypot((phys.nodes[n.id]?.x ?? n.baseX) - phys.ballX, (phys.nodes[n.id]?.y ?? n.baseY) - phys.ballY) }))
+                    .sort((a, b) => a.d - b.d);
+
+                  if (Math.random() < 0.55 && defGk) {
+                    // Ball travels smoothly from current shot spot into the GK's gloves (zero jump!)
+                    phys.possessionHome = defOwner;
+                    phys.lastOwnerId = phys.carrierId;
+                    phys.carrierId = null;
+                    phys.receiverId = defGk.id;
+                    phys.passFromX = phys.ballX;
+                    phys.passFromY = phys.ballY;
+                    phys.passLeadX = 0;
+                    phys.passLeadY = 0;
+                    phys.passIsLong = false;
+                    phys.combo = 'none';
+                    phys.oneTwoPartnerId = null;
+                    phys.tackleImmunityTimer = 0.7;
+                    phys.playState = 'pass';
+                    phys.stateTimer = 0;
+                    phys.stateDuration = Math.max(0.2, Math.min(0.42, Math.hypot(phys.nodes[defGk.id].x - phys.ballX, phys.nodes[defGk.id].y - phys.ballY) / 42));
+                    showCallout(
+                      phys,
+                      localTag('GKキャッチ', 'GK CATCH', 'ATRAPADA'),
+                      phys.nodes[defGk.id].x,
+                      phys.nodes[defGk.id].y,
+                      'rgba(14, 165, 233, 0.92)'
+                    );
+                  } else if (defOutfield[0]) {
+                    // Defender blocks shot → ball deflects smoothly to the blocker (zero jump!)
+                    const blocker = defOutfield[0].n;
+                    phys.possessionHome = defOwner;
+                    phys.lastOwnerId = phys.carrierId;
+                    phys.carrierId = null;
+                    phys.receiverId = blocker.id;
+                    phys.passFromX = phys.ballX;
+                    phys.passFromY = phys.ballY;
+                    phys.passLeadX = 0;
+                    phys.passLeadY = 0;
+                    phys.passIsLong = false;
+                    phys.combo = 'none';
+                    phys.oneTwoPartnerId = null;
+                    phys.tackleImmunityTimer = 0.65;
+                    phys.counterTimer = (defOwner ? homeProf : awayProf).counterWindowSec;
+                    phys.playState = 'pass';
+                    phys.stateTimer = 0;
+                    phys.stateDuration = Math.max(0.16, Math.min(0.32, Math.hypot(phys.nodes[blocker.id].x - phys.ballX, phys.nodes[blocker.id].y - phys.ballY) / 36));
+                    showCallout(
+                      phys,
+                      localTag('ブロック', 'BLOCK', 'BLOQUEO'),
+                      phys.nodes[blocker.id].x,
+                      phys.nodes[blocker.id].y,
+                      'rgba(245, 158, 11, 0.95)',
+                      '#0f172a'
+                    );
+                  }
                 } else if (phys.stateTimer >= phys.stateDuration) {
-                  pickNextPass(nodes, phys, atkProfile);
+                  pickNextPass(nodes, phys, atkProfile, defProfile, simPlayers, underHeavyPressure);
                 }
               }
             } else {
-              // Live-tracked pass flight straight into receiver's CURRENT foot!
+              // Live-tracked pass flight with real geometric lane interceptions!
               const receiver = phys.receiverId ? nodes.find(n => n.id === phys.receiverId) : null;
               if (!receiver || !phys.nodes[receiver.id]) {
                 phys.playState = 'carry';
                 phys.stateTimer = 0;
                 phys.stateDuration = atkProfile.carryDurationSec;
               } else {
-                const target = getFootPos(receiver, phys.nodes[receiver.id]);
+                const rawTarget = getFootPos(receiver, phys.nodes[receiver.id]);
+                const targetX = Math.max(4, Math.min(96, rawTarget.x + phys.passLeadX * 0.45));
+                const targetY = Math.max(4.5, Math.min(PITCH_H - 4.5, rawTarget.y + phys.passLeadY * 0.45));
                 const u = Math.min(1, phys.stateTimer / Math.max(0.14, phys.stateDuration));
-                const easeU = 1 - Math.pow(1 - u, 1.85);
-                phys.ballX = phys.passFromX + (target.x - phys.passFromX) * easeU;
-                phys.ballY = phys.passFromY + (target.y - phys.passFromY) * easeU;
-                phys.ballZ = phys.passIsLong ? Math.sin(u * Math.PI) * 0.48 : 0;
+                const easeU = 1 - Math.pow(1 - u, 1.82);
+                phys.ballX = phys.passFromX + (targetX - phys.passFromX) * easeU;
+                phys.ballY = phys.passFromY + (targetY - phys.passFromY) * easeU;
+                phys.ballZ = phys.passIsLong ? Math.sin(u * Math.PI) * 0.56 : 0;
 
-                if (u >= 1) {
-                  phys.carrierId = receiver.id;
+                // Show crisp dashed lane trail on linked combos so connected play reads instantly!
+                if (phys.combo !== 'none') {
+                  const trailCol =
+                    phys.combo === 'through_ball'
+                      ? '#34d399'
+                      : phys.combo === 'one_two_return' || phys.combo === 'one_two_go'
+                        ? '#38bdf8'
+                        : phys.combo === 'clearance'
+                          ? '#e2e8f0'
+                          : '#fbbf24';
+                  updateTrail(
+                    passTrailRef.current,
+                    phys.passFromX,
+                    phys.passFromY,
+                    targetX,
+                    targetY,
+                    undefined,
+                    undefined,
+                    u,
+                    trailCol,
+                    true
+                  );
+                }
+
+                // Real geometric lane interception check!
+                const interceptor = detectPassInterception(
+                  phys.ballX,
+                  phys.ballY,
+                  u,
+                  phys.passIsLong,
+                  phys.possessionHome,
+                  phys.lastOwnerId,
+                  simPlayers,
+                  defProfile
+                );
+
+                if (interceptor) {
+                  // Interception at exact live contact point! Immediate counter opportunity!
+                  phys.possessionHome = interceptor.isHome;
+                  phys.lastOwnerId = phys.prevCarrierId;
+                  phys.prevCarrierId = phys.carrierId;
+                  phys.carrierId = interceptor.id;
                   phys.receiverId = null;
-                  phys.ballX = target.x;
-                  phys.ballY = target.y;
+                  phys.combo = 'none';
+                  phys.oneTwoPartnerId = null;
+                  phys.ballZ = 0;
+                  phys.tackleImmunityTimer = 0.65;
+                  phys.counterTimer = (interceptor.isHome ? homeProf : awayProf).counterWindowSec;
+                  phys.playState = 'carry';
+                  phys.stateTimer = 0;
+                  phys.stateDuration = Math.max(0.28, (interceptor.isHome ? homeProf : awayProf).carryDurationSec * 0.78);
+                  if (passTrailRef.current) passTrailRef.current.style.opacity = '0';
+                  showCallout(
+                    phys,
+                    localTag('パスカット', 'INTERCEPT', 'CORTE'),
+                    phys.ballX,
+                    phys.ballY,
+                    'rgba(239, 68, 68, 0.94)'
+                  );
+                } else if (u >= 1) {
+                  // Clearance landing creates a realistic second-ball duel!
+                  let winnerId = receiver.id;
+                  let winnerHome = phys.possessionHome;
+                  if (phys.combo === 'clearance') {
+                    const nearestOpp = simPlayers
+                      .filter(p => p.isHome !== phys.possessionHome && !p.isGk)
+                      .map(p => ({ p, d: Math.hypot(p.x - targetX, p.y - targetY) }))
+                      .sort((a, b) => a.d - b.d)[0];
+                    const recvDist = Math.hypot(phys.nodes[receiver.id].x - targetX, phys.nodes[receiver.id].y - targetY);
+                    if (nearestOpp && nearestOpp.d < recvDist + 2.8) {
+                      winnerId = nearestOpp.p.id;
+                      winnerHome = nearestOpp.p.isHome;
+                      phys.counterTimer = (winnerHome ? homeProf : awayProf).counterWindowSec * 0.85;
+                      showCallout(
+                        phys,
+                        localTag('回収', 'WON BALL', 'RECUPERA'),
+                        targetX,
+                        targetY,
+                        'rgba(249, 115, 22, 0.92)'
+                      );
+                    }
+                  }
+
+                  const keepOneTwo = phys.combo === 'one_two_go' && winnerHome === phys.possessionHome;
+                  phys.possessionHome = winnerHome;
+                  phys.carrierId = winnerId;
+                  phys.receiverId = null;
+                  phys.passLeadX = 0;
+                  phys.passLeadY = 0;
+                  phys.combo = keepOneTwo ? 'one_two_go' : 'none';
+                  if (!keepOneTwo) phys.oneTwoPartnerId = null;
+                  phys.ballX = targetX;
+                  phys.ballY = targetY;
                   phys.ballZ = 0;
                   phys.playState = 'carry';
                   phys.stateTimer = 0;
-                  phys.stateDuration = atkProfile.carryDurationSec * (0.8 + Math.random() * 0.45);
+                  phys.stateDuration = keepOneTwo
+                    ? Math.max(0.22, atkProfile.carryDurationSec * 0.52)
+                    : atkProfile.carryDurationSec * (0.78 + Math.random() * 0.42);
                 }
               }
             }
@@ -1479,6 +1819,26 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
                 ⚽
               </span>
             </div>
+          </div>
+          {/* Live micro-callout tag (direct DOM, zero re-renders per frame!) */}
+          <div
+            ref={calloutElRef}
+            className="absolute top-0 left-0 pointer-events-none z-30 will-change-transform"
+            style={{
+              width: '100%',
+              height: '100%',
+              opacity: 0,
+              transform: 'translate3d(50%, 40%, 0)'
+            }}
+          >
+            <span
+              ref={calloutTextRef}
+              className="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded font-bold text-[9px] sm:text-[10px] tracking-wide whitespace-nowrap shadow-md"
+              style={{
+                backgroundColor: 'rgba(239, 68, 68, 0.94)',
+                color: '#ffffff'
+              }}
+            />
           </div>
         </div>
       </div>
