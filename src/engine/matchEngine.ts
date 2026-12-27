@@ -1155,6 +1155,8 @@ export interface SimulateMatchOptions {
   initialAwayStarterIds?: string[];
   fatigueRateMultiplier?: number;
   returnDeltaPlayersOnly?: boolean;
+  homePreferredFormation?: string;
+  awayPreferredFormation?: string;
 }
 
 function isRegularGoalEvent(e: MatchEvent): boolean {
@@ -2233,8 +2235,10 @@ export function simulateFullMatch(
       centralCount: profile.centralCount,
       anchor: getInstructionAnchorSliders(instr)
     });
-    attack *= sliderEffects.attackMult;
-    defense *= sliderEffects.defenseMult;
+    const prefFormOpt = isHomeTeam ? options?.homePreferredFormation : options?.awayPreferredFormation;
+    const prefFormationMult = prefFormOpt && tactics.formation === prefFormOpt ? 1.02 : 1.0;
+    attack *= sliderEffects.attackMult * prefFormationMult;
+    defense *= sliderEffects.defenseMult * prefFormationMult;
     possessionBonus += sliderEffects.possessionBonus;
     tempoPaceMult *= sliderEffects.tempoPaceMult;
     counterDangerBonus *= sliderEffects.counterDangerMult;

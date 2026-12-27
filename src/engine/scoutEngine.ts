@@ -159,6 +159,67 @@ export function canScoutThisMonth(state: GameWorldState): boolean {
   return state.scoutMonthlyState?.lastScoutedMonth !== currentMonth;
 }
 
+export interface ScoutNetworkMetrics {
+  scoutLevel: number; // 1 - 5
+  baseAccuracy: number; // %
+  regionBonus: number; // %
+  accuracyPct: number; // clamped 58 - 98
+  ovrErrorMargin: number; // ±OVR uncertainty
+  prodigyChancePct: number; // displayed %
+}
+
+export function getScoutNetworkMetrics(state: GameWorldState, regionId: string): ScoutNetworkMetrics {
+  const region = SCOUT_REGIONS.find(r => r.id === regionId) || SCOUT_REGIONS[0];
+  const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
+  const rawFacilityLevel = (userClub as any)?.facilities?.scoutingLevel ?? (userClub as any)?.scoutingLevel;
+  const rep = userClub?.reputation ?? 70;
+  const scoutLevel = Math.max(
+    1,
+    Math.min(
+      5,
+      typeof rawFacilityLevel === 'number'
+        ? rawFacilityLevel
+        : rep >= 88
+          ? 5
+          : rep >= 80
+            ? 4
+            : rep >= 72
+              ? 3
+              : rep >= 64
+                ? 2
+                : 1
+    )
+  );
+  const baseAccuracy = 56 + scoutLevel * 7; // 63, 70, 77, 84, 91
+  const clubCountry = userClub?.country || '';
+  const isHomeJapan = clubCountry === '日本' && region.category === 'japan';
+  const isSpainMatch = clubCountry === 'スペイン' && region.id === 'ov_spain';
+  const isFranceMatch = clubCountry === 'フランス' && region.id === 'ov_france';
+  const isGermanyMatch = clubCountry === 'ドイツ' && region.id === 'ov_germany';
+  const isEuropeHub = ['ov_spain', 'ov_france', 'ov_germany'].includes(region.id) &&
+    ['イングランド', 'スペイン', 'イタリア', 'ドイツ', 'フランス', 'ポルトガル', 'オランダ'].includes(clubCountry);
+
+  const regionBonus =
+    isHomeJapan || isSpainMatch || isFranceMatch || isGermanyMatch
+      ? 6
+      : isEuropeHub
+        ? 3
+        : 0;
+
+  const accuracyPct = Math.max(58, Math.min(98, baseAccuracy + regionBonus));
+  const ovrErrorMargin = accuracyPct >= 90 ? 1 : accuracyPct >= 80 ? 2 : accuracyPct >= 70 ? 3 : 4;
+  const prodigyChancePct = Number((0.2 + (scoutLevel - 1) * 0.15).toFixed(2));
+
+  return {
+    scoutLevel,
+    baseAccuracy,
+    regionBonus,
+    accuracyPct,
+    ovrErrorMargin,
+    prodigyChancePct
+  };
+}
+
 /**
  * Dispatch monthly scout to chosen region and generate 5 prospects
  */
@@ -204,9 +265,10 @@ export function dispatchMonthlyScout(
                                pos === 'RB' ? ['RWB', 'RM'] :
                                pos === 'GK' ? [] : ['CM', 'CAM'];
 
-    // Ultra-rare generational prodigy roll (0.2% chance; realistic teenage starting OVR & capped POT)
-    const isGenerational = Math.random() < 0.002;
-    const isWonderkid = !isGenerational && Math.random() < 0.05;
+    // Ultra-rare generational prodigy roll (scales gently with scout network level)
+    const scoutMetrics = getScoutNetworkMetrics(state, regionId);
+    const isGenerational = Math.random() < (scoutMetrics.prodigyChancePct / 100);
+    const isWonderkid = !isGenerational && Math.random() < (0.04 + scoutMetrics.scoutLevel * 0.015);
 
     let ovr: number;
     let potential: number;

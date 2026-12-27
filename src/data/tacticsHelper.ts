@@ -470,3 +470,38 @@ export function getPhilosophyAlignedTacticsForClub(
   };
 }
 
+export interface PreferredFormationBonusResult {
+  isMatch: boolean;
+  preferredFormation: FormationName | null;
+  bonusMult: number;
+  bonusPct: number;
+  labelJa: string;
+  labelEn: string;
+  labelEs: string;
+}
+
+/**
+ * Returns the subtle aptitude bonus granted when the active formation
+ * matches the manager's preferredFormation (flavor & familiarity bonus,
+ * never overriding the club's initial formation on appointment).
+ */
+export function getPreferredFormationBonus(
+  activeFormation: string | undefined,
+  preferredFormation: string | undefined
+): PreferredFormationBonusResult {
+  const pref = preferredFormation && FORMATION_TEMPLATES[preferredFormation as FormationName]
+    ? (preferredFormation as FormationName)
+    : null;
+  const isMatch = Boolean(pref && activeFormation && activeFormation === pref);
+  return {
+    isMatch,
+    preferredFormation: pref,
+    bonusMult: isMatch ? 1.02 : 1.0,
+    bonusPct: isMatch ? 2 : 0,
+    labelJa: isMatch ? `得意フォメ適性 +2%` : pref ? `得意フォメ: ${pref}` : '',
+    labelEn: isMatch ? `Preferred Formation +2%` : pref ? `Preferred: ${pref}` : '',
+    labelEs: isMatch ? `Formación preferida +2%` : pref ? `Preferida: ${pref}` : ''
+  };
+}
+
+

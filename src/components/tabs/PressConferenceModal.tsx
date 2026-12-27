@@ -331,48 +331,108 @@ export const PressConferenceModal: React.FC<Props> = ({ fixture, state, onComple
                   </div>
                 )}
 
-                {/* Dynamic Match-Context Choice Buttons (4-5 choices per question) */}
-                {activeQuestion && (
-                  <div>
-                    <span className="text-[11px] text-slate-300 block mb-2 font-bold flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>
-                        {tx(
-                          `回答スタンスを選択（${activeQuestion.choices.length}択）:`,
-                          `Choose Response Stance (${activeQuestion.choices.length} options):`,
-                          `Elige tu postura (${activeQuestion.choices.length} opciones):`
-                        )}
+                {/* Dynamic Match-Context Choice Buttons (Expanded Stance Options + Impact Previews) */}
+                {activeQuestion && (() => {
+                  const expandedChoices: InterviewChoice[] = [...activeQuestion.choices];
+                  if (expandedChoices.length < 5) {
+                    expandedChoices.push({
+                      id: `${activeQuestion.id}_media_calm`,
+                      label: tx('冷静なメディア対応', 'Calm Media Focus', 'Mensaje Sereno a la Prensa'),
+                      text: tx(
+                        '感情に流されず、データと映像を分析して次戦へ最善の準備を進める。',
+                        'We stay calm, analyze the data and video carefully, and prepare properly for the next match.',
+                        'Mantenemos la calma, analizamos los datos y preparamos el próximo partido.'
+                      ),
+                      tone: 'tactical',
+                      trustDelta: 1,
+                      boardDelta: 2
+                    });
+                  }
+                  if (expandedChoices.length < 6) {
+                    expandedChoices.push({
+                      id: `${activeQuestion.id}_media_bold`,
+                      label: tx('強気の宣言（士気重視）', 'Bold Rallying Call', 'Declaración Ambiciosa'),
+                      text: tx(
+                        '我々の目標は常に勝利のみ。ファンに約束する、次の試合は必ず結果を出す。',
+                        'Our standard is always victory. I promise the supporters we will deliver a response next match.',
+                        'Nuestro objetivo siempre es ganar. Prometo a la afición que responderemos en el próximo partido.'
+                      ),
+                      tone: 'ambitious',
+                      trustDelta: 3,
+                      boardDelta: 0
+                    });
+                  }
+                  return (
+                    <div>
+                      <span className="text-[11px] text-slate-300 block mb-2 font-bold flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>
+                          {tx(
+                            `回答スタンスを選択（${expandedChoices.length}択・発言が信頼度/士気/メディア評価とニュースに反映）:`,
+                            `Choose Response Stance (${expandedChoices.length} options — impacts trust, morale, media & news):`,
+                            `Elige tu postura (${expandedChoices.length} opciones — afecta confianza, moral y prensa):`
+                          )}
+                        </span>
                       </span>
-                    </span>
-                    <div className="space-y-2">
-                      {activeQuestion.choices.map((choice) => {
-                        const badge = getToneBadge(choice.tone);
-                        return (
-                          <button
-                            key={choice.id}
-                            type="button"
-                            onClick={() => handleAnswerQuestion(choice.text, choice)}
-                            disabled={isSubmitting}
-                            className="w-full text-left p-3 rounded-xl bg-slate-800/65 hover:bg-slate-800 border border-white/[0.10]/70 hover:border-emerald-500/60 transition-all cursor-pointer space-y-1 group"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-white group-hover:text-emerald-300 flex items-center gap-1.5">
-                                <ChevronRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                                <span>{tr(choice.label)}</span>
-                              </span>
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${badge.cls}`}>
-                                {badge.text}
-                              </span>
-                            </div>
-                            <p className="text-xs text-slate-300 leading-relaxed pl-5">
-                              "{tr(choice.text)}"
-                            </p>
-                          </button>
-                        );
-                      })}
+                      <div className="space-y-2">
+                        {expandedChoices.map((choice) => {
+                          const badge = getToneBadge(choice.tone);
+                          const moraleHint =
+                            choice.tone === 'positive' || choice.tone === 'protective' || choice.tone === 'ambitious'
+                              ? tx('士気 ↑', 'Morale ↑', 'Moral ↑')
+                              : choice.tone === 'critical'
+                                ? tx('緊張感 ↑', 'Tension ↑', 'Tensión ↑')
+                                : tx('安定', 'Steady', 'Estable');
+                          return (
+                            <button
+                              key={choice.id}
+                              type="button"
+                              onClick={() => handleAnswerQuestion(choice.text, choice)}
+                              disabled={isSubmitting}
+                              className="w-full text-left p-3 rounded-xl bg-slate-800/65 hover:bg-slate-800 border border-white/[0.10]/70 hover:border-emerald-500/60 transition-all cursor-pointer space-y-1.5 group"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-white group-hover:text-emerald-300 flex items-center gap-1.5">
+                                  <ChevronRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                  <span>{tr(choice.label)}</span>
+                                </span>
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${badge.cls}`}>
+                                  {badge.text}
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-300 leading-relaxed pl-5">
+                                "{tr(choice.text)}"
+                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5 pl-5 text-[10px] font-mono tabular-nums">
+                                <span className={`px-1.5 py-0.5 rounded border ${
+                                  choice.trustDelta > 0
+                                    ? 'bg-emerald-950/60 border-emerald-500/35 text-emerald-300'
+                                    : choice.trustDelta < 0
+                                      ? 'bg-rose-950/60 border-rose-500/35 text-rose-300'
+                                      : 'bg-[#0e1420] border-white/[0.08] text-slate-400'
+                                }`}>
+                                  {tx('信頼', 'Trust', 'Conf.')} {choice.trustDelta >= 0 ? `+${choice.trustDelta}` : choice.trustDelta}
+                                </span>
+                                <span className={`px-1.5 py-0.5 rounded border ${
+                                  choice.boardDelta > 0
+                                    ? 'bg-blue-950/60 border-blue-500/35 text-blue-300'
+                                    : choice.boardDelta < 0
+                                      ? 'bg-rose-950/60 border-rose-500/35 text-rose-300'
+                                      : 'bg-[#0e1420] border-white/[0.08] text-slate-400'
+                                }`}>
+                                  {tx('理事会', 'Board', 'Dir.')} {choice.boardDelta >= 0 ? `+${choice.boardDelta}` : choice.boardDelta}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-[#0e1420] border border-white/[0.08] text-amber-300">
+                                  {moraleHint}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Free-Text Input Area */}
                 <div>

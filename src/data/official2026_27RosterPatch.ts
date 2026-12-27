@@ -1832,6 +1832,458 @@ export function applyVerified2026_27RosterUpdates(
   }
 
   // ============================================================================
+  // STEP 4.5: Verified December 27, 2026 Transfers (PL / LaLiga / Serie A / Bundesliga / Ligue 1 / J1)
+  // Sources: Transfermarkt Top 50 Summer 2026, PSRWatch/PremierLeague/SkySports,
+  //          Soccer-King J1 2026/27 tracker (updated 2026-12-25), J.League official.
+  // ============================================================================
+
+  // --- Premier League / Europe Major Moves ---
+  movePlayer('newcastle_7_sandrotona', 'tottenham', { shirtNumber: 8, ovr: 84, contractYears: 5 });
+  movePlayer('mci_savinho', 'tottenham', { shirtNumber: 26, ovr: 83, contractYears: 5 });
+  movePlayer('southampton_eur26_11_mateusfern', 'tottenham', { shirtNumber: 18, ovr: 78, contractYears: 5 });
+  movePlayer('chelsea_v26_r1_tosinadarabi', 'tottenham', { shirtNumber: 4, ovr: 79, contractYears: 4 });
+  movePlayer('bou_senesi', 'tottenham', { shirtNumber: 5, ovr: 79, contractYears: 4 });
+  movePlayer('lille_fra26_12_matiasfern', 'newcastle', { shirtNumber: 11, ovr: 78, contractYears: 5 });
+  movePlayer('fey_timber', 'crystal_palace', { shirtNumber: 8, ovr: 79, contractYears: 4 });
+  movePlayer('lyo_fofana', 'sunderland', { shirtNumber: 11, ovr: 78, contractYears: 4 });
+  movePlayer('tottenham_6_yvesbissou', 'afc_ajax', { shirtNumber: 6, ovr: 80, contractYears: 3 });
+
+  // --- La Liga ---
+  movePlayer('girona_eur26_14_arnaumartn', 'valencia', { shirtNumber: 2, ovr: 77, contractYears: 4 });
+  movePlayer('milan_5_youssouffo', 'sevilla', {
+    shirtNumber: 19,
+    ovr: 81,
+    isLoaned: true,
+    loanFromClubId: 'milan',
+    parentClubId: 'milan'
+  });
+  movePlayer('sevilla_esp26_6_juanlusnch', 'bournemouth', { shirtNumber: 15, ovr: 76, contractYears: 4 });
+
+  // --- Serie A ---
+  movePlayer('dortmund_ger26_6_donyellmal', 'roma', { shirtNumber: 11, ovr: 82, contractYears: 4 });
+  movePlayer('fc_porto_new26_19_rodrigomor', 'roma', { shirtNumber: 20, ovr: 78, potential: 88, contractYears: 5 });
+  movePlayer('milan_9_rafaelleo', 'galatasaray', { shirtNumber: 10, ovr: 86, contractYears: 4 });
+  movePlayer('milan_10_lvaromorat', 'leganes', {
+    shirtNumber: 9,
+    ovr: 80,
+    isLoaned: true,
+    loanFromClubId: 'como',
+    parentClubId: 'como'
+  });
+  movePlayer('torino_ita26_13_samueleric', 'como', {
+    shirtNumber: 28,
+    ovr: 79,
+    isLoaned: true,
+    loanFromClubId: 'milan',
+    parentClubId: 'milan'
+  });
+  movePlayer('roma_eur26_15_artemdovby', 'bologna', {
+    shirtNumber: 9,
+    ovr: 81,
+    isLoaned: true,
+    loanFromClubId: 'roma',
+    parentClubId: 'roma'
+  });
+
+  // --- Bundesliga / Ligue 1 / Eredivisie ---
+  movePlayer('dortmund_8_julianbran', 'afc_ajax', { shirtNumber: 10, ovr: 84, contractYears: 3 });
+  movePlayer('lens_eur26_4_facundomed', 'leverkusen', { shirtNumber: 4, ovr: 79, contractYears: 4 });
+  movePlayer('strasbourg_fra26_4_guladou', 'leverkusen', { shirtNumber: 22, ovr: 78, contractYears: 4 });
+  movePlayer('nantes_fra26_20_matthisabl', 'monaco', { shirtNumber: 9, ovr: 76, contractYears: 4 });
+  movePlayer('juventus_ita26_6_timothywea', 'marseille', { shirtNumber: 22, ovr: 78, contractYears: 4 });
+
+  // --- J1 League (2026/27 confirmed moves through Dec 25, 2026) ---
+  movePlayer('JP_SEN_05', 'kyoto-sanga', { shirtNumber: 2, contractYears: 3 });
+  movePlayer('JP_J1_000018', 'kashima-antlers', { shirtNumber: 23, contractYears: 3 });
+  movePlayer('JP_000148', 'vissel-kobe', { shirtNumber: 10, contractYears: 2 });
+  movePlayer('JP_000145', 'vissel-kobe', { shirtNumber: 6, contractYears: 3 });
+
+  // --- Newly register confirmed players absent from base datasets ---
+  const ensureVerifiedNewPlayer = (
+    id: string,
+    matchTerms: string[],
+    factory: () => Player
+  ) => {
+    const exists = Object.values(registry).some(existing => {
+      const n = (existing.name || '').toLowerCase();
+      return matchTerms.some(term => n.includes(term.toLowerCase()));
+    });
+    if (!exists) {
+      const created = factory();
+      created.isVerified = true;
+      created.verificationStatus = 'verified';
+      registry[id] = created;
+    }
+  };
+
+  // Maya Yoshida -> V-Varen Nagasaki (official Dec 19, 2026, from LA Galaxy)
+  ensureVerifiedNewPlayer(
+    'v-varen-nagasaki_v26_dec_mayayoshida',
+    ['吉田麻也', '吉田 麻也', 'maya yoshida'],
+    () => {
+      const p = makeRealPlayer(
+        'v-varen-nagasaki_v26_dec_mayayoshida',
+        '吉田 麻也 (Maya Yoshida)',
+        'v-varen-nagasaki',
+        'CB',
+        38,
+        '日本',
+        72,
+        72,
+        650000,
+        14000,
+        3,
+        '右',
+        'ボール運べるCB',
+        ['CDM']
+      );
+      p.birthDate = '1988-08-24';
+      p.contractYears = 2;
+      p.contractYearsRemaining = 2;
+      return p;
+    }
+  );
+
+  // Ollie Watkins -> Al-Hilal (from Aston Villa, Aug 2026)
+  ensureVerifiedNewPlayer(
+    'al_hilal_v26_dec_olliewatkins',
+    ['ollie watkins'],
+    () => {
+      const p = makeRealPlayer(
+        'al_hilal_v26_dec_olliewatkins',
+        'Ollie Watkins',
+        'al_hilal',
+        'ST',
+        30,
+        'イングランド',
+        84,
+        84,
+        50000000,
+        240000,
+        11,
+        '右',
+        'ラインブレイカー',
+        ['CF', 'LW']
+      );
+      p.birthDate = '1995-12-30';
+      p.contractYears = 4;
+      p.contractYearsRemaining = 4;
+      return p;
+    }
+  );
+
+  // Gabriel Martinelli -> Al-Hilal (from Arsenal, Sep 2026)
+  ensureVerifiedNewPlayer(
+    'al_hilal_v26_dec_gabrielmartinelli',
+    ['gabriel martinelli'],
+    () => {
+      const p = makeRealPlayer(
+        'al_hilal_v26_dec_gabrielmartinelli',
+        'Gabriel Martinelli',
+        'al_hilal',
+        'LW',
+        25,
+        'ブラジル',
+        84,
+        87,
+        62000000,
+        260000,
+        7,
+        '右',
+        '俊足ドリブラー',
+        ['RW', 'ST', 'LM']
+      );
+      p.birthDate = '2001-06-18';
+      p.contractYears = 4;
+      p.contractYearsRemaining = 4;
+      return p;
+    }
+  );
+
+  // Ansu Fati -> AS Monaco (permanent from Barcelona, Jun 30, 2026)
+  ensureVerifiedNewPlayer(
+    'monaco_v26_dec_ansufati',
+    ['ansu fati'],
+    () => {
+      const p = makeRealPlayer(
+        'monaco_v26_dec_ansufati',
+        'Ansu Fati',
+        'monaco',
+        'LW',
+        24,
+        'スペイン',
+        78,
+        82,
+        16000000,
+        75000,
+        10,
+        '右',
+        'ゴールゲッター',
+        ['ST', 'RW']
+      );
+      p.birthDate = '2002-10-31';
+      p.contractYears = 4;
+      p.contractYearsRemaining = 4;
+      return p;
+    }
+  );
+
+  // Moussa Diaby -> Bayer 04 Leverkusen (Sep 1, 2026)
+  ensureVerifiedNewPlayer(
+    'leverkusen_v26_dec_moussadiaby',
+    ['moussa diaby'],
+    () => {
+      const p = makeRealPlayer(
+        'leverkusen_v26_dec_moussadiaby',
+        'Moussa Diaby',
+        'leverkusen',
+        'RW',
+        27,
+        'フランス',
+        83,
+        84,
+        34000000,
+        145000,
+        19,
+        '左',
+        'スピードスター',
+        ['LW', 'RM', 'CF']
+      );
+      p.birthDate = '1999-07-07';
+      p.contractYears = 5;
+      p.contractYearsRemaining = 5;
+      return p;
+    }
+  );
+
+  // Mykhailo Mudryk -> Tottenham Hotspur (loan from Chelsea, Sep 1, 2026)
+  ensureVerifiedNewPlayer(
+    'tottenham_v26_dec_mykhailomudryk',
+    ['mykhailo mudryk', 'mudryk'],
+    () => {
+      const p = makeRealPlayer(
+        'tottenham_v26_dec_mykhailomudryk',
+        'Mykhailo Mudryk',
+        'tottenham',
+        'LW',
+        25,
+        'ウクライナ',
+        78,
+        83,
+        28000000,
+        95000,
+        16,
+        '右',
+        '俊足ドリブラー',
+        ['LM', 'RW']
+      );
+      p.birthDate = '2001-01-05';
+      p.isLoaned = true;
+      p.loanFromClubId = 'chelsea';
+      p.parentClubId = 'chelsea';
+      p.contractYears = 1;
+      p.contractYearsRemaining = 1;
+      return p;
+    }
+  );
+
+  // Aleksandar Stanković -> Inter Milano (buyback from Club Brugge)
+  ensureVerifiedNewPlayer(
+    'inter_v26_dec_aleksandarstankovic',
+    ['aleksandar stanković', 'aleksandar stankovic'],
+    () => {
+      const p = makeRealPlayer(
+        'inter_v26_dec_aleksandarstankovic',
+        'Aleksandar Stanković',
+        'inter',
+        'CDM',
+        21,
+        'セルビア',
+        75,
+        84,
+        18000000,
+        42000,
+        25,
+        '右',
+        'アンカー',
+        ['CM', 'CB']
+      );
+      p.birthDate = '2005-08-03';
+      p.contractYears = 5;
+      p.contractYearsRemaining = 5;
+      return p;
+    }
+  );
+
+  // Giannis Konstantelias -> Borussia Dortmund (from PAOK, Aug 2026)
+  ensureVerifiedNewPlayer(
+    'dortmund_v26_dec_gianniskonstantelias',
+    ['konstantelias'],
+    () => {
+      const p = makeRealPlayer(
+        'dortmund_v26_dec_gianniskonstantelias',
+        'Giannis Konstantelias',
+        'dortmund',
+        'CAM',
+        23,
+        'ギリシャ',
+        79,
+        86,
+        28000000,
+        65000,
+        10,
+        '右',
+        'チャンスメイカー',
+        ['LW', 'CM']
+      );
+      p.birthDate = '2003-03-05';
+      p.contractYears = 5;
+      p.contractYearsRemaining = 5;
+      return p;
+    }
+  );
+
+  // Yan Matheus -> Kashima Antlers (Jul 20, 2026, from Qatar SC)
+  ensureVerifiedNewPlayer(
+    'kashima-antlers_v26_dec_yanmatheus',
+    ['ヤン マテウス', 'ヤン・マテウス', 'yan matheus'],
+    () => {
+      const p = makeRealPlayer(
+        'kashima-antlers_v26_dec_yanmatheus',
+        'ヤン・マテウス (Yan Matheus)',
+        'kashima-antlers',
+        'RW',
+        28,
+        'ブラジル',
+        74,
+        75,
+        2200000,
+        18000,
+        11,
+        '左',
+        '俊足ドリブラー',
+        ['RM', 'LW']
+      );
+      p.birthDate = '1998-09-04';
+      p.contractYears = 3;
+      p.contractYearsRemaining = 3;
+      return p;
+    }
+  );
+
+  // Kota Mizunuma -> Urawa Reds (Jun 2026, from Newcastle Jets)
+  ensureVerifiedNewPlayer(
+    'urawa-reds_v26_dec_kotamizunuma',
+    ['水沼宏太', '水沼 宏太', 'kota mizunuma'],
+    () => {
+      const p = makeRealPlayer(
+        'urawa-reds_v26_dec_kotamizunuma',
+        '水沼 宏太 (Kota Mizunuma)',
+        'urawa-reds',
+        'RM',
+        36,
+        '日本',
+        70,
+        70,
+        350000,
+        9000,
+        8,
+        '右',
+        'チャンスメイカー',
+        ['RW', 'CM']
+      );
+      p.birthDate = '1990-02-22';
+      p.contractYears = 2;
+      p.contractYearsRemaining = 2;
+      return p;
+    }
+  );
+
+  // Miki Yamane -> Urawa Reds (Aug 2026, from LA Galaxy)
+  ensureVerifiedNewPlayer(
+    'urawa-reds_v26_dec_mikiyamane',
+    ['山根視来', '山根 視来', 'miki yamane'],
+    () => {
+      const p = makeRealPlayer(
+        'urawa-reds_v26_dec_mikiyamane',
+        '山根 視来 (Miki Yamane)',
+        'urawa-reds',
+        'RB',
+        33,
+        '日本',
+        73,
+        73,
+        1000000,
+        14000,
+        6,
+        '右',
+        '攻撃的SB',
+        ['RWB', 'RM']
+      );
+      p.birthDate = '1993-12-22';
+      p.contractYears = 3;
+      p.contractYearsRemaining = 3;
+      return p;
+    }
+  );
+
+  // Issei Takahashi -> Vissel Kobe (Jul 28, 2026, from JEF United Chiba)
+  ensureVerifiedNewPlayer(
+    'vissel-kobe_v26_dec_isseitakahashi',
+    ['髙橋壱晟', '高橋壱晟', '髙橋 壱晟', '高橋 壱晟', 'issei takahashi'],
+    () => {
+      const p = makeRealPlayer(
+        'vissel-kobe_v26_dec_isseitakahashi',
+        '髙橋 壱晟 (Issei Takahashi)',
+        'vissel-kobe',
+        'CM',
+        28,
+        '日本',
+        71,
+        72,
+        850000,
+        11000,
+        14,
+        '右',
+        'ボックストゥボックス',
+        ['CDM', 'CAM']
+      );
+      p.birthDate = '1998-04-20';
+      p.contractYears = 3;
+      p.contractYearsRemaining = 3;
+      return p;
+    }
+  );
+
+  // Derik Lacerda -> Kawasaki Frontale (Jul 28, 2026, from Cuiabá EC)
+  ensureVerifiedNewPlayer(
+    'kawasaki-frontale_v26_dec_deriklacerda',
+    ['デリキ・ラセルダ', 'デリキ ラセルダ', 'derik lacerda'],
+    () => {
+      const p = makeRealPlayer(
+        'kawasaki-frontale_v26_dec_deriklacerda',
+        'デリキ・ラセルダ (Derik Lacerda)',
+        'kawasaki-frontale',
+        'ST',
+        27,
+        'ブラジル',
+        73,
+        75,
+        1600000,
+        16000,
+        9,
+        '右',
+        'ターゲットマン',
+        ['CF', 'LW']
+      );
+      p.birthDate = '1999-09-27';
+      p.contractYears = 3;
+      p.contractYearsRemaining = 3;
+      return p;
+    }
+  );
+
+  // ============================================================================
   // STEP 5: Guarantee Unique Squad Shirt Numbers Within Every Club (1..99)
   // ============================================================================
   deduplicateClubShirtNumbers(registry);

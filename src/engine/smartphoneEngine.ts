@@ -13,7 +13,7 @@ import {
   SmartphoneNotification,
   SmartphoneState
 } from '../types/game';
-import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '../data/tacticsHelper';
+import { getDefaultTacticsForClub } from '../data/tacticsHelper';
 import { generateDiverseSnsComments } from './socialRumorEngine';
 import { upsertActivePlayerPromise } from './promiseEngine';
 import { calculateAppointmentInitialConfidence, isClubDismissedInSeason } from './boardConfidenceEngine';
@@ -1398,7 +1398,7 @@ export function respondToManagerJobOffer(
     transferBudget: offer.transferBudget
   };
 
-  const newTactics = getPhilosophyAlignedTacticsForClub(updatedClubs[targetClub.id], withSp.players, withSp.manager);
+  const newTactics = getDefaultTacticsForClub(updatedClubs[targetClub.id], withSp.players);
   const updatedFixtures = withSp.fixtures.map(f => ({
     ...f,
     isUserMatch: (f.homeClubId === targetClub.id || f.awayClubId === targetClub.id) && f.status === 'upcoming'
@@ -1446,7 +1446,7 @@ export function respondToManagerJobOffer(
         id: `news_mgr_move_${Date.now()}`,
         date: withSp.currentDate,
         headline: moveNewsTitle,
-        body: `${withSp.manager.name}監督が${targetClub.name}からの正式オファーを受諾し、新指揮官として契約を締結しました。これまでのキャリア通算実績（${withSp.manager.wins}勝・タイトル${withSp.manager.careerTrophies}回）はそのまま引き継がれます。`,
+        body: `${withSp.manager.name}監督が${targetClub.name}からの正式オファーを受諾し、新指揮官として契約を締結しました。就任直後はクラブの現行布陣（${newTactics.formation}）を継続し、${withSp.manager.preferredFormation ? `得意の${withSp.manager.preferredFormation}を含めた` : ''}監督の戦術カラーを段階的に浸透させていく見通しです。これまでのキャリア通算実績（${withSp.manager.wins}勝・タイトル${withSp.manager.careerTrophies}回）はそのまま引き継がれます。`,
         category: 'board',
         relatedClubId: targetClub.id,
         importance: 'high'

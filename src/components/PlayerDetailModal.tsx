@@ -3,6 +3,7 @@ import { Player, Club, LeagueKey, StandingsRow, TournamentCompetitionsState, Com
 import { FatigueGauge, ConditionDot, getPlayerStaminaPercent, getStaminaTier } from './common/FatigueGauge';
 import { PlayablePositionsMap } from './common/PlayablePositionsMap';
 import { PlayerGrowthView } from './common/PlayerGrowthView';
+import { PlayerMarketValueChart, PlayerOvrTrendChart } from './common/PlayerHistoryCharts';
 import {
   AbstractPlayerAvatar,
   AbilityRadarChart,
@@ -1153,6 +1154,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                       €{((player.marketValue ?? 0) / 1000000).toFixed(1)}M
                     </span>
                   </div>
+                  <PlayerMarketValueChart player={player} />
                   <div className="rounded-xl bg-[#121926] border border-white/[0.07] p-2.5 space-y-1.5">
                     <div className="text-[11px] font-bold text-slate-200">
                       {tx('変動要因: ', 'Drivers: ', 'Factores: ')}
@@ -1217,6 +1219,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                     style={{ width: `${Math.min(100, Math.abs(player.ovrGrowthProgress ?? 0))}%` }}
                   />
                 </div>
+                <PlayerOvrTrendChart player={player} />
                 {player.growthHistory && player.growthHistory.length > 0 && (
                   <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
                     {player.growthHistory.slice(-4).reverse().map((gh, idx) => (

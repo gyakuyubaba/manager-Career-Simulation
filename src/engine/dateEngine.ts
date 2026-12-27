@@ -1354,7 +1354,9 @@ function runBatchFixtures(
     const simRes = simulateFullMatch(f, homeClub, awayClub, homeTac, awayTac, ctx.players, undefined, {
       fatigueRateMultiplier,
       returnDeltaPlayersOnly: true,
-      skipAutoSubsForClubId: isUserSide && options?.userAutoSub === false ? (ctx.state.userClubId || undefined) : undefined
+      skipAutoSubsForClubId: isUserSide && options?.userAutoSub === false ? (ctx.state.userClubId || undefined) : undefined,
+      homePreferredFormation: isUserHome ? ctx.state.manager?.preferredFormation : undefined,
+      awayPreferredFormation: isUserAway ? ctx.state.manager?.preferredFormation : undefined
     });
     applyMatchResultWithContext(ctx, simRes.fixture, simRes.updatedPlayers);
     defaultTacticsCache.delete(homeClub.id);

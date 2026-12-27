@@ -11,6 +11,7 @@ import { useI18n } from '../../i18n/LanguageContext';
 import { extractScoreFromText } from '../common/FootballVisuals';
 import { ClubEmblem } from '../common/ClubEmblem';
 import { ThemeSwitcher } from '../common/ThemeSwitcher';
+import { getDerbyMeta, getHeadToHeadRecord, getFormerPlayerReunions } from '../../engine/rivalryEngine';
 import {
   ArrowRight,
   ChevronRight,
@@ -322,6 +323,47 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   </div>
                 </div>
               </div>
+
+              {(() => {
+                if (!state.userClubId) return null;
+                const oppClub = homeClub.id === state.userClubId ? awayClub : homeClub;
+                const derby = getDerbyMeta(homeClub, awayClub);
+                const h2h = getHeadToHeadRecord(state, state.userClubId, oppClub.id);
+                const reunions = getFormerPlayerReunions(state, state.userClubId, oppClub.id);
+                if (!derby && h2h.played === 0 && reunions.length === 0) return null;
+                return (
+                  <div className={`px-5 py-2.5 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+                    derby ? 'bg-rose-950/35' : 'bg-[#0b0f17]/50'
+                  }`}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {derby && (
+                        <span className="px-2 py-0.5 rounded bg-rose-600 text-white font-black tracking-wide uppercase">
+                          🔥 {tx(derby.derbyNameJa, derby.derbyNameEn, derby.derbyNameEs)}
+                        </span>
+                      )}
+                      {h2h.played > 0 && (
+                        <span className="font-mono font-bold text-slate-300 tabular-nums">
+                          {tx(
+                            `対戦成績: ${h2h.wins}勝 ${h2h.draws}分 ${h2h.losses}敗`,
+                            `H2H: ${h2h.wins}W-${h2h.draws}D-${h2h.losses}L`,
+                            `H2H: ${h2h.wins}G-${h2h.draws}E-${h2h.losses}P`
+                          )}
+                        </span>
+                      )}
+                    </div>
+                    {reunions.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-amber-300 font-semibold">
+                        <span>{tx('元所属の再会:', 'Reunion:', 'Reencuentro:')}</span>
+                        {reunions.slice(0, 2).map(r => (
+                          <span key={r.player.id} className="px-1.5 py-0.5 rounded bg-amber-950/60 border border-amber-500/35 text-[10px]">
+                            {tr(r.player.name)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="px-5 py-3.5 bg-[#0e1420] border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="text-xs text-slate-400 truncate">

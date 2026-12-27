@@ -14,6 +14,9 @@ import {
   MatchViewingMode
 } from '../../types/game';
 import { getActivePromisesForClub } from '../../engine/promiseEngine';
+import { getDerbyMeta, getHeadToHeadRecord, getFormerPlayerReunions } from '../../engine/rivalryEngine';
+import { BroadcastMomentumTimeline } from '../common/BroadcastMomentumTimeline';
+import { LiveBroadcastPitch } from '../common/LiveBroadcastPitch';
 import {
   saveActiveLiveMatchSync,
   loadActiveLiveMatchSync,
@@ -1026,7 +1029,9 @@ export const MatchSimulationView: React.FC<Props> = ({
         initialHomeStarterIds: initialHomeStarterIdsRef.current,
         initialAwayStarterIds: initialAwayStarterIdsRef.current,
         fatigueRateMultiplier,
-        returnDeltaPlayersOnly: true
+        returnDeltaPlayersOnly: true,
+        homePreferredFormation: homeClub.id === state.userClubId ? state.manager?.preferredFormation : undefined,
+        awayPreferredFormation: awayClub.id === state.userClubId ? state.manager?.preferredFormation : undefined
       });
       simulatedResultRef.current = result;
       setSimulatedResult(result);
@@ -1173,7 +1178,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 if (highlightTimerRef.current !== null) {
                   window.clearTimeout(highlightTimerRef.current);
                 }
-                const pauseDuration = simSpeed === 4 ? 1800 : simSpeed === 2 ? 2600 : 3600;
+                const pauseDuration = simSpeed === 4 ? 2100 : simSpeed === 2 ? 2800 : 3800;
                 highlightTimerRef.current = window.setTimeout(() => {
                   highlightTimerRef.current = null;
                   setActiveHighlightEvent(null);
@@ -1426,7 +1431,9 @@ export const MatchSimulationView: React.FC<Props> = ({
           initialHomeStarterIds: initialHomeStarterIdsRef.current,
           initialAwayStarterIds: initialAwayStarterIdsRef.current,
           fatigueRateMultiplier,
-          returnDeltaPlayersOnly: true
+          returnDeltaPlayersOnly: true,
+          homePreferredFormation: homeClub.id === state.userClubId ? state.manager?.preferredFormation : undefined,
+          awayPreferredFormation: awayClub.id === state.userClubId ? state.manager?.preferredFormation : undefined
         });
         simulatedResultRef.current = result;
         setSimulatedResult(result);
@@ -2335,193 +2342,240 @@ export const MatchSimulationView: React.FC<Props> = ({
         </div>
       )}
       
-      {/* MATCH HEADER SCOREBOARD */}
-      <div className="sticky top-0 z-40 bg-[#0e1420]/95 border-b border-white/[0.08] shadow-xl backdrop-blur-md px-3 sm:px-6 py-3">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 sm:gap-6">
-          
+      {/* BROADCAST SCOREBOARD (Always-on, Dark/Light theme-aware) */}
+      <div
+        className="sticky top-0 z-40 border-b shadow-lg backdrop-blur-md px-3 sm:px-6 py-2.5 transition-colors"
+        style={{
+          backgroundColor: 'var(--fm-surface)',
+          borderColor: 'var(--fm-border)',
+          color: 'var(--fm-text)'
+        }}
+      >
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-5">
           {/* Home Club */}
           <div className="flex items-center gap-2 sm:gap-3 flex-1 justify-end text-right min-w-0">
             <div className="min-w-0">
-              <div className="text-xs sm:text-base font-bold text-white truncate flex items-center gap-1.5 justify-end">
+              <div
+                className="text-xs sm:text-base font-extrabold truncate flex items-center gap-1.5 justify-end"
+                style={{ color: 'var(--fm-text)' }}
+              >
                 <span className="truncate">{homeClub?.name}</span>
-                {isUserHome && <span className="text-[10px] bg-blue-600 text-white font-bold px-1.5 py-0.5 rounded shrink-0">YOU</span>}
+                {isUserHome && (
+                  <span className="text-[10px] font-bold text-blue-500 shrink-0" aria-label="User club">
+                    {tx('自', 'YOU', 'TÚ')}
+                  </span>
+                )}
               </div>
-              <div className="text-[10px] text-slate-300 font-mono truncate">
-                {homeGoals.map(g => `${g.playerName} ${g.minute}'`).join(', ')}
+              <div
+                className="text-[10px] font-mono tabular-nums truncate"
+                style={{ color: 'var(--fm-text-secondary)' }}
+              >
+                {homeGoals.map(g => `${g.playerName} ${g.minute}'`).join(' · ')}
               </div>
             </div>
-            <div 
-              className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg flex items-center justify-center font-black text-xs sm:text-sm shrink-0 border border-white/20"
-              style={{ backgroundColor: homeClub?.primaryColor, color: getContrastInkColor(homeClub?.primaryColor) }}
+            <div
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center font-black text-xs sm:text-sm shrink-0 shadow-sm border"
+              style={{
+                backgroundColor: homeClub?.primaryColor,
+                color: getContrastInkColor(homeClub?.primaryColor),
+                borderColor: 'var(--fm-border)'
+              }}
             >
               {homeClub?.shortName}
             </div>
           </div>
 
           {/* Score & Match Clock Centerpiece */}
-          <div className="flex flex-col items-center justify-center px-3 sm:px-4 py-1.5 rounded-xl bg-[#0b0f17] border border-white/[0.1] shrink-0 min-w-[116px] sm:min-w-[152px]">
-            <div className="text-3xl sm:text-4xl font-black font-num tracking-tight text-white flex items-center gap-2 leading-none">
-              <span className="text-white">{currentScore[0]}</span>
-              <span className="text-slate-500 text-xl">-</span>
-              <span className="text-white">{currentScore[1]}</span>
+          <div
+            className="flex flex-col items-center justify-center px-3.5 sm:px-5 py-1.5 rounded-xl border shrink-0 min-w-[120px] sm:min-w-[164px]"
+            style={{
+              backgroundColor: 'var(--fm-surface-elevated)',
+              borderColor: 'var(--fm-border)'
+            }}
+          >
+            <div
+              className="text-2xl sm:text-4xl font-black font-num tracking-tight flex items-center gap-2 leading-none tabular-nums"
+              style={{ color: 'var(--fm-text)' }}
+            >
+              <span>{currentScore[0]}</span>
+              <span className="text-lg sm:text-xl opacity-45">-</span>
+              <span>{currentScore[1]}</span>
             </div>
-            
+
             {matchPhase === 'penalty_shootout' ? (
-              <div className="text-[11px] font-bold text-amber-300 font-mono mt-0.5">
+              <div className="text-[11px] font-bold text-amber-500 font-mono tabular-nums mt-0.5">
                 PK {pkState.homeScore} - {pkState.awayScore}
               </div>
             ) : matchPhase === 'finished' && completedFinalFixtureRef.current?.penaltyShootout ? (
-              <div className="text-[11px] font-bold text-amber-300 font-mono mt-0.5">
+              <div className="text-[11px] font-bold text-amber-500 font-mono tabular-nums mt-0.5">
                 PK {completedFinalFixtureRef.current.penaltyShootout.homeScore} - {completedFinalFixtureRef.current.penaltyShootout.awayScore}
               </div>
             ) : null}
 
             {simulatedResult?.fixture?.firstLegScore && (
-              <div className="text-[10px] text-blue-300 font-mono font-bold mt-0.5">
+              <div className="text-[10px] text-blue-500 font-mono font-bold mt-0.5">
                 1st {simulatedResult.fixture.firstLegScore} · {tx('合計', 'Agg')} {simulatedResult.fixture.aggregateScore}
               </div>
             )}
 
-            <div className="flex items-center gap-1.5 text-[11px] font-mono mt-1 text-slate-300">
-              <Clock className="w-3 h-3 text-blue-400 shrink-0" />
-              <span className="font-bold text-blue-400 tabular-nums">
+            <div
+              className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums mt-1"
+              style={{ color: 'var(--fm-text-secondary)' }}
+            >
+              <Clock className="w-3 h-3 text-blue-500 shrink-0" />
+              <span className="font-bold text-blue-500">
                 {String(minute).padStart(2, '0')}:00
               </span>
-              <span className="text-slate-600">·</span>
-              <span className="truncate max-w-[90px] sm:max-w-none">
-                {matchPhase === 'pre' ? t.matchDay : 
-                 matchPhase === 'halftime' ? t.halftime : 
-                 matchPhase === 'fulltime_pause' ? tx('90分終了', 'FT 90\'') :
-                 matchPhase === 'extra_first' ? tx('延長前半', 'ET 1H') :
-                 matchPhase === 'et_halftime' ? tx('延長HT', 'ET HT') :
-                 matchPhase === 'extra_second' ? tx('延長後半', 'ET 2H') :
-                 matchPhase === 'et_fulltime' ? tx('延長終了', 'AET') :
-                 matchPhase === 'penalty_shootout' ? tx('PK戦', 'PEN') :
-                 matchPhase === 'finished' ? t.matchFinished : 
-                 minute <= 45 ? tx('前半', '1H') : tx('後半', '2H')}
+              <span aria-hidden="true">·</span>
+              <span className="truncate max-w-[84px] sm:max-w-none font-sans font-semibold">
+                {matchPhase === 'pre'
+                  ? t.matchDay
+                  : matchPhase === 'halftime'
+                    ? t.halftime
+                    : matchPhase === 'fulltime_pause'
+                      ? tx('90分終了', "FT 90'")
+                      : matchPhase === 'extra_first'
+                        ? tx('延長前半', 'ET 1H')
+                        : matchPhase === 'et_halftime'
+                          ? tx('延長HT', 'ET HT')
+                          : matchPhase === 'extra_second'
+                            ? tx('延長後半', 'ET 2H')
+                            : matchPhase === 'et_fulltime'
+                              ? tx('延長終了', 'AET')
+                              : matchPhase === 'penalty_shootout'
+                                ? tx('PK戦', 'PEN')
+                                : matchPhase === 'finished'
+                                  ? t.matchFinished
+                                  : minute <= 45
+                                    ? tx('前半', '1H')
+                                    : tx('後半', '2H')}
               </span>
             </div>
           </div>
 
           {/* Away Club */}
           <div className="flex items-center gap-2 sm:gap-3 flex-1 justify-start text-left min-w-0">
-            <div 
-              className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg flex items-center justify-center font-black text-xs sm:text-sm shrink-0 border border-white/20"
-              style={{ backgroundColor: awayClub?.primaryColor, color: getContrastInkColor(awayClub?.primaryColor) }}
+            <div
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center font-black text-xs sm:text-sm shrink-0 shadow-sm border"
+              style={{
+                backgroundColor: awayClub?.primaryColor,
+                color: getContrastInkColor(awayClub?.primaryColor),
+                borderColor: 'var(--fm-border)'
+              }}
             >
               {awayClub?.shortName}
             </div>
             <div className="min-w-0">
-              <div className="text-xs sm:text-base font-bold text-white truncate flex items-center gap-1.5">
+              <div
+                className="text-xs sm:text-base font-extrabold truncate flex items-center gap-1.5"
+                style={{ color: 'var(--fm-text)' }}
+              >
                 <span className="truncate">{awayClub?.name}</span>
-                {!isUserHome && <span className="text-[10px] bg-blue-600 text-white font-bold px-1.5 py-0.5 rounded shrink-0">YOU</span>}
+                {!isUserHome && (
+                  <span className="text-[10px] font-bold text-blue-500 shrink-0" aria-label="User club">
+                    {tx('自', 'YOU', 'TÚ')}
+                  </span>
+                )}
               </div>
-              <div className="text-[10px] text-slate-300 font-mono truncate">
-                {awayGoals.map(g => `${g.playerName} ${g.minute}'`).join(', ')}
+              <div
+                className="text-[10px] font-mono tabular-nums truncate"
+                style={{ color: 'var(--fm-text-secondary)' }}
+              >
+                {awayGoals.map(g => `${g.playerName} ${g.minute}'`).join(' · ')}
               </div>
             </div>
           </div>
-
         </div>
       </div>
 
-      {/* LIVE MOMENTUM BAR */}
-      {(() => {
-        const recentEvs = revealedEvents.filter(ev => ev.minute >= Math.max(0, minute - 15));
-        let homeM = 50 + (homeGoals.length - awayGoals.length) * 4;
-        recentEvs.forEach(ev => {
-          const isH = ev.clubId === homeClub?.id;
-          const weight =
-            ev.type === 'goal' || ev.type === 'penalty' ? 14 :
-            ev.type === 'big_chance' || ev.type === 'woodwork' ? 6 :
-            ev.type === 'save' ? -3 :
-            ev.type === 'red_card' ? -12 :
-            ev.type === 'yellow_card' ? -2 : 0;
-          homeM += isH ? weight : -weight;
-        });
-        const homePct = Math.max(15, Math.min(85, Math.round(homeM)));
-        const awayPct = 100 - homePct;
-        const momLabel =
-          homePct >= 62
-            ? `${homeClub?.shortName || 'HOME'} ${tx('攻勢', 'Momentum', 'Dominio')}`
-            : awayPct >= 62
-              ? `${awayClub?.shortName || 'AWAY'} ${tx('攻勢', 'Momentum', 'Dominio')}`
-              : tx('拮抗', 'Balanced', 'Equilibrado');
-        return (
-          <div className="bg-[#0b0f17]/95 border-b border-white/[0.08] px-4 py-1.5">
-            <div className="max-w-7xl mx-auto flex items-center gap-3 text-[10px] font-mono tabular-nums">
-              <span className="text-blue-400 font-bold w-10 text-right shrink-0">{homePct}%</span>
-              <div className="flex-1 flex flex-col gap-0.5">
-                <div className="flex items-center justify-between text-[9px] text-slate-400 uppercase tracking-wider">
-                  <span>{tx('モメンタム（直近15分）', 'MOMENTUM (15m)', 'IMPULSO (15m)')}</span>
-                  <span className="text-white font-bold font-sans">{momLabel}</span>
-                </div>
-                <div className="h-1.5 w-full rounded-full overflow-hidden bg-slate-800 flex">
-                  <div
-                    className="h-full bg-blue-500 transition-all duration-500"
-                    style={{ width: `${homePct}%` }}
-                  />
-                  <div
-                    className="h-full bg-rose-500/85 transition-all duration-500"
-                    style={{ width: `${awayPct}%` }}
-                  />
-                </div>
-              </div>
-              <span className="text-rose-400 font-bold w-10 text-left shrink-0">{awayPct}%</span>
-            </div>
-          </div>
-        );
-      })()}
+      {/* MOMENTUM WAVE + EVENT TIMELINE */}
+      <BroadcastMomentumTimeline
+        homeClub={homeClub}
+        awayClub={awayClub}
+        minute={minute}
+        maxMinute={minute > 90 || matchPhase === 'extra_first' || matchPhase === 'extra_second' ? 120 : 90}
+        revealedEvents={revealedEvents}
+        homeGoalsCount={homeGoals.length}
+        awayGoalsCount={awayGoals.length}
+        language={language}
+        onJumpToEvents={() => setActiveTab('events')}
+      />
 
-      {/* DRAMATIC GOAL & EVENT HIGHLIGHT BANNER POPUP (Requirements 3 & 4) */}
+      {/* DRAMATIC HIGHLIGHT CALLOUT (Goal / Penalty / Red Card / VAR / Save) */}
       {activeHighlightEvent && (
-        <div className={`py-3.5 px-4 shadow-2xl animate-in slide-in-from-top duration-300 z-30 flex items-center justify-center gap-3 ${
-          activeHighlightEvent.type === 'goal'
-            ? 'bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600 text-slate-950 font-display'
-            : activeHighlightEvent.type === 'red_card'
-            ? 'bg-gradient-to-r from-red-600 via-rose-500 to-red-600 text-white'
-            : activeHighlightEvent.type === 'var'
-            ? 'bg-gradient-to-r from-indigo-700 via-purple-600 to-indigo-700 text-white'
-            : activeHighlightEvent.type === 'save'
-            ? 'bg-gradient-to-r from-blue-700 via-sky-600 to-blue-700 text-white'
-            : 'bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-600 text-slate-950'
-        }`}>
-          {activeHighlightEvent.type === 'goal' || activeHighlightEvent.type === 'penalty' ? (
-            <div className="flex items-center gap-3.5 text-center sm:text-left max-w-2xl">
-              <span className="text-4xl animate-bounce shrink-0">⚽</span>
+        <div
+          className={`py-4 px-4 shadow-xl animate-in slide-in-from-top duration-300 z-30 flex items-center justify-center gap-3 ${
+            activeHighlightEvent.type === 'goal'
+              ? 'bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600 text-slate-950 font-display'
+              : activeHighlightEvent.type === 'penalty'
+                ? 'bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-slate-950 font-display'
+                : activeHighlightEvent.type === 'red_card'
+                  ? 'bg-gradient-to-r from-red-700 via-rose-600 to-red-700 text-white'
+                  : activeHighlightEvent.type === 'var'
+                    ? 'bg-gradient-to-r from-indigo-700 via-purple-600 to-indigo-700 text-white'
+                    : activeHighlightEvent.type === 'save'
+                      ? 'bg-gradient-to-r from-blue-700 via-sky-600 to-blue-700 text-white'
+                      : 'bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-600 text-slate-950'
+          }`}
+          role="alert"
+        >
+          {activeHighlightEvent.type === 'goal' ? (
+            <div className="flex items-center gap-3.5 text-center sm:text-left max-w-3xl">
+              <span className="text-4xl animate-bounce shrink-0" aria-hidden="true">⚽</span>
               <div>
-                <div className="text-xs sm:text-sm font-black tracking-widest uppercase opacity-90">
-                  {tx('【GOAL!! GOAL!! GOAL!!】', 'GOAL!! GOAL!! GOAL!!', '¡GOOOOL!! ¡GOOOOL!!')} {activeHighlightEvent.minute}&apos; ({String(activeHighlightEvent.minute).padStart(2, '0')}:00)
+                <div className="text-xs sm:text-sm font-black tracking-widest uppercase">
+                  {tx('GOAL!! 得点速報', 'GOAL!!', '¡GOOOOL!')} · {activeHighlightEvent.minute}&apos;
                 </div>
-                <div className="text-lg sm:text-xl font-black">
-                  {tx('得点者', 'Scorer', 'Autor del gol')}: {activeHighlightEvent.playerName} {activeHighlightEvent.assistPlayerName ? `(${tx('アシスト', 'Assist', 'Asistencia')}: ${activeHighlightEvent.assistPlayerName})` : ''}
+                <div className="text-lg sm:text-2xl font-black leading-tight">
+                  {activeHighlightEvent.playerName}
+                  {activeHighlightEvent.assistPlayerName
+                    ? ` (${tx('アシスト', 'Assist', 'Asist.')}: ${activeHighlightEvent.assistPlayerName})`
+                    : ''}
                 </div>
-                <p className="text-xs sm:text-sm font-bold text-slate-950 mt-1 leading-snug line-clamp-2">
+                <p className="text-xs sm:text-sm font-bold mt-1 leading-snug line-clamp-2">
+                  {tr(activeHighlightEvent.description)}
+                </p>
+              </div>
+            </div>
+          ) : activeHighlightEvent.type === 'penalty' ? (
+            <div className="flex items-center gap-3.5 text-center sm:text-left max-w-3xl">
+              <span className="text-4xl shrink-0" aria-hidden="true">🎯</span>
+              <div>
+                <div className="text-xs sm:text-sm font-black tracking-widest uppercase">
+                  {tx('PENALTY!! PK', 'PENALTY!!', '¡PENALTI!')} · {activeHighlightEvent.minute}&apos;
+                </div>
+                <div className="text-lg sm:text-2xl font-black leading-tight">
+                  {activeHighlightEvent.playerName}
+                </div>
+                <p className="text-xs sm:text-sm font-bold mt-1 leading-snug line-clamp-2">
                   {tr(activeHighlightEvent.description)}
                 </p>
               </div>
             </div>
           ) : activeHighlightEvent.type === 'red_card' ? (
-            <div className="flex items-center gap-3">
-              <span className="text-3xl">🟥</span>
+            <div className="flex items-center gap-3.5 text-center sm:text-left max-w-3xl">
+              <span className="text-4xl shrink-0" aria-hidden="true">🟥</span>
               <div>
-                <div className="text-xs uppercase font-extrabold tracking-wider">
-                  {tx('一発退場！ RED CARD', 'RED CARD!', '¡TARJETA ROJA!')} ({activeHighlightEvent.minute}&apos;)
+                <div className="text-xs sm:text-sm font-black uppercase tracking-widest">
+                  {tx('RED CARD! 一発退場', 'RED CARD!', '¡TARJETA ROJA!')} · {activeHighlightEvent.minute}&apos;
                 </div>
-                <div className="font-black text-base sm:text-lg">
+                <div className="font-black text-lg sm:text-2xl leading-tight">
                   {tx(
-                    `${activeHighlightEvent.playerName} にレッドカード提示`,
-                    `Red card shown to ${activeHighlightEvent.playerName}`,
-                    `Tarjeta roja para ${activeHighlightEvent.playerName}`
+                    `${activeHighlightEvent.playerName} が退場処分`,
+                    `${activeHighlightEvent.playerName} sent off`,
+                    `${activeHighlightEvent.playerName} expulsado`
                   )}
                 </div>
+                <p className="text-xs sm:text-sm font-semibold mt-1 leading-snug line-clamp-2 opacity-95">
+                  {tr(activeHighlightEvent.description)}
+                </p>
               </div>
             </div>
           ) : activeHighlightEvent.type === 'var' ? (
             <div className="flex items-center gap-3">
-              <span className="text-3xl">📺</span>
+              <span className="text-3xl" aria-hidden="true">📺</span>
               <div>
-                <div className="text-xs uppercase font-extrabold tracking-wider text-purple-200">
+                <div className="text-xs uppercase font-extrabold tracking-wider opacity-90">
                   VAR REVIEW ({activeHighlightEvent.minute}&apos;)
                 </div>
                 <div className="font-black text-sm sm:text-base">
@@ -2531,10 +2585,10 @@ export const MatchSimulationView: React.FC<Props> = ({
             </div>
           ) : activeHighlightEvent.type === 'save' ? (
             <div className="flex items-center gap-3">
-              <span className="text-3xl">🧤</span>
+              <span className="text-3xl" aria-hidden="true">🧤</span>
               <div>
-                <div className="text-xs uppercase font-extrabold tracking-wider text-sky-200">
-                  {tx('決定機阻止 / BIG CHANCE', 'BIG SAVE / BIG CHANCE', '¡GRAN PARADA / OCASIÓN!')} ({activeHighlightEvent.minute}&apos;)
+                <div className="text-xs uppercase font-extrabold tracking-wider opacity-90">
+                  {tx('好セーブ / 決定機', 'BIG SAVE / CHANCE', '¡GRAN PARADA / OCASIÓN!')} ({activeHighlightEvent.minute}&apos;)
                 </div>
                 <div className="font-black text-sm sm:text-base">
                   {tr(activeHighlightEvent.description)}
@@ -2543,7 +2597,7 @@ export const MatchSimulationView: React.FC<Props> = ({
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              <span className="text-2xl">🚑</span>
+              <span className="text-2xl" aria-hidden="true">🚑</span>
               <div className="font-bold text-sm sm:text-base">
                 {activeHighlightEvent.minute}&apos; {t.injury}: {activeHighlightEvent.playerName}
               </div>
@@ -3041,56 +3095,134 @@ export const MatchSimulationView: React.FC<Props> = ({
             )}
           </div>
 
-          {/* Simulation Speed & Viewing Mode Controls */}
+          {/* Simulation Speed & Viewing Mode Controls (Unified Broadcast Control) */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* Match Viewing Mode (Normal / Highlights Only / Instant Result) */}
+            {/* Primary 3-way speed selector: Normal / Fast Forward / Instant Result */}
             {matchPhase !== 'finished' && (
-              <div className="flex items-center gap-1 bg-[#0b0f17] p-1 rounded-xl border border-white/[0.08] overflow-x-auto max-w-full">
-                {(
-                  [
-                    { id: 'normal', label: tx('通常', 'Full Live') },
-                    { id: 'highlights_only', label: tx('ハイライト', 'Highlights') },
-                    ...(matchPhase === 'pre' ? [{ id: 'instant_result', label: tx('結果のみ', 'Instant') }] : [])
-                  ] as { id: MatchViewingMode; label: string }[]
-                ).map(modeOpt => (
+              <div
+                className="flex items-center gap-1 p-1 rounded-xl border overflow-x-auto max-w-full"
+                style={{
+                  backgroundColor: 'var(--fm-surface-elevated)',
+                  borderColor: 'var(--fm-border)'
+                }}
+                role="group"
+                aria-label={tx('試合速度の切替', 'Match speed control', 'Control de velocidad')}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMatchViewMode('normal');
+                    setSimSpeed(1);
+                  }}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    matchViewMode === 'normal' && simSpeed === 1
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'hover:opacity-80'
+                  }`}
+                  style={
+                    matchViewMode === 'normal' && simSpeed === 1
+                      ? undefined
+                      : { color: 'var(--fm-text-secondary)' }
+                  }
+                >
+                  {tx('通常', 'Normal', 'Normal')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMatchViewMode('normal');
+                    setSimSpeed(4);
+                  }}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    matchViewMode === 'normal' && simSpeed >= 2
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'hover:opacity-80'
+                  }`}
+                  style={
+                    matchViewMode === 'normal' && simSpeed >= 2
+                      ? undefined
+                      : { color: 'var(--fm-text-secondary)' }
+                  }
+                >
+                  {tx('早送り', 'Fast', 'Rápido')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (matchPhase === 'pre') {
+                      handleSelectMatchViewMode('instant_result');
+                    } else {
+                      handleInstantSkip();
+                    }
+                  }}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    matchViewMode === 'instant_result'
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'hover:opacity-80'
+                  }`}
+                  style={
+                    matchViewMode === 'instant_result'
+                      ? undefined
+                      : { color: 'var(--fm-text-secondary)' }
+                  }
+                >
+                  {tx('結果だけ', 'Result Only', 'Solo resultado')}
+                </button>
+              </div>
+            )}
+
+            {/* Secondary viewing option: Highlights Only + 2x Fine Speed */}
+            {matchPhase !== 'finished' && (
+              <div
+                className="flex items-center gap-1 p-1 rounded-xl border overflow-x-auto max-w-full"
+                style={{
+                  backgroundColor: 'var(--fm-surface-elevated)',
+                  borderColor: 'var(--fm-border)'
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectMatchViewMode('highlights_only')}
+                  className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    matchViewMode === 'highlights_only'
+                      ? 'bg-sky-500 text-slate-950 shadow-sm'
+                      : 'hover:opacity-80'
+                  }`}
+                  style={
+                    matchViewMode === 'highlights_only'
+                      ? undefined
+                      : { color: 'var(--fm-text-secondary)' }
+                  }
+                >
+                  {tx('ハイライト', 'Highlights', 'Resumen')}
+                </button>
+                {[
+                  { val: 2, label: '2x' },
+                  { val: 4, label: '4x' }
+                ].map(s => (
                   <button
-                    key={modeOpt.id}
+                    key={s.val}
                     type="button"
-                    onClick={() => handleSelectMatchViewMode(modeOpt.id)}
-                    className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                      matchViewMode === modeOpt.id
-                        ? 'bg-sky-500 text-slate-950 shadow-sm'
-                        : 'text-slate-400 hover:text-white'
+                    onClick={() => {
+                      setMatchViewMode('normal');
+                      setSimSpeed(s.val);
+                    }}
+                    className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      matchViewMode === 'normal' && simSpeed === s.val
+                        ? 'bg-blue-600 text-white'
+                        : 'hover:opacity-80'
                     }`}
+                    style={
+                      matchViewMode === 'normal' && simSpeed === s.val
+                        ? undefined
+                        : { color: 'var(--fm-text-secondary)' }
+                    }
                   >
-                    {modeOpt.label}
+                    {s.label}
                   </button>
                 ))}
               </div>
             )}
-
-            {/* Simulation Speed Toggles: 1x (Normal), 2x (Fast), 4x (Very Fast) */}
-            <div className="flex items-center gap-1 bg-[#0b0f17] p-1 rounded-xl border border-white/[0.08] overflow-x-auto max-w-full">
-              <span className="text-[10px] text-slate-500 font-semibold px-2 whitespace-nowrap shrink-0">{t.speed}:</span>
-              {[
-                { val: 1, label: t.speedNormal },
-                { val: 2, label: t.speedFast },
-                { val: 4, label: t.speedVeryFast }
-              ].map(s => (
-                <button
-                  key={s.val}
-                  type="button"
-                  onClick={() => setSimSpeed(s.val)}
-                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                    simSpeed === s.val
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
           </div>
         </div>
 
@@ -3154,6 +3286,97 @@ export const MatchSimulationView: React.FC<Props> = ({
                 <span>ℹ️ {tx('試合・会場情報', 'Match Info', 'Información del partido')}</span>
               </button>
             </div>
+
+            {/* Rivalry / Derby Special Broadcast Banner & Former Player Reunions */}
+            {(() => {
+              const userClubId = state.userClubId;
+              const oppClub = isUserHome ? awayClub : homeClub;
+              if (!userClubId || !homeClub || !awayClub || !oppClub) return null;
+              const derby = getDerbyMeta(homeClub, awayClub);
+              const h2h = getHeadToHeadRecord(state, userClubId, oppClub.id);
+              const reunions = getFormerPlayerReunions(state, userClubId, oppClub.id);
+              if (!derby && h2h.played === 0 && reunions.length === 0) return null;
+              return (
+                <div className={`rounded-2xl p-4 border shadow-lg space-y-2.5 ${
+                  derby
+                    ? 'bg-gradient-to-r from-rose-950/60 via-slate-900 to-amber-950/40 border-rose-500/45'
+                    : 'bg-[#121926] border-white/[0.08]'
+                }`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {derby && (
+                        <span className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-black tracking-wide">
+                          🔥 {tx(derby.derbyNameJa, derby.derbyNameEn, derby.derbyNameEs)}
+                        </span>
+                      )}
+                      <span className="text-xs font-bold text-white">
+                        {tx(
+                          derby?.intensity === 'legendary'
+                            ? '世界が注目する伝統の一戦'
+                            : derby
+                              ? '宿命のライバル直接対決'
+                              : '過去の対戦記録・因縁',
+                          derby?.intensity === 'legendary'
+                            ? 'Legendary Rivalry Clash'
+                            : derby
+                              ? 'Fierce Derby Fixture'
+                              : 'Head-to-Head History',
+                          derby?.intensity === 'legendary'
+                            ? 'Clásico de Máxima Rivalidad'
+                            : derby
+                              ? 'Derbi de Alta Tensión'
+                              : 'Historial Directo'
+                        )}
+                      </span>
+                    </div>
+                    {h2h.played > 0 && (
+                      <div className="flex items-center gap-2 text-xs font-mono tabular-nums">
+                        <span className="text-emerald-400 font-bold">{h2h.wins}W</span>
+                        <span className="text-slate-400 font-bold">{h2h.draws}D</span>
+                        <span className="text-rose-400 font-bold">{h2h.losses}L</span>
+                        <span className="text-slate-400">({h2h.goalsFor}-{h2h.goalsAgainst})</span>
+                      </div>
+                    )}
+                  </div>
+                  {h2h.recentMeetings.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                      <span className="text-slate-400 font-sans font-semibold mr-1">
+                        {tx('直近対戦:', 'Recent:', 'Recientes:')}
+                      </span>
+                      {h2h.recentMeetings.map((m, idx) => (
+                        <span
+                          key={`${m.date}_${idx}`}
+                          className={`px-2 py-0.5 rounded border tabular-nums font-bold ${
+                            m.outcome === 'W'
+                              ? 'bg-emerald-950/60 border-emerald-500/35 text-emerald-300'
+                              : m.outcome === 'L'
+                                ? 'bg-rose-950/60 border-rose-500/35 text-rose-300'
+                                : 'bg-[#0e1420] border-white/[0.08] text-slate-300'
+                          }`}
+                        >
+                          {m.scoreStr} ({m.outcome})
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {reunions.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/[0.07] text-[11px]">
+                      <span className="font-bold text-amber-300">
+                        {tx('元所属選手との再会:', 'Former Player Reunion:', 'Reencuentro con Exjugadores:')}
+                      </span>
+                      {reunions.map(r => (
+                        <span
+                          key={r.player.id}
+                          className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/35 text-amber-200 font-semibold"
+                        >
+                          {tr(r.player.name)} ({r.side === 'opponent_ex_user' ? tx('相手所属・元自軍', 'Ex-Yours', 'Exclub') : tx('自軍所属・元相手', 'Ex-Opp', 'Exrival')})
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Former Club Pre-Match Press Interview (Requirement 3) */}
             {(() => {
@@ -4468,6 +4691,26 @@ export const MatchSimulationView: React.FC<Props> = ({
               </div>
             )}
           </div>
+        )}
+
+        {/* Lightweight Animated Broadcast Pitch + Live Commentary Strip (shown during live play) */}
+        {matchPhase !== 'pre' && matchPhase !== 'finished' && (
+          <LiveBroadcastPitch
+            homeClub={homeClub}
+            awayClub={awayClub}
+            homeTactics={homeTactics}
+            awayTactics={awayTactics}
+            players={displayPlayers}
+            minute={minute}
+            revealedEvents={revealedEvents}
+            activeHighlightEvent={activeHighlightEvent}
+            matchPhase={matchPhase}
+            simSpeed={simSpeed}
+            isPlaying={isPlaying}
+            language={language}
+            localizeDescription={desc => tr(desc || '')}
+            onOpenEventsTab={() => setActiveTab('events')}
+          />
         )}
 
         {/* In-Match View Switcher Tabs: Pitch Lineup / Events Log / Live Stats / Substitutions */}
@@ -6343,41 +6586,77 @@ export const MatchSimulationView: React.FC<Props> = ({
                   {/* Full Match Player Ratings Table (Home & Away) */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {[
-                      { label: homeClub?.name || 'HOME', list: homeStats, color: homeClub?.primaryColor || '#10b981' },
-                      { label: awayClub?.name || 'AWAY', list: awayStats, color: awayClub?.primaryColor || '#3b82f6' }
-                    ].map(team => (
-                      <div key={team.label} className="p-4 rounded-2xl bg-[#0e1420]/85 border border-white/[0.08] space-y-2.5">
-                        <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
-                          <div className="flex items-center gap-2">
+                      {
+                        label: homeClub?.name || 'HOME',
+                        list: homeStats,
+                        color: homeClub?.primaryColor || '#10b981',
+                        starterSet: new Set(initialHomeStarterIdsRef.current)
+                      },
+                      {
+                        label: awayClub?.name || 'AWAY',
+                        list: awayStats,
+                        color: awayClub?.primaryColor || '#3b82f6',
+                        starterSet: new Set(initialAwayStarterIdsRef.current)
+                      }
+                    ].map(team => {
+                      const playedCount = team.list.filter(ps => ps.minutesPlayed > 0).length;
+                      const xiMatchedCount = team.list.filter(ps => team.starterSet.has(ps.playerId) && ps.minutesPlayed > 0).length;
+                      return (
+                      <div
+                        key={team.label}
+                        className="p-4 rounded-2xl border space-y-2.5"
+                        style={{
+                          backgroundColor: 'var(--fm-surface)',
+                          borderColor: 'var(--fm-border)'
+                        }}
+                      >
+                        <div
+                          className="flex items-center justify-between border-b pb-2"
+                          style={{ borderColor: 'var(--fm-border)' }}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
                             <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: team.color }} />
-                            <span className="text-xs font-bold text-white">{team.label} {tx('全選手評価', 'Player Ratings', 'Valoraciones')}</span>
+                            <span className="text-xs font-bold truncate" style={{ color: 'var(--fm-text)' }}>
+                              {team.label} {tx('全選手評価', 'Player Ratings', 'Valoraciones')}
+                            </span>
                           </div>
-                          <span className="text-[11px] font-mono text-slate-400">{tx(`${team.list.length}名`, `${team.list.length}`, `${team.list.length}`)}</span>
+                          <span
+                            className="text-[11px] font-mono tabular-nums shrink-0"
+                            style={{ color: 'var(--fm-text-secondary)' }}
+                          >
+                            XI {xiMatchedCount}/{team.starterSet.size || 11} · {tx(`出場${playedCount}名`, `${playedCount} played`, `${playedCount} jugaron`)}
+                          </span>
                         </div>
                         <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
                           {team.list.map(ps => {
                             const hasPlayed = ps.minutesPlayed > 0 && ps.rating !== null;
+                            const isStarter = team.starterSet.has(ps.playerId);
                             const isNinePlus = (ps.rating ?? 0) >= 9.0;
                             return (
                               <div
                                 key={ps.playerId}
-                                className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between gap-2 ${
-                                  isNinePlus
-                                    ? 'bg-amber-950/30 border-amber-500/40'
-                                    : hasPlayed
-                                      ? 'bg-[#121926]/85 border-white/[0.08]'
-                                      : 'bg-[#0e1420]/65 border-white/[0.08]/50 opacity-75'
-                                }`}
+                                className="px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between gap-2"
+                                style={{
+                                  backgroundColor: isNinePlus ? 'rgba(245, 158, 11, 0.12)' : 'var(--fm-surface-elevated)',
+                                  borderColor: isNinePlus ? 'rgba(245, 158, 11, 0.45)' : 'var(--fm-border)',
+                                  opacity: hasPlayed ? 1 : 0.72
+                                }}
                               >
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5">
-                                    <span className="font-mono text-[10px] font-bold text-cyan-400 w-7 shrink-0">{ps.playedPosition}</span>
-                                    <span className="font-bold text-white truncate">{ps.playerName}</span>
+                                    <span className="font-mono text-[10px] font-bold text-blue-500 w-7 shrink-0">{ps.playedPosition}</span>
+                                    <span className="font-bold truncate" style={{ color: 'var(--fm-text)' }}>{ps.playerName}</span>
+                                    <span
+                                      className="text-[9px] font-mono font-bold shrink-0"
+                                      style={{ color: isStarter ? 'var(--fm-accent)' : 'var(--fm-text-muted)' }}
+                                    >
+                                      {isStarter ? 'XI' : hasPlayed ? 'SUB' : tx('控', 'BN', 'SUP')}
+                                    </span>
                                     {ps.isMotm && (
                                       <span className="px-1 py-0.2 rounded bg-amber-500 text-slate-950 text-[9px] font-black shrink-0">MOTM</span>
                                     )}
                                   </div>
-                                  <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                                  <div className="text-[10px] truncate mt-0.5" style={{ color: 'var(--fm-text-secondary)' }}>
                                     {hasPlayed ? (
                                       <span>
                                         {ps.minutesPlayed}&apos;
@@ -6390,19 +6669,22 @@ export const MatchSimulationView: React.FC<Props> = ({
                                     )}
                                   </div>
                                 </div>
-                                <div className={`font-mono font-black text-sm tabular-nums shrink-0 px-2 py-0.5 rounded ${
-                                  !hasPlayed
-                                    ? 'text-slate-500 bg-[#121926]'
-                                    : ps.rating! >= 9.0
-                                      ? 'text-amber-300 bg-amber-500/20 border border-amber-500/40'
-                                      : ps.rating! >= 7.5
-                                        ? 'text-emerald-300 bg-emerald-500/15'
-                                        : ps.rating! >= 6.5
-                                          ? 'text-sky-300 bg-sky-500/15'
-                                          : ps.rating! >= 5.5
-                                            ? 'text-slate-200 bg-slate-800'
-                                            : 'text-rose-300 bg-rose-950/50'
-                                }`}>
+                                <div
+                                  className="font-mono font-black text-sm tabular-nums shrink-0 px-2 py-0.5 rounded border"
+                                  style={
+                                    !hasPlayed
+                                      ? { color: 'var(--fm-text-muted)', backgroundColor: 'var(--fm-surface)', borderColor: 'var(--fm-border)' }
+                                      : ps.rating! >= 9.0
+                                        ? { color: '#020617', backgroundColor: '#f59e0b', borderColor: '#d97706' }
+                                        : ps.rating! >= 7.5
+                                          ? { color: 'var(--fm-win)', backgroundColor: 'rgba(22, 163, 74, 0.14)', borderColor: 'rgba(22, 163, 74, 0.35)' }
+                                          : ps.rating! >= 6.5
+                                            ? { color: 'var(--fm-accent)', backgroundColor: 'rgba(37, 99, 235, 0.12)', borderColor: 'rgba(37, 99, 235, 0.3)' }
+                                            : ps.rating! >= 5.5
+                                              ? { color: 'var(--fm-text)', backgroundColor: 'var(--fm-surface)', borderColor: 'var(--fm-border)' }
+                                              : { color: 'var(--fm-loss)', backgroundColor: 'rgba(220, 38, 38, 0.14)', borderColor: 'rgba(220, 38, 38, 0.35)' }
+                                  }
+                                >
                                   {ps.rating !== null ? ps.rating.toFixed(1) : '—'}
                                 </div>
                               </div>
@@ -6410,7 +6692,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                           })}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -6418,8 +6701,14 @@ export const MatchSimulationView: React.FC<Props> = ({
 
             {/* Optional explicit post-match opt-in to save in-match formation to club baseline */}
             {onUpdateTactics && (
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08] text-xs">
-                <span className="text-slate-400">
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl border text-xs"
+                style={{
+                  backgroundColor: 'var(--fm-surface)',
+                  borderColor: 'var(--fm-border)'
+                }}
+              >
+                <span style={{ color: 'var(--fm-text-secondary)' }}>
                   {tx(
                     `試合中のフォーメーション（${tactics.formation}）はクラブの通常編成には自動上書きされていません。`,
                     `Match formation (${tr(tactics.formation)}) has NOT overwritten your permanent club tactics.`,

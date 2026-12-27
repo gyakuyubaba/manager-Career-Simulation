@@ -15,7 +15,7 @@ import {
   evaluateAllFormationsForSquad,
   type FormationRecommendation
 } from '../../engine/tacticsEngine';
-import { getPhilosophyAlignedTacticsForClub } from '../../data/tacticsHelper';
+import { getPhilosophyAlignedTacticsForClub, getPreferredFormationBonus } from '../../data/tacticsHelper';
 import { FatigueGauge, getPlayerStaminaPercent, getStaminaTier } from '../common/FatigueGauge';
 import { AbstractPlayerAvatar, TacticalOverlaySVG, getContrastInkColor } from '../common/FootballVisuals';
 import { useI18n } from '../../i18n/LanguageContext';
@@ -873,6 +873,38 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 {showFormationPicker ? tx('閉じる', 'Close', 'Cerrar') : tx('全22種', '22', '22')}
               </span>
             </button>
+            {(() => {
+              const prefBonus = getPreferredFormationBonus(tactics.formation, state.manager?.preferredFormation);
+              if (!prefBonus.preferredFormation) return null;
+              if (prefBonus.isMatch) {
+                return (
+                  <span
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 shrink-0 whitespace-nowrap"
+                    title={tx(
+                      `監督の得意フォーメーション（${prefBonus.preferredFormation}）を使用中のため、攻守+2%の適性ボーナスが適用されています。`,
+                      `Using manager's preferred formation (${prefBonus.preferredFormation}): +2% attack/defense aptitude bonus.`,
+                      `Usando la formación preferida (${prefBonus.preferredFormation}): +2% de bonificación.`
+                    )}
+                  >
+                    ✦ {tx(prefBonus.labelJa, prefBonus.labelEn, prefBonus.labelEs)}
+                  </span>
+                );
+              }
+              return (
+                <button
+                  type="button"
+                  onClick={() => handleFormationChange(prefBonus.preferredFormation!)}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 border border-white/[0.10] text-slate-300 hover:text-white shrink-0 whitespace-nowrap cursor-pointer transition-colors"
+                  title={tx(
+                    `就任直後はクラブの現行フォメを引き継ぎます。クリックで監督の得意フォメ（${prefBonus.preferredFormation}、攻守+2%適性ボーナス）に切り替えられます。`,
+                    `Club default formation is kept on appointment. Click to switch to preferred (${prefBonus.preferredFormation}, +2% aptitude bonus).`,
+                    `Se mantiene la formación del club al asumir. Clic para cambiar a la preferida (${prefBonus.preferredFormation}, +2%).`
+                  )}
+                >
+                  {tx(`${prefBonus.labelJa}（+2%）`, `${prefBonus.labelEn} (+2%)`, `${prefBonus.labelEs} (+2%)`)}
+                </button>
+              );
+            })()}
           </div>
         </div>
 

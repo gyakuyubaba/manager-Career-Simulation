@@ -29,7 +29,7 @@ import { FREE_AGENT_CLUB, FREE_AGENT_SUPERSTARS } from '../data/freeAgentsData';
 import { generateRandomYouthAcademy } from '../data/youthGenerator';
 import { deriveRealisticAltPositions, calculatePlayerPositionProficiency } from '../data/playerPositionsHelper';
 import { buildCompletePlayersRegistry, populateClubsWithDefaultSquads } from '../data/squadPopulator';
-import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '../data/tacticsHelper';
+import { getDefaultTacticsForClub } from '../data/tacticsHelper';
 import { GROUP_B_TOURNAMENT_CLUBS, resolveEuropeanParticipantIds } from '../data/europeanCompetitionClubs2026';
 import { injectGroupBRostersIntoRegistry } from '../data/europeanGroupBRosters2026';
 import { ensurePlayerStaminaProfile, normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
@@ -41,7 +41,6 @@ import { generateClubVisionRoadmap } from './clubVisionEngine';
 import { initializePlayerSkills } from './skillEngine';
 import { normalizeAllPlayerMarketValues, syncPlayerGkAttributes } from './valuationEngine';
 import { calculateCalibratedClubTransferBudget, rebalanceExistingSaveClubBudgets } from './clubBudgetEngine';
-import { FORMATION_TEMPLATES, updateTacticsFormation } from './tacticsEngine';
 import { calculateAppointmentInitialConfidence, isClubDismissedInSeason } from './boardConfidenceEngine';
 import {
   cleanupOldClubNotificationsForClubChange,
@@ -796,11 +795,7 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
     updatedPlayers[id] = enriched;
   });
 
-  let userTactics = getPhilosophyAlignedTacticsForClub(chosenClub, updatedPlayers, state.manager);
-  const chosenPrefForm = state.manager?.preferredFormation as FormationName | undefined;
-  if (chosenPrefForm && FORMATION_TEMPLATES[chosenPrefForm]) {
-    userTactics = updateTacticsFormation(userTactics, chosenPrefForm, updatedPlayers, chosenClub.playerIds);
-  }
+  const userTactics = getDefaultTacticsForClub(chosenClub, updatedPlayers);
   const isMidSeason = state.isMidSeasonAppointment || state.currentDate > '2026-07-25';
   let fixtures: MatchFixture[];
   const psNews: NewsItem | null = null;
@@ -849,8 +844,8 @@ export function appointUserToClub(state: GameWorldState, chosenClubId: string): 
       ? `【緊急就任】${chosenClub.name}、シーズン途中での再建を託し${state.manager.name}監督を招聘！`
       : `【新体制発足】${chosenClub.name}、新指揮官に${state.manager.name}氏の就任を発表！`,
     body: isMidSeason
-      ? `${chosenClub.name}は本日、新指揮官として${state.manager.name}監督（${state.manager.age}歳、${state.manager.nationality}）の就任を電撃発表しました。${midSeasonText}`
-      : `${chosenClub.name}は本日、チームの新たな舵取り役として${state.manager.name}監督（${state.manager.age}歳、${state.manager.nationality}）の招聘を正式に発表しました。会見でフロント陣は「${state.manager.name}監督の卓越した${state.manager.specialty}と${state.manager.style}の手腕がクラブを次なる高みへ導いてくれると確信している」とコメント。ファンからも新時代の幕開けに大きな期待が寄せられています。`,
+      ? `${chosenClub.name}は本日、新指揮官として${state.manager.name}監督（${state.manager.age}歳、${state.manager.nationality}）の就任を電撃発表しました。まずはクラブの現行布陣（${userTactics.formation}）を基盤に戦いつつ、${state.manager.preferredFormation ? `得意の${state.manager.preferredFormation}など` : ''}指揮官の色をどう落とし込むかが注目されます。${midSeasonText}`
+      : `${chosenClub.name}は本日、チームの新たな舵取り役として${state.manager.name}監督（${state.manager.age}歳、${state.manager.nationality}）の招聘を正式に発表しました。会見でフロント陣は「${state.manager.name}監督の卓越した${state.manager.specialty}と${state.manager.style}の手腕がクラブを次なる高みへ導いてくれると確信している」とコメント。チームはまずクラブの現行フォーメーション（${userTactics.formation}）で始動し、${state.manager.preferredFormation ? `監督の得意布陣である${state.manager.preferredFormation}の要素を徐々に融合させていく方針です。` : '新時代の幕開けに大きな期待が寄せられています。'}`,
     category: 'press',
     relatedClubId: chosenClub.id,
     importance: 'high'

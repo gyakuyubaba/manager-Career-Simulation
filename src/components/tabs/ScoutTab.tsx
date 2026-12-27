@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { GameWorldState, ScoutProspect } from '../../types/game';
 import { 
-  SCOUT_REGIONS, canScoutThisMonth, dispatchMonthlyScout, signScoutedProspect 
+  SCOUT_REGIONS, canScoutThisMonth, dispatchMonthlyScout, signScoutedProspect, getScoutNetworkMetrics
 } from '../../engine/scoutEngine';
 import { 
   Compass, Sparkles, CheckCircle2, AlertCircle, Shield, Award, UserCheck, Star, 
@@ -77,6 +77,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
 
   const filteredRegions = SCOUT_REGIONS.filter(r => r.category === selectedCategory);
   const activeRegion = SCOUT_REGIONS.find(r => r.id === selectedRegionId) || SCOUT_REGIONS[0];
+  const activeMetrics = getScoutNetworkMetrics(state, activeRegion.id);
 
   return (
     <div className="space-y-5 pb-20">
@@ -169,30 +170,64 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {filteredRegions.map(region => (
-            <div
-              key={region.id}
-              onClick={() => setSelectedRegionId(region.id)}
-              className={`p-3.5 rounded-2xl border transition-all cursor-pointer text-xs ${
-                selectedRegionId === region.id
-                  ? 'bg-blue-950/25 border-emerald-500 text-emerald-300 shadow-md ring-1 ring-emerald-500/50'
-                  : 'bg-[#0b0f17]/50 border-white/[0.08] hover:border-white/[0.10] text-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-1.5 font-bold">
-                <span className="text-white">{tr(region.name)}</span>
-                {selectedRegionId === region.id && (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                )}
+          {filteredRegions.map(region => {
+            const rm = getScoutNetworkMetrics(state, region.id);
+            return (
+              <div
+                key={region.id}
+                onClick={() => setSelectedRegionId(region.id)}
+                className={`p-3.5 rounded-2xl border transition-all cursor-pointer text-xs ${
+                  selectedRegionId === region.id
+                    ? 'bg-blue-950/25 border-emerald-500 text-emerald-300 shadow-md ring-1 ring-emerald-500/50'
+                    : 'bg-[#0b0f17]/50 border-white/[0.08] hover:border-white/[0.10] text-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1.5 font-bold">
+                  <span className="text-white truncate">{tr(region.name)}</span>
+                  <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] shrink-0 border ${
+                    rm.accuracyPct >= 85
+                      ? 'bg-emerald-950/60 border-emerald-500/35 text-emerald-300'
+                      : rm.accuracyPct >= 75
+                        ? 'bg-blue-950/60 border-blue-500/35 text-blue-300'
+                        : 'bg-amber-950/60 border-amber-500/35 text-amber-300'
+                  }`}>
+                    {tx('精度', 'Acc', 'Prec')} {rm.accuracyPct}%
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 line-clamp-2 mb-2">
+                  {tr(region.description)}
+                </p>
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                  <span className="text-emerald-400/90 truncate">
+                    {tx('重点:', 'Focus:', 'Foco:')} {tr(region.focusTraits)}
+                  </span>
+                  <span className="text-slate-400 shrink-0">
+                    ±{rm.ovrErrorMargin} OVR
+                  </span>
+                </div>
               </div>
-              <p className="text-[11px] text-slate-400 line-clamp-2 mb-2">
-                {tr(region.description)}
-              </p>
-              <div className="text-[10px] text-emerald-400/90 font-mono">
-                {tx('重点項目:', 'Focus:', 'Enfoque:')} {tr(region.focusTraits)}
-              </div>
-            </div>
-          ))}
+            );
+          })}
+        </div>
+
+        {/* Network Capability Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">
+          <div className="rounded-xl bg-[#0e1420] border border-white/[0.08] px-3 py-2">
+            <span className="text-slate-500 font-sans block text-[10px]">{tx('スカウト網レベル', 'Network Tier', 'Nivel Red')}</span>
+            <span className="text-white font-bold">Lv.{activeMetrics.scoutLevel} / 5</span>
+          </div>
+          <div className="rounded-xl bg-[#0e1420] border border-white/[0.08] px-3 py-2">
+            <span className="text-slate-500 font-sans block text-[10px]">{tx('この地域の精度', 'Region Accuracy', 'Precisión Regional')}</span>
+            <span className="text-emerald-400 font-bold">{activeMetrics.accuracyPct}%{activeMetrics.regionBonus > 0 ? ` (+${activeMetrics.regionBonus}%)` : ''}</span>
+          </div>
+          <div className="rounded-xl bg-[#0e1420] border border-white/[0.08] px-3 py-2">
+            <span className="text-slate-500 font-sans block text-[10px]">{tx('能力査定誤差', 'Report Error', 'Margen Error')}</span>
+            <span className="text-sky-400 font-bold">±{activeMetrics.ovrErrorMargin} OVR</span>
+          </div>
+          <div className="rounded-xl bg-[#0e1420] border border-white/[0.08] px-3 py-2">
+            <span className="text-slate-500 font-sans block text-[10px]">{tx('超新星発見率', 'Prodigy Chance', 'Prob. Prodigio')}</span>
+            <span className="text-amber-300 font-bold">{activeMetrics.prodigyChancePct}%</span>
+          </div>
         </div>
 
         {/* Dispatch Action Button */}
@@ -291,6 +326,9 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                         </div>
                         <div className="text-[10px] text-sky-400 font-bold mt-1">
                           POT {prospect.potential}
+                        </div>
+                        <div className="text-[9px] text-slate-400 mt-0.5">
+                          ±{activeMetrics.ovrErrorMargin} ({activeMetrics.accuracyPct}%)
                         </div>
                       </div>
                     </div>

@@ -17,9 +17,12 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
-import { saveGameToStorage } from '../../engine/storageEngine';
+import { saveGameToStorage, downloadCareerSaveFile, importSaveDataFromJSONAsync } from '../../engine/storageEngine';
+import { computeSeasonFinancialSummary } from '../../engine/financialLedger';
+import { ManagerCareerTimeline, HallOfFamePanel } from '../common/CareerTimelineAndLegends';
+import { Download, Upload } from 'lucide-react';
 import { generateRandomYouthAcademy } from '../../data/youthGenerator';
-import { getDefaultTacticsForClub, getPhilosophyAlignedTacticsForClub } from '../../data/tacticsHelper';
+import { getDefaultTacticsForClub } from '../../data/tacticsHelper';
 import { getBoardConfidenceBreakdown, calculateAppointmentInitialConfidence, isClubDismissedInSeason } from '../../engine/boardConfidenceEngine';
 import { SettingsPanel } from '../SettingsPanel';
 import { investInClubFacility, getFacilityUpgradeCost, ClubFacilityKey, deduplicateNewsItems } from '../../engine/dateEngine';
@@ -96,6 +99,8 @@ export const ManagerCareerTab: React.FC<Props> = ({
     }
   }, [initialSubSection]);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [quickSaveNotice, setQuickSaveNotice] = useState<string | null>(null);
+  const quickImportRef = React.useRef<HTMLInputElement>(null);
 
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
 
@@ -751,6 +756,12 @@ export const ManagerCareerTab: React.FC<Props> = ({
             </div>
           </div>
 
+          {/* Unified Manager Career Timeline (Clubs, Finishes, Trophies, Dismissals) */}
+          <ManagerCareerTimeline state={state} onOpenSeasonSummary={onOpenSeasonSummary} />
+
+          {/* Hall of Fame & Club Legend Records */}
+          <HallOfFamePanel state={state} />
+
           {/* Season Summary Archive */}
           {onOpenSeasonSummary && state.seasonSummaries && Object.keys(state.seasonSummaries).length > 0 && (
             <div className="bg-[#121926] border border-white/[0.08] rounded-2xl p-5 shadow-xl space-y-3">
@@ -1067,6 +1078,148 @@ export const ManagerCareerTab: React.FC<Props> = ({
               );
             })()}
 
+            {/* Season Income vs Expense Visual Breakdown & Financial Ledger */}
+            {(() => {
+              const fin = computeSeasonFinancialSummary(state, state.season, userClub || undefined);
+              const fmtM = (v: number) =>
+                `${v < 0 ? '-' : ''}€${(Math.abs(v) / 1_000_000).toFixed(2)}M`;
+              const incomeTransfer = Math.max(0, fin.transferOutIncome || 0);
+              const incomePrize = Math.max(0, fin.prizeAndSponsorIncome || 0);
+              const incomeGate = Math.max(0, fin.operatingGateReceipts || 0);
+              const incomeTv = Math.max(0, fin.operatingTvAndSponsor || 0);
+              const totalIncome = incomeTransfer + incomePrize + incomeGate + incomeTv;
+
+              const expenseTransfer = Math.max(0, fin.transferInSpend || 0);
+              const expenseWages = Math.max(0, fin.operatingWagesPaid || 0);
+              const expenseSeverance = Math.max(0, fin.severancePaid || 0);
+              const expenseOther = Math.max(0, -(fin.otherBudgetDelta || 0));
+              const totalExpense = expenseTransfer + expenseWages + expenseSeverance + expenseOther;
+              const grandTotal = Math.max(1, totalIncome + totalExpense);
+              const incomePct = Math.round((totalIncome / grandTotal) * 100);
+              const expensePct = 100 - incomePct;
+              const netDiff = totalIncome - totalExpense;
+              const ledgerEntries = [...(state.financialLedger || [])]
+                .filter(e => e && e.clubId === state.userClubId)
+                .reverse()
+                .slice(0, 8);
+
+              return (
+                <div className="mt-4 pt-4 border-t border-white/[0.07] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
+                      {tx('今季 収入・支出バランス内訳', 'Season Income & Expense Breakdown', 'Ingresos y Gastos de la Temporada')}
+                    </h4>
+                    <span className={`font-mono font-bold text-xs tabular-nums ${netDiff >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {tx('収支差', 'Net', 'Neto')}: {netDiff >= 0 ? `+${fmtM(netDiff)}` : fmtM(netDiff)}
+                    </span>
+                  </div>
+
+                  {/* Income vs Expense Ratio Bar */}
+                  <div className="space-y-1">
+                    <div className="w-full h-3 rounded-full bg-white/[0.08] overflow-hidden flex">
+                      <div className="bg-emerald-500 h-full transition-all" style={{ width: `${incomePct}%` }} />
+                      <div className="bg-rose-500 h-full transition-all" style={{ width: `${expensePct}%` }} />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] font-mono tabular-nums">
+                      <span className="text-emerald-400 font-bold">{tx('総収入', 'Income', 'Ingresos')}: +{fmtM(totalIncome)} ({incomePct}%)</span>
+                      <span className="text-rose-400 font-bold">{tx('総支出', 'Expense', 'Gastos')}: -{fmtM(totalExpense)} ({expensePct}%)</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
+                    <div className="rounded-xl bg-[#0e1420] border border-white/[0.08] p-3 space-y-1.5">
+                      <div className="font-bold text-emerald-400">{tx('収入内訳', 'Income Sources', 'Fuentes de Ingreso')}</div>
+                      <div className="flex justify-between font-mono"><span className="text-slate-400 font-sans">{tx('移籍売却収入', 'Player Sales', 'Ventas')}</span><span className="text-emerald-300">+{fmtM(incomeTransfer)}</span></div>
+                      <div className="flex justify-between font-mono"><span className="text-slate-400 font-sans">{tx('賞金・スポンサー', 'Prizes & Sponsors', 'Premios y Patroc.')}</span><span className="text-emerald-300">+{fmtM(incomePrize)}</span></div>
+                      <div className="flex justify-between font-mono"><span className="text-slate-400 font-sans">{tx('入場料収入', 'Gate Receipts', 'Taquilla')}</span><span className="text-emerald-300">+{fmtM(incomeGate)}</span></div>
+                      <div className="flex justify-between font-mono"><span className="text-slate-400 font-sans">{tx('放映権・商業収入', 'TV & Commercial', 'TV y Comercial')}</span><span className="text-emerald-300">+{fmtM(incomeTv)}</span></div>
+                    </div>
+                    <div className="rounded-xl bg-[#0e1420] border border-white/[0.08] p-3 space-y-1.5">
+                      <div className="font-bold text-rose-400">{tx('支出内訳', 'Expenses', 'Gastos')}</div>
+                      <div className="flex justify-between font-mono"><span className="text-slate-400 font-sans">{tx('移籍獲得支出', 'Transfer Spend', 'Fichajes')}</span><span className="text-rose-300">-{fmtM(expenseTransfer)}</span></div>
+                      <div className="flex justify-between font-mono"><span className="text-slate-400 font-sans">{tx('選手給与支払', 'Wages Paid', 'Salarios')}</span><span className="text-rose-300">-{fmtM(expenseWages)}</span></div>
+                      <div className="flex justify-between font-mono"><span className="text-slate-400 font-sans">{tx('違約金・契約解除', 'Severance / Release', 'Rescisiones')}</span><span className="text-rose-300">-{fmtM(expenseSeverance)}</span></div>
+                      <div className="flex justify-between font-mono"><span className="text-slate-400 font-sans">{tx('施設投資・その他', 'Facilities & Other', 'Instalac. y Otros')}</span><span className="text-rose-300">-{fmtM(expenseOther)}</span></div>
+                    </div>
+                  </div>
+
+                  {ledgerEntries.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-bold text-slate-300">
+                        {tx('直近の予算変動ログ（台帳）', 'Recent Budget Ledger', 'Libro de Movimientos')}
+                      </div>
+                      <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
+                        {ledgerEntries.map(entry => (
+                          <div key={entry.id} className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#0b0f17] border border-white/[0.07] text-[11px]">
+                            <div className="min-w-0">
+                              <span className="font-mono text-slate-500 mr-2">{entry.date}</span>
+                              <span className="text-slate-200 truncate">{tr(entry.description)}</span>
+                            </div>
+                            <span className={`font-mono font-bold tabular-nums shrink-0 ${entry.amount >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                              {entry.amount >= 0 ? `+${fmtM(entry.amount)}` : fmtM(entry.amount)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* Quick Save Export / Import JSON */}
+            <div className="mt-4 pt-4 border-t border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="text-xs font-bold text-white">{tx('セーブのエクスポート / インポート', 'Export / Import Career Save', 'Exportar / Importar Partida')}</h4>
+                <p className="text-[11px] text-slate-400">
+                  {tx('現在のセーブをJSONファイルとして保存・別端末へ復元できます。', 'Backup or restore your full career as a JSON file.', 'Respalda o restaura tu carrera como archivo JSON.')}
+                </p>
+                {quickSaveNotice && (
+                  <p className="text-[11px] font-bold text-emerald-400 mt-1">{quickSaveNotice}</p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadCareerSaveFile(state);
+                    setQuickSaveNotice(tx('JSONファイルをエクスポートしました', 'Save exported to JSON file', 'Partida exportada a JSON'));
+                  }}
+                  className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/[0.10] text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 text-blue-400" />
+                  <span>{tx('エクスポート', 'Export JSON', 'Exportar')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => quickImportRef.current?.click()}
+                  className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/[0.10] text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{tx('インポート', 'Import JSON', 'Importar')}</span>
+                </button>
+                <input
+                  ref={quickImportRef}
+                  type="file"
+                  accept=".json"
+                  className="hidden"
+                  onChange={async ev => {
+                    const file = ev.target.files?.[0];
+                    if (!file) return;
+                    const text = await file.text();
+                    const res = await importSaveDataFromJSONAsync(text);
+                    if (res.success && res.state) {
+                      onUpdateState(res.state);
+                      setQuickSaveNotice(tx(`復元完了: ${res.state.season} (${res.state.currentDate})`, `Restored: ${res.state.season}`, `Restaurado: ${res.state.season}`));
+                    } else {
+                      setQuickSaveNotice(tx(`復元失敗: ${res.error || '形式エラー'}`, `Import failed: ${res.error || 'Invalid file'}`, `Error: ${res.error || 'Archivo inválido'}`));
+                    }
+                    ev.target.value = '';
+                  }}
+                />
+              </div>
+            </div>
+
             {/* Manager Resignation Action */}
             <div className="mt-4 pt-4 border-t border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-3">
               <div>
@@ -1224,12 +1377,12 @@ export const ManagerCareerTab: React.FC<Props> = ({
                                   nextClubs[offer.clubId] = { ...targetClubObj, isUserClub: true };
                                 }
                                 const nextTactics = targetClubObj
-                                  ? getPhilosophyAlignedTacticsForClub(targetClubObj, state.players, state.manager)
+                                  ? getDefaultTacticsForClub(targetClubObj, state.players)
                                   : state.tactics;
                                 const appointmentNews: NewsItem = {
                                   id: `news_app_${Date.now()}`,
                                   headline: `【新監督就任】${offer.clubName}が新指揮官に${state.manager.name}氏の就任を発表！`,
-                                  body: `${offer.clubName}は本日、新指揮官として${state.manager.name}監督と正式契約を結んだことを発表しました。目標である「${offer.seasonTarget || offer.target || '上位進出'}」に向けて手腕が期待されます。`,
+                                  body: `${offer.clubName}は本日、新指揮官として${state.manager.name}監督と正式契約を結んだことを発表しました。就任直後はクラブの現行布陣（${nextTactics.formation}）をベースに戦いつつ、${state.manager.preferredFormation ? `得意の${state.manager.preferredFormation}を含む` : ''}監督の戦術的色彩に期待が集まります。目標は「${offer.seasonTarget || offer.target || '上位進出'}」です。`,
                                   date: state.currentDate,
                                   category: 'press',
                                   importance: 'high'
