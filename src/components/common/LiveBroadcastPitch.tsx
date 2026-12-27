@@ -433,6 +433,7 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     passLeadY: number;
     passIsLong: boolean;
     possessionHome: boolean;
+    possessionBlend: number;
     carrierId: string | null;
     receiverId: string | null;
     prevCarrierId: string | null;
@@ -462,6 +463,7 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     passLeadY: 0,
     passIsLong: false,
     possessionHome: true,
+    possessionBlend: 0.5,
     carrierId: null,
     receiverId: null,
     prevCarrierId: null,
@@ -663,10 +665,11 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
       phys.playState = 'pass';
       phys.stateTimer = 0;
 
+      const isTrueCounter = atkProfile.counterWindowSec >= 1.5 && phys.counterTimer > 0;
       const passSpeed =
         (plan.isLong ? 34 : plan.nextCombo === 'through_ball' || plan.nextCombo === 'one_two_return' ? 36 : 31) *
         atkProfile.tempoMult *
-        (phys.counterTimer > 0 ? 1.2 : 1.0);
+        (isTrueCounter ? 1.08 : 1.0);
       phys.stateDuration = Math.max(0.24, Math.min(1.05, effectiveDist / passSpeed));
 
       if (plan.calloutJa === 'ワンツー') {
@@ -687,26 +690,33 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     ) => {
       const dir = n.isHome ? 1 : -1;
       const ballRel = (phys.ballX - 50) * dir;
-      // Realistic phase-of-play team shift:
-      // - Attacking block pushes across the halfway line (CB ~32, CM ~54, FW ~76) so real final-third combinations happen!
-      // - Defending block slides compactly toward its own goal based on defensiveLine instructions!
-      const inPossessionPush = isAttacking
-        ? (10 + n.depthRank * 24) * myProfile.attackPushMult
-        : -2 + (n.depthRank - 0.35) * 4;
-      const linePush = isAttacking
-        ? inPossessionPush + myProfile.lineShift * 0.55
-        : inPossessionPush + myProfile.lineShift * 0.9;
-      const ballFollow = ballRel * (isAttacking ? 0.38 : 0.42);
+      // Smoothly blend team shape between attacking & defending so turnovers transition organically
+      // instead of instantly snapping every player's target by 30+ units!
+      const atkBlend = n.isHome ? phys.possessionBlend : 1 - phys.possessionBlend;
+      const atkPush = (10 + n.depthRank * 24) * myProfile.attackPushMult;
+      const defPush = -2 + (n.depthRank - 0.35) * 4;
+      const inPossessionPush = defPush + (atkPush - defPush) * atkBlend;
+      const linePush =
+        inPossessionPush +
+        myProfile.lineShift * (0.9 - 0.35 * atkBlend);
+      const ballFollow = ballRel * (0.42 - 0.04 * atkBlend);
       const compactPull = (0.5 - n.depthRank) * (1 - myProfile.compactnessMult) * 16;
+
+      // Only genuine counter-attacking tactics get a modest, smoothly eased forward run
+      const isTrueCounter = isAttacking && myProfile.counterWindowSec >= 1.5 && phys.counterTimer > 0;
+      const counterProg = isTrueCounter
+        ? 1 - Math.min(1, phys.counterTimer / myProfile.counterWindowSec)
+        : 0;
       const counterSprint =
-        isAttacking && phys.counterTimer > 0 && n.depthRank >= 0.42
-          ? 9.5 * (phys.counterTimer / Math.max(0.5, myProfile.counterWindowSec))
+        isTrueCounter && n.depthRank >= 0.42
+          ? 4.2 * Math.sin(counterProg * Math.PI)
           : 0;
-      const dribbleLead = isCarrier ? 3.8 : 0;
+      const dribbleLead = isCarrier ? 3.2 : 0;
 
       const baseLat = n.baseY - PITCH_H / 2;
-      const latScaled = baseLat * (isAttacking ? myProfile.widthMult : Math.max(0.76, myProfile.widthMult * 0.86));
-      const ballLatShift = (phys.ballY - PITCH_H / 2) * (isAttacking ? 0.2 : 0.28);
+      const defWidth = Math.max(0.76, myProfile.widthMult * 0.86);
+      const latScaled = baseLat * (defWidth + (myProfile.widthMult - defWidth) * atkBlend);
+      const ballLatShift = (phys.ballY - PITCH_H / 2) * (0.28 - 0.08 * atkBlend);
 
       const swayX = Math.sin(phys.simClock * 0.85 + n.idx * 1.7 + (n.isHome ? 0 : 2.1)) * (isCarrier ? 0.9 : 1.5);
       const swayY = Math.cos(phys.simClock * 0.75 + n.idx * 1.35) * (isCarrier ? 0.9 : 1.25);
@@ -798,6 +808,8 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
         phys.combo = 'none';
         phys.oneTwoPartnerId = null;
         phys.counterTimer = 0;
+        phys.tackleImmunityTimer = 0;
+        phys.possessionBlend = 0.5;
         phys.calloutTimer = 0;
         const idleA = 1 - Math.exp(-5.0 * dt);
         phys.ballX += (50 - phys.ballX) * idleA;
@@ -825,6 +837,9 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
           phys.stateTimer += simDt;
           if (phys.counterTimer > 0) phys.counterTimer = Math.max(0, phys.counterTimer - simDt);
           if (phys.tackleImmunityTimer > 0) phys.tackleImmunityTimer = Math.max(0, phys.tackleImmunityTimer - simDt);
+          // Smooth team-shape transition blend (1 = Home attacking, 0 = Away attacking)
+          const blendGoal = phys.playState === 'kickoff' || phys.playState === 'kickoff_jog' ? 0.5 : phys.possessionHome ? 1 : 0;
+          phys.possessionBlend += (blendGoal - phys.possessionBlend) * alpha(1.35);
 
           // =========================================================================
           // 1. CONTINUOUS LIVE ACTION (Build-up -> Cross/Spot -> Shot -> Goal/Save/Post)
@@ -1204,12 +1219,30 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
                   : pressRole === 'lane'
                     ? 3.45 * defProfile.pressSpeedMult
                     : isOneTwoRunner || (isReceiver && phys.combo === 'through_ball')
-                      ? 4.4 * atkProfile.tempoMult
+                      ? 4.0 * atkProfile.tempoMult
                       : isCarrier
-                        ? 3.4 * atkProfile.tempoMult
-                        : 3.1;
-              cur.x += (target.x - cur.x) * alpha(moveRate);
-              cur.y += (target.y - cur.y) * alpha(moveRate);
+                        ? 3.2 * atkProfile.tempoMult
+                        : 2.8;
+              const rawDx = (target.x - cur.x) * alpha(moveRate);
+              const rawDy = (target.y - cur.y) * alpha(moveRate);
+              // Physical sprint speed cap so turnovers never cause unnatural warp-speed bursts!
+              const isSprinting =
+                pressRole === 'chase' ||
+                isOneTwoRunner ||
+                (isReceiver && phys.combo === 'through_ball');
+              const maxSpeed = isSprinting
+                ? 17.5 * (pressRole === 'chase' ? Math.max(1, defProfile.pressSpeedMult * 0.85) : 1)
+                : 13.0;
+              const maxStep = maxSpeed * simDt;
+              const stepDist = Math.hypot(rawDx, rawDy);
+              if (stepDist > maxStep && stepDist > 0.0001) {
+                const k = maxStep / stepDist;
+                cur.x += rawDx * k;
+                cur.y += rawDy * k;
+              } else {
+                cur.x += rawDx;
+                cur.y += rawDy;
+              }
               const targetScale = isCarrier ? 1.12 : isPressing ? 1.07 : isReceiver ? 1.06 : isOneTwoRunner ? 1.06 : 1.0;
               cur.scale += (targetScale - cur.scale) * alpha(8);
 
