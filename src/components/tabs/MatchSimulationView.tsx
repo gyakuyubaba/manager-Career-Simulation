@@ -1134,9 +1134,9 @@ export const MatchSimulationView: React.FC<Props> = ({
       matchViewMode === 'highlights_only'
         ? 45
         : simSpeed === 4
-        ? 180
+        ? 300
         : simSpeed === 2
-        ? 500
+        ? 600
         : 1200;
 
     const interval = setInterval(() => {
@@ -1178,7 +1178,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 if (highlightTimerRef.current !== null) {
                   window.clearTimeout(highlightTimerRef.current);
                 }
-                const pauseDuration = simSpeed === 4 ? 2100 : simSpeed === 2 ? 2800 : 3800;
+                const pauseDuration = simSpeed === 4 ? 900 : simSpeed === 2 ? 1800 : 3600;
                 highlightTimerRef.current = window.setTimeout(() => {
                   highlightTimerRef.current = null;
                   setActiveHighlightEvent(null);

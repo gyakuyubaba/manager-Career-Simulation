@@ -223,8 +223,8 @@ export function buildReplaySequence(event: MatchEvent, homeClubId: string | unde
       ballCurves: [undefined, shotCtrl, undefined],
       scorerPath: [
         { t: 0, x: runStart.x, y: runStart.y, scale: 1.05 },
-        { t: 0.44, x: spot.x + (attackingIsHome ? -0.9 : 0.9), y: spot.y, scale: 1.15 },
-        { t: 0.58, x: spot.x + (attackingIsHome ? 1.2 : -1.2), y: spot.y + 0.8 * fallbackSign, scale: 1.08 },
+        { t: 0.46, x: spot.x + (attackingIsHome ? -0.9 : 0.9), y: spot.y, scale: 1.15 },
+        { t: 0.58, x: spot.x + (attackingIsHome ? 0.9 : -0.9), y: spot.y + 0.6 * fallbackSign, scale: 1.08 },
         { t: 1, x: attackPos(attackingIsHome, 5.5, 4 * fallbackSign).x, y: attackPos(attackingIsHome, 5.5, 4 * fallbackSign).y, scale: 1.12 }
       ],
       gkPath: [
@@ -336,13 +336,13 @@ export function buildReplaySequence(event: MatchEvent, homeClubId: string | unde
         ballCurves: [undefined, curveCtrl, undefined, undefined],
         scorerPath: [
           { t: 0, x: runStart.x, y: runStart.y, scale: 1 },
-          { t: 0.52, x: headerSpot.x, y: headerSpot.y, scale: 1.12 },
-          { t: 0.60, x: headerSpot.x, y: headerSpot.y, scale: 1.28 },
+          { t: 0.58, x: headerSpot.x, y: headerSpot.y, scale: 1.26 },
+          { t: 0.66, x: headerSpot.x + (attackingIsHome ? 0.5 : -0.5), y: headerSpot.y, scale: 1.18 },
           { t: 1, x: attackPos(attackingIsHome, 5, -7 * flankSign).x, y: attackPos(attackingIsHome, 5, -7 * flankSign).y, scale: 1.1 }
         ],
         assisterPath: [
-          { t: 0, x: attackPos(attackingIsHome, -0.2, 28 * flankSign).x, y: attackPos(attackingIsHome, -0.2, 28 * flankSign).y },
-          { t: 0.24, x: ckFlag.x, y: ckFlag.y, scale: 1.1 },
+          { t: 0, x: attackPos(attackingIsHome, -0.2, 27.6 * flankSign).x, y: attackPos(attackingIsHome, -0.2, 27.6 * flankSign).y },
+          { t: 0.22, x: ckFlag.x, y: ckFlag.y, scale: 1.12 },
           { t: 1, x: attackPos(attackingIsHome, 5, 22 * flankSign).x, y: attackPos(attackingIsHome, 5, 22 * flankSign).y }
         ],
         gkPath: [
@@ -396,13 +396,13 @@ export function buildReplaySequence(event: MatchEvent, homeClubId: string | unde
         ballCurves: [undefined, undefined, undefined, shotCtrl, undefined],
         scorerPath: [
           { t: 0, x: attackPos(attackingIsHome, 31, 6 * flankSign).x, y: attackPos(attackingIsHome, 31, 6 * flankSign).y },
-          { t: 0.44, x: receivePos.x, y: receivePos.y, scale: 1.1 },
-          { t: 0.62, x: shotSpot.x, y: shotSpot.y, scale: 1.15 },
+          { t: 0.45, x: receivePos.x, y: receivePos.y, scale: 1.1 },
+          { t: 0.62, x: shotSpot.x, y: shotSpot.y, scale: 1.16 },
           { t: 1, x: attackPos(attackingIsHome, 4, 9 * flankSign).x, y: attackPos(attackingIsHome, 4, 9 * flankSign).y, scale: 1.1 }
         ],
         assisterPath: [
           { t: 0, x: startMid.x, y: startMid.y },
-          { t: 0.24, x: passPos.x, y: passPos.y, scale: 1.08 },
+          { t: 0.22, x: passPos.x, y: passPos.y, scale: 1.1 },
           { t: 1, x: attackPos(attackingIsHome, 21, -5 * flankSign).x, y: attackPos(attackingIsHome, 21, -5 * flankSign).y }
         ],
         gkPath: [
@@ -460,8 +460,8 @@ export function buildReplaySequence(event: MatchEvent, homeClubId: string | unde
         ballCurves: [undefined, passCtrl, undefined, undefined],
         scorerPath: [
           { t: 0, x: attackPos(attackingIsHome, 18, -3 * flankSign).x, y: attackPos(attackingIsHome, 18, -3 * flankSign).y },
-          { t: 0.56, x: finishSpot.x, y: finishSpot.y, scale: 1.12 },
-          { t: 0.63, x: finishSpot.x, y: finishSpot.y, scale: isHeader ? 1.26 : 1.18 },
+          { t: 0.60, x: finishSpot.x, y: finishSpot.y, scale: isHeader ? 1.26 : 1.18 },
+          { t: 0.68, x: finishSpot.x + (attackingIsHome ? 0.5 : -0.5), y: finishSpot.y, scale: 1.12 },
           { t: 1, x: attackPos(attackingIsHome, 5, -8 * flankSign).x, y: attackPos(attackingIsHome, 5, -8 * flankSign).y, scale: 1.08 }
         ],
         assisterPath: [
@@ -573,7 +573,7 @@ export function buildReplaySequence(event: MatchEvent, homeClubId: string | unde
         { t: 0.82, x: netTarget.x, y: netTarget.y, z: isCurler || isPower ? 0.62 : 0.25 },
         { t: 1, x: netTarget.x, y: netTarget.y, z: 0 }
       ],
-      ballCurves: [undefined, attackPos(attackingIsHome, startDist - 1.5, 8.2 * flankSign), shotCtrl, undefined],
+      ballCurves: [undefined, undefined, shotCtrl, undefined],
       scorerPath: [
         { t: 0, x: attackPos(attackingIsHome, startDist + 1, 13 * flankSign).x, y: attackPos(attackingIsHome, startDist + 1, 13 * flankSign).y },
         { t: 0.28, x: receivePos.x, y: receivePos.y, scale: 1.08 },
@@ -582,7 +582,7 @@ export function buildReplaySequence(event: MatchEvent, homeClubId: string | unde
       ],
       assisterPath: [
         { t: 0, x: assistStart.x, y: assistStart.y },
-        { t: 0.22, x: assistStart.x, y: assistStart.y, scale: 1.05 },
+        { t: 0.06, x: assistStart.x, y: assistStart.y, scale: 1.06 },
         { t: 1, x: attackPos(attackingIsHome, 24, -6 * flankSign).x, y: attackPos(attackingIsHome, 24, -6 * flankSign).y }
       ],
       gkPath: [
@@ -593,7 +593,7 @@ export function buildReplaySequence(event: MatchEvent, homeClubId: string | unde
       ],
       trails: [
         { tStart: 0.0, tEnd: 0.30, kind: 'pass', points: [assistStart, receivePos] },
-        { tStart: 0.28, tEnd: 0.57, kind: 'dribble', points: [receivePos, shotSpot], curve: attackPos(attackingIsHome, startDist - 1.5, 8.2 * flankSign) },
+        { tStart: 0.28, tEnd: 0.57, kind: 'dribble', points: [receivePos, shotSpot] },
         { tStart: 0.56, tEnd: 0.86, kind: 'shot', points: [shotSpot, netTarget], curve: shotCtrl }
       ],
       scorerId,
