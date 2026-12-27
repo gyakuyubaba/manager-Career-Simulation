@@ -17,6 +17,7 @@ import { getActivePromisesForClub } from '../../engine/promiseEngine';
 import { getDerbyMeta, getHeadToHeadRecord, getFormerPlayerReunions } from '../../engine/rivalryEngine';
 import { BroadcastMomentumTimeline } from '../common/BroadcastMomentumTimeline';
 import { LiveBroadcastPitch } from '../common/LiveBroadcastPitch';
+import { resolveMatchKitColors } from '../common/kitClashHelper';
 import {
   saveActiveLiveMatchSync,
   loadActiveLiveMatchSync,
@@ -2457,11 +2458,14 @@ export const MatchSimulationView: React.FC<Props> = ({
           <div className="flex items-center gap-2 sm:gap-3 flex-1 justify-start text-left min-w-0">
             <div
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center font-black text-xs sm:text-sm shrink-0 shadow-sm border"
-              style={{
-                backgroundColor: awayClub?.primaryColor,
-                color: getContrastInkColor(awayClub?.primaryColor),
-                borderColor: 'var(--fm-border)'
-              }}
+              style={(() => {
+                const resolved = resolveMatchKitColors(homeClub, awayClub);
+                return {
+                  backgroundColor: resolved.awayColor,
+                  color: resolved.awayInk,
+                  borderColor: 'var(--fm-border)'
+                };
+              })()}
             >
               {awayClub?.shortName}
             </div>

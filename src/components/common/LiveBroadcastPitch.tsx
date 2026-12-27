@@ -1,18 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Club, MatchEvent, Player, TeamTactics } from '../../types/game';
 import { FORMATION_TEMPLATES } from '../../engine/tacticsEngine';
-import { getContrastInkColor } from './FootballVisuals';
 import { formatPlayerShortName } from '../../utils/playerNameFormat';
-import {
-  PITCH_H,
-  PITCH_W,
-  ReplaySequence,
-  TrailSegment,
-  buildReplaySequence,
-  sampleActorPath,
-  sampleBallPath
-} from './goalReplayChoreographer';
+import { PITCH_H, PITCH_W } from './goalReplayChoreographer';
 import { TacticalMotionProfile, deriveTacticalMotionProfile } from './tacticsMotionProfile';
+import { resolveMatchKitColors } from './kitClashHelper';
 
 interface LiveBroadcastPitchProps {
   homeClub: Club | undefined;
@@ -37,7 +29,6 @@ interface StaticPlayerNode {
   isHome: boolean;
   baseX: number;
   baseY: number;
-  /** Depth fraction from own goal (0 = GK, ~0.2 = DF, ~0.5 = MF, ~0.8 = FW) */
   depthRank: number;
   label: string;
   shirt: string;
@@ -48,24 +39,79 @@ interface StaticPlayerNode {
   idx: number;
 }
 
-function buildTrailPathD(seg: TrailSegment): string {
-  const [a, b] = seg.points;
-  if (!a || !b) return '';
-  if (seg.curve) {
-    return `M ${a.x.toFixed(2)} ${a.y.toFixed(2)} Q ${seg.curve.x.toFixed(2)} ${seg.curve.y.toFixed(2)} ${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
-  }
-  return `M ${a.x.toFixed(2)} ${a.y.toFixed(2)} L ${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
+interface PendingAction {
+  key: string;
+  event: MatchEvent;
+  outcome: 'goal' | 'penalty' | 'own_goal' | 'save' | 'woodwork' | 'big_chance';
+  attackingIsHome: boolean;
+  scorerNodeId: string | null;
+  assisterNodeId: string | null;
+  gkNodeId: string | null;
+  scorerName: string;
+  assisterName?: string;
+  labelJa: string;
+  labelEn: string;
+  labelEs: string;
+  isCorner: boolean;
+  isPenalty: boolean;
+  isHeader: boolean;
+  isChip: boolean;
+  isCurler: boolean;
+  isLongRange: boolean;
+  flankSign: number;
+  cornerLat: number;
+  stage: 'to_assister' | 'to_spot' | 'to_scorer' | 'hold_shot' | 'shot';
+  stageTimer: number;
+  stageDuration: number;
+  /** Real live coordinate where shot/pass starts */
+  fromX: number;
+  fromY: number;
+  /** Real target coordinate */
+  targetX: number;
+  targetY: number;
+  curveX?: number;
+  curveY?: number;
+  impacted: boolean;
+  gkDiveY: number;
 }
 
 const DEF_POSITIONS = new Set(['CB', 'LB', 'RB', 'LWB', 'RWB', 'SW']);
 
+/** Attacking-team relative coordinates mapped cleanly to horizontal broadcast pitch */
+function attackPos(isHome: boolean, distFromGoal: number, lateral: number): { x: number; y: number } {
+  const x = isHome ? 97 - distFromGoal : 3 + distFromGoal;
+  const y = isHome ? 31 + lateral : 31 - lateral;
+  return {
+    x: Math.max(0.8, Math.min(99.2, x)),
+    y: Math.max(3.5, Math.min(PITCH_H - 3.5, y))
+  };
+}
+
+function parseCornerLat(desc: string, seed: number): { lat: number; high: boolean } {
+  const sign = seed % 2 === 0 ? 1 : -1;
+  if (desc.includes('中央')) return { lat: 0.4 * sign, high: false };
+  if (desc.includes('右上')) return { lat: 3.1, high: true };
+  if (desc.includes('左上')) return { lat: -3.1, high: true };
+  if (desc.includes('右隅')) return { lat: 3.2, high: false };
+  if (desc.includes('左隅')) return { lat: -3.2, high: false };
+  if (desc.includes('ニア')) return { lat: 2.2 * sign, high: false };
+  if (desc.includes('ファー')) return { lat: -2.6 * sign, high: false };
+  return { lat: 2.7 * sign, high: desc.includes('ボレー') || desc.includes('カーブ') || desc.includes('ミドル') };
+}
+
+function parseFlankSign(desc: string, seed: number): number {
+  if (desc.includes('左サイド')) return -1;
+  if (desc.includes('右サイド')) return 1;
+  return seed % 2 === 0 ? 1 : -1;
+}
+
 /**
- * Silky 60fps direct-DOM animated broadcast pitch with:
- * - True tactical motion (defensive line height, pressing count/range/speed, width, compactness, tempo, counters).
- * - Strict zone-coherent ball continuity (no sudden penalty-area-to-opponent-half warps).
- * - Physically earned turnovers (only when a pressing opponent reaches close range of the ball carrier).
- * - Exact 1x / 2x / 4x speed multiplier across open play, pressing, passing, AND goal replays.
- * - Clean broadcast cut indicator when jumping into a highlight replay from a distant zone.
+ * Unbroken, continuous 60fps 2D football live pitch.
+ * - ZERO scene cuts, ZERO replay teleports, ZERO player warping!
+ * - Goals, PKs, corners, saves, and woodwork all play straight out of the CURRENT live ball position.
+ * - Automatically switches Away team to their 2nd kit (or high-contrast 3rd kit) on color clash (e.g. Red vs Red).
+ * - Driven by real TeamTactics.instructions (line height, pressing count/range/speed, width, compactness, tempo, counters).
+ * - Exact 1x / 2x / 4x speed multiplier synced across players, ball, actions, and match clock.
  */
 export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
   homeClub,
@@ -86,10 +132,11 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
   const tx = (ja: string, en: string, es: string) =>
     language === 'en' ? en : language === 'es' ? es : ja;
 
-  const homeColor = homeClub?.primaryColor || '#2563eb';
-  const awayColor = awayClub?.primaryColor || '#dc2626';
-  const homeInk = getContrastInkColor(homeColor);
-  const awayInk = getContrastInkColor(awayColor);
+  // Automatic kit clash resolution (Red vs Red -> Away 2nd kit!)
+  const kits = useMemo(
+    () => resolveMatchKitColors(homeClub, awayClub),
+    [homeClub?.primaryColor, homeClub?.secondaryColor, awayClub?.primaryColor, awayClub?.secondaryColor]
+  );
 
   // Real tactical motion profiles derived directly from TeamTactics.instructions
   const homeProfile = useMemo(() => deriveTacticalMotionProfile(homeTactics), [homeTactics]);
@@ -104,17 +151,21 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     activeHighlightEvent ||
     (revealedEvents.length > 0 ? revealedEvents[revealedEvents.length - 1] : null);
 
-  // Replay tracking state
-  const [activeReplay, setActiveReplay] = useState<ReplaySequence | null>(null);
-  const [impactVisible, setImpactVisible] = useState(false);
-  const lastTriggeredEventKeyRef = useRef<string>('');
-  const replayProgressRef = useRef<number>(0);
-  const replayBaseSecRef = useRef<number>(3.6);
-  const activeReplayRef = useRef<ReplaySequence | null>(null);
-  const impactNotifiedRef = useRef<boolean>(false);
-  const cutFlashRef = useRef<number>(0);
+  // Only lightweight UI badges use React state (never per-frame position!)
+  const [activeActionBadge, setActiveActionBadge] = useState<{
+    label: string;
+    outcome: PendingAction['outcome'];
+    scorerName: string;
+    assisterName?: string;
+    scored: boolean;
+    scorerNodeId: string | null;
+    assisterNodeId: string | null;
+  } | null>(null);
 
-  // Sync live refs so the 60fps loop responds instantly to speed/pause/phase changes
+  const lastQueuedKeyRef = useRef<string>('');
+  const pendingQueueRef = useRef<PendingAction[]>([]);
+  const activeActionRef = useRef<PendingAction | null>(null);
+
   const isPlayingRef = useRef(isPlaying);
   const simSpeedRef = useRef(simSpeed);
   const matchPhaseRef = useRef(matchPhase);
@@ -122,7 +173,7 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
   simSpeedRef.current = simSpeed;
   matchPhaseRef.current = matchPhase;
 
-  // Base static player roster & formation slots
+  // Base static player roster & formation slots using resolved clash-free kit colors
   const staticNodes: StaticPlayerNode[] = useMemo(() => {
     const list: StaticPlayerNode[] = [];
     const addSide = (tactics: TeamTactics, isHome: boolean) => {
@@ -138,7 +189,6 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
         const isGk = s.position === 'GK' || idx === 0;
         const isDefender = !isGk && DEF_POSITIONS.has(s.position);
 
-        // Horizontal broadcast pitch mapping
         const baseX = isHome
           ? 5.2 + ((100 - rawY) / 100) * 44
           : 94.8 - ((100 - rawY) / 100) * 44;
@@ -158,8 +208,8 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
           depthRank,
           label: shortName,
           shirt,
-          color: isHome ? homeColor : awayColor,
-          ink: isHome ? homeInk : awayInk,
+          color: isHome ? kits.homeColor : kits.awayColor,
+          ink: isHome ? kits.homeInk : kits.awayInk,
           isGk,
           isDefender,
           idx
@@ -169,78 +219,179 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     addSide(homeTactics, true);
     addSide(awayTactics, false);
     return list;
-  }, [homeTactics, awayTactics, players, homeColor, awayColor, homeInk, awayInk, language]);
+  }, [homeTactics, awayTactics, players, kits.homeColor, kits.homeInk, kits.awayColor, kits.awayInk, language]);
 
   const staticNodesRef = useRef<StaticPlayerNode[]>(staticNodes);
   staticNodesRef.current = staticNodes;
 
-  // Map replay roles onto real player node IDs
-  const roleMapping = useMemo(() => {
-    if (!activeReplay) return null;
-    const atkNodes = staticNodes.filter(n => n.isHome === activeReplay.attackingIsHome && !n.isGk);
-    const defNodes = staticNodes.filter(n => n.isHome !== activeReplay.attackingIsHome);
-    const defGk = defNodes.find(n => n.isGk) || null;
-    const defOutfield = defNodes.filter(n => !n.isGk);
-
-    const scorerNode =
-      (activeReplay.scorerId && atkNodes.find(n => n.playerId === activeReplay.scorerId)) ||
-      atkNodes.find(n => activeReplay.scorerName && n.label && activeReplay.scorerName.includes(n.label.slice(0, 2))) ||
-      atkNodes[atkNodes.length - 1] ||
-      null;
-
-    const assisterNode = activeReplay.assisterPath
-      ? (activeReplay.assisterId && atkNodes.find(n => n.playerId === activeReplay.assisterId && n.id !== scorerNode?.id)) ||
-        atkNodes.find(n => n.id !== scorerNode?.id && n.idx >= 5) ||
-        atkNodes.find(n => n.id !== scorerNode?.id) ||
-        null
-      : null;
-
-    const defenderNode = activeReplay.defenderPath
-      ? defOutfield[1] || defOutfield[0] || null
-      : null;
-
-    return {
-      scorerId: scorerNode?.id || null,
-      assisterId: assisterNode?.id || null,
-      gkId: defGk?.id || null,
-      defenderId: defenderNode?.id || null
-    };
-  }, [activeReplay, staticNodes]);
-
-  const roleMappingRef = useRef(roleMapping);
-  roleMappingRef.current = roleMapping;
-
-  // Trigger highlight replay sequence when a new goal / PK / save / woodwork / big_chance arrives
+  // Enqueue real match events seamlessly into the continuous simulation (zero teleports!)
   useEffect(() => {
     const candidate =
       activeHighlightEvent ||
       (revealedEvents.length > 0 ? revealedEvents[revealedEvents.length - 1] : null);
     if (!candidate) return;
-    const key = `${candidate.minute}_${candidate.type}_${candidate.playerId || candidate.playerName || ''}_${candidate.clubId}`;
-    if (key === lastTriggeredEventKeyRef.current) return;
+    if (!['goal', 'penalty', 'save', 'woodwork', 'big_chance'].includes(candidate.type)) return;
+    const desc = candidate.description || '';
+    if (desc.includes('PK戦決着')) return;
 
+    const key = `${candidate.minute}_${candidate.type}_${candidate.playerId || candidate.playerName || ''}_${candidate.clubId}`;
+    if (key === lastQueuedKeyRef.current) return;
     const isFresh = activeHighlightEvent !== null || Math.abs(minute - (candidate.minute || 0)) <= 1;
     if (!isFresh) return;
 
-    const seq = buildReplaySequence(candidate, homeClub?.id);
-    if (!seq) return;
+    lastQueuedKeyRef.current = key;
+    const nodes = staticNodesRef.current;
+    const attackingIsHome = candidate.clubId === homeClub?.id;
+    const detail = candidate.goalDetail;
+    const seed = (candidate.minute || 1) * 31 + (candidate.playerName?.length || 5) * 17;
+    const flankSign = parseFlankSign(desc, seed);
+    const corner = parseCornerLat(desc, seed);
 
-    lastTriggeredEventKeyRef.current = key;
-    const isGoalLike = seq.outcome === 'goal' || seq.outcome === 'penalty' || seq.outcome === 'own_goal';
-    // Base duration at 1x speed (matches MatchSimulationView's 3600ms goal pause cleanly)
-    replayBaseSecRef.current = isGoalLike ? 3.5 : 2.1;
-    replayProgressRef.current = 0;
-    activeReplayRef.current = seq;
-    impactNotifiedRef.current = false;
+    const isPenalty =
+      candidate.type === 'penalty' || detail?.attackOrigin === 'penalty' || detail?.shotType === 'penalty_kick';
+    const isOwnGoal = detail?.attackOrigin === 'own_goal' || desc.includes('オウンゴール');
+    const isCorner = detail?.attackOrigin === 'set_piece' || desc.includes('CK') || desc.includes('コーナー');
+    const isHeader = detail?.shotType === 'header' || desc.includes('ヘディング') || desc.includes('頭で');
+    const isChip = detail?.shotType === 'chip' || desc.includes('ループ');
+    const isCurler = detail?.shotType === 'curler' || desc.includes('カーブ');
+    const isLongRange = detail?.shotLocation === 'long_range' || desc.includes('ミドル');
+    const isCutback = detail?.passType === 'cutback' || desc.includes('折り返し');
 
-    // Show subtle broadcast cut flash whenever replay jumps to a different zone of the pitch
-    const startPt = seq.ballPath[0];
-    if (startPt && Math.hypot(physRef.current.ballX - startPt.x, physRef.current.ballY - startPt.y) > 14) {
-      cutFlashRef.current = 1.0;
+    const outcome: PendingAction['outcome'] = isPenalty
+      ? 'penalty'
+      : isOwnGoal
+        ? 'own_goal'
+        : candidate.type === 'goal'
+          ? 'goal'
+          : candidate.type === 'save'
+            ? 'save'
+            : candidate.type === 'woodwork'
+              ? 'woodwork'
+              : 'big_chance';
+
+    const atkNodes = nodes.filter(n => n.isHome === attackingIsHome && !n.isGk);
+    const defNodes = nodes.filter(n => n.isHome !== attackingIsHome);
+    const defGk = defNodes.find(n => n.isGk) || null;
+
+    const scorerIdRaw = detail?.scorerId || candidate.playerId;
+    const assistIdRaw = detail?.assistId || candidate.assistPlayerId;
+    const scorerName = detail?.scorerName || candidate.playerName || '';
+    const assisterName = detail?.assistName || candidate.assistPlayerName;
+
+    const scorerNode =
+      (scorerIdRaw && atkNodes.find(n => n.playerId === scorerIdRaw)) ||
+      atkNodes.find(n => scorerName && n.label && scorerName.includes(n.label.slice(0, 2))) ||
+      atkNodes[atkNodes.length - 1] ||
+      null;
+
+    const assisterNode =
+      (assistIdRaw && atkNodes.find(n => n.playerId === assistIdRaw && n.id !== scorerNode?.id)) ||
+      atkNodes.find(n => n.id !== scorerNode?.id && n.idx >= 5) ||
+      null;
+
+    const labelJa =
+      outcome === 'penalty'
+        ? 'PK'
+        : outcome === 'own_goal'
+          ? 'オウンゴール'
+          : outcome === 'save'
+            ? '好セーブ'
+            : outcome === 'woodwork'
+              ? 'ポスト直撃'
+              : outcome === 'big_chance'
+                ? '決定機'
+                : isCorner
+                  ? 'CK → ヘディング'
+                  : isChip
+                    ? 'カウンター → ループ'
+                    : isCutback
+                      ? '折り返しゴール'
+                      : isCurler
+                        ? 'カットイン → カーブ'
+                        : isLongRange
+                          ? 'ミドルシュート'
+                          : isHeader
+                            ? 'クロス → ヘッド'
+                            : 'ゴール';
+    const labelEn =
+      outcome === 'penalty'
+        ? 'PENALTY'
+        : outcome === 'own_goal'
+          ? 'OWN GOAL'
+          : outcome === 'save'
+            ? 'GREAT SAVE'
+            : outcome === 'woodwork'
+              ? 'WOODWORK'
+              : outcome === 'big_chance'
+                ? 'BIG CHANCE'
+                : isCorner
+                  ? 'CORNER HEADER'
+                  : isChip
+                    ? 'CHIP FINISH'
+                    : isCutback
+                      ? 'CUTBACK GOAL'
+                      : isCurler
+                        ? 'CURLER'
+                        : 'GOAL';
+    const labelEs =
+      outcome === 'penalty'
+        ? 'PENALTI'
+        : outcome === 'own_goal'
+          ? 'AUTOGOL'
+          : outcome === 'save'
+            ? 'PARADÓN'
+            : outcome === 'woodwork'
+              ? 'AL PALO'
+              : outcome === 'big_chance'
+                ? 'OCASIÓN'
+                : isCorner
+                  ? 'CÓRNER'
+                  : isChip
+                    ? 'VASELINA'
+                    : isCutback
+                      ? 'PASE ATRÁS'
+                      : isCurler
+                        ? 'CON ROSCA'
+                        : 'GOL';
+
+    const action: PendingAction = {
+      key,
+      event: candidate,
+      outcome,
+      attackingIsHome,
+      scorerNodeId: scorerNode?.id || null,
+      assisterNodeId: isPenalty ? null : assisterNode?.id || null,
+      gkNodeId: defGk?.id || null,
+      scorerName,
+      assisterName,
+      labelJa,
+      labelEn,
+      labelEs,
+      isCorner,
+      isPenalty,
+      isHeader,
+      isChip,
+      isCurler,
+      isLongRange,
+      flankSign,
+      cornerLat: corner.lat,
+      stage: isPenalty || isCorner ? 'to_spot' : assisterNode ? 'to_assister' : 'to_scorer',
+      stageTimer: 0,
+      stageDuration: 0.45,
+      fromX: 50,
+      fromY: 31,
+      targetX: 50,
+      targetY: 31,
+      impacted: false,
+      gkDiveY: 31
+    };
+
+    // High-priority goals/PKs run next immediately after current shot finishes
+    if (outcome === 'goal' || outcome === 'penalty' || outcome === 'own_goal') {
+      pendingQueueRef.current = [action];
+    } else if (pendingQueueRef.current.length < 2) {
+      pendingQueueRef.current.push(action);
     }
-
-    setImpactVisible(false);
-    setActiveReplay(seq);
   }, [activeHighlightEvent, revealedEvents, minute, homeClub?.id]);
 
   // DOM refs for zero-re-render 60fps updates
@@ -248,21 +399,21 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
   const ballElRef = useRef<HTMLDivElement | null>(null);
   const ballSpriteRef = useRef<HTMLSpanElement | null>(null);
   const ballShadowRef = useRef<HTMLSpanElement | null>(null);
-  const trailElsRef = useRef<Array<SVGPathElement | null>>([]);
+  const trailPathRef = useRef<SVGPathElement | null>(null);
+  const passTrailRef = useRef<SVGPathElement | null>(null);
   const impactRingElRef = useRef<SVGCircleElement | null>(null);
   const netGlowLeftRef = useRef<SVGRectElement | null>(null);
   const netGlowRightRef = useRef<SVGRectElement | null>(null);
   const homeLineRef = useRef<SVGLineElement | null>(null);
   const awayLineRef = useRef<SVGLineElement | null>(null);
-  const cutOverlayRef = useRef<HTMLDivElement | null>(null);
 
-  // Persistent physics state machine
+  // Persistent continuous world physics state
   const physRef = useRef<{
     ballX: number;
     ballY: number;
     ballZ: number;
     nodes: Record<string, { x: number; y: number; scale: number; pressing: boolean }>;
-    playState: 'kickoff' | 'carry' | 'pass';
+    playState: 'kickoff' | 'carry' | 'pass' | 'action' | 'celebrate' | 'kickoff_jog';
     stateTimer: number;
     stateDuration: number;
     passFromX: number;
@@ -272,8 +423,9 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     carrierId: string | null;
     receiverId: string | null;
     prevCarrierId: string | null;
-    lastReplayId: string | null;
     counterTimer: number;
+    netGlowGoalRight: boolean | null;
+    netGlowTimer: number;
     simClock: number;
   }>({
     ballX: 50,
@@ -282,7 +434,7 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     nodes: {},
     playState: 'kickoff',
     stateTimer: 0,
-    stateDuration: 0.55,
+    stateDuration: 0.45,
     passFromX: 50,
     passFromY: 31,
     passIsLong: false,
@@ -290,12 +442,13 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     carrierId: null,
     receiverId: null,
     prevCarrierId: null,
-    lastReplayId: null,
     counterTimer: 0,
+    netGlowGoalRight: null,
+    netGlowTimer: 0,
     simClock: 0
   });
 
-  // Main silky 60fps GPU transform loop (frame-rate independent + EXACT 1x/2x/4x speed scaling!)
+  // Main silky 60fps continuous football loop (ZERO teleports, ZERO cuts, EXACT 1x/2x/4x!)
   useEffect(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -304,7 +457,6 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     let rafId = 0;
     let lastTs = performance.now();
 
-    // Exact speed multiplier: 1x -> 1.0, 2x -> 2.0, 4x -> 4.0
     const getSpeedMult = () => {
       const s = simSpeedRef.current;
       if (s === 4) return 4;
@@ -313,9 +465,66 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     };
 
     const getFootPos = (node: StaticPlayerNode, cur: { x: number; y: number }) => ({
-      x: Math.max(4, Math.min(96, cur.x + (node.isHome ? 1.2 : -1.2))),
-      y: Math.max(4.5, Math.min(PITCH_H - 4.5, cur.y + 0.25))
+      x: Math.max(2.5, Math.min(97.5, cur.x + (node.isHome ? 1.15 : -1.15))),
+      y: Math.max(4, Math.min(PITCH_H - 4, cur.y + 0.25))
     });
+
+    const beginActionFromLivePlay = (
+      action: PendingAction,
+      nodes: StaticPlayerNode[],
+      phys: typeof physRef.current
+    ) => {
+      action.fromX = phys.ballX;
+      action.fromY = phys.ballY;
+      action.stageTimer = 0;
+      action.impacted = false;
+      phys.possessionHome = action.attackingIsHome;
+      phys.playState = 'action';
+      phys.stateTimer = 0;
+
+      if (action.isPenalty) {
+        const spot = attackPos(action.attackingIsHome, 10, 0);
+        action.stage = 'to_spot';
+        action.targetX = spot.x;
+        action.targetY = spot.y;
+        const dist = Math.hypot(spot.x - phys.ballX, spot.y - phys.ballY);
+        action.stageDuration = Math.max(0.35, Math.min(0.85, dist / 55));
+      } else if (action.isCorner) {
+        const flag = attackPos(action.attackingIsHome, 1.0, 26.2 * action.flankSign);
+        action.stage = 'to_spot';
+        action.targetX = flag.x;
+        action.targetY = flag.y;
+        const dist = Math.hypot(flag.x - phys.ballX, flag.y - phys.ballY);
+        action.stageDuration = Math.max(0.35, Math.min(0.9, dist / 58));
+      } else if (action.assisterNodeId) {
+        const aNode = nodes.find(n => n.id === action.assisterNodeId);
+        const aCur = aNode ? phys.nodes[aNode.id] || { x: aNode.baseX, y: aNode.baseY } : { x: phys.ballX, y: phys.ballY };
+        const dist = Math.hypot(aCur.x - phys.ballX, aCur.y - phys.ballY);
+        action.stage = 'to_assister';
+        action.targetX = aCur.x;
+        action.targetY = aCur.y;
+        action.stageDuration = Math.max(0.28, Math.min(0.75, dist / 46));
+      } else {
+        const sNode = action.scorerNodeId ? nodes.find(n => n.id === action.scorerNodeId) : null;
+        const sCur = sNode ? phys.nodes[sNode.id] || { x: sNode.baseX, y: sNode.baseY } : { x: phys.ballX, y: phys.ballY };
+        const dist = Math.hypot(sCur.x - phys.ballX, sCur.y - phys.ballY);
+        action.stage = 'to_scorer';
+        action.targetX = sCur.x;
+        action.targetY = sCur.y;
+        action.stageDuration = Math.max(0.3, Math.min(0.78, dist / 44));
+      }
+
+      activeActionRef.current = action;
+      setActiveActionBadge({
+        label: action.labelJa,
+        outcome: action.outcome,
+        scorerName: action.scorerName,
+        assisterName: action.assisterName,
+        scored: false,
+        scorerNodeId: action.scorerNodeId,
+        assisterNodeId: action.assisterNodeId
+      });
+    };
 
     const pickNextPass = (
       nodes: StaticPlayerNode[],
@@ -330,7 +539,6 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
       const distToOppGoal = phys.possessionHome ? 97 - originX : originX - 3;
       const isInFinalThird = distToOppGoal < 28;
 
-      // Zone-coherent candidate filtering: NEVER whip the ball 45m backward out of the penalty box!
       const rawMates = nodes.filter(
         n => n.isHome === phys.possessionHome && !n.isGk && n.id !== phys.carrierId
       );
@@ -350,12 +558,11 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
           const forward = phys.possessionHome ? dx : -dx;
           const mateDistToOppGoal = phys.possessionHome ? 97 - cur.x : cur.x - 3;
 
-          // Strongly penalize huge cross-field jumps & deep backward clearances from the box
-          const withinRange = dist <= atkProfile.maxPassDist ? 3.5 : dist <= atkProfile.maxPassDist + 6 ? 0.5 : -10;
-          const zoneStayBonus = isInFinalThird ? (mateDistToOppGoal < 36 ? 2.5 : -8.0) : 0;
+          const withinRange = dist <= atkProfile.maxPassDist ? 3.5 : dist <= atkProfile.maxPassDist + 6 ? 0.4 : -12;
+          const zoneStayBonus = isInFinalThird ? (mateDistToOppGoal < 36 ? 2.8 : -9.0) : 0;
           const minSpaceBonus = dist >= 5 ? 1.0 : -1.5;
           const backToPrevPenalty = n.id === phys.prevCarrierId ? -1.4 : 0;
-          const counterBonus = phys.counterTimer > 0 && forward > 4 ? 2.4 : 0;
+          const counterBonus = phys.counterTimer > 0 && forward > 4 ? 2.5 : 0;
           const wingBonus = atkProfile.wingBias > 0 && (cur.y < 18 || cur.y > PITCH_H - 18) ? atkProfile.wingBias : 0;
           const forwardScore = (forward > 0 ? 1.0 : forward > -8 ? 0.45 : -0.6) * atkProfile.forwardBias;
 
@@ -370,7 +577,6 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
       const pool = scored.slice(0, Math.min(2, scored.length));
       const chosen = pool[Math.floor(Math.random() * pool.length)];
 
-      // Hard physical cap on pass speed so the ball never warps even if forced to pass back
       const effectiveDist = Math.max(4, chosen.dist);
       phys.prevCarrierId = phys.carrierId;
       phys.receiverId = chosen.n.id;
@@ -379,7 +585,6 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
       phys.passIsLong = effectiveDist > 22;
       phys.playState = 'pass';
       phys.stateTimer = 0;
-      // Pass travel speed obeys attacking tempo! (base ~30..45 pitch-units/sec at 1x)
       const passSpeed = 30 * atkProfile.tempoMult * (phys.counterTimer > 0 ? 1.25 : 1.0);
       phys.stateDuration = Math.max(0.28, Math.min(0.95, effectiveDist / passSpeed));
     };
@@ -392,41 +597,26 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
       isCarrier: boolean
     ) => {
       const dir = n.isHome ? 1 : -1;
-      const ballRel = (phys.ballX - 50) * dir; // + = ball in opp half, - = ball in own half
-
-      // 1. Apply REAL defensive line height shift (+ pushes up pitch, - drops deep)
-      const linePush = isAttacking
-        ? myProfile.lineShift * 0.72 * myProfile.attackPushMult
-        : myProfile.lineShift;
-
-      // 2. Vertical shift following the ball, scaled by team compactness
+      const ballRel = (phys.ballX - 50) * dir;
+      const linePush = isAttacking ? myProfile.lineShift * 0.72 * myProfile.attackPushMult : myProfile.lineShift;
       const ballFollow = ballRel * (isAttacking ? 0.34 : 0.30);
       const compactPull = (0.5 - n.depthRank) * (1 - myProfile.compactnessMult) * 16;
-
-      // 3. Counter-attack vertical burst after winning possession!
       const counterSprint =
         isAttacking && phys.counterTimer > 0 && n.depthRank >= 0.45
           ? 7.5 * (phys.counterTimer / Math.max(0.5, myProfile.counterWindowSec))
           : 0;
-
-      // 4. Dribble progression when carrying the ball
       const dribbleLead = isCarrier ? 3.2 : 0;
 
-      // 5. Lateral width scaling (wing tactics hug touchlines, central overload tucks in)
       const baseLat = n.baseY - PITCH_H / 2;
       const latScaled = baseLat * myProfile.widthMult;
       const ballLatShift = (phys.ballY - PITCH_H / 2) * (isAttacking ? 0.18 : 0.24);
 
-      // Subtle living motion
-      const swayX = Math.sin(phys.simClock * 0.85 + n.idx * 1.7 + (n.isHome ? 0 : 2.1)) * (isCarrier ? 0.8 : 1.4);
-      const swayY = Math.cos(phys.simClock * 0.75 + n.idx * 1.35) * (isCarrier ? 0.9 : 1.2);
-
-      const xRaw = n.baseX + dir * (linePush + ballFollow + compactPull + counterSprint + dribbleLead) + swayX;
-      const yRaw = PITCH_H / 2 + latScaled + ballLatShift + swayY;
+      const swayX = Math.sin(phys.simClock * 0.85 + n.idx * 1.7 + (n.isHome ? 0 : 2.1)) * (isCarrier ? 0.8 : 1.35);
+      const swayY = Math.cos(phys.simClock * 0.75 + n.idx * 1.35) * (isCarrier ? 0.9 : 1.15);
 
       return {
-        x: Math.max(6.5, Math.min(93.5, xRaw)),
-        y: Math.max(4.5, Math.min(PITCH_H - 4.5, yRaw))
+        x: Math.max(6.5, Math.min(93.5, n.baseX + dir * (linePush + ballFollow + compactPull + counterSprint + dribbleLead) + swayX)),
+        y: Math.max(4.5, Math.min(PITCH_H - 4.5, PITCH_H / 2 + latScaled + ballLatShift + swayY))
       };
     };
 
@@ -438,389 +628,534 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
       const phys = physRef.current;
       const phase = matchPhaseRef.current;
       const playing = isPlayingRef.current;
-      const replay = activeReplayRef.current;
-      const roles = roleMappingRef.current;
       const homeProf = homeProfileRef.current;
       const awayProf = awayProfileRef.current;
       const speedMult = getSpeedMult();
+      const simDt = dt * speedMult;
+      const alpha = (rate: number) => 1 - Math.exp(-rate * simDt);
 
-      // Frame-rate-independent exponential smoothing scaled by exact speedMult
-      const alpha = (rate: number) => 1 - Math.exp(-rate * speedMult * dt);
-
-      // Initialize missing node physics entries
       for (const n of nodes) {
         if (!phys.nodes[n.id]) {
           phys.nodes[n.id] = { x: n.baseX, y: n.baseY, scale: 1, pressing: false };
         }
       }
 
-      // Broadcast cut flash fade-out
-      if (cutFlashRef.current > 0) {
-        cutFlashRef.current = Math.max(0, cutFlashRef.current - dt * 3.8);
+      // Fade trails gracefully when no shot is active
+      if (phys.playState !== 'action') {
+        if (trailPathRef.current) trailPathRef.current.style.opacity = '0';
+        if (passTrailRef.current) passTrailRef.current.style.opacity = '0';
       }
-      if (cutOverlayRef.current) {
-        cutOverlayRef.current.style.opacity = cutFlashRef.current.toFixed(2);
+
+      // Net ripple decay
+      if (phys.netGlowTimer > 0) {
+        phys.netGlowTimer = Math.max(0, phys.netGlowTimer - simDt);
+        const pulse = (0.45 + Math.sin(phys.netGlowTimer * 28) * 0.35) * Math.min(1, phys.netGlowTimer * 2);
+        if (netGlowRightRef.current) {
+          netGlowRightRef.current.style.opacity = phys.netGlowGoalRight === true ? pulse.toFixed(2) : '0';
+        }
+        if (netGlowLeftRef.current) {
+          netGlowLeftRef.current.style.opacity = phys.netGlowGoalRight === false ? pulse.toFixed(2) : '0';
+        }
+        if (impactRingElRef.current) {
+          const prog = 1 - phys.netGlowTimer / 1.25;
+          if (prog >= 0 && prog < 0.7) {
+            impactRingElRef.current.setAttribute('r', (1.4 + prog * 10).toFixed(2));
+            impactRingElRef.current.style.opacity = ((1 - prog / 0.7) * 0.92).toFixed(2);
+          } else {
+            impactRingElRef.current.style.opacity = '0';
+          }
+        }
+      } else {
+        if (netGlowRightRef.current) netGlowRightRef.current.style.opacity = '0';
+        if (netGlowLeftRef.current) netGlowLeftRef.current.style.opacity = '0';
+        if (impactRingElRef.current) impactRingElRef.current.style.opacity = '0';
       }
 
       const isHalftimeOrIdle =
         phase === 'pre' || phase === 'halftime' || phase === 'et_halftime' || phase === 'finished';
 
-      // --- MODE A: ACTIVE REPLAY CHOREOGRAPHY (matches 試合速報 & exact speedMult!) ---
-      if (replay && !isHalftimeOrIdle) {
-        // Accumulate progress using live speedMult so 2x = 2.0x and 4x = 4.0x even mid-replay!
-        replayProgressRef.current = Math.min(
-          1,
-          replayProgressRef.current + (dt * speedMult) / Math.max(0.8, replayBaseSecRef.current)
-        );
-        const rawT = replayProgressRef.current;
-        const t = prefersReduced ? (rawT > 0.5 ? 1 : 0.4) : rawT;
-
-        const ballSample = sampleBallPath(replay, t);
-        phys.ballX = ballSample.x;
-        phys.ballY = ballSample.y;
-        phys.ballZ = ballSample.z;
-
-        const scorerPos = sampleActorPath(replay.scorerPath, t);
-        const assistPos = sampleActorPath(replay.assisterPath, t);
-        const gkPos = sampleActorPath(replay.gkPath, t);
-        const defPos = sampleActorPath(replay.defenderPath, t);
-
-        const isFreshCut = phys.lastReplayId !== replay.id;
-        phys.lastReplayId = replay.id;
-        const followA = isFreshCut ? 1 : alpha(6.5);
-
+      if (isHalftimeOrIdle) {
+        // Calmly glide players back to formation and ball to center spot (no popping!)
+        activeActionRef.current = null;
+        pendingQueueRef.current = [];
+        phys.playState = 'kickoff';
+        phys.stateTimer = 0;
+        phys.stateDuration = 0.4;
+        phys.carrierId = null;
+        phys.receiverId = null;
+        phys.counterTimer = 0;
+        const idleA = 1 - Math.exp(-5.0 * dt);
+        phys.ballX += (50 - phys.ballX) * idleA;
+        phys.ballY += (31 - phys.ballY) * idleA;
+        phys.ballZ += (0 - phys.ballZ) * idleA;
         for (const n of nodes) {
           const cur = phys.nodes[n.id];
           cur.pressing = false;
-          if (roles?.scorerId === n.id && scorerPos) {
-            cur.x = scorerPos.x;
-            cur.y = scorerPos.y;
-            cur.scale = scorerPos.scale;
-          } else if (roles?.assisterId === n.id && assistPos) {
-            cur.x = assistPos.x;
-            cur.y = assistPos.y;
-            cur.scale = assistPos.scale;
-          } else if (roles?.gkId === n.id && gkPos) {
-            cur.x = gkPos.x;
-            cur.y = gkPos.y;
-            cur.scale = gkPos.scale;
-          } else if (roles?.defenderId === n.id && defPos) {
-            cur.x = defPos.x;
-            cur.y = defPos.y;
-            cur.scale = defPos.scale;
-          } else if (!n.isGk) {
-            const prof = n.isHome ? homeProf : awayProf;
-            const target = computeTacticalTarget(n, phys, prof, n.isHome === replay.attackingIsHome, false);
-            cur.x += (target.x - cur.x) * followA;
-            cur.y += (target.y - cur.y) * followA;
-            cur.scale += (1 - cur.scale) * followA;
-          }
+          cur.x += (n.baseX - cur.x) * idleA;
+          cur.y += (n.baseY - cur.y) * idleA;
+          cur.scale += (1 - cur.scale) * idleA;
+        }
+      } else if (playing || phys.playState === 'action' || phys.playState === 'celebrate' || phys.playState === 'kickoff_jog') {
+        // Dequeue next match event smoothly during open play (NEVER cuts or teleports!)
+        if (
+          pendingQueueRef.current.length > 0 &&
+          (phys.playState === 'carry' || phys.playState === 'pass' || phys.playState === 'kickoff')
+        ) {
+          const nextAct = pendingQueueRef.current.shift()!;
+          beginActionFromLivePlay(nextAct, nodes, phys);
         }
 
-        // Animate SVG pass/dribble/cross/shot trail lines
-        replay.trails.forEach((seg, idx) => {
-          const el = trailElsRef.current[idx];
-          if (!el) return;
-          const totalLen = el.getTotalLength ? el.getTotalLength() : 60;
-          if (t < seg.tStart) {
-            el.style.opacity = '0';
-            el.style.strokeDashoffset = `${totalLen}`;
-          } else {
-            const p = Math.min(1, (t - seg.tStart) / Math.max(0.05, seg.tEnd - seg.tStart));
-            const fadeOut = t > 0.9 ? Math.max(0.25, 1 - (t - 0.9) * 5) : 1;
-            el.style.opacity = String(fadeOut);
-            if (seg.kind === 'shot' || seg.kind === 'save' || seg.kind === 'post') {
-              el.style.strokeDasharray = `${totalLen}`;
-              el.style.strokeDashoffset = `${totalLen * (1 - p)}`;
-            } else {
-              el.style.strokeDasharray = seg.kind === 'cross' ? '1.8 1.2' : '1.4 1.0';
-              el.style.strokeDashoffset = `${(1 - p) * 14}`;
-              el.style.opacity = String(p * fadeOut * 0.92);
-            }
-          }
-        });
-
-        // Impact pulse ring + net glow
-        const impactDelta = t - replay.impactT;
-        if (impactDelta >= 0 && !impactNotifiedRef.current) {
-          impactNotifiedRef.current = true;
-          setImpactVisible(true);
-        }
-        if (impactRingElRef.current) {
-          if (impactDelta >= 0 && impactDelta < 0.25) {
-            const p = impactDelta / 0.25;
-            impactRingElRef.current.setAttribute('cx', replay.impactPos.x.toFixed(2));
-            impactRingElRef.current.setAttribute('cy', replay.impactPos.y.toFixed(2));
-            impactRingElRef.current.setAttribute('r', (1.2 + p * 7.5).toFixed(2));
-            impactRingElRef.current.style.opacity = String((1 - p) * 0.95);
-          } else {
-            impactRingElRef.current.style.opacity = '0';
-          }
-        }
-
-        const isGoalOutcome =
-          replay.outcome === 'goal' || replay.outcome === 'penalty' || replay.outcome === 'own_goal';
-        const netActive = isGoalOutcome && impactDelta >= 0;
-        if (netGlowRightRef.current) {
-          netGlowRightRef.current.style.opacity =
-            netActive && replay.targetRightGoal ? String(0.55 + Math.sin(impactDelta * 45) * 0.35) : '0';
-        }
-        if (netGlowLeftRef.current) {
-          netGlowLeftRef.current.style.opacity =
-            netActive && !replay.targetRightGoal ? String(0.55 + Math.sin(impactDelta * 45) * 0.35) : '0';
-        }
-
-        // End of replay → clean center-spot kickoff (goals) or local continuation (save/post/chance)
-        if (rawT >= 1) {
-          const concedingIsHome = !replay.attackingIsHome;
-          if (isGoalOutcome) {
-            cutFlashRef.current = 0.65;
-            phys.ballX = 50;
-            phys.ballY = 31;
-            phys.ballZ = 0;
-            phys.possessionHome = concedingIsHome;
-            phys.carrierId = null;
-            phys.receiverId = null;
-            phys.prevCarrierId = null;
-            phys.counterTimer = 0;
-            phys.playState = 'kickoff';
-            phys.stateTimer = 0;
-            phys.stateDuration = 0.65;
-            for (const n of nodes) {
-              phys.nodes[n.id] = { x: n.baseX, y: n.baseY, scale: 1, pressing: false };
-            }
-          } else {
-            const nearestDef = nodes
-              .filter(n => n.isHome === concedingIsHome)
-              .map(n => ({
-                n,
-                dist: Math.hypot((phys.nodes[n.id]?.x ?? n.baseX) - phys.ballX, (phys.nodes[n.id]?.y ?? n.baseY) - phys.ballY)
-              }))
-              .sort((a, b) => a.dist - b.dist)[0];
-            phys.possessionHome = concedingIsHome;
-            phys.carrierId = null;
-            phys.receiverId = nearestDef?.n.id || null;
-            phys.passFromX = phys.ballX;
-            phys.passFromY = phys.ballY;
-            phys.passIsLong = false;
-            phys.playState = 'pass';
-            phys.stateTimer = 0;
-            phys.stateDuration = 0.35;
-          }
-
-          phys.lastReplayId = null;
-          activeReplayRef.current = null;
-          setActiveReplay(null);
-          setImpactVisible(false);
-          if (netGlowRightRef.current) netGlowRightRef.current.style.opacity = '0';
-          if (netGlowLeftRef.current) netGlowLeftRef.current.style.opacity = '0';
-          if (impactRingElRef.current) impactRingElRef.current.style.opacity = '0';
-        }
-      } else {
-        // --- MODE B: TACTICALLY-DRIVEN OPEN PLAY (scaled by EXACT simSpeed!) ---
-        if (impactRingElRef.current) impactRingElRef.current.style.opacity = '0';
-        if (netGlowRightRef.current) netGlowRightRef.current.style.opacity = '0';
-        if (netGlowLeftRef.current) netGlowLeftRef.current.style.opacity = '0';
-
-        if (isHalftimeOrIdle) {
-          phys.playState = 'kickoff';
-          phys.stateTimer = 0;
-          phys.stateDuration = 0.5;
-          phys.carrierId = null;
-          phys.receiverId = null;
-          phys.counterTimer = 0;
-          const idleA = 1 - Math.exp(-5.0 * dt);
-          phys.ballX += (50 - phys.ballX) * idleA;
-          phys.ballY += (31 - phys.ballY) * idleA;
-          phys.ballZ += (0 - phys.ballZ) * idleA;
-          for (const n of nodes) {
-            const cur = phys.nodes[n.id];
-            cur.pressing = false;
-            cur.x += (n.baseX - cur.x) * idleA;
-            cur.y += (n.baseY - cur.y) * idleA;
-            cur.scale += (1 - cur.scale) * idleA;
-          }
-        } else if (playing && !prefersReduced) {
-          // Advance ALL match clocks by exact dt * speedMult (2x = 2.0x, 4x = 4.0x!)
-          const simDt = dt * speedMult;
+        if (!prefersReduced) {
           phys.simClock += simDt;
           phys.stateTimer += simDt;
-          if (phys.counterTimer > 0) {
-            phys.counterTimer = Math.max(0, phys.counterTimer - simDt);
-          }
+          if (phys.counterTimer > 0) phys.counterTimer = Math.max(0, phys.counterTimer - simDt);
 
-          const defProfile = phys.possessionHome ? awayProf : homeProf;
-          const atkProfile = phys.possessionHome ? homeProf : awayProf;
+          // =========================================================================
+          // 1. CONTINUOUS LIVE ACTION (Build-up -> Cross/Spot -> Shot -> Goal/Save/Post)
+          //    Everything flows straight from the CURRENT live ball position!
+          // =========================================================================
+          if (phys.playState === 'action' && activeActionRef.current) {
+            const act = activeActionRef.current;
+            act.stageTimer += simDt;
+            const atkHome = act.attackingIsHome;
 
-          // Identify active PRESSERS on the defending team based on `defProfile.pressCount` & `pressTriggerDist`
-          const presserIds = new Set<string>();
-          if (phys.playState !== 'kickoff') {
-            const defendingOutfield = nodes
-              .filter(n => n.isHome !== phys.possessionHome && !n.isGk)
-              .map(n => {
-                const cur = phys.nodes[n.id] || { x: n.baseX, y: n.baseY };
-                return { id: n.id, dist: Math.hypot(cur.x - phys.ballX, cur.y - phys.ballY) };
-              })
-              .filter(d => d.dist <= defProfile.pressTriggerDist)
-              .sort((a, b) => a.dist - b.dist);
+            // Smoothly pull attacker/scorer/assister/GK into realistic positions while ball travels
+            const scorerNode = act.scorerNodeId ? nodes.find(n => n.id === act.scorerNodeId) : null;
+            const assisterNode = act.assisterNodeId ? nodes.find(n => n.id === act.assisterNodeId) : null;
+            const gkNode = act.gkNodeId ? nodes.find(n => n.id === act.gkNodeId) : null;
 
-            for (let i = 0; i < Math.min(defProfile.pressCount, defendingOutfield.length); i++) {
-              presserIds.add(defendingOutfield[i].id);
-            }
-          }
+            const shotSpot = act.isPenalty
+              ? attackPos(atkHome, 10, 0)
+              : act.isCorner
+                ? attackPos(atkHome, 6.2, act.cornerLat * 0.4)
+                : act.isLongRange
+                  ? attackPos(atkHome, 22, 2.5 * act.flankSign)
+                  : attackPos(atkHome, 11.5, 2.2 * act.flankSign);
 
-          // Update every player's position using real tactical profiles + pressing sprint!
-          let closestPresser: { node: StaticPlayerNode; dist: number } | null = null;
-          for (const n of nodes) {
-            const cur = phys.nodes[n.id];
-            const myProfile = n.isHome ? homeProf : awayProf;
-            const isAttacking = n.isHome === phys.possessionHome;
+            const assistSpot = act.isCorner
+              ? attackPos(atkHome, 1.0, 26.2 * actionLatSign(act.flankSign))
+              : attackPos(atkHome, 18, 13 * act.flankSign);
 
-            if (n.isGk) {
+            for (const n of nodes) {
+              const cur = phys.nodes[n.id];
               cur.pressing = false;
-              const gkTrackY = 31 + Math.max(-3.6, Math.min(3.6, (phys.ballY - 31) * 0.16));
-              // Sweeper-keeper steps higher on high line!
-              const sweeperX = n.baseX + (n.isHome ? 1 : -1) * Math.max(0, myProfile.lineShift * 0.28);
-              const gkA = alpha(4.5);
-              cur.x += (sweeperX - cur.x) * gkA;
-              cur.y += (gkTrackY - cur.y) * gkA;
-              cur.scale += (1 - cur.scale) * gkA;
-              continue;
+              const myProf = n.isHome ? homeProf : awayProf;
+
+              if (scorerNode && n.id === scorerNode.id) {
+                if (act.stage === 'to_assister' || act.stage === 'to_spot') {
+                  const sTarget = act.isPenalty
+                    ? attackPos(atkHome, 13.5, 0)
+                    : act.isCorner
+                      ? attackPos(atkHome, 8.5, -1.5 * act.flankSign)
+                      : shotSpot;
+                  cur.x += (sTarget.x - cur.x) * alpha(4.8);
+                  cur.y += (sTarget.y - cur.y) * alpha(4.8);
+                } else if (act.stage === 'to_scorer' || act.stage === 'hold_shot') {
+                  cur.x += (shotSpot.x - cur.x) * alpha(6.5);
+                  cur.y += (shotSpot.y - cur.y) * alpha(6.5);
+                }
+                cur.scale += ((act.stage === 'shot' || act.stage === 'hold_shot' ? 1.2 : 1.1) - cur.scale) * alpha(8);
+              } else if (assisterNode && n.id === assisterNode.id) {
+                cur.x += (assistSpot.x - cur.x) * alpha(5.2);
+                cur.y += (assistSpot.y - cur.y) * alpha(5.2);
+                cur.scale += ((act.stage === 'to_assister' ? 1.12 : 1.04) - cur.scale) * alpha(8);
+              } else if (gkNode && n.id === gkNode.id) {
+                const gkRestX = atkHome ? 95.6 : 4.4;
+                const gkTargetY =
+                  act.stage === 'shot'
+                    ? act.gkDiveY
+                    : 31 + Math.max(-2.5, Math.min(2.5, (phys.ballY - 31) * 0.14));
+                const gkRate = act.stage === 'shot' ? 10.5 : 5.0;
+                cur.x += (gkRestX - cur.x) * alpha(gkRate);
+                cur.y += (gkTargetY - cur.y) * alpha(gkRate);
+                cur.scale += ((act.stage === 'shot' ? 1.15 : 1.0) - cur.scale) * alpha(9);
+              } else if (!n.isGk) {
+                let target = computeTacticalTarget(n, phys, myProf, n.isHome === atkHome, false);
+                if (act.isPenalty) {
+                  // Everyone calmly steps just outside the penalty box!
+                  const boxEdgeDist = n.isHome === atkHome ? 19.5 : 18.5;
+                  target.x = atkHome ? Math.min(97 - boxEdgeDist, target.x) : Math.max(3 + boxEdgeDist, target.x);
+                } else if (act.isCorner && Math.abs(target.x - (atkHome ? 97 : 3)) > 22 && n.depthRank > 0.35) {
+                  // Attacking/defending players push smoothly into the box for the corner
+                  const boxTarget = attackPos(atkHome, 8 + (n.idx % 4) * 2.5, ((n.idx % 5) - 2) * 4.5);
+                  target = boxTarget;
+                }
+                cur.x += (target.x - cur.x) * alpha(3.6);
+                cur.y += (target.y - cur.y) * alpha(3.6);
+                cur.scale += (1 - cur.scale) * alpha(6);
+              }
             }
 
-            const isCarrier = phys.playState === 'carry' && phys.carrierId === n.id;
-            const isReceiver = phys.playState === 'pass' && phys.receiverId === n.id;
-            const isPressing = !isAttacking && presserIds.has(n.id);
-            cur.pressing = isPressing;
+            // Stage machine (continuous ball flight, zero instant teleports!)
+            const u = Math.min(1, act.stageTimer / Math.max(0.15, act.stageDuration));
+            if (act.stage === 'to_assister' && assisterNode) {
+              const target = getFootPos(assisterNode, phys.nodes[assisterNode.id]);
+              const e = 1 - Math.pow(1 - u, 1.85);
+              phys.ballX = act.fromX + (target.x - act.fromX) * e;
+              phys.ballY = act.fromY + (target.y - act.fromY) * e;
+              phys.ballZ = Math.hypot(target.x - act.fromX, target.y - act.fromY) > 22 ? Math.sin(u * Math.PI) * 0.45 : 0;
+              updateTrail(passTrailRef.current, act.fromX, act.fromY, target.x, target.y, undefined, undefined, u, '#ffffff', true);
+              if (u >= 1) {
+                act.stage = 'to_scorer';
+                act.stageTimer = 0;
+                act.fromX = phys.ballX;
+                act.fromY = phys.ballY;
+                act.stageDuration = 0.5;
+              }
+            } else if (act.stage === 'to_spot') {
+              const e = 1 - Math.pow(1 - u, 1.7);
+              phys.ballX = act.fromX + (act.targetX - act.fromX) * e;
+              phys.ballY = act.fromY + (act.targetY - act.fromY) * e;
+              phys.ballZ = 0.15 * Math.sin(u * Math.PI);
+              if (passTrailRef.current) passTrailRef.current.style.opacity = '0';
+              if (u >= 1) {
+                if (act.isPenalty) {
+                  act.stage = 'hold_shot';
+                  act.stageTimer = 0;
+                  act.stageDuration = 0.65;
+                  act.fromX = act.targetX;
+                  act.fromY = act.targetY;
+                } else {
+                  // Corner kick! Curved high cross into the box
+                  act.stage = 'to_scorer';
+                  act.stageTimer = 0;
+                  act.fromX = phys.ballX;
+                  act.fromY = phys.ballY;
+                  act.stageDuration = 0.68;
+                }
+              }
+            } else if (act.stage === 'to_scorer') {
+              const target = scorerNode
+                ? getFootPos(scorerNode, phys.nodes[scorerNode.id])
+                : shotSpot;
+              const e = 1 - Math.pow(1 - u, 1.65);
+              if (act.isCorner) {
+                const ctrl = attackPos(atkHome, 10, 14 * act.flankSign);
+                const inv = 1 - e;
+                phys.ballX = inv * inv * act.fromX + 2 * inv * e * ctrl.x + e * e * target.x;
+                phys.ballY = inv * inv * act.fromY + 2 * inv * e * ctrl.y + e * e * target.y;
+                phys.ballZ = Math.sin(u * Math.PI) * 0.85;
+                updateTrail(passTrailRef.current, act.fromX, act.fromY, target.x, target.y, ctrl.x, ctrl.y, u, '#fde047', true);
+              } else {
+                phys.ballX = act.fromX + (target.x - act.fromX) * e;
+                phys.ballY = act.fromY + (target.y - act.fromY) * e;
+                phys.ballZ = Math.sin(u * Math.PI) * 0.25;
+                updateTrail(passTrailRef.current, act.fromX, act.fromY, target.x, target.y, undefined, undefined, u, '#38bdf8', true);
+              }
+              if (u >= 1) {
+                // Launch shot immediately from the shooter's exact live foot/head!
+                launchShot(act, phys);
+              }
+            } else if (act.stage === 'hold_shot') {
+              // Brief pause at penalty spot as taker sizes up the GK
+              phys.ballX = act.fromX;
+              phys.ballY = act.fromY;
+              phys.ballZ = 0;
+              if (passTrailRef.current) passTrailRef.current.style.opacity = '0';
+              if (u >= 1) {
+                launchShot(act, phys);
+              }
+            } else if (act.stage === 'shot') {
+              // Crisp shot flight straight into exact corner / GK gloves / post / wide!
+              const e = Math.min(1, u);
+              if (act.curveX !== undefined && act.curveY !== undefined) {
+                const inv = 1 - e;
+                phys.ballX = inv * inv * act.fromX + 2 * inv * e * act.curveX + e * e * act.targetX;
+                phys.ballY = inv * inv * act.fromY + 2 * inv * e * act.curveY + e * e * act.targetY;
+              } else {
+                phys.ballX = act.fromX + (act.targetX - act.fromX) * e;
+                phys.ballY = act.fromY + (act.targetY - act.fromY) * e;
+              }
+              phys.ballZ = act.isChip
+                ? Math.sin(e * Math.PI) * 0.95
+                : act.isHeader
+                  ? (1 - e) * 0.55
+                  : act.isCurler
+                    ? Math.sin(e * Math.PI) * 0.42
+                    : Math.sin(e * Math.PI) * 0.16;
 
-            let target = computeTacticalTarget(n, phys, myProfile, isAttacking, isCarrier);
+              const trailCol =
+                act.outcome === 'save'
+                  ? '#38bdf8'
+                  : act.outcome === 'woodwork'
+                    ? '#f59e0b'
+                    : act.outcome === 'big_chance'
+                      ? '#fbbf24'
+                      : '#34d399';
+              updateTrail(trailPathRef.current, act.fromX, act.fromY, act.targetX, act.targetY, act.curveX, act.curveY, e, trailCol, false);
 
-            if (isPressing) {
-              // Sprint aggressively right at the ball carrier / passing lane!
-              const pressOffset = phys.possessionHome ? -1.4 : 1.4;
-              target = {
-                x: Math.max(7, Math.min(93, phys.ballX + pressOffset)),
-                y: Math.max(5, Math.min(PITCH_H - 5, phys.ballY + ((n.idx % 2 === 0 ? 1 : -1) * 0.8)))
-              };
-            }
+              if (u >= 1 && !act.impacted) {
+                act.impacted = true;
+                const isGoal = act.outcome === 'goal' || act.outcome === 'penalty' || act.outcome === 'own_goal';
+                if (impactRingElRef.current) {
+                  impactRingElRef.current.setAttribute('cx', act.targetX.toFixed(2));
+                  impactRingElRef.current.setAttribute('cy', act.targetY.toFixed(2));
+                  impactRingElRef.current.setAttribute('stroke', trailCol);
+                  impactRingElRef.current.style.opacity = '0.95';
+                }
 
-            const moveRate = isPressing ? 3.8 * defProfile.pressSpeedMult : isCarrier ? 3.2 * atkProfile.tempoMult : 3.0;
-            const a = alpha(moveRate);
-            cur.x += (target.x - cur.x) * a;
-            cur.y += (target.y - cur.y) * a;
-            const targetScale = isCarrier ? 1.12 : isPressing ? 1.07 : isReceiver ? 1.05 : 1.0;
-            cur.scale += (targetScale - cur.scale) * alpha(8.0);
-
-            if (isPressing) {
-              const d = Math.hypot(cur.x - phys.ballX, cur.y - phys.ballY);
-              if (!closestPresser || d < closestPresser.dist) {
-                closestPresser = { node: n, dist: d };
+                if (isGoal) {
+                  phys.netGlowGoalRight = atkHome;
+                  phys.netGlowTimer = 1.25;
+                  phys.playState = 'celebrate';
+                  phys.stateTimer = 0;
+                  phys.stateDuration = 1.05;
+                  setActiveActionBadge(prev => (prev ? { ...prev, scored: true } : prev));
+                } else if (act.outcome === 'save' || act.outcome === 'woodwork') {
+                  // Rebound cleanly back into live play!
+                  const reboundSpot = attackPos(atkHome, act.outcome === 'woodwork' ? 11.5 : 7.5, -act.cornerLat * 1.9);
+                  const defOwner = !atkHome;
+                  const nearestDef = nodes
+                    .filter(n => n.isHome === defOwner)
+                    .map(n => ({ n, dist: Math.hypot((phys.nodes[n.id]?.x ?? n.baseX) - reboundSpot.x, (phys.nodes[n.id]?.y ?? n.baseY) - reboundSpot.y) }))
+                    .sort((a, b) => a.dist - b.dist)[0];
+                  phys.possessionHome = defOwner;
+                  phys.carrierId = null;
+                  phys.receiverId = nearestDef?.n.id || null;
+                  phys.passFromX = phys.ballX;
+                  phys.passFromY = phys.ballY;
+                  phys.passIsLong = false;
+                  phys.playState = 'pass';
+                  phys.stateTimer = 0;
+                  phys.stateDuration = 0.42;
+                  activeActionRef.current = null;
+                  setActiveActionBadge(null);
+                } else {
+                  // Big chance wide → defending GK restarts with a calm pass to nearest CB!
+                  const defOwner = !atkHome;
+                  const defGk = nodes.find(n => n.isHome === defOwner && n.isGk);
+                  const defCb = nodes.find(n => n.isHome === defOwner && n.isDefender);
+                  phys.possessionHome = defOwner;
+                  phys.carrierId = defGk?.id || null;
+                  phys.receiverId = defCb?.id || null;
+                  phys.passFromX = defGk ? phys.nodes[defGk.id].x : atkHome ? 94 : 6;
+                  phys.passFromY = defGk ? phys.nodes[defGk.id].y : 31;
+                  phys.ballX = phys.passFromX;
+                  phys.ballY = phys.passFromY;
+                  phys.passIsLong = false;
+                  phys.playState = 'pass';
+                  phys.stateTimer = 0;
+                  phys.stateDuration = 0.55;
+                  activeActionRef.current = null;
+                  setActiveActionBadge(null);
+                }
               }
             }
           }
-
-          // --- DRIVE BALL CONTINUOUSLY (carry -> pass / physically earned press turnover!) ---
-          if (phys.playState === 'kickoff') {
-            const kA = alpha(10.0);
-            phys.ballX += (50 - phys.ballX) * kA;
-            phys.ballY += (31 - phys.ballY) * kA;
+          // =========================================================================
+          // 2. CELEBRATION → NATURAL JOG BACK TO HALFWAY (zero teleport!)
+          // =========================================================================
+          else if (phys.playState === 'celebrate') {
+            const act = activeActionRef.current;
+            const atkHome = act?.attackingIsHome ?? true;
+            const scorerNode = act?.scorerNodeId ? nodes.find(n => n.id === act.scorerNodeId) : null;
+            // Gently keep ball nestled inside the goal net while scorer celebrates nearby
             phys.ballZ = 0;
-            if (phys.stateTimer >= phys.stateDuration) {
-              const starter = nodes
-                .filter(n => n.isHome === phys.possessionHome && !n.isGk)
-                .map(n => ({
-                  n,
-                  dist: Math.hypot((phys.nodes[n.id]?.x ?? n.baseX) - 50, (phys.nodes[n.id]?.y ?? n.baseY) - 31)
-                }))
-                .sort((a, b) => a.dist - b.dist)[0];
-              phys.carrierId = null;
-              phys.receiverId = starter?.n.id || null;
-              phys.passFromX = 50;
-              phys.passFromY = 31;
-              phys.passIsLong = false;
-              phys.playState = 'pass';
-              phys.stateTimer = 0;
-              phys.stateDuration = 0.36;
-            }
-          } else if (phys.playState === 'carry') {
-            const carrier = phys.carrierId ? nodes.find(n => n.id === phys.carrierId) : null;
-            if (!carrier || !phys.nodes[carrier.id]) {
-              pickNextPass(nodes, phys, atkProfile);
-            } else {
-              // Ball physically stays at carrier's foot while they dribble!
-              const foot = getFootPos(carrier, phys.nodes[carrier.id]);
-              phys.ballX = foot.x;
-              phys.ballY = foot.y;
-              phys.ballZ = 0;
-
-              // Physically EARNED turnover: ONLY if a pressing defender reaches within close tackle range!
-              const tackleDist = closestPresser ? closestPresser.dist : 999;
-              const tackleProb = tackleDist < 4.5 ? 0.55 * defProfile.pressSpeedMult * simDt : 0;
-              if (closestPresser && Math.random() < tackleProb) {
-                const winner = closestPresser.node;
-                phys.possessionHome = winner.isHome;
-                phys.prevCarrierId = phys.carrierId;
-                phys.carrierId = winner.id;
-                phys.receiverId = null;
-                phys.counterTimer = (winner.isHome ? homeProf : awayProf).counterWindowSec;
-                phys.playState = 'carry';
-                phys.stateTimer = 0;
-                phys.stateDuration = Math.max(0.22, (winner.isHome ? homeProf : awayProf).carryDurationSec * 0.7);
-              } else if (phys.stateTimer >= phys.stateDuration) {
-                pickNextPass(nodes, phys, atkProfile);
+            for (const n of nodes) {
+              const cur = phys.nodes[n.id];
+              cur.pressing = false;
+              if (scorerNode && n.id === scorerNode.id) {
+                const celPos = attackPos(atkHome, 5.5, 6 * (act?.flankSign ?? 1));
+                cur.x += (celPos.x - cur.x) * alpha(4.5);
+                cur.y += (celPos.y - cur.y) * alpha(4.5);
+                cur.scale += (1.2 - cur.scale) * alpha(6);
+              } else if (n.isHome === atkHome && !n.isGk && scorerNode) {
+                const sCur = phys.nodes[scorerNode.id];
+                if (Math.hypot(n.baseX - sCur.x, n.baseY - sCur.y) < 35) {
+                  cur.x += (sCur.x + (n.idx % 3 - 1) * 3.5 - cur.x) * alpha(2.2);
+                  cur.y += (sCur.y + (n.idx % 2 === 0 ? 3 : -3) - cur.y) * alpha(2.2);
+                }
               }
             }
-          } else {
-            // Live-tracked pass flight straight into the receiver's CURRENT foot position!
-            const receiver = phys.receiverId ? nodes.find(n => n.id === phys.receiverId) : null;
-            if (!receiver || !phys.nodes[receiver.id]) {
-              phys.playState = 'carry';
+            if (phys.stateTimer >= phys.stateDuration) {
+              // Transition to smooth jog back to center circle for kickoff!
+              phys.possessionHome = !atkHome;
+              phys.playState = 'kickoff_jog';
               phys.stateTimer = 0;
-              phys.stateDuration = atkProfile.carryDurationSec;
-            } else {
-              const target = getFootPos(receiver, phys.nodes[receiver.id]);
-              const u = Math.min(1, phys.stateTimer / Math.max(0.14, phys.stateDuration));
-              const easeU = 1 - Math.pow(1 - u, 1.85);
-              phys.ballX = phys.passFromX + (target.x - phys.passFromX) * easeU;
-              phys.ballY = phys.passFromY + (target.y - phys.passFromY) * easeU;
-              phys.ballZ = phys.passIsLong ? Math.sin(u * Math.PI) * 0.5 : 0;
+              phys.stateDuration = 1.05;
+              activeActionRef.current = null;
+              setActiveActionBadge(null);
+            }
+          } else if (phys.playState === 'kickoff_jog') {
+            // Smoothly jog everyone back to their own half & roll ball smoothly to center spot!
+            const jogA = alpha(4.2);
+            phys.ballX += (50 - phys.ballX) * jogA;
+            phys.ballY += (31 - phys.ballY) * jogA;
+            phys.ballZ = 0;
+            for (const n of nodes) {
+              const cur = phys.nodes[n.id];
+              cur.pressing = false;
+              cur.x += (n.baseX - cur.x) * jogA;
+              cur.y += (n.baseY - cur.y) * jogA;
+              cur.scale += (1 - cur.scale) * jogA;
+            }
+            if (phys.stateTimer >= phys.stateDuration) {
+              phys.carrierId = null;
+              phys.receiverId = null;
+              phys.playState = 'kickoff';
+              phys.stateTimer = 0;
+              phys.stateDuration = 0.25;
+            }
+          }
+          // =========================================================================
+          // 3. CONTINUOUS OPEN PLAY (kickoff -> carry -> pass + pressing + line height)
+          // =========================================================================
+          else {
+            const defProfile = phys.possessionHome ? awayProf : homeProf;
+            const atkProfile = phys.possessionHome ? homeProf : awayProf;
 
-              if (u >= 1) {
-                phys.carrierId = receiver.id;
-                phys.receiverId = null;
-                phys.ballX = target.x;
-                phys.ballY = target.y;
+            const presserIds = new Set<string>();
+            if (phys.playState !== 'kickoff') {
+              const defendingOutfield = nodes
+                .filter(n => n.isHome !== phys.possessionHome && !n.isGk)
+                .map(n => {
+                  const cur = phys.nodes[n.id] || { x: n.baseX, y: n.baseY };
+                  return { id: n.id, dist: Math.hypot(cur.x - phys.ballX, cur.y - phys.ballY) };
+                })
+                .filter(d => d.dist <= defProfile.pressTriggerDist)
+                .sort((a, b) => a.dist - b.dist);
+
+              for (let i = 0; i < Math.min(defProfile.pressCount, defendingOutfield.length); i++) {
+                presserIds.add(defendingOutfield[i].id);
+              }
+            }
+
+            let closestPresser: { node: StaticPlayerNode; dist: number } | null = null;
+            for (const n of nodes) {
+              const cur = phys.nodes[n.id];
+              const myProfile = n.isHome ? homeProf : awayProf;
+              const isAttacking = n.isHome === phys.possessionHome;
+
+              if (n.isGk) {
+                cur.pressing = false;
+                const gkTrackY = 31 + Math.max(-3.6, Math.min(3.6, (phys.ballY - 31) * 0.16));
+                const sweeperX = n.baseX + (n.isHome ? 1 : -1) * Math.max(0, myProfile.lineShift * 0.28);
+                cur.x += (sweeperX - cur.x) * alpha(4.5);
+                cur.y += (gkTrackY - cur.y) * alpha(4.5);
+                cur.scale += (1 - cur.scale) * alpha(6);
+                continue;
+              }
+
+              const isCarrier = phys.playState === 'carry' && phys.carrierId === n.id;
+              const isReceiver = phys.playState === 'pass' && phys.receiverId === n.id;
+              const isPressing = !isAttacking && presserIds.has(n.id);
+              cur.pressing = isPressing;
+
+              let target = computeTacticalTarget(n, phys, myProfile, isAttacking, isCarrier);
+              if (isPressing) {
+                const pressOffset = phys.possessionHome ? -1.4 : 1.4;
+                target = {
+                  x: Math.max(7, Math.min(93, phys.ballX + pressOffset)),
+                  y: Math.max(5, Math.min(PITCH_H - 5, phys.ballY + (n.idx % 2 === 0 ? 0.8 : -0.8)))
+                };
+              }
+
+              const moveRate = isPressing ? 3.8 * defProfile.pressSpeedMult : isCarrier ? 3.2 * atkProfile.tempoMult : 3.0;
+              cur.x += (target.x - cur.x) * alpha(moveRate);
+              cur.y += (target.y - cur.y) * alpha(moveRate);
+              const targetScale = isCarrier ? 1.12 : isPressing ? 1.07 : isReceiver ? 1.05 : 1.0;
+              cur.scale += (targetScale - cur.scale) * alpha(8);
+
+              if (isPressing) {
+                const d = Math.hypot(cur.x - phys.ballX, cur.y - phys.ballY);
+                if (!closestPresser || d < closestPresser.dist) {
+                  closestPresser = { node: n, dist: d };
+                }
+              }
+            }
+
+            if (phys.playState === 'kickoff') {
+              phys.ballX += (50 - phys.ballX) * alpha(8);
+              phys.ballY += (31 - phys.ballY) * alpha(8);
+              phys.ballZ = 0;
+              if (phys.stateTimer >= phys.stateDuration) {
+                const starter = nodes
+                  .filter(n => n.isHome === phys.possessionHome && !n.isGk)
+                  .map(n => ({ n, dist: Math.hypot((phys.nodes[n.id]?.x ?? n.baseX) - 50, (phys.nodes[n.id]?.y ?? n.baseY) - 31) }))
+                  .sort((a, b) => a.dist - b.dist)[0];
+                phys.carrierId = null;
+                phys.receiverId = starter?.n.id || null;
+                phys.passFromX = 50;
+                phys.passFromY = 31;
+                phys.passIsLong = false;
+                phys.playState = 'pass';
+                phys.stateTimer = 0;
+                phys.stateDuration = 0.34;
+              }
+            } else if (phys.playState === 'carry') {
+              const carrier = phys.carrierId ? nodes.find(n => n.id === phys.carrierId) : null;
+              if (!carrier || !phys.nodes[carrier.id]) {
+                pickNextPass(nodes, phys, atkProfile);
+              } else {
+                const foot = getFootPos(carrier, phys.nodes[carrier.id]);
+                phys.ballX = foot.x;
+                phys.ballY = foot.y;
                 phys.ballZ = 0;
+
+                const tackleDist = closestPresser ? closestPresser.dist : 999;
+                const tackleProb = tackleDist < 4.5 ? 0.55 * defProfile.pressSpeedMult * simDt : 0;
+                if (closestPresser && Math.random() < tackleProb) {
+                  const winner = closestPresser.node;
+                  phys.possessionHome = winner.isHome;
+                  phys.prevCarrierId = phys.carrierId;
+                  phys.carrierId = winner.id;
+                  phys.receiverId = null;
+                  phys.counterTimer = (winner.isHome ? homeProf : awayProf).counterWindowSec;
+                  phys.playState = 'carry';
+                  phys.stateTimer = 0;
+                  phys.stateDuration = Math.max(0.22, (winner.isHome ? homeProf : awayProf).carryDurationSec * 0.7);
+                } else if (phys.stateTimer >= phys.stateDuration) {
+                  pickNextPass(nodes, phys, atkProfile);
+                }
+              }
+            } else {
+              // Live-tracked pass flight straight into receiver's CURRENT foot!
+              const receiver = phys.receiverId ? nodes.find(n => n.id === phys.receiverId) : null;
+              if (!receiver || !phys.nodes[receiver.id]) {
                 phys.playState = 'carry';
                 phys.stateTimer = 0;
-                phys.stateDuration = atkProfile.carryDurationSec * (0.8 + Math.random() * 0.45);
+                phys.stateDuration = atkProfile.carryDurationSec;
+              } else {
+                const target = getFootPos(receiver, phys.nodes[receiver.id]);
+                const u = Math.min(1, phys.stateTimer / Math.max(0.14, phys.stateDuration));
+                const easeU = 1 - Math.pow(1 - u, 1.85);
+                phys.ballX = phys.passFromX + (target.x - phys.passFromX) * easeU;
+                phys.ballY = phys.passFromY + (target.y - phys.passFromY) * easeU;
+                phys.ballZ = phys.passIsLong ? Math.sin(u * Math.PI) * 0.48 : 0;
+
+                if (u >= 1) {
+                  phys.carrierId = receiver.id;
+                  phys.receiverId = null;
+                  phys.ballX = target.x;
+                  phys.ballY = target.y;
+                  phys.ballZ = 0;
+                  phys.playState = 'carry';
+                  phys.stateTimer = 0;
+                  phys.stateDuration = atkProfile.carryDurationSec * (0.8 + Math.random() * 0.45);
+                }
               }
             }
           }
         }
       }
 
-      // --- UPDATE SUBTLE BACK-LINE GUIDE SVG LINES (visually shows line height tactics!) ---
-      const homeDefXs = nodes
-        .filter(n => n.isHome && n.isDefender)
-        .map(n => phys.nodes[n.id]?.x ?? n.baseX);
+      // Subtle defensive line depth guide SVG lines
+      const homeDefXs = nodes.filter(n => n.isHome && n.isDefender).map(n => phys.nodes[n.id]?.x ?? n.baseX);
       if (homeLineRef.current && homeDefXs.length > 0) {
         const avgX = homeDefXs.reduce((a, b) => a + b, 0) / homeDefXs.length;
         homeLineRef.current.setAttribute('x1', avgX.toFixed(1));
         homeLineRef.current.setAttribute('x2', avgX.toFixed(1));
-        homeLineRef.current.style.opacity = replay ? '0' : '0.28';
+        homeLineRef.current.style.opacity = '0.26';
       }
-      const awayDefXs = nodes
-        .filter(n => !n.isHome && n.isDefender)
-        .map(n => phys.nodes[n.id]?.x ?? n.baseX);
+      const awayDefXs = nodes.filter(n => !n.isHome && n.isDefender).map(n => phys.nodes[n.id]?.x ?? n.baseX);
       if (awayLineRef.current && awayDefXs.length > 0) {
         const avgX = awayDefXs.reduce((a, b) => a + b, 0) / awayDefXs.length;
         awayLineRef.current.setAttribute('x1', avgX.toFixed(1));
         awayLineRef.current.setAttribute('x2', avgX.toFixed(1));
-        awayLineRef.current.style.opacity = replay ? '0' : '0.28';
+        awayLineRef.current.style.opacity = '0.26';
       }
 
-      // --- WRITE GPU TRANSFORMS DIRECTLY TO DOM (0 React renders per frame!) ---
+      // Write GPU transforms directly to DOM (0 React re-renders per frame!)
       for (const n of nodes) {
         const el = nodeElsRef.current[n.id];
         if (!el) continue;
@@ -829,10 +1164,16 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
         const badge = el.firstElementChild as HTMLElement | null;
         if (badge) {
           badge.style.transform = `translate(-50%, -50%) scale(${cur.scale.toFixed(3)})`;
-          // Subtle press ring visually signals active pressing players!
-          if (!replay && cur.pressing) {
-            badge.style.boxShadow = '0 0 0 2.5px rgba(249, 115, 22, 0.85), 0 3px 8px rgba(0,0,0,0.45)';
-          } else if (!replay) {
+          const act = activeActionRef.current;
+          const isScorer = act?.scorerNodeId === n.id;
+          const isAssister = act?.assisterNodeId === n.id;
+          if (isScorer) {
+            badge.style.boxShadow = '0 0 0 3px rgba(250, 204, 21, 0.7), 0 4px 10px rgba(0,0,0,0.45)';
+          } else if (isAssister) {
+            badge.style.boxShadow = '0 0 0 3px rgba(56, 189, 248, 0.65), 0 4px 10px rgba(0,0,0,0.4)';
+          } else if (cur.pressing) {
+            badge.style.boxShadow = '0 0 0 2.5px rgba(249, 115, 22, 0.88), 0 3px 8px rgba(0,0,0,0.45)';
+          } else {
             badge.style.boxShadow = '0 2px 5px rgba(0,0,0,0.35)';
           }
         }
@@ -891,19 +1232,11 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
       : awayClub?.shortName || 'AWAY'
     : '';
 
-  const replayLabel = activeReplay
-    ? tx(activeReplay.labelJa, activeReplay.labelEn, activeReplay.labelEs)
-    : null;
-
-  const isGoalReplay =
-    activeReplay &&
-    (activeReplay.outcome === 'goal' || activeReplay.outcome === 'penalty' || activeReplay.outcome === 'own_goal');
-
-  const impactRingStroke = isGoalReplay
-    ? '#34d399'
-    : activeReplay?.outcome === 'woodwork'
-      ? '#f59e0b'
-      : '#38bdf8';
+  const isGoalBadge =
+    activeActionBadge &&
+    (activeActionBadge.outcome === 'goal' ||
+      activeActionBadge.outcome === 'penalty' ||
+      activeActionBadge.outcome === 'own_goal');
 
   return (
     <div
@@ -913,13 +1246,16 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
         borderColor: 'var(--fm-border)'
       }}
     >
-      {/* Compact Broadcast Pitch Header + Live Tactical Shape Readout */}
+      {/* Compact Broadcast Pitch Header (shows 2ND kit indicator automatically when clash detected!) */}
       <div
         className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b text-[11px]"
         style={{ borderColor: 'var(--fm-border)' }}
       >
         <div className="flex items-center gap-2 min-w-0 font-bold" style={{ color: 'var(--fm-text)' }}>
-          <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: homeColor }} />
+          <span
+            className="w-3 h-3 rounded-sm shrink-0 border border-black/20"
+            style={{ backgroundColor: kits.homeColor }}
+          />
           <span className="truncate">{homeClub?.shortName || 'HOME'}</span>
           <span className="font-mono text-[10px]" style={{ color: 'var(--fm-text-muted)' }}>
             {homeTactics.formation}
@@ -929,26 +1265,38 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
             {awayTactics.formation}
           </span>
           <span className="truncate">{awayClub?.shortName || 'AWAY'}</span>
-          <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: awayColor }} />
+          <span
+            className="w-3 h-3 rounded-sm shrink-0 border border-black/25"
+            style={{ backgroundColor: kits.awayColor }}
+            title={kits.awayUsingSecondKit ? tx('2ndユニ着用', 'Away 2nd Kit', '2ª Equipación') : undefined}
+          />
+          {kits.awayUsingSecondKit && (
+            <span
+              className="text-[9px] font-mono font-bold tracking-wider shrink-0"
+              style={{ color: 'var(--fm-text-secondary)' }}
+            >
+              2ND
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {replayLabel && (
+          {activeActionBadge && (
             <span
               className="px-2 py-0.5 rounded font-bold text-[10px] tracking-wide"
               style={{
-                backgroundColor: isGoalReplay
+                backgroundColor: isGoalBadge
                   ? 'rgba(16, 185, 129, 0.2)'
-                  : activeReplay?.outcome === 'woodwork'
+                  : activeActionBadge.outcome === 'woodwork'
                     ? 'rgba(245, 158, 11, 0.22)'
                     : 'rgba(56, 189, 248, 0.2)',
-                color: isGoalReplay
+                color: isGoalBadge
                   ? '#10b981'
-                  : activeReplay?.outcome === 'woodwork'
+                  : activeActionBadge.outcome === 'woodwork'
                     ? '#f59e0b'
                     : '#0284c7'
               }}
             >
-              {replayLabel}
+              {activeActionBadge.label}
             </span>
           )}
           <span className="font-mono tabular-nums text-[10px]" style={{ color: 'var(--fm-text-secondary)' }}>
@@ -962,7 +1310,7 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
         </div>
       </div>
 
-      {/* Unboxed Live Tactical Behavior Indicator */}
+      {/* Live Tactical Behavior Strip */}
       <div
         className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-3.5 py-1 border-b text-[10px]"
         style={{
@@ -972,7 +1320,7 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
         }}
       >
         <span className="flex items-center gap-1.5 min-w-0 truncate">
-          <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: homeColor }} />
+          <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: kits.homeColor }} />
           <span className="truncate">
             {homeProfile.lineLabelJa} · {homeProfile.pressLabelJa} · {homeProfile.tempoLabelJa}
           </span>
@@ -981,27 +1329,29 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
           <span className="truncate">
             {awayProfile.lineLabelJa} · {awayProfile.pressLabelJa} · {awayProfile.tempoLabelJa}
           </span>
-          <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: awayColor }} />
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0 border border-black/20"
+            style={{ backgroundColor: kits.awayColor }}
+          />
         </span>
       </div>
 
-      {/* Horizontal Broadcast Pitch (silky 60fps direct-DOM transforms) */}
+      {/* Unbroken Continuous Horizontal Broadcast Pitch */}
       <div className="relative w-full aspect-[100/56] sm:aspect-[100/46] max-h-[310px] pitch-pattern overflow-hidden select-none">
-        {/* Crisp Pitch Markings + Defensive Line Guides + Replay Trails SVG */}
         <svg
           viewBox={`0 0 ${PITCH_W} ${PITCH_H}`}
           preserveAspectRatio="none"
           className="absolute inset-0 w-full h-full pointer-events-none"
           aria-hidden="true"
         >
-          {/* Subtle live defensive line depth guides (shows high vs deep line immediately!) */}
+          {/* Live defensive line depth guides */}
           <line
             ref={homeLineRef}
             x1="20"
             y1="3"
             x2="20"
             y2="59"
-            stroke={homeColor}
+            stroke={kits.homeColor}
             strokeWidth="0.45"
             strokeDasharray="1.8 1.5"
             style={{ opacity: 0.25 }}
@@ -1012,27 +1362,23 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
             y1="3"
             x2="80"
             y2="59"
-            stroke={awayColor}
+            stroke={kits.awayColor}
             strokeWidth="0.45"
             strokeDasharray="1.8 1.5"
             style={{ opacity: 0.25 }}
           />
 
-          {/* Outer touchline */}
+          {/* Pitch Markings */}
           <rect x="3" y="3" width="94" height="56" fill="none" stroke="rgba(255,255,255,0.68)" strokeWidth="0.45" />
-          {/* Halfway line & center circle */}
           <line x1="50" y1="3" x2="50" y2="59" stroke="rgba(255,255,255,0.62)" strokeWidth="0.4" />
           <circle cx="50" cy="31" r="8.5" fill="none" stroke="rgba(255,255,255,0.62)" strokeWidth="0.4" />
           <circle cx="50" cy="31" r="0.8" fill="rgba(255,255,255,0.85)" />
-          {/* Left penalty box & 6-yard box */}
           <rect x="3" y="15" width="15" height="32" fill="none" stroke="rgba(255,255,255,0.62)" strokeWidth="0.4" />
           <rect x="3" y="23" width="5.2" height="16" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="0.35" />
           <circle cx="13" cy="31" r="0.65" fill="rgba(255,255,255,0.8)" />
-          {/* Right penalty box & 6-yard box */}
           <rect x="82" y="15" width="15" height="32" fill="none" stroke="rgba(255,255,255,0.62)" strokeWidth="0.4" />
           <rect x="91.8" y="23" width="5.2" height="16" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="0.35" />
           <circle cx="87" cy="31" r="0.65" fill="rgba(255,255,255,0.8)" />
-          {/* Goals */}
           <rect x="1.1" y="26.5" width="1.9" height="9" fill="rgba(255,255,255,0.22)" stroke="rgba(255,255,255,0.88)" strokeWidth="0.38" />
           <rect x="97" y="26.5" width="1.9" height="9" fill="rgba(255,255,255,0.22)" stroke="rgba(255,255,255,0.88)" strokeWidth="0.38" />
 
@@ -1040,70 +1386,27 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
           <rect ref={netGlowLeftRef} x="0.4" y="25.5" width="3.2" height="11" rx="0.6" fill="#10b981" style={{ opacity: 0 }} />
           <rect ref={netGlowRightRef} x="96.4" y="25.5" width="3.2" height="11" rx="0.6" fill="#10b981" style={{ opacity: 0 }} />
 
-          {/* Broadcast Replay Pass / Dribble / Cross / Shot Trails */}
-          {activeReplay?.trails.map((seg, idx) => {
-            const stroke =
-              seg.kind === 'shot'
-                ? isGoalReplay
-                  ? '#34d399'
-                  : '#fbbf24'
-                : seg.kind === 'save'
-                  ? '#38bdf8'
-                  : seg.kind === 'post'
-                    ? '#f59e0b'
-                    : seg.kind === 'cross'
-                      ? '#fde047'
-                      : seg.kind === 'dribble'
-                        ? '#a7f3d0'
-                        : '#ffffff';
-            const width = seg.kind === 'shot' || seg.kind === 'save' || seg.kind === 'post' ? 0.95 : 0.65;
-            return (
-              <path
-                key={`${activeReplay.id}_t_${idx}`}
-                ref={el => {
-                  trailElsRef.current[idx] = el;
-                }}
-                d={buildTrailPathD(seg)}
-                fill="none"
-                stroke={stroke}
-                strokeWidth={width}
-                strokeLinecap="round"
-                style={{ opacity: 0 }}
-              />
-            );
-          })}
-
-          {/* Impact Pulse Ring */}
-          <circle ref={impactRingElRef} cx="50" cy="31" r="1.5" fill="none" stroke={impactRingStroke} strokeWidth="0.9" style={{ opacity: 0 }} />
+          {/* Live Pass / Cross & Shot Trails */}
+          <path ref={passTrailRef} d="" fill="none" strokeWidth="0.65" strokeLinecap="round" style={{ opacity: 0 }} />
+          <path ref={trailPathRef} d="" fill="none" strokeWidth="0.95" strokeLinecap="round" style={{ opacity: 0 }} />
+          <circle ref={impactRingElRef} cx="50" cy="31" r="1.5" fill="none" stroke="#34d399" strokeWidth="0.9" style={{ opacity: 0 }} />
         </svg>
 
-        {/* Crisp Broadcast Cut Flash when cutting to a highlight replay from a distant zone */}
-        <div
-          ref={cutOverlayRef}
-          className="absolute inset-0 bg-slate-950/60 flex items-center justify-center pointer-events-none z-30"
-          style={{ opacity: 0 }}
-        >
-          <span className="px-3 py-1 rounded bg-white text-slate-950 font-black text-xs tracking-widest">
-            {activeReplay ? tx('リプレイ', 'REPLAY', 'REPETICIÓN') : tx('キックオフ', 'KICKOFF', 'SAQUE')}
-          </span>
-        </div>
-
-        {/* Replay Goal Banner */}
-        {activeReplay && impactVisible && isGoalReplay && (
+        {/* Subtle GOAL!! Stamp on impact (no black screen cut!) */}
+        {activeActionBadge?.scored && isGoalBadge && (
           <div className="absolute inset-x-0 top-3 flex justify-center pointer-events-none z-20">
             <div className="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs sm:text-sm tracking-wider shadow-lg">
-              GOAL!! · {activeReplay.scorerName}
-              {activeReplay.assisterName ? ` (${activeReplay.assisterName})` : ''}
+              GOAL!! · {activeActionBadge.scorerName}
+              {activeActionBadge.assisterName ? ` (${activeActionBadge.assisterName})` : ''}
             </div>
           </div>
         )}
 
-        {/* Direct-DOM-animated player dots */}
+        {/* Continuous Player Dots */}
         <div className="absolute inset-0 overflow-hidden">
           {staticNodes.map(n => {
-            const isScorer = roleMapping?.scorerId === n.id;
-            const isAssister = roleMapping?.assisterId === n.id;
-            const isActiveActor = isScorer || isAssister;
+            const isScorer = activeActionBadge?.scorerNodeId === n.id;
+            const isAssister = activeActionBadge?.assisterNodeId === n.id;
             return (
               <div
                 key={n.id}
@@ -1131,16 +1434,13 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
                         ? '#38bdf8'
                         : n.isGk
                           ? '#facc15'
-                          : 'rgba(255,255,255,0.9)',
-                    boxShadow: isScorer
-                      ? '0 0 0 3px rgba(250, 204, 21, 0.55), 0 4px 10px rgba(0,0,0,0.45)'
-                      : isAssister
-                        ? '0 0 0 3px rgba(56, 189, 248, 0.5), 0 4px 10px rgba(0,0,0,0.4)'
-                        : undefined
+                          : n.ink === '#0f172a'
+                            ? '#0f172a'
+                            : 'rgba(255,255,255,0.92)'
                   }}
                 >
                   {n.shirt}
-                  {isActiveActor && (
+                  {(isScorer || isAssister) && (
                     <span
                       className="absolute left-1/2 -translate-x-1/2 top-full mt-0.5 px-1.5 py-0.2 rounded bg-slate-950/90 text-white text-[9px] font-bold whitespace-nowrap pointer-events-none shadow"
                       style={{
@@ -1155,7 +1455,7 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
             );
           })}
 
-          {/* Direct-DOM-animated Ball with grounded shadow */}
+          {/* Continuous Live Ball */}
           <div
             ref={ballElRef}
             className="absolute top-0 left-0 pointer-events-none will-change-transform z-20"
@@ -1231,3 +1531,92 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
     </div>
   );
 };
+
+function actionLatSign(flankSign: number): number {
+  return flankSign >= 0 ? 1 : -1;
+}
+
+function updateTrail(
+  el: SVGPathElement | null,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  cx: number | undefined,
+  cy: number | undefined,
+  progress: number,
+  stroke: string,
+  dashed: boolean
+) {
+  if (!el) return;
+  const d =
+    cx !== undefined && cy !== undefined
+      ? `M ${x1.toFixed(2)} ${y1.toFixed(2)} Q ${cx.toFixed(2)} ${cy.toFixed(2)} ${x2.toFixed(2)} ${y2.toFixed(2)}`
+      : `M ${x1.toFixed(2)} ${y1.toFixed(2)} L ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+  el.setAttribute('d', d);
+  el.setAttribute('stroke', stroke);
+  el.style.opacity = String(Math.min(1, progress * 1.4));
+  if (dashed) {
+    el.style.strokeDasharray = '1.8 1.2';
+    el.style.strokeDashoffset = `${(1 - progress) * 14}`;
+  } else {
+    const len = el.getTotalLength ? el.getTotalLength() : 40;
+    el.style.strokeDasharray = `${len}`;
+    el.style.strokeDashoffset = `${len * (1 - progress)}`;
+  }
+}
+
+function launchShot(
+  act: PendingAction,
+  phys: { ballX: number; ballY: number }
+) {
+  act.stage = 'shot';
+  act.stageTimer = 0;
+  act.fromX = phys.ballX;
+  act.fromY = phys.ballY;
+
+  const atkHome = act.attackingIsHome;
+  const isGoal = act.outcome === 'goal' || act.outcome === 'penalty' || act.outcome === 'own_goal';
+
+  if (isGoal) {
+    const netTarget = attackPos(atkHome, -1.6, act.cornerLat);
+    act.targetX = netTarget.x;
+    act.targetY = netTarget.y;
+    // Penalty: GK dives opposite side ("GKの逆を突いて")
+    const gkLat =
+      act.isPenalty
+        ? Math.abs(act.cornerLat) < 1
+          ? 2.6 * act.flankSign
+          : -Math.sign(act.cornerLat) * 3.1
+        : act.cornerLat * 0.52;
+    act.gkDiveY = 31 + (atkHome ? gkLat : -gkLat);
+  } else if (act.outcome === 'save') {
+    const savePt = attackPos(atkHome, 1.8, act.cornerLat * 0.65);
+    act.targetX = savePt.x;
+    act.targetY = savePt.y;
+    act.gkDiveY = savePt.y;
+  } else if (act.outcome === 'woodwork') {
+    const postPt = attackPos(atkHome, 0.2, 4.3 * (act.flankSign >= 0 ? -1 : 1));
+    act.targetX = postPt.x;
+    act.targetY = postPt.y;
+    act.gkDiveY = postPt.y * 0.7 + 31 * 0.3;
+  } else {
+    const widePt = attackPos(atkHome, -1.2, 7.2 * (act.flankSign >= 0 ? -1 : 1));
+    act.targetX = widePt.x;
+    act.targetY = widePt.y;
+    act.gkDiveY = 31 + (atkHome ? act.cornerLat : -act.cornerLat) * 0.6;
+  }
+
+  if (act.isCurler) {
+    const midX = (act.fromX + act.targetX) / 2;
+    const midY = (act.fromY + act.targetY) / 2 + (act.cornerLat >= 0 ? -4.5 : 4.5);
+    act.curveX = midX;
+    act.curveY = Math.max(4, Math.min(PITCH_H - 4, midY));
+  } else {
+    act.curveX = undefined;
+    act.curveY = undefined;
+  }
+
+  const dist = Math.hypot(act.targetX - act.fromX, act.targetY - act.fromY);
+  act.stageDuration = Math.max(0.32, Math.min(0.62, dist / (act.isChip ? 24 : 38)));
+}

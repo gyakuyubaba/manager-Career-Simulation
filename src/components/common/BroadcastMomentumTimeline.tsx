@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Club, MatchEvent } from '../../types/game';
+import { resolveMatchKitColors } from './kitClashHelper';
 
 interface BroadcastMomentumTimelineProps {
   homeClub: Club | undefined;
@@ -30,8 +31,12 @@ export const BroadcastMomentumTimeline: React.FC<BroadcastMomentumTimelineProps>
     language === 'en' ? en : language === 'es' ? es : ja;
 
   const effectiveMax = Math.max(90, maxMinute, minute > 90 ? 120 : 90);
-  const homeColor = homeClub?.primaryColor || '#2563eb';
-  const awayColor = awayClub?.primaryColor || '#dc2626';
+  const kits = useMemo(
+    () => resolveMatchKitColors(homeClub, awayClub),
+    [homeClub?.primaryColor, homeClub?.secondaryColor, awayClub?.primaryColor, awayClub?.secondaryColor]
+  );
+  const homeColor = kits.homeColor;
+  const awayColor = kits.awayColor;
 
   const { buckets, homePct, awayPct, momentumLabel, timelineMarkers } = useMemo(() => {
     const bucketSize = effectiveMax / BUCKET_COUNT;
