@@ -1289,11 +1289,11 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
                 phys.ballZ = 0;
 
                 const tackleDist = closestPresser ? closestPresser.dist : 999;
-                const underHeavyPressure = tackleDist < 6.0;
-                const doubleTeamBoost = pressersClose >= 2 ? 1.65 : 1.0;
+                const underHeavyPressure = tackleDist < 5.5;
+                const doubleTeamBoost = pressersClose >= 2 ? 1.55 : 1.0;
                 const tackleProb =
-                  phys.tackleImmunityTimer <= 0 && tackleDist < 3.4
-                    ? 0.85 * defProfile.pressSpeedMult * doubleTeamBoost * simDt
+                  phys.tackleImmunityTimer <= 0 && tackleDist < 3.1
+                    ? 0.52 * defProfile.pressSpeedMult * doubleTeamBoost * simDt
                     : 0;
 
                 const distToOppGoal = phys.possessionHome ? 97 - phys.ballX : phys.ballX - 3;
@@ -1307,11 +1307,11 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
                   phys.receiverId = null;
                   phys.combo = 'none';
                   phys.oneTwoPartnerId = null;
-                  phys.tackleImmunityTimer = 0.65;
+                  phys.tackleImmunityTimer = 0.8;
                   phys.counterTimer = (winner.isHome ? homeProf : awayProf).counterWindowSec;
                   phys.playState = 'carry';
                   phys.stateTimer = 0;
-                  phys.stateDuration = Math.max(0.28, (winner.isHome ? homeProf : awayProf).carryDurationSec * 0.78);
+                  phys.stateDuration = Math.max(0.32, (winner.isHome ? homeProf : awayProf).carryDurationSec * 0.85);
                   showCallout(
                     phys,
                     localTag('奪取', 'TACKLE', 'ROBO'),
@@ -1430,8 +1430,8 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
                   );
                 }
 
-                // Real geometric lane interception check!
-                const interceptor = detectPassInterception(
+                // Real geometric lane interception check (realistic reaction probability, not 100% magnet!)
+                const rawInterceptor = detectPassInterception(
                   phys.ballX,
                   phys.ballY,
                   u,
@@ -1441,6 +1441,8 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
                   simPlayers,
                   defProfile
                 );
+                const interceptor =
+                  rawInterceptor && Math.random() < 6.5 * simDt ? rawInterceptor : null;
 
                 if (interceptor) {
                   // Interception at exact live contact point! Immediate counter opportunity!
@@ -1452,11 +1454,11 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
                   phys.combo = 'none';
                   phys.oneTwoPartnerId = null;
                   phys.ballZ = 0;
-                  phys.tackleImmunityTimer = 0.65;
+                  phys.tackleImmunityTimer = 0.8;
                   phys.counterTimer = (interceptor.isHome ? homeProf : awayProf).counterWindowSec;
                   phys.playState = 'carry';
                   phys.stateTimer = 0;
-                  phys.stateDuration = Math.max(0.28, (interceptor.isHome ? homeProf : awayProf).carryDurationSec * 0.78);
+                  phys.stateDuration = Math.max(0.32, (interceptor.isHome ? homeProf : awayProf).carryDurationSec * 0.85);
                   if (passTrailRef.current) passTrailRef.current.style.opacity = '0';
                   showCallout(
                     phys,

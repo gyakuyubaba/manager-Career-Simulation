@@ -29,15 +29,15 @@ export function detectPassInterception(
   lastOwnerId: string | null,
   players: SimPlayerPos[],
   defProfile: TacticalMotionProfile,
-  interceptRadius = 2.15
+  interceptRadius = 1.95
 ): SimPlayerPos | null {
   // Too early (still on passer's boot) or already arriving on receiver's boot
-  if (u < 0.16 || u > 0.88) return null;
+  if (u < 0.22 || u > 0.85) return null;
   // Lofted passes sail over midfield heads (only challengeable near landing)
-  if (passIsLong && u < 0.72) return null;
+  if (passIsLong && u < 0.78) return null;
 
   const effectiveRadius =
-    interceptRadius * (defProfile.pressSpeedMult >= 1.35 ? 1.18 : defProfile.pressSpeedMult <= 0.92 ? 0.92 : 1.0);
+    interceptRadius * (defProfile.pressSpeedMult >= 1.35 ? 1.15 : defProfile.pressSpeedMult <= 0.92 ? 0.9 : 1.0);
 
   let closest: { p: SimPlayerPos; d: number } | null = null;
   for (const p of players) {
@@ -49,6 +49,23 @@ export function detectPassInterception(
     }
   }
   return closest ? closest.p : null;
+}
+
+/** Distance from point (px, py) to segment (ax, ay)-(bx, by) for passing-lane awareness */
+function pointToSegmentDist(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): number {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq < 0.001) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0.15, Math.min(0.88, ((px - ax) * vx + (py - ay) * vy) / lenSq));
+  return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
 }
 
 /**
@@ -180,18 +197,24 @@ export function chooseNextLinkedPass(
       const counterBonus = counterActive && dx > 4 ? 2.8 : 0;
       const wingBonus = atkProfile.wingBias > 0 && (m.y < 18 || m.y > PITCH_H - 18) ? atkProfile.wingBias : 0;
       const forwardScore = (dx > 0 ? 1.25 : dx > -7 ? 0.45 : -0.5) * atkProfile.forwardBias;
-      // Avoid crowding passes directly into the teeth of 2 opponents
+      // Avoid crowding passes directly into marked mates OR straight across a blocked lane!
       let pressurePenalty = 0;
+      let lanePenalty = 0;
       for (const opp of players) {
         if (opp.isHome === carrier.isHome || opp.isGk) continue;
-        if (Math.hypot(opp.x - m.x, opp.y - m.y) < 4.5) pressurePenalty -= 1.5;
+        if (Math.hypot(opp.x - m.x, opp.y - m.y) < 4.5) pressurePenalty -= 2.2;
+        if (dist <= 22) {
+          const laneDist = pointToSegmentDist(opp.x, opp.y, carrier.x, carrier.y, m.x, m.y);
+          if (laneDist < 2.2) lanePenalty -= 7.5;
+          else if (laneDist < 3.6) lanePenalty -= 3.2;
+        }
       }
       return {
         m,
         dx,
         dy,
         dist,
-        score: withinRange + zoneStayBonus + minSpaceBonus + notPrevBonus + counterBonus + wingBonus + forwardScore + pressurePenalty + rng() * 1.4
+        score: withinRange + zoneStayBonus + minSpaceBonus + notPrevBonus + counterBonus + wingBonus + forwardScore + pressurePenalty + lanePenalty + rng() * 1.4
       };
     })
     .sort((a, b) => b.score - a.score);
