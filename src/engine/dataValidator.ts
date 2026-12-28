@@ -73,6 +73,10 @@ export function areAllowedDistinctHomonyms(a: Player, b: Player): boolean {
   if (aBase === 'joaopedro' && a.id !== b.id && a.nationality !== b.nationality) {
     return true;
   }
+  // Distinct J.League players sharing the name 田中 雄大 (Sanfrecce Hiroshima GK vs Fagiano Okayama RW/CM)
+  if (aBase === '田中雄大' && a.id !== b.id && (a.position === 'GK') !== (b.position === 'GK')) {
+    return true;
+  }
   return false;
 }
 

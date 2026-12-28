@@ -8219,7 +8219,9 @@ export function applyContractRenewal(
   if (roll < evalRes.acceptancePercent) {
     const oldWage = player.wage || 0;
     const wageDelta = safeWage - oldWage;
-    const nextYears = safeYears;
+    const currentRemaining = Math.max(0, player.contractYearsRemaining ?? player.contractYears ?? 0);
+    // Extend from the existing expiry date (e.g., 1yr remaining + 3yr extension = 4yrs remaining)
+    const nextYears = Math.min(7, currentRemaining + safeYears);
     const updatedPlayer: Player = {
       ...player,
       wage: safeWage,
@@ -8236,8 +8238,8 @@ export function applyContractRenewal(
     const renewalNews: NewsItem = {
       id: `news_renew_${state.currentDate}_${playerId}_${safeYears}`,
       date: state.currentDate,
-      headline: `【契約更新】${player.name}と${nextYears}年契約を締結（週給 €${(safeWage / 1000).toFixed(1)}k）`,
-      body: `${userClub.name}は${player.name}（${player.position}・${player.age}歳）との契約更新に合意しました。新契約は${nextYears}年間、週給 €${safeWage.toLocaleString()} となります。`,
+      headline: `【契約延長】${player.name}と+${safeYears}年延長（満了まで残り${nextYears}年・週給 €${(safeWage / 1000).toFixed(1)}k）`,
+      body: `${userClub.name}は${player.name}（${player.position}・${player.age}歳）との契約延長に合意しました。現行の満了日から+${safeYears}年間延長され、新契約は残り${nextYears}年、週給 €${safeWage.toLocaleString()} となります。`,
       category: 'transfer',
       relatedClubId: userClub.id,
       relatedPlayerId: player.id,

@@ -101,7 +101,7 @@ export const ALL_116_CLUBS: Club[] = [
     stadiumCapacity: 62850,
     primaryColor: '#132257',
     secondaryColor: '#FFFFFF',
-    currentFormation: '4-3-3',
+    currentFormation: '4-2-3-1',
     playerIds: []
   },
   {
@@ -465,7 +465,7 @@ export const ALL_116_CLUBS: Club[] = [
     stadiumCapacity: 70460,
     primaryColor: '#CB3524',
     secondaryColor: '#272E61',
-    currentFormation: '5-3-2',
+    currentFormation: '4-4-2',
     playerIds: []
   },
   {
@@ -849,7 +849,7 @@ export const ALL_116_CLUBS: Club[] = [
     stadiumCapacity: 30210,
     primaryColor: '#E32221',
     secondaryColor: '#000000',
-    currentFormation: '3-4-2-1',
+    currentFormation: '4-2-3-1',
     playerIds: []
   },
   {
@@ -1213,7 +1213,7 @@ export const ALL_116_CLUBS: Club[] = [
     stadiumCapacity: 75923,
     primaryColor: '#AC101B',
     secondaryColor: '#000000',
-    currentFormation: '4-2-3-1',
+    currentFormation: '3-4-2-1',
     playerIds: []
   },
   {
@@ -1233,7 +1233,7 @@ export const ALL_116_CLUBS: Club[] = [
     stadiumCapacity: 41507,
     primaryColor: '#000000',
     secondaryColor: '#FFFFFF',
-    currentFormation: '4-2-3-1',
+    currentFormation: '3-4-2-1',
     playerIds: []
   },
   {
@@ -1617,7 +1617,7 @@ export const ALL_116_CLUBS: Club[] = [
     stadiumCapacity: 18523,
     primaryColor: '#E20613',
     secondaryColor: '#FFFFFF',
-    currentFormation: '4-2-3-1',
+    currentFormation: '4-4-2',
     playerIds: []
   },
   {

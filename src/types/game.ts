@@ -1425,6 +1425,7 @@ export interface GameSettings {
     confirmDialogs: boolean;
     showNumericRatings: boolean;
     autoSaveEnabled: boolean;
+    dayTransitionEnabled?: boolean;
   };
   match: {
     defaultMatchSpeed: 1 | 2 | 4;
@@ -1458,7 +1459,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
     simulationSpeed: 'normal',
     confirmDialogs: true,
     showNumericRatings: true,
-    autoSaveEnabled: true
+    autoSaveEnabled: true,
+    dayTransitionEnabled: true
   },
   match: {
     defaultMatchSpeed: 1,

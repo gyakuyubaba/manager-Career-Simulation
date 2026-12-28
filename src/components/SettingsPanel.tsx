@@ -28,6 +28,7 @@ import {
   X
 } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
+import { DAY_TRANSITION_STORAGE_KEY, getSavedDayTransitionEnabled } from './DayTransitionOverlay';
 import { Language } from '../i18n/translations';
 import {
   APP_CODE_VERSION,
@@ -587,6 +588,19 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             tx('試合終了・日程進行・設定変更時に自動でIndexedDBへ保存します', 'Automatically save to IndexedDB after matches & calendar days', 'Guardar automáticamente en IndexedDB tras partidos y avances'),
             currentSettings.game.autoSaveEnabled,
             val => updateGame('autoSaveEnabled', val)
+          )}
+          {renderToggleRow(
+            tx('日付変更の演出', 'Day Transition Animation', 'Animación de Cambio de Día'),
+            tx('日付が進んだときに曜日・試合結果・移籍・契約通知・ニュースを大きく表示します（スキップ可能）', 'Show a skippable daily digest overlay with date, weekday, results, transfers, and news', 'Muestra un resumen diario saltable con fecha, resultados, fichajes y noticias'),
+            currentSettings.game.dayTransitionEnabled ?? getSavedDayTransitionEnabled(),
+            val => {
+              try {
+                window.localStorage.setItem(DAY_TRANSITION_STORAGE_KEY, val ? '1' : '0');
+              } catch {
+                // ignore storage errors
+              }
+              updateGame('dayTransitionEnabled', val);
+            }
           )}
           {onReplayTutorial && (
             <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-[#0e1420]/75 border border-white/[0.08]/90">

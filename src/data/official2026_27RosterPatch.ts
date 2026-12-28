@@ -10,6 +10,7 @@ import {
   normalizePlayerNameKey
 } from '../engine/dataValidator';
 import { GROUP_B_TOURNAMENT_CLUBS } from './europeanCompetitionClubs2026';
+import { applyOfficialSquadSync2026_12_28 } from './officialSquadSync2026_12_28';
 
 export const EXTERNAL_SEARCHABLE_CLUBS: Club[] = [
   {
@@ -1643,10 +1644,9 @@ export function applyVerified2026_27RosterUpdates(
   });
 
   // Final safeguard: strip any duplicate departed J-League player entries from J1/J2/J3 clubs
+  // (Note: 奈良竜樹 at Avispa Fukuoka #3 and 濃野公人 at Kashima Antlers #22 are verified ACTIVE on 2026 official pages.)
   const departedJLeagueNames = new Set([
     'シャハブ・ザヘディ',
-    '奈良竜樹',
-    '濃野公人',
     '宮代大聖',
     'サミュエル・グスタフソン'
   ]);
@@ -2282,6 +2282,11 @@ export function applyVerified2026_27RosterUpdates(
       return p;
     }
   );
+
+  // ============================================================================
+  // STEP 4.9: Official 2026-12-28 First-Team Squad Sync (19 clubs / 6 leagues)
+  // ============================================================================
+  applyOfficialSquadSync2026_12_28(registry, clubsMap, movePlayer, removePlayer);
 
   // ============================================================================
   // STEP 5: Guarantee Unique Squad Shirt Numbers Within Every Club (1..99)

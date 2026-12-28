@@ -102,7 +102,7 @@ export const J1_20_CLUBS: Club[] = [
     stadiumCapacity: 40728,
     primaryColor: '#B2003B',
     secondaryColor: '#1A2F50',
-    currentFormation: '4-2-3-1',
+    currentFormation: '4-4-2',
     playerIds: []
   },
   {

@@ -61,6 +61,11 @@ import { recalculateDynamicMarketValue, syncPlayerGkAttributes } from './engine/
 import { calculatePlayerPositionProficiency } from './data/playerPositionsHelper';
 import { normalizeCompatiblePlaystyle } from './data/realPlayersDatabase';
 import {
+  DayTransitionOverlay,
+  DayTransitionSummary,
+  getSavedDayTransitionEnabled
+} from './components/DayTransitionOverlay';
+import {
   generatePreSeasonInvitations,
   initializePreSeasonTournament,
   createPreSeasonScheduleNews
@@ -156,6 +161,7 @@ export default function App() {
   const [showContractRenewalModal, setShowContractRenewalModal] = useState<boolean>(false);
   const [inspectingClubId, setInspectingClubId] = useState<string | null>(null);
   const [activeTransferInterview, setActiveTransferInterview] = useState<TransferInterviewRequest | null>(null);
+  const [dayTransitionSummary, setDayTransitionSummary] = useState<DayTransitionSummary | null>(null);
 
   const enqueueDayAlert = (msg: string | null | undefined) => {
     if (!msg) return;
@@ -434,11 +440,94 @@ export default function App() {
 
     setIsSimulating(true);
     try {
+      const prevDate = gameState.currentDate;
       const result = advanceOneDay(gameState, undefined, { stopBeforeImportantMatch });
       if (result.updatedState.settings?.game?.autoSaveEnabled === false) {
         saveGameState(result.updatedState);
       }
       setGameState(result.updatedState);
+
+      const transitionEnabled =
+        result.updatedState.settings?.game?.dayTransitionEnabled ??
+        getSavedDayTransitionEnabled();
+      const newDate = result.updatedState.currentDate;
+      if (transitionEnabled && newDate !== prevDate) {
+        const prevNewsIds = new Set((gameState.news || []).map(n => n.id));
+        const todaysNews = (result.updatedState.news || []).filter(
+          n => n.date === newDate && !prevNewsIds.has(n.id)
+        );
+        const matchResults = (result.updatedState.fixtures || [])
+          .filter(
+            f =>
+              f.date === newDate &&
+              f.status === 'finished' &&
+              typeof f.homeScore === 'number' &&
+              typeof f.awayScore === 'number'
+          )
+          .sort((a, b) => {
+            const aUser =
+              a.homeClubId === result.updatedState.userClubId ||
+              a.awayClubId === result.updatedState.userClubId
+                ? 0
+                : 1;
+            const bUser =
+              b.homeClubId === result.updatedState.userClubId ||
+              b.awayClubId === result.updatedState.userClubId
+                ? 0
+                : 1;
+            return aUser - bUser;
+          })
+          .slice(0, 4)
+          .map(f => ({
+            id: f.id,
+            homeName:
+              result.updatedState.clubs[f.homeClubId]?.shortName ||
+              result.updatedState.clubs[f.homeClubId]?.name ||
+              f.homeClubName ||
+              'HOME',
+            awayName:
+              result.updatedState.clubs[f.awayClubId]?.shortName ||
+              result.updatedState.clubs[f.awayClubId]?.name ||
+              f.awayClubName ||
+              'AWAY',
+            homeScore: f.homeScore as number,
+            awayScore: f.awayScore as number,
+            competition: f.competition,
+            isUserMatch:
+              f.homeClubId === result.updatedState.userClubId ||
+              f.awayClubId === result.updatedState.userClubId
+          }));
+
+        const transfers = todaysNews
+          .filter(n => n.category === 'transfer')
+          .map(n => ({ id: n.id, headline: n.headline }));
+
+        const contractAlerts = todaysNews
+          .filter(
+            n =>
+              n.headline.includes('契約満了') ||
+              n.headline.includes('満了間近') ||
+              n.headline.includes('契約残り')
+          )
+          .map(n => ({ id: n.id, text: n.headline }));
+
+        const usedIds = new Set([
+          ...transfers.map(t => t.id),
+          ...contractAlerts.map(c => c.id)
+        ]);
+        const otherNews = todaysNews
+          .filter(n => !usedIds.has(n.id) && n.category !== 'match')
+          .map(n => ({ id: n.id, headline: n.headline }));
+
+        setDayTransitionSummary({
+          date: newDate,
+          prevDate,
+          matchResults,
+          transfers,
+          contractAlerts,
+          news: otherNews
+        });
+      }
 
       if (result.hasUserMatchToday && result.userMatchFixture) {
         const fx = result.userMatchFixture;
@@ -2229,6 +2318,12 @@ export default function App() {
             </Suspense>
           </ErrorBoundary>
         )}
+
+      {/* NEXT-DAY TRANSITION OVERLAY (Skippable, ON/OFF in Settings) */}
+      <DayTransitionOverlay
+        summary={dayTransitionSummary}
+        onDismiss={() => setDayTransitionSummary(null)}
+      />
 
       </div>
     </div>
