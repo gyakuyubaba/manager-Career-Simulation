@@ -13,6 +13,7 @@ import {
 } from '../engine/dataValidator';
 import { applyVerified2026_27RosterUpdates, deduplicateClubShirtNumbers } from './official2026_27RosterPatch';
 import { OFFICIAL_SQUAD_SPECS_2026_12_28 } from './officialSquadSync2026_12_28';
+import { OFFICIAL_LIVE_CLUB_IDS_2026_12_28 } from './officialLiveSync2026_12_28';
 import { getDefaultTacticsForClub } from './tacticsHelper';
 export { getDefaultTacticsForClub };
 import { generateFullJLeaguePlayers, J2_20_CLUBS, J3_20_CLUBS } from './jLeagueData';
@@ -794,7 +795,10 @@ export function buildCompletePlayersRegistry(): Record<string, Player> {
   });
 
   uniqueClubs.forEach((club, clubIdx) => {
-    if (Object.prototype.hasOwnProperty.call(OFFICIAL_SQUAD_SPECS_2026_12_28, club.id)) return;
+    if (
+      Object.prototype.hasOwnProperty.call(OFFICIAL_SQUAD_SPECS_2026_12_28, club.id) ||
+      OFFICIAL_LIVE_CLUB_IDS_2026_12_28.has(club.id)
+    ) return;
     const existing = playersByClubId.get(club.id) || [];
     const isJapan = club.country === '日本';
     const depthData = DEPTH_NAMES_BY_COUNTRY[club.country] || DEPTH_NAMES_BY_COUNTRY['イングランド'];
@@ -1001,7 +1005,8 @@ export function populateClubsWithDefaultSquads(
       club.id === 'free_agent' ||
       club.isTournamentOnly ||
       (club.league as string) === 'uefa-tournament' ||
-      Object.prototype.hasOwnProperty.call(OFFICIAL_SQUAD_SPECS_2026_12_28, club.id)
+      Object.prototype.hasOwnProperty.call(OFFICIAL_SQUAD_SPECS_2026_12_28, club.id) ||
+      OFFICIAL_LIVE_CLUB_IDS_2026_12_28.has(club.id)
     ) return;
     let clubPlayers = club.playerIds.map(id => cleanPlayers[id]).filter(Boolean);
     const existingGks = clubPlayers.filter(p => p.position === 'GK');

@@ -11,6 +11,7 @@ import {
 } from '../engine/dataValidator';
 import { GROUP_B_TOURNAMENT_CLUBS } from './europeanCompetitionClubs2026';
 import { applyOfficialSquadSync2026_12_28 } from './officialSquadSync2026_12_28';
+import { applyOfficialLiveSync2026_12_28 } from './officialLiveSync2026_12_28';
 
 export const EXTERNAL_SEARCHABLE_CLUBS: Club[] = [
   {
@@ -2287,6 +2288,11 @@ export function applyVerified2026_27RosterUpdates(
   // STEP 4.9: Official 2026-12-28 First-Team Squad Sync (19 clubs / 6 leagues)
   // ============================================================================
   applyOfficialSquadSync2026_12_28(registry, clubsMap, movePlayer, removePlayer);
+
+  // ============================================================================
+  // STEP 4.95: Live Official 2026-12-28 Squad Sync (110 clubs: PL/BL1/BL2/J1/J2/J3)
+  // ============================================================================
+  applyOfficialLiveSync2026_12_28(registry, clubsMap, movePlayer, removePlayer);
 
   // ============================================================================
   // STEP 5: Guarantee Unique Squad Shirt Numbers Within Every Club (1..99)

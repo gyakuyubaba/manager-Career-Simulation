@@ -73,9 +73,19 @@ export function areAllowedDistinctHomonyms(a: Player, b: Player): boolean {
   if (aBase === 'joaopedro' && a.id !== b.id && a.nationality !== b.nationality) {
     return true;
   }
-  // Distinct J.League players sharing the name 田中 雄大 (Sanfrecce Hiroshima GK vs Fagiano Okayama RW/CM)
-  if (aBase === '田中雄大' && a.id !== b.id && (a.position === 'GK') !== (b.position === 'GK')) {
-    return true;
+  // Distinct J.League players verified on jleague.jp with distinct jIds (different clubs & positions/birth years)
+  if (
+    a.id !== b.id &&
+    a.clubId !== b.clubId &&
+    (aBase === '田中雄大' ||
+      aBase === '鈴木翔太' ||
+      aBase === 'エドゥアルド' ||
+      aBase === '岡健太' ||
+      aBase === 'マテウスモラエス')
+  ) {
+    if (a.position !== b.position || (a.birthDate && b.birthDate && a.birthDate !== b.birthDate)) {
+      return true;
+    }
   }
   return false;
 }
