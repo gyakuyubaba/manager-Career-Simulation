@@ -11,7 +11,7 @@ import {
   extractNameMatchTokens,
   normalizePlayerNameKey
 } from '../engine/dataValidator';
-import { applyVerified2026_27RosterUpdates, deduplicateClubShirtNumbers } from './official2026_27RosterPatch';
+import { applyVerified2026_27RosterUpdates, deduplicateClubShirtNumbers, EXTERNAL_SEARCHABLE_CLUBS } from './official2026_27RosterPatch';
 import { OFFICIAL_SQUAD_SPECS_2026_12_28 } from './officialSquadSync2026_12_28';
 import { OFFICIAL_LIVE_CLUB_IDS_2026_12_28 } from './officialLiveSync2026_12_28';
 import { getDefaultTacticsForClub } from './tacticsHelper';
@@ -32,6 +32,12 @@ import { EUROPEAN_NEW_LEAGUES_2026_SEEDS } from './europeanNewLeaguesFullRosters
 import { recalculateDynamicMarketValue } from '../engine/valuationEngine';
 import { GROUP_B_TOURNAMENT_CLUBS } from './europeanCompetitionClubs2026';
 import { injectGroupBRostersIntoRegistry } from './europeanGroupBRosters2026';
+import {
+  SEASON_2026_27_NEW_CLUBS,
+  SEASON_2026_27_CLUB_LEAGUE_MOVES,
+  SEASON_2026_27_REMOVED_CLUB_IDS,
+  applySeason2026_27ClubAlignment
+} from './season2026_27ClubAlignment';
 
 // Standard 25 squad positions template (3 GKs, 4 CBs, 2 LBs, 2 RBs, 2 CDMs, 2 CMs, 2 CAMs, 1 LM, 1 RM, 1 LW, 1 RW, 3 STs, 1 CF)
 const SQUAD_POSITIONS_TEMPLATE: Position[] = [
@@ -767,12 +773,21 @@ export function buildCompletePlayersRegistry(): Record<string, Player> {
     ...(ENABLE_J_LEAGUE ? J2_20_CLUBS : []),
     ...(ENABLE_J_LEAGUE ? J3_20_CLUBS : []),
     ...ALL_EUROPEAN_2ND_DIVISION_CLUBS,
-    ...ALL_NEW_4_LEAGUES_CLUBS
+    ...ALL_NEW_4_LEAGUES_CLUBS,
+    ...SEASON_2026_27_NEW_CLUBS,
+    ...EXTERNAL_SEARCHABLE_CLUBS.filter(c => c.id === 'bolton')
   ];
 
-  // Deduplicate clubs by id
+  // Deduplicate clubs by id and align 2026/27 promotions/relegations (exact 330 playable clubs)
   const uniqueClubsMap = new Map<string, Club>();
   allClubsToEnsure.forEach(c => uniqueClubsMap.set(c.id, c));
+  Object.entries(SEASON_2026_27_CLUB_LEAGUE_MOVES).forEach(([cid, dest]) => {
+    const existing = uniqueClubsMap.get(cid);
+    if (existing) {
+      uniqueClubsMap.set(cid, { ...existing, league: dest.league, division: dest.division, isTournamentOnly: false });
+    }
+  });
+  SEASON_2026_27_REMOVED_CLUB_IDS.forEach(cid => uniqueClubsMap.delete(cid));
 
   // Apply verified 2026/27 official transfers, departures, duplicate cleanups, and real reserve/GK additions
   applyVerified2026_27RosterUpdates(baseRegistry, uniqueClubsMap);
@@ -984,6 +999,9 @@ export function populateClubsWithDefaultSquads(
 ): { clubs: Record<string, Club>; players: Record<string, Player> } {
   // First run automated data integrity check
   const { players: cleanPlayers, clubs: cleanClubs } = checkPlayerDataIntegrity(playersRegistry, clubs);
+
+  // Enforce 2026/27 17-league club alignment (exact 330 playable clubs)
+  applySeason2026_27ClubAlignment(cleanClubs, cleanPlayers);
 
   // Sync club.playerIds strictly from cleanPlayers
   Object.values(cleanClubs).forEach(club => {

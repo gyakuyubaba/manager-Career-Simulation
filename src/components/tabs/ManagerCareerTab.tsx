@@ -89,7 +89,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
   onOpenSeasonSummary,
   initialSubSection
 }) => {
-  const { t, tx, tr, localizeNat, localizeStyle, localizeComp } = useI18n();
+  const { t, tx, tr, localizeNat, localizeStyle, localizeComp, localizePlayer } = useI18n();
   const [subSection, setSubSection] = useState<'academy_training' | 'career_trophies' | 'finance_board' | 'settings'>(initialSubSection || 'academy_training');
   const [confirmResign, setConfirmResign] = useState(false);
 
@@ -577,7 +577,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-xs sm:text-sm text-white truncate">{tr(prospect.name)}</span>
+                            <span className="font-bold text-xs sm:text-sm text-white truncate">{localizePlayer(prospect.name)}</span>
                             <span className="text-[10px] font-mono text-slate-400 tabular-nums">
                               {prospect.position} · {tx(`${prospect.age}歳`, `${prospect.age}y`, `${prospect.age}a`)}
                             </span>
@@ -642,7 +642,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                             </span>
                           </div>
                           <h4 className="text-base font-extrabold text-white truncate mt-0.5">
-                            {tr(selectedProspect.name)}
+                            {localizePlayer(selectedProspect.name)}
                           </h4>
                           <div className="text-[11px] text-slate-400 truncate">
                             {localizeNat(selectedProspect.nationality)} · {localizeStyle(selectedProspect.playstyle)}

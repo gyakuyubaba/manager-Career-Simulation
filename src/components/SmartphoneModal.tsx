@@ -75,7 +75,7 @@ export const SmartphoneModal: React.FC<Props> = ({
   onOpenTeamHub,
   onClose
 }) => {
-  const { t, tx, tr, localizeComp, localizeNewsCat, language } = useI18n();
+  const { t, tx, tr, localizeComp, localizeNewsCat, language, localizePlayer } = useI18n();
   const safeState = useMemo(() => ensureSmartphoneState(state), [state]);
   const sp = safeState.smartphone!;
   const userClub = safeState.userClubId ? safeState.clubs[safeState.userClubId] : null;
@@ -1307,7 +1307,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                                   <span className="text-[9px] px-1 py-0.2 rounded bg-indigo-500/20 uppercase font-mono">
                                     {tr(rec.category || rec.position || tx('提案', 'IDEA', 'IDEA'))}
                                   </span>
-                                  <span>{tr(rec.title || rec.playerName || tx('フロント提案', 'Front Office Proposal', 'Propuesta Directiva'))}</span>
+                                  <span>{rec.title ? tr(rec.title) : rec.playerName ? localizePlayer(rec.playerName) : tx('フロント提案', 'Front Office Proposal', 'Propuesta Directiva')}</span>
                                 </div>
                                 <p className="text-slate-300 mt-0.5 leading-snug">{tr(rec.detail || rec.reason || rec.merit || '')}</p>
                               </div>
@@ -1397,7 +1397,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                       const buyer = safeState.clubs[o.buyerClubId];
                       return (
                         <div key={o.id} className="text-[11px] text-slate-200 flex justify-between">
-                          <span>{p?.name || o.playerId} ← {buyer?.shortName || o.buyerClubId}</span>
+                          <span>{p?.name ? localizePlayer(p.name) : o.playerId} ← {buyer?.shortName ? tr(buyer.shortName) : o.buyerClubId}</span>
                           <span className="font-mono text-emerald-400 tabular-nums">€{(o.fee / 1000000).toFixed(1)}M</span>
                         </div>
                       );
@@ -1414,7 +1414,7 @@ export const SmartphoneModal: React.FC<Props> = ({
                   <div key={trItem.id} className="p-3 rounded-2xl bg-[#121926] border border-white/[0.08] text-xs flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-bold text-white truncate">{trItem.playerName}</span>
+                        <span className="font-bold text-white truncate">{localizePlayer(trItem.playerName)}</span>
                         <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
                           trItem.type === 'dev_loan'
                             ? 'bg-purple-950 text-purple-300 border border-purple-800'

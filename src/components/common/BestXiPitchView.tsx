@@ -18,7 +18,7 @@ const getPosColorClass = (pos: Position): string => {
 };
 
 export const BestXiPitchView: React.FC<Props> = ({ snapshot, seasonLabel }) => {
-  const { tx, tr, language } = useI18n();
+  const { tx, tr, language, localizePlayer } = useI18n();
   const formation: FormationName = FORMATION_TEMPLATES[snapshot.formation] ? snapshot.formation : '4-3-3';
   const slots = FORMATION_TEMPLATES[formation];
   const players: SeasonSummaryAwardPlayer[] = snapshot.players || [];
@@ -56,7 +56,7 @@ export const BestXiPitchView: React.FC<Props> = ({ snapshot, seasonLabel }) => {
         {mvpPlayer && (
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300 shrink-0">
             <Crown className="w-3.5 h-3.5 text-amber-400" />
-            <span>MVP: {tr(mvpPlayer.playerName)}</span>
+            <span>MVP: {localizePlayer(mvpPlayer.playerName)}</span>
           </div>
         )}
       </div>
@@ -132,7 +132,7 @@ export const BestXiPitchView: React.FC<Props> = ({ snapshot, seasonLabel }) => {
 
                 {/* Player Name */}
                 <div className="text-[9.5px] sm:text-[11px] font-extrabold text-white truncate leading-tight">
-                  {formatPlayerShortName(tr(p.playerName), language)}
+                  {formatPlayerShortName(p.playerName, language)}
                 </div>
 
                 {/* Club Name */}
@@ -190,7 +190,7 @@ export const BestXiPitchView: React.FC<Props> = ({ snapshot, seasonLabel }) => {
                     <span className="font-mono text-[10px] text-slate-500">
                       {p.shirtNumber && p.shirtNumber > 0 ? `#${p.shirtNumber}` : '--'}
                     </span>
-                    <span className="font-bold text-white whitespace-nowrap">{tr(p.playerName)}</span>
+                    <span className="font-bold text-white whitespace-nowrap">{localizePlayer(p.playerName)}</span>
                     {isMvp && (
                       <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-mono font-black leading-none shrink-0">
                         MVP

@@ -46,7 +46,7 @@ interface Props {
 const ALL_POSITIONS: Position[] = ['ST', 'CF', 'RW', 'LW', 'CAM', 'CM', 'CDM', 'RM', 'LM', 'CB', 'LB', 'RB', 'LWB', 'RWB', 'GK'];
 
 export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSelectPlayer }) => {
-  const { t, tx, tr, localizeComp, localizeNat, localizeStyle } = useI18n();
+  const { t, tx, tr, localizeComp, localizeNat, localizeStyle, localizePlayer, language } = useI18n();
   // 1. Text Search
   const [searchTerm, setSearchTerm] = useState('');
   
@@ -222,8 +222,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
         !c.id.startsWith('nt_') &&
         (leagueFilter === 'ALL' || c.league === leagueFilter)
       )
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [state.clubs, leagueFilter]);
+      .sort((a, b) => tr(a.name).localeCompare(tr(b.name), language));
+  }, [state.clubs, leagueFilter, tr, language]);
 
   // Comprehensive 20-Criteria Filter & Sort
   const allTargetPlayers = useMemo(() => {
@@ -1894,8 +1894,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           onSelectPlayer(p);
                         }}
                         className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-blue-400"
-                        title={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
-                        aria-label={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
+                        title={tx(`${localizePlayer(p.name)}の詳細を開く`, `Inspect ${localizePlayer(p.name)}`, `Ver ${localizePlayer(p.name)}`)}
+                        aria-label={tx(`${localizePlayer(p.name)}の詳細を開く`, `Inspect ${localizePlayer(p.name)}`, `Ver ${localizePlayer(p.name)}`)}
                       >
                         <AbstractPlayerAvatar
                           position={p.position}
@@ -1915,7 +1915,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                             }}
                             className="font-bold text-sm text-white hover:text-blue-300 transition-colors text-left cursor-pointer truncate"
                           >
-                            {tr(p.name)}
+                            {localizePlayer(p.name)}
                           </button>
                           <span className="text-[11px] font-mono text-slate-400 tabular-nums">
                             <span className="text-blue-400 font-bold">{p.position}</span> · {tx(`${p.age}歳`, `${p.age}y`, `${p.age}a`)}
@@ -2080,8 +2080,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     type="button"
                     onClick={() => onSelectPlayer(inspectedPlayer)}
                     className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-emerald-400"
-                    title={tx(`${inspectedPlayer.name}の詳細を開く`, `Inspect ${tr(inspectedPlayer.name)}`, `Ver ${tr(inspectedPlayer.name)}`)}
-                    aria-label={tx(`${inspectedPlayer.name}の詳細を開く`, `Inspect ${tr(inspectedPlayer.name)}`, `Ver ${tr(inspectedPlayer.name)}`)}
+                    title={tx(`${localizePlayer(inspectedPlayer.name)}の詳細を開く`, `Inspect ${localizePlayer(inspectedPlayer.name)}`, `Ver ${localizePlayer(inspectedPlayer.name)}`)}
+                    aria-label={tx(`${localizePlayer(inspectedPlayer.name)}の詳細を開く`, `Inspect ${localizePlayer(inspectedPlayer.name)}`, `Ver ${localizePlayer(inspectedPlayer.name)}`)}
                   >
                     <AbstractPlayerAvatar
                       position={inspectedPlayer.position}
@@ -2098,7 +2098,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       <span>·</span>
                       <span className="truncate">{localizeNat(inspectedPlayer.nationality)}</span>
                     </div>
-                    <h3 className="text-base font-extrabold text-white truncate mt-0.5">{tr(inspectedPlayer.name)}</h3>
+                    <h3 className="text-base font-extrabold text-white truncate mt-0.5">{localizePlayer(inspectedPlayer.name)}</h3>
                     <div className="text-[11px] text-slate-300 truncate">
                       {inspectedPlayer.clubId === 'free_agent' || !inspectedPlayer.clubId ? tx('フリーエージェント', 'Free Agent', 'Agente Libre') : tr(club?.name || tx('無所属', 'Free Agent', 'Libre'))}
                       {' · '}
@@ -2278,7 +2278,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       </div>
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-sm text-white hover:text-emerald-300">{tr(p.name)}</span>
+                          <span className="font-bold text-sm text-white hover:text-emerald-300">{localizePlayer(p.name)}</span>
                           <span className="text-xs font-mono font-bold text-blue-300">{p.position}</span>
                           <span className="text-xs text-slate-400 tabular-nums">
                             {tx(`${p.age}歳`, `${p.age} yrs`, `${p.age} años`)} · {club?.name ? tr(club.name) : tx('フリー', 'Free Agent', 'Agente Libre')}
@@ -2430,7 +2430,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
                       <div onClick={() => onSelectPlayer(player)} className="cursor-pointer min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-bold text-white hover:text-emerald-300">{tr(player.name)}</span>
+                          <span className="text-sm font-bold text-white hover:text-emerald-300">{localizePlayer(player.name)}</span>
                           <span className="text-xs font-mono text-blue-300 font-bold">{player.position} · OVR {player.ovr}</span>
                           <span className={`text-xs font-bold ${statusTextColor}`}>{statusLabel}</span>
                         </div>
@@ -3307,7 +3307,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         return (
                           <tr key={deal.id} className="hover:bg-slate-800/40">
                             <td className="py-2.5 px-3">
-                              <div className="font-bold text-white">{deal.playerName}</div>
+                              <div className="font-bold text-white">{localizePlayer(deal.playerName)}</div>
                               <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-400">
                                 <span className="font-mono tabular-nums">{deal.date}</span>
                                 {timingLabel && (

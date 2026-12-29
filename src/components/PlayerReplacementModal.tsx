@@ -42,7 +42,7 @@ export const PlayerReplacementModal: React.FC<Props> = ({
   onCompleteReplacement,
   onClose
 }) => {
-  const { tx, tr, localizeStyle, localizeNat } = useI18n();
+  const { tx, tr, localizeStyle, localizeNat, localizePlayer } = useI18n();
   const isOldGk = oldPlayer?.position === 'GK';
   const [selectedFilter, setSelectedFilter] = useState<'ALL' | 'GK' | 'DF' | 'MF' | 'FW'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -140,28 +140,29 @@ export const PlayerReplacementModal: React.FC<Props> = ({
     setErrorMessage(null);
 
     // Strict validation
+    const candLabel = localizePlayer(candidate.name);
     if (candidate.injury?.isInjured || candidate.injuryStatus === 'INJURED') {
       setErrorMessage(tx(
-        `【選択不可】${candidate.name}選手は負傷中のため選択できません。(復帰予定: ${candidate.injuryReturnDate || '未定'})`,
-        `[Ineligible] ${candidate.name} is injured and unavailable (Return: ${candidate.injuryReturnDate || 'TBD'}).`,
-        `[No elegible] ${candidate.name} está lesionado (Regreso: ${candidate.injuryReturnDate || 'Por definir'}).`
+        `【選択不可】${candLabel}選手は負傷中のため選択できません。(復帰予定: ${candidate.injuryReturnDate || '未定'})`,
+        `[Ineligible] ${candLabel} is injured and unavailable (Return: ${candidate.injuryReturnDate || 'TBD'}).`,
+        `[No elegible] ${candLabel} está lesionado (Regreso: ${candidate.injuryReturnDate || 'Por definir'}).`
       ));
       return;
     }
     const suspCheck = isPlayerSuspendedForCompetition(candidate, fixtureCompetition);
     if (suspCheck.isSuspended) {
       setErrorMessage(tx(
-        `【選択不可】${candidate.name}選手は出場停止処分中のため選択できません。(${suspCheck.reason})`,
-        `[Ineligible] ${candidate.name} is suspended (${tr(suspCheck.reason)}).`,
-        `[No elegible] ${candidate.name} está sancionado (${tr(suspCheck.reason)}).`
+        `【選択不可】${candLabel}選手は出場停止処分中のため選択できません。(${suspCheck.reason})`,
+        `[Ineligible] ${candLabel} is suspended (${tr(suspCheck.reason)}).`,
+        `[No elegible] ${candLabel} está sancionado (${tr(suspCheck.reason)}).`
       ));
       return;
     }
     if (unavailablePlayerIds?.has(candidate.id)) {
       setErrorMessage(tx(
-        `【選択不可】${candidate.name}選手は代表活動または登録制限のためこの試合には出場できません。`,
-        `[Ineligible] ${candidate.name} is unavailable due to international duty or registration rules.`,
-        `[No elegible] ${candidate.name} no está disponible por selección o registro.`
+        `【選択不可】${candLabel}選手は代表活動または登録制限のためこの試合には出場できません。`,
+        `[Ineligible] ${candLabel} is unavailable due to international duty or registration rules.`,
+        `[No elegible] ${candLabel} no está disponible por selección o registro.`
       ));
       return;
     }
@@ -199,9 +200,9 @@ export const PlayerReplacementModal: React.FC<Props> = ({
     }
 
     const msg = tx(
-      `選手を入れ替えました: 「${oldPlayer.name} (${oldPlayer.position}) ➔ ${candidate.name} (${candidate.position})」即座に保存されました。`,
-      `Swapped: ${oldPlayer.name} (${oldPlayer.position}) ➔ ${candidate.name} (${candidate.position}) — saved.`,
-      `Cambio guardado: ${oldPlayer.name} (${oldPlayer.position}) ➔ ${candidate.name} (${candidate.position}).`
+      `選手を入れ替えました: 「${localizePlayer(oldPlayer.name)} (${oldPlayer.position}) ➔ ${candLabel} (${candidate.position})」即座に保存されました。`,
+      `Swapped: ${localizePlayer(oldPlayer.name)} (${oldPlayer.position}) ➔ ${candLabel} (${candidate.position}) — saved.`,
+      `Cambio guardado: ${localizePlayer(oldPlayer.name)} (${oldPlayer.position}) ➔ ${candLabel} (${candidate.position}).`
     );
     onCompleteReplacement(result.newTactics, result.updatedPlayers, msg);
     onClose();
@@ -254,7 +255,7 @@ export const PlayerReplacementModal: React.FC<Props> = ({
                   {oldPlayer.position}
                 </span>
                 <span className="font-mono text-slate-400 text-xs">#{oldPlayer.shirtNumber}</span>
-                <span className="font-bold text-white text-sm">{oldPlayer.name}</span>
+                <span className="font-bold text-white text-sm">{localizePlayer(oldPlayer.name)}</span>
                 <span className="text-xs text-slate-400 font-mono">OVR {oldPlayer.ovr}</span>
               </div>
             </div>
@@ -380,7 +381,7 @@ export const PlayerReplacementModal: React.FC<Props> = ({
                     </span>
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-white text-xs sm:text-sm">{candidate.name}</span>
+                        <span className="font-bold text-white text-xs sm:text-sm">{localizePlayer(candidate.name)}</span>
                         <ConditionDot condition={candidate.condition} />
                         <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold border tabular-nums ${fitBadgeCls}`}>
                           {isExactPos

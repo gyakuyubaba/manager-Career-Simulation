@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Club, MatchEvent } from '../../types/game';
 import { resolveMatchKitColors } from './kitClashHelper';
+import { getLocalizedPlayerName } from '../../i18n/playerNameLocalizer';
 
 interface BroadcastMomentumTimelineProps {
   homeClub: Club | undefined;
@@ -126,7 +127,8 @@ export const BroadcastMomentumTimeline: React.FC<BroadcastMomentumTimelineProps>
                   ? '🟨'
                   : '🔄';
         const clubName = isH ? homeClub?.shortName || 'HOME' : awayClub?.shortName || 'AWAY';
-        const title = `${ev.minute}' ${symbol} ${ev.playerName || ''} (${clubName})`;
+        const localizedPlayer = ev.playerName ? getLocalizedPlayerName(ev.playerName, language) : '';
+        const title = `${ev.minute}' ${symbol} ${localizedPlayer} (${clubName})`;
         return { key: `${ev.minute}_${ev.type}_${i}`, pct, isH, symbol, type: ev.type, title };
       });
 

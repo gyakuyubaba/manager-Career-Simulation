@@ -52,7 +52,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
   onOpenBatchRenewal,
   onSelectClub
 }) => {
-  const { t: i18n, tx, tr, language, localizeComp, localizeNewsCat, localizeNat } = useI18n();
+  const { t: i18n, tx, tr, language, localizeComp, localizeNewsCat, localizeNat, localizePlayer } = useI18n();
   const fmtDate = (d: string) => (language === 'ja' ? formatDateJP(d) : d);
   const [expandedNewsIds, setExpandedNewsIds] = useState<Record<string, boolean>>({});
   const [showTrustBreakdown, setShowTrustBreakdown] = useState<boolean>(true);
@@ -356,7 +356,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                         <span>{tx('元所属の再会:', 'Reunion:', 'Reencuentro:')}</span>
                         {reunions.slice(0, 2).map(r => (
                           <span key={r.player.id} className="px-1.5 py-0.5 rounded bg-amber-950/60 border border-amber-500/35 text-[10px]">
-                            {tr(r.player.name)}
+                            {localizePlayer(r.player.name)}
                           </span>
                         ))}
                       </div>
@@ -567,7 +567,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                         {tx(`残${alert.monthsRemaining}ヶ月`, `${alert.monthsRemaining}m`, `${alert.monthsRemaining}m`)}
                       </span>
                       <span className="font-mono text-slate-400 text-[11px] shrink-0">{alert.position}</span>
-                      <span className="font-bold text-white truncate">{alert.playerName}</span>
+                      <span className="font-bold text-white truncate">{localizePlayer(alert.playerName)}</span>
                       <span className="text-[11px] font-mono text-slate-400 hidden sm:inline">
                         {tx(`満了日 ${alert.expiryDate}`, `Exp. ${alert.expiryDate}`, `Fin ${alert.expiryDate}`)}
                       </span>
@@ -931,7 +931,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                         <span className="text-blue-400 font-bold">{p.position}</span>
                         <span>{p.age}{tx('歳', 'y')}</span>
                       </div>
-                      <div className="text-sm font-bold text-white truncate mt-0.5">{tr(p.name)}</div>
+                      <div className="text-sm font-bold text-white truncate mt-0.5">{localizePlayer(p.name)}</div>
                       <div className="text-[11px] text-slate-400 font-mono mt-0.5">
                         {showPrevSeason ? tx('前季', 'Prev') : tx('今季', 'Ssn')}{' '}
                         <span className={seasonDelta > 0 ? 'text-green-400 font-bold' : seasonDelta < 0 ? 'text-red-400 font-bold' : 'text-slate-300'}>

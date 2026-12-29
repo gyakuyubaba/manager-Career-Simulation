@@ -369,7 +369,7 @@ export function buildAllLeaguesBestXi(
     // Cap appearances at actual league matchdays (e.g., 38 for 20-team leagues, 34 for 18-team leagues)
     const maxLeagueApps = rows.length >= 2
       ? Math.min(38, (rows.length - 1) * 2)
-      : (['bundesliga', '2-bundesliga', 'ligue-1', 'ligue-2', 'eredivisie', 'pro-league', 'j1-league', 'j2-league', 'j3-league'].includes(meta.key) ? 34 : 38);
+      : (['bundesliga', '2-bundesliga', 'ligue-1', 'ligue-2', 'super-lig', 'eredivisie', 'pro-league', 'j1-league', 'j2-league', 'j3-league'].includes(meta.key) ? 34 : 38);
 
     const getLgStats = (p: Player) => getPlayerLeagueStats(p, meta.key, maxLeagueApps);
 

@@ -86,7 +86,7 @@ const FORMATIONS: FormationName[] = [
 ];
 
 export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSelectPlayer, onUpdateState, onOpenTeamHub }) => {
-  const { t, tx, tr, localizeStyle, language } = useI18n();
+  const { t, tx, tr, localizeStyle, language, localizePlayer } = useI18n();
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [pitchZoom, setPitchZoom] = useState<number>(100);
   const [replacingPlayer, setReplacingPlayer] = useState<Player | null>(null);
@@ -1571,7 +1571,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                         {formatShirtTag(selPlayer.shirtNumber)}
                       </span>
                       <span className="font-bold text-white text-xs sm:text-sm">
-                        {tr(selPlayer.name)}
+                        {localizePlayer(selPlayer.name)}
                       </span>
                       <span className="text-xs text-white font-mono font-black">
                         OVR {selPlayer.ovr}
@@ -1741,7 +1741,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                               onClick={(e) => { e.stopPropagation(); onSelectPlayer(p); }}
                               className="font-bold hover:underline text-xs sm:text-sm"
                             >
-                              {tr(p.name)}
+                              {localizePlayer(p.name)}
                             </div>
                             <div className="text-[10px] text-slate-500">{p.age}{tx('歳', 'y', 'a')} · {localizeStyle(p.playstyle)}</div>
                           </td>
@@ -1993,7 +1993,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                                 </>
                               );
                             })()}
-                            <span className="text-xs sm:text-sm font-bold text-white truncate">{tr(p.name)}</span>
+                            <span className="text-xs sm:text-sm font-bold text-white truncate">{localizePlayer(p.name)}</span>
                           </div>
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-400 mt-0.5 font-mono tabular-nums">
                             <span className="whitespace-nowrap">{p.age}{tx('歳', 'y', 'a')}</span>
@@ -2191,7 +2191,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                                 {formatShirtTag(p.shirtNumber)}
                               </span>
                               <span className="font-semibold text-slate-300 font-mono text-xs shrink-0 whitespace-nowrap">{p.position}</span>
-                              <span className="text-xs sm:text-sm font-bold text-slate-100 truncate">{tr(p.name)}</span>
+                              <span className="text-xs sm:text-sm font-bold text-slate-100 truncate">{localizePlayer(p.name)}</span>
                               <span className="text-[11px] font-mono text-slate-400 font-normal whitespace-nowrap">({p.age}{tx('歳', 'y', 'a')})</span>
                             </div>
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5">
@@ -2622,7 +2622,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white"
               >
                 {starters.map(({ player: p }) => p && (
-                  <option key={p.id} value={p.id}>{tr(p.name)} ({p.position}, OVR {p.ovr})</option>
+                  <option key={p.id} value={p.id}>{localizePlayer(p.name)} ({p.position}, OVR {p.ovr})</option>
                 ))}
               </select>
             </div>
@@ -2638,7 +2638,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white"
               >
                 {starters.map(({ player: p }) => p && (
-                  <option key={p.id} value={p.id}>{tr(p.name)} (SHO {p.shooting})</option>
+                  <option key={p.id} value={p.id}>{localizePlayer(p.name)} (SHO {p.shooting})</option>
                 ))}
               </select>
             </div>
@@ -2654,7 +2654,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white"
               >
                 {starters.map(({ player: p }) => p && (
-                  <option key={p.id} value={p.id}>{tr(p.name)} (PAS {p.passing})</option>
+                  <option key={p.id} value={p.id}>{localizePlayer(p.name)} (PAS {p.passing})</option>
                 ))}
               </select>
             </div>
@@ -2670,7 +2670,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                 className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2.5 text-xs text-white"
               >
                 {starters.map(({ player: p }) => p && (
-                  <option key={p.id} value={p.id}>{tr(p.name)} (PAS {p.passing})</option>
+                  <option key={p.id} value={p.id}>{localizePlayer(p.name)} (PAS {p.passing})</option>
                 ))}
               </select>
             </div>
@@ -2701,7 +2701,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   <span className="text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-bold">1–99</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  <strong className="text-white">{tr(editingShirtPlayer.name)}</strong> ({tx('現在', 'Current', 'Actual')} #{editingShirtPlayer.shirtNumber})
+                  <strong className="text-white">{localizePlayer(editingShirtPlayer.name)}</strong> ({tx('現在', 'Current', 'Actual')} #{editingShirtPlayer.shirtNumber})
                 </p>
               </div>
               <button
@@ -2720,23 +2720,23 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                   <div className="text-xs text-amber-200 leading-relaxed">
                     {language === 'en' ? (
                       <>
-                        <strong>#{shirtConflict.desiredNumber}</strong> is already worn by <strong className="text-white">{tr(shirtConflict.conflictPlayer.name)}</strong>.
+                        <strong>#{shirtConflict.desiredNumber}</strong> is already worn by <strong className="text-white">{localizePlayer(shirtConflict.conflictPlayer.name)}</strong>.
                         <div className="mt-1 text-slate-300">
-                          Swap shirt numbers so {tr(shirtConflict.conflictPlayer.name)} takes #{editingShirtPlayer.shirtNumber}?
+                          Swap shirt numbers so {localizePlayer(shirtConflict.conflictPlayer.name)} takes #{editingShirtPlayer.shirtNumber}?
                         </div>
                       </>
                     ) : language === 'es' ? (
                       <>
-                        El dorsal <strong>#{shirtConflict.desiredNumber}</strong> ya lo lleva <strong className="text-white">{tr(shirtConflict.conflictPlayer.name)}</strong>.
+                        El dorsal <strong>#{shirtConflict.desiredNumber}</strong> ya lo lleva <strong className="text-white">{localizePlayer(shirtConflict.conflictPlayer.name)}</strong>.
                         <div className="mt-1 text-slate-300">
-                          ¿Intercambiar dorsales para que {tr(shirtConflict.conflictPlayer.name)} pase a llevar el #{editingShirtPlayer.shirtNumber}?
+                          ¿Intercambiar dorsales para que {localizePlayer(shirtConflict.conflictPlayer.name)} pase a llevar el #{editingShirtPlayer.shirtNumber}?
                         </div>
                       </>
                     ) : (
                       <>
-                        <strong>背番号 #{shirtConflict.desiredNumber}</strong> は既に <strong className="text-white">{shirtConflict.conflictPlayer.name}</strong> が着用しています。
+                        <strong>背番号 #{shirtConflict.desiredNumber}</strong> は既に <strong className="text-white">{localizePlayer(shirtConflict.conflictPlayer.name)}</strong> が着用しています。
                         <div className="mt-1 text-slate-300">
-                          背番号をスワップ（交換）して、{shirtConflict.conflictPlayer.name} には以前の背番号 #{editingShirtPlayer.shirtNumber} を割り当てますか？
+                          背番号をスワップ（交換）して、{localizePlayer(shirtConflict.conflictPlayer.name)} には以前の背番号 #{editingShirtPlayer.shirtNumber} を割り当てますか？
                         </div>
                       </>
                     )}

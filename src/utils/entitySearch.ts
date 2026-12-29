@@ -1,5 +1,6 @@
 import { Club, Player } from '../types/game';
 import { localizeCompetitionName, localizeNationality } from '../i18n/dynamicTranslator';
+import { getLocalizedPlayerName } from '../i18n/playerNameLocalizer';
 
 /**
  * Normalize text for cross-script, diacritic-insensitive, punctuation-insensitive matching:
@@ -527,6 +528,9 @@ export function matchesPlayerSearch(
   const pExt = player as Player & { nameEn?: string; nameEs?: string; fullName?: string; nameJa?: string };
   const playerFields: Array<string | undefined | null> = [
     player.name,
+    getLocalizedPlayerName(player.name, 'ja'),
+    getLocalizedPlayerName(player.name, 'en'),
+    getLocalizedPlayerName(player.name, 'es'),
     pExt.nameEn,
     pExt.nameEs,
     pExt.nameJa,

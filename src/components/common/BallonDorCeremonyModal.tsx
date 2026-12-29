@@ -16,7 +16,7 @@ interface Props {
 }
 
 export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) => {
-  const { tx, tr, localizeNat } = useI18n();
+  const { tx, tr, localizeNat, localizePlayer } = useI18n();
   const [activeTab, setActiveTab] = useState<'winner' | 'rankings'>(
     ceremony.stage === 'nominees' ? 'rankings' : 'winner'
   );
@@ -126,11 +126,11 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
               </div>
 
               <h1 className="text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 tracking-tight">
-                {winner.playerName}
+                {localizePlayer(winner.playerName)}
               </h1>
 
               <p className="text-sm font-bold text-slate-300 mt-1 flex items-center justify-center gap-2">
-                <span>{winner.clubName}</span>
+                <span>{tr(winner.clubName)}</span>
                 <span>•</span>
                 <span>{localizeNat(winner.nationality)}</span>
                 <span>•</span>
@@ -229,9 +229,9 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
                       </td>
                       <td className="py-3 px-3 font-bold text-white flex items-center gap-2">
                         {isTop3 && <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />}
-                        <span>{c.playerName}</span>
+                        <span>{localizePlayer(c.playerName)}</span>
                       </td>
-                      <td className="py-3 px-3 text-slate-300">{c.clubName}</td>
+                      <td className="py-3 px-3 text-slate-300">{tr(c.clubName)}</td>
                       <td className="py-3 px-3 text-slate-400">{localizeNat(c.nationality)}</td>
                       <td className="py-3 px-3 text-center font-mono text-slate-300">{c.position}</td>
                       <td className="py-3 px-3 text-center font-mono font-bold text-emerald-400">{c.ovr}</td>

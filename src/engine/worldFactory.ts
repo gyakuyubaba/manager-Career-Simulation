@@ -34,6 +34,7 @@ import { GROUP_B_TOURNAMENT_CLUBS, resolveEuropeanParticipantIds } from '../data
 import { injectGroupBRostersIntoRegistry } from '../data/europeanGroupBRosters2026';
 import { ensurePlayerStaminaProfile, normalizeCompatiblePlaystyle } from '../data/realPlayersDatabase';
 import { deduplicateClubShirtNumbers, EXTERNAL_SEARCHABLE_CLUBS } from '../data/official2026_27RosterPatch';
+import { applySeason2026_27ClubAlignment, SEASON_2026_27_NEW_CLUBS } from '../data/season2026_27ClubAlignment';
 import { getDaysUntilDeadline, calculateAge, deduplicateNewsItems, rebuildStandingsFromMatchResults, determineMatchOutcome } from './dateEngine';
 import { generateSeasonFixtures } from './fixtureGenerator';
 import { createPreSeasonScheduleNews, generatePreSeasonInvitations } from './preSeasonEngine';
@@ -275,6 +276,7 @@ export function createNewGameWorld(
     ...(ENABLE_J_LEAGUE ? J3_20_CLUBS : []),
     ...ALL_EUROPEAN_2ND_DIVISION_CLUBS,
     ...ALL_NEW_4_LEAGUES_CLUBS,
+    ...SEASON_2026_27_NEW_CLUBS,
     ...GROUP_B_TOURNAMENT_CLUBS,
     ...EXTERNAL_SEARCHABLE_CLUBS,
     FREE_AGENT_CLUB
@@ -283,6 +285,7 @@ export function createNewGameWorld(
     const calibratedBudget = calculateCalibratedClubTransferBudget(c);
     initialClubsMap[c.id] = { ...c, transferBudget: calibratedBudget, playerIds: [] };
   });
+  applySeason2026_27ClubAlignment(initialClubsMap);
 
   const playersRegistry = buildCompletePlayersRegistry();
   const { clubs, players } = populateClubsWithDefaultSquads(initialClubsMap, playersRegistry);
@@ -1073,11 +1076,21 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
         };
       }
     });
+    applySeason2026_27ClubAlignment(migrated.clubs, migrated.players);
   }
   allLeagueKeys.forEach(k => {
-    if (!migrated.standings[k] || migrated.standings[k].length === 0) {
-      const lgClubs = Object.values(migrated.clubs || {}).filter(c => c && c.league === k);
-      migrated.standings[k] = lgClubs.map(c => ({
+    const lgClubs = Object.values(migrated.clubs || {}).filter(c => c && c.league === k && !c.isTournamentOnly);
+    const existingRows = migrated.standings[k] || [];
+    const existingIds = new Set(existingRows.map(r => r.clubId));
+    const lgIds = new Set(lgClubs.map(c => c.id));
+    const needsRebuild =
+      existingRows.length === 0 ||
+      existingRows.length !== lgClubs.length ||
+      existingRows.some(r => !lgIds.has(r.clubId)) ||
+      lgClubs.some(c => !existingIds.has(c.id));
+    if (needsRebuild) {
+      const keptById = new Map(existingRows.filter(r => lgIds.has(r.clubId)).map(r => [r.clubId, r]));
+      migrated.standings[k] = lgClubs.map(c => keptById.get(c.id) || {
         clubId: c.id,
         clubName: c.name,
         played: 0,
@@ -1089,7 +1102,7 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
         goalDiff: 0,
         points: 0,
         form: []
-      }));
+      });
     }
   });
 

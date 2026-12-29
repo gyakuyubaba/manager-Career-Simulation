@@ -73,7 +73,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
   userClubGkCount,
   onClose 
 }) => {
-  const { t, tx, tr, localizeNat, localizeStyle, localizeInjury, localizeComp, language } = useI18n();
+  const { t, tx, tr, localizeNat, localizeStyle, localizeInjury, localizeComp, language, localizePlayer } = useI18n();
   const [modalTab, setModalTab] = useState<'positions' | 'growth' | 'season_stats'>('positions');
   const [selectedSeasonScope, setSelectedSeasonScope] = useState<string>('current');
   const [selectedCompScope, setSelectedCompScope] = useState<'total' | 'league' | 'domestic_cup' | 'ucl' | 'uel' | 'uecl'>('total');
@@ -149,7 +149,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
             />
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-xl font-bold text-white">{player.name}</h3>
+                <h3 className="text-xl font-bold text-white">{localizePlayer(player.name)}</h3>
                 <span className="text-xs font-mono tabular-nums font-black text-emerald-400">
                   OVR {player.ovr}
                 </span>
@@ -192,7 +192,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                 <div className="mt-2 p-2.5 bg-[#0b0f17] border border-white/[0.08] rounded-xl space-y-2">
                   {conflict ? (
                     <div className="text-[11px] text-amber-300">
-                      {tx(`背番号 #${shirtNumInput} は既に ${conflict.name} が着用しています。`, `Shirt #${shirtNumInput} is already worn by ${conflict.name}.`, `El dorsal #${shirtNumInput} ya lo lleva ${conflict.name}.`)}
+                      {tx(`背番号 #${shirtNumInput} は既に ${localizePlayer(conflict.name)} が着用しています。`, `Shirt #${shirtNumInput} is already worn by ${localizePlayer(conflict.name)}.`, `El dorsal #${shirtNumInput} ya lo lleva ${localizePlayer(conflict.name)}.`)}
                       <div className="mt-1 flex items-center gap-1.5">
                         <button
                           type="button"
@@ -1655,7 +1655,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
                   ) : confirmRelease ? (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <span className="text-[11px] text-amber-300 font-bold">
-                        {tx(`${player.name}との契約を解除しますか？（違約金 €${(severanceFee / 1000).toFixed(0)}k）`, `Release ${player.name} for €${(severanceFee / 1000).toFixed(0)}k?`, `¿Rescindir a ${player.name} por €${(severanceFee / 1000).toFixed(0)}k?`)}
+                        {tx(`${localizePlayer(player.name)}との契約を解除しますか？（違約金 €${(severanceFee / 1000).toFixed(0)}k）`, `Release ${localizePlayer(player.name)} for €${(severanceFee / 1000).toFixed(0)}k?`, `¿Rescindir a ${localizePlayer(player.name)} por €${(severanceFee / 1000).toFixed(0)}k?`)}
                       </span>
                       <button
                         type="button"

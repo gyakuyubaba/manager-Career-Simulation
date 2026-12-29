@@ -251,7 +251,7 @@ export const ManagerCareerTimeline: React.FC<{
 };
 
 export const HallOfFamePanel: React.FC<{ state: GameWorldState }> = ({ state }) => {
-  const { tx, tr } = useI18n();
+  const { tx, tr, localizePlayer } = useI18n();
 
   const stats = useMemo(() => {
     const trophies = state.manager.careerTrophies || 0;
@@ -335,25 +335,25 @@ export const HallOfFamePanel: React.FC<{ state: GameWorldState }> = ({ state }) 
     {
       icon: Trophy,
       label: tx('チーム得点王（現所属）', 'Top Scorer', 'Máximo Goleador'),
-      name: stats.topScorer ? tr(stats.topScorer.name) : '-',
+      name: stats.topScorer ? localizePlayer(stats.topScorer.name) : '-',
       val: stats.topScorer ? `${stats.topScorer.stats?.goals || 0}G` : '-'
     },
     {
       icon: Award,
       label: tx('アシスト王（現所属）', 'Top Assister', 'Máximo Asistente'),
-      name: stats.topAssist ? tr(stats.topAssist.name) : '-',
+      name: stats.topAssist ? localizePlayer(stats.topAssist.name) : '-',
       val: stats.topAssist ? `${stats.topAssist.stats?.assists || 0}A` : '-'
     },
     {
       icon: Users,
       label: tx('最多出場（現所属）', 'Most Appearances', 'Más Partidos'),
-      name: stats.topApps ? tr(stats.topApps.name) : '-',
+      name: stats.topApps ? localizePlayer(stats.topApps.name) : '-',
       val: stats.topApps ? `${stats.topApps.stats?.appearances || 0}試` : '-'
     },
     {
       icon: TrendingUp,
       label: tx('最大成長スター', 'Biggest Growth', 'Mayor Progreso'),
-      name: stats.topGrowth?.p ? tr(stats.topGrowth.p.name) : '-',
+      name: stats.topGrowth?.p ? localizePlayer(stats.topGrowth.p.name) : '-',
       val: stats.topGrowth ? `${stats.topGrowth.delta >= 0 ? '+' : ''}${stats.topGrowth.delta}` : '-'
     }
   ];

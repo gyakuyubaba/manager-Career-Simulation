@@ -44,6 +44,12 @@ export const JP_CLUB_ROMANIZATION: Array<[string, string]> = [
   ['カターレ富山', 'Kataller Toyama'],
   ['レノファ山口', 'Renofa Yamaguchi'],
   ['ガイナーレ鳥取', 'Gainare Tottori'],
+  ['福島ユナイテッドFC', 'Fukushima United FC'],
+  ['鹿児島ユナイテッドFC', 'Kagoshima United FC'],
+  ['レノファ山口FC', 'Renofa Yamaguchi FC'],
+  ['高知ユナイテッドSC', 'Kochi United SC'],
+  ['レイラック滋賀FC', 'Reilac Shiga FC'],
+  ['栃木シティ', 'Tochigi City'],
   ['福島ユナイテッド', 'Fukushima United'],
   ['鹿児島ユナイテッド', 'Kagoshima United'],
   ['AC長野パルセイロ', 'AC Nagano Parceiro'],
@@ -63,6 +69,7 @@ export const JP_CLUB_ROMANIZATION: Array<[string, string]> = [
   ['奈良クラブ', 'Nara Club'],
   ['高知ユナイテッド', 'Kochi United'],
   // Official Short Names
+  ['栃木C', 'Tochigi City'],
   ['横浜FM', 'Yokohama FM'],
   ['川崎F', 'Kawasaki'],
   ['FC東京', 'FC Tokyo'],
@@ -327,7 +334,25 @@ const KANJI_READING: Record<string, string> = {
   '萩':'hagi','王':'wang','慈':'ji','鏡':'kagami','四':'shi','兆':'cho','箱':'hako','堤':'tsutsumi','祈':'inori','夏':'natsu',
   '蘭':'ran','板':'ita','寄':'yori','羽':'ha','緋':'hi','麟':'rin','袴':'hakama','李':'lee','頌':'sho','令':'rei',
   '鍵':'kagi','紋':'aya','湊':'minato','捷':'sho','芝':'shiba','碧':'ao','景':'kei','栖':'su','閑':'kan','果':'ka',
-  '奨':'sho','端':'hata','皇':'ko','﨑':'zaki','栁':'yanagi','々':''
+  '奨':'sho','端':'hata','皇':'ko','﨑':'zaki','栁':'yanagi','々':'',
+  '煌':'ko','公':'kimi','濃':'no','舟':'shu','德':'toku','叶':'kana','桂':'kei','落':'ochi',
+  '袈':'ke','琢':'taku','紅':'ko','啄':'taka','添':'soe','玲':'rei','實':'mi','自':'ji',
+  '唐':'to','穣':'jo','押':'oshi','畝':'une','串':'kushi','岑':'mine','准':'jun','比':'hi',
+  '考':'ko','扶':'fu','至':'shi','恩':'on','盤':'ban','絆':'kizuna','惠':'kei','芹':'seri',
+  '鍋':'nabe','櫂':'kai','桃':'momo','鄭':'jung','途':'to','制':'sei','取':'tori','銀':'gin',
+  '姿':'ji','抜':'nuki','爲':'tame','務':'tsutomu','袋':'bukuro','官':'kan','盛':'mori','桒':'kuwa',
+  '愁':'shu','州':'shu','氏':'uji','柚':'yuzu','姫':'hime','品':'shina','暖':'dan','鉄':'tetsu',
+  '駕':'ga','頼':'rai','左':'sa','楼':'ro','惟':'i','朱':'shu','淺':'asa','晏':'an',
+  '猿':'saru','遙':'haru','拡':'kaku','陵':'ryo','壯':'so','匡':'masa','僚':'ryo','尋':'hiro',
+  '莉':'ri','韻':'in','稔':'minoru','伶':'rei','疾':'haya','尹':'yoon','爪':'tsume','乗':'nori',
+  '凰':'o','遊':'yu','晋':'shin','祉':'shi','同':'do','羚':'rei','男':'o','磯':'iso',
+  '朔':'saku','共':'tomo','働':'do','隠':'kaku','祇':'gi','伝':'den','礼':'rei','綾':'aya',
+  '脩':'shu','琥':'ko','棟':'to','留':'ru','羅':'ra','堺':'sakai','巻':'maki','琳':'rin',
+  '鬼':'oni','鎖':'sa','華':'ka','奎':'kei','漣':'ren','丞':'jo','竣':'shun','皐':'satsuki',
+  '笹':'sasa','強':'tsuyoshi','玖':'ku','獅':'shi','楽':'raku','峯':'mine','鎭':'chin','洪':'hong',
+  '冴':'sae','衞':'e','笛':'fue','珠':'ju','韓':'han','臣':'omi','陀':'da','入':'iri',
+  '揮':'ki','方':'ho','秦':'hata','佃':'tsukuda','勘':'kan','毛':'mo','迅':'jin','欽':'kin',
+  '庸':'yo','護':'mamo','升':'masu','掛':'kake','嶌':'shima','倭':'ya','枠':'waku'
 };
 
 const KATA_DIGRAPHS: Record<string, string> = {

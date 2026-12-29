@@ -1,4 +1,5 @@
 export type SupportedNameLanguage = 'ja' | 'en' | 'es';
+import { getLocalizedPlayerName } from '../i18n/playerNameLocalizer';
 
 const SURNAME_PARTICLES = new Set([
   'de',
@@ -115,17 +116,7 @@ export function formatPlayerDisplayName(
   language: SupportedNameLanguage = 'ja'
 ): string {
   if (!rawName) return '';
-  const { primary, parenthetical } = splitDualScriptName(rawName);
-  if (!parenthetical) return primary;
-
-  if (language === 'ja') {
-    return primary || parenthetical;
-  }
-  // In English / Spanish, prefer the Latin parenthetical when primary is CJK
-  if (CJK_REGEX.test(primary) && !CJK_REGEX.test(parenthetical)) {
-    return parenthetical;
-  }
-  return primary || parenthetical;
+  return getLocalizedPlayerName(rawName, language);
 }
 
 /**
@@ -139,24 +130,16 @@ export function formatPlayerShortName(
   language: SupportedNameLanguage = 'ja'
 ): string {
   if (!rawName) return '';
-  const { primary, parenthetical } = splitDualScriptName(rawName);
-
+  const localized = getLocalizedPlayerName(rawName, language);
+  if (!localized) return '';
   if (language === 'ja') {
-    const chosen = primary || parenthetical || '';
-    if (!chosen) return '';
-    if (CJK_REGEX.test(chosen)) {
-      return extractCjkSurname(chosen);
+    if (CJK_REGEX.test(localized)) {
+      return extractCjkSurname(localized);
     }
-    return extractLatinSurname(chosen);
+    return extractLatinSurname(localized);
   }
-
-  // English / Spanish
-  if (parenthetical && !CJK_REGEX.test(parenthetical)) {
-    return extractLatinSurname(parenthetical);
+  if (CJK_REGEX.test(localized)) {
+    return extractCjkSurname(localized);
   }
-  if (!primary) return '';
-  if (CJK_REGEX.test(primary)) {
-    return extractCjkSurname(primary);
-  }
-  return extractLatinSurname(primary);
+  return extractLatinSurname(localized);
 }

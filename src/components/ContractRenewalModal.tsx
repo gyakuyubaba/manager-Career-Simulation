@@ -17,7 +17,7 @@ export const ContractRenewalModal: React.FC<Props> = ({
   onInspectPlayer,
   onClose
 }) => {
-  const { tx, tr } = useI18n();
+  const { tx, tr, localizePlayer } = useI18n();
   const rawAlerts = useMemo(() => getExpiringContractAlerts(state), [state]);
   const rolePriority = (role?: string): number => {
     if (!role) return 2;
@@ -261,7 +261,7 @@ export const ContractRenewalModal: React.FC<Props> = ({
                 </span>
               </div>
               {summary.renewed.length > 0 && (
-                <p className="text-slate-300">{summary.renewed.join('、')}</p>
+                <p className="text-slate-300">{summary.renewed.map(n => localizePlayer(n)).join('、')}</p>
               )}
               {summary.failed.length > 0 && (
                 <div className="pt-1.5 border-t border-white/[0.06] space-y-1">
@@ -271,7 +271,7 @@ export const ContractRenewalModal: React.FC<Props> = ({
                   </div>
                   <ul className="space-y-0.5 text-slate-400">
                     {summary.failed.map(f => (
-                      <li key={f.name}>・{f.name}（{f.reason}）</li>
+                      <li key={f.name}>・{localizePlayer(f.name)}（{tr(f.reason)}）</li>
                     ))}
                   </ul>
                 </div>
@@ -345,7 +345,7 @@ export const ContractRenewalModal: React.FC<Props> = ({
                         )}
                         <span className="font-mono text-[11px] text-blue-400 w-8 shrink-0">{p.position}</span>
                         <div className="min-w-0">
-                          <div className="font-bold text-white truncate">{tr(p.name)}</div>
+                          <div className="font-bold text-white truncate">{localizePlayer(p.name)}</div>
                           <div className="text-[11px] font-mono text-slate-400 tabular-nums">
                             {p.age}{tx('歳', 'y')} · OVR {p.ovr} · €{(curWage / 1000).toFixed(1)}k → €{(offered / 1000).toFixed(1)}k/w
                           </div>

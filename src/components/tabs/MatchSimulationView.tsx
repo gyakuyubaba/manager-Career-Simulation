@@ -108,7 +108,7 @@ export const MatchSimulationView: React.FC<Props> = ({
   onChangeMatchViewMode,
   onClose 
 }) => {
-  const { t, tx, tr, localizeComp, localizeStyle, localizeInjury, localizeTactic, language } = useI18n();
+  const { t, tx, tr, localizeComp, localizeStyle, localizeInjury, localizeTactic, language, localizePlayer } = useI18n();
   const fatigueRateSetting = state.settings?.career?.fatigueAccumulationRate;
   const fatigueRateMultiplier =
     fatigueRateSetting === 'low' ? 0.78 : fatigueRateSetting === 'high' ? 1.25 : 1.0;
@@ -1072,7 +1072,7 @@ export const MatchSimulationView: React.FC<Props> = ({
     const targetClub = (homeClub && e.clubId === homeClub.id ? homeClub : awayClub && e.clubId === awayClub.id ? awayClub : state.clubs?.[e.clubId]);
     const p = simPlayers[e.playerId || ''] || simulatedResult?.updatedPlayers?.[e.playerId || ''] || {
       id: e.playerId || 'unknown',
-      name: e.playerName || tx('選手', 'Player', 'Jugador'),
+      name: e.playerName ? localizePlayer(e.playerName) : tx('選手', 'Player', 'Jugador'),
       position: 'MF',
       shirtNumber: 10,
       clubId: e.clubId
@@ -2371,7 +2371,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 className="text-[10px] font-mono tabular-nums truncate"
                 style={{ color: 'var(--fm-text-secondary)' }}
               >
-                {homeGoals.map(g => `${g.playerName} ${g.minute}'`).join(' · ')}
+                {homeGoals.map(g => `${localizePlayer(g.playerName)} ${g.minute}'`).join(' · ')}
               </div>
             </div>
             <div
@@ -2485,7 +2485,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                 className="text-[10px] font-mono tabular-nums truncate"
                 style={{ color: 'var(--fm-text-secondary)' }}
               >
-                {awayGoals.map(g => `${g.playerName} ${g.minute}'`).join(' · ')}
+                {awayGoals.map(g => `${localizePlayer(g.playerName)} ${g.minute}'`).join(' · ')}
               </div>
             </div>
           </div>
@@ -2531,9 +2531,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                   {tx('GOAL!! 得点速報', 'GOAL!!', '¡GOOOOL!')} · {activeHighlightEvent.minute}&apos;
                 </div>
                 <div className="text-lg sm:text-2xl font-black leading-tight">
-                  {activeHighlightEvent.playerName}
+                  {localizePlayer(activeHighlightEvent.playerName)}
                   {activeHighlightEvent.assistPlayerName
-                    ? ` (${tx('アシスト', 'Assist', 'Asist.')}: ${activeHighlightEvent.assistPlayerName})`
+                    ? ` (${tx('アシスト', 'Assist', 'Asist.')}: ${localizePlayer(activeHighlightEvent.assistPlayerName)})`
                     : ''}
                 </div>
                 <p className="text-xs sm:text-sm font-bold mt-1 leading-snug line-clamp-2">
@@ -2549,7 +2549,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                   {tx('PENALTY!! PK', 'PENALTY!!', '¡PENALTI!')} · {activeHighlightEvent.minute}&apos;
                 </div>
                 <div className="text-lg sm:text-2xl font-black leading-tight">
-                  {activeHighlightEvent.playerName}
+                  {localizePlayer(activeHighlightEvent.playerName)}
                 </div>
                 <p className="text-xs sm:text-sm font-bold mt-1 leading-snug line-clamp-2">
                   {tr(activeHighlightEvent.description)}
@@ -2565,9 +2565,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                 </div>
                 <div className="font-black text-lg sm:text-2xl leading-tight">
                   {tx(
-                    `${activeHighlightEvent.playerName} が退場処分`,
-                    `${activeHighlightEvent.playerName} sent off`,
-                    `${activeHighlightEvent.playerName} expulsado`
+                    `${localizePlayer(activeHighlightEvent.playerName)} が退場処分`,
+                    `${localizePlayer(activeHighlightEvent.playerName)} sent off`,
+                    `${localizePlayer(activeHighlightEvent.playerName)} expulsado`
                   )}
                 </div>
                 <p className="text-xs sm:text-sm font-semibold mt-1 leading-snug line-clamp-2 opacity-95">
@@ -2603,7 +2603,7 @@ export const MatchSimulationView: React.FC<Props> = ({
             <div className="flex items-center gap-2">
               <span className="text-2xl" aria-hidden="true">🚑</span>
               <div className="font-bold text-sm sm:text-base">
-                {activeHighlightEvent.minute}&apos; {t.injury}: {activeHighlightEvent.playerName}
+                {activeHighlightEvent.minute}&apos; {t.injury}: {localizePlayer(activeHighlightEvent.playerName)}
               </div>
             </div>
           )}
@@ -2767,7 +2767,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         <span className="px-2 py-0.5 rounded bg-red-900 text-red-200 font-bold text-[10px] shrink-0">
                           {tr(item.badge)}
                         </span>
-                        <span className="font-bold text-white">{item.player.name}</span>
+                        <span className="font-bold text-white">{localizePlayer(item.player.name)}</span>
                         <span className="text-slate-400 text-[11px]">
                           ({item.role === 'STARTER' ? tx('スタメン', 'Starter', 'Titular') : tx('ベンチ', 'Bench', 'Banquillo')})
                         </span>
@@ -2824,8 +2824,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                   applyPreMatchTacticsUpdate(
                     rep.newTactics,
                     tx(
-                      `約束選手 ${promisedP.name} を先発に起用しました（${swapOut.name} と入替）`,
-                      `Moved promised player ${promisedP.name} into Starting XI (replaced ${swapOut.name})`
+                      `約束選手 ${localizePlayer(promisedP.name)} を先発に起用しました（${localizePlayer(swapOut.name)} と入替）`,
+                      `Moved promised player ${localizePlayer(promisedP.name)} into Starting XI (replaced ${localizePlayer(swapOut.name)})`
                     )
                   );
                 }
@@ -2850,7 +2850,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       return (
                         <div key={prom.id} className="flex flex-wrap items-center justify-between gap-2 bg-[#0e1420]/85 border border-white/[0.08] rounded-xl px-3 py-2 text-xs">
                           <div className="min-w-0">
-                            <span className="font-bold text-white">{p.name}</span>
+                            <span className="font-bold text-white">{localizePlayer(p.name)}</span>
                             <span className="text-slate-400 ml-2 font-mono">{p.position} · OVR {p.ovr}</span>
                             <div className="text-[11px] text-amber-200/80 truncate">
                               {prom.resolutionNote ||
@@ -3373,7 +3373,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                           key={r.player.id}
                           className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/35 text-amber-200 font-semibold"
                         >
-                          {tr(r.player.name)} ({r.side === 'opponent_ex_user' ? tx('相手所属・元自軍', 'Ex-Yours', 'Exclub') : tx('自軍所属・元相手', 'Ex-Opp', 'Exrival')})
+                          {localizePlayer(r.player.name)} ({r.side === 'opponent_ex_user' ? tx('相手所属・元自軍', 'Ex-Yours', 'Exclub') : tx('自軍所属・元相手', 'Ex-Opp', 'Exrival')})
                         </span>
                       ))}
                     </div>
@@ -4144,7 +4144,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="text-[10px] text-slate-500 font-mono">#{p.shirtNumber}</span>
                               <span className="text-xs font-bold text-blue-400 font-mono w-7 shrink-0">{p.position}</span>
-                              <span className="text-xs font-bold text-white truncate">{p.name}</span>
+                              <span className="text-xs font-bold text-white truncate">{localizePlayer(p.name)}</span>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               {isSuspended ? (
@@ -4207,7 +4207,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="text-[10px] text-slate-500 font-mono">#{p.shirtNumber}</span>
                               <span className="text-xs font-bold text-slate-400 font-mono w-7 shrink-0">{p.position}</span>
-                              <span className="text-xs font-bold text-slate-200 truncate">{p.name}</span>
+                              <span className="text-xs font-bold text-slate-200 truncate">{localizePlayer(p.name)}</span>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               {isSuspended ? (
@@ -4979,9 +4979,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                       <div className="flex items-center justify-between text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-lg px-2.5 py-1">
                         <span>
                           {tx(
-                            `🔄 入替先の選手をタップしてください（${simPlayers[selectedLivePitchPlayerId]?.name} を選択中）`,
-                            `Tap target player to swap with ${simPlayers[selectedLivePitchPlayerId]?.name}`,
-                            `Toca al jugador para intercambiar con ${simPlayers[selectedLivePitchPlayerId]?.name}`
+                            `🔄 入替先の選手をタップしてください（${localizePlayer(simPlayers[selectedLivePitchPlayerId]?.name || '')} を選択中）`,
+                            `Tap target player to swap with ${localizePlayer(simPlayers[selectedLivePitchPlayerId]?.name || '')}`,
+                            `Toca al jugador para intercambiar con ${localizePlayer(simPlayers[selectedLivePitchPlayerId]?.name || '')}`
                           )}
                         </span>
                         <button
@@ -5249,9 +5249,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                       <div className="flex items-center justify-between text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-lg px-2.5 py-1">
                         <span>
                           {tx(
-                            `🔄 入替先の選手をタップしてください（${simPlayers[selectedLivePitchPlayerId]?.name} を選択中）`,
-                            `Tap target player to swap with ${simPlayers[selectedLivePitchPlayerId]?.name}`,
-                            `Toca al jugador para intercambiar con ${simPlayers[selectedLivePitchPlayerId]?.name}`
+                            `🔄 入替先の選手をタップしてください（${localizePlayer(simPlayers[selectedLivePitchPlayerId]?.name || '')} を選択中）`,
+                            `Tap target player to swap with ${localizePlayer(simPlayers[selectedLivePitchPlayerId]?.name || '')}`,
+                            `Toca al jugador para intercambiar con ${localizePlayer(simPlayers[selectedLivePitchPlayerId]?.name || '')}`
                           )}
                         </span>
                         <button
@@ -5581,7 +5581,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                             {p.shirtNumber >= 1 && p.shirtNumber <= 99 ? `#${p.shirtNumber}` : '--'}
                           </span>
                           <span className="text-xs font-bold text-blue-400 font-mono w-7 shrink-0">{p.position}</span>
-                          <span className="text-xs font-bold text-white truncate">{p.name}</span>
+                          <span className="text-xs font-bold text-white truncate">{localizePlayer(p.name)}</span>
                           {isSubbedOut && (
                             <span className="text-[9px] px-1 py-0.5 rounded bg-slate-800 text-amber-300 border border-amber-500/30 shrink-0">{tx('交代済', 'OFF', 'SALE')}</span>
                           )}
@@ -5672,10 +5672,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                           {e.type === 'goal' || e.type === 'penalty' ? (
                             <div className="space-y-1.5">
                               <div>
-                                <span className="text-emerald-300 font-bold text-sm">{e.playerName}</span>
+                                <span className="text-emerald-300 font-bold text-sm">{localizePlayer(e.playerName)}</span>
                                 {e.assistPlayerName && (
                                   <span className="text-slate-400 text-[11px] ml-2 font-normal">
-                                    ({t.assist}: {e.assistPlayerName})
+                                    ({t.assist}: {localizePlayer(e.assistPlayerName)})
                                   </span>
                                 )}
                               </div>
@@ -5865,7 +5865,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-blue-400 font-mono w-7">{p.position}</span>
-                            <span className="text-xs font-bold text-white">{p.name}</span>
+                            <span className="text-xs font-bold text-white">{localizePlayer(p.name)}</span>
                           </div>
                           <span className="text-[11px] font-mono font-bold text-slate-300">OVR {p.ovr}</span>
                         </div>
@@ -5906,7 +5906,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-blue-400 font-mono w-7">{p.position}</span>
-                            <span className="text-xs font-bold text-white">{p.name}</span>
+                            <span className="text-xs font-bold text-white">{localizePlayer(p.name)}</span>
                             {isInjured && (
                               <span className="px-1.5 py-0.2 rounded bg-red-900 text-red-200 text-[9px] font-bold">
                                 {tx('【負傷】', '[INJ]', '[LES]')}
@@ -6415,7 +6415,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                               .filter((k: any) => k.clubId === homeClub?.id)
                               .map((k: any, i: number) => (
                                 <div key={i} className="flex items-center justify-between text-[11px] font-mono py-0.5">
-                                  <span className="truncate pr-1 text-slate-300">{i + 1}. {k.playerName}</span>
+                                  <span className="truncate pr-1 text-slate-300">{i + 1}. {localizePlayer(k.playerName)}</span>
                                   <span className={k.scored ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
                                     {k.scored ? tx('⭕ 成功', '⭕ Scored', '⭕ Gol') : tx('❌ 失敗', '❌ Missed', '❌ Fallado')}
                                   </span>
@@ -6435,7 +6435,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                               .filter((k: any) => k.clubId === awayClub?.id)
                               .map((k: any, i: number) => (
                                 <div key={i} className="flex items-center justify-between text-[11px] font-mono py-0.5">
-                                  <span className="truncate pr-1 text-slate-300">{i + 1}. {k.playerName}</span>
+                                  <span className="truncate pr-1 text-slate-300">{i + 1}. {localizePlayer(k.playerName)}</span>
                                   <span className={k.scored ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
                                     {k.scored ? tx('⭕ 成功', '⭕ Scored', '⭕ Gol') : tx('❌ 失敗', '❌ Missed', '❌ Fallado')}
                                   </span>
@@ -6463,10 +6463,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                   homeGoals.map((g, i) => (
                     <div key={i} className="text-slate-300 py-1 border-b border-white/[0.08]/40 last:border-0">
                       <div className="flex items-center gap-1 font-mono">
-                        <span className="font-bold text-emerald-400">{g.playerName}</span> ({g.minute}&apos;)
+                        <span className="font-bold text-emerald-400">{localizePlayer(g.playerName)}</span> ({g.minute}&apos;)
                         {g.assistPlayerName && (
                           <span className="text-slate-500 text-[11px] ml-1.5 font-sans">
-                            {tx('アシスト:', 'Assist:', 'Asistencia:')} {g.assistPlayerName}
+                            {tx('アシスト:', 'Assist:', 'Asistencia:')} {localizePlayer(g.assistPlayerName)}
                           </span>
                         )}
                       </div>
@@ -6488,10 +6488,10 @@ export const MatchSimulationView: React.FC<Props> = ({
                   awayGoals.map((g, i) => (
                     <div key={i} className="text-slate-300 py-1 border-b border-white/[0.08]/40 last:border-0">
                       <div className="flex items-center gap-1 font-mono">
-                        <span className="font-bold text-emerald-400">{g.playerName}</span> ({g.minute}&apos;)
+                        <span className="font-bold text-emerald-400">{localizePlayer(g.playerName)}</span> ({g.minute}&apos;)
                         {g.assistPlayerName && (
                           <span className="text-slate-500 text-[11px] ml-1.5 font-sans">
-                            {tx('アシスト:', 'Assist:', 'Asistencia:')} {g.assistPlayerName}
+                            {tx('アシスト:', 'Assist:', 'Asistencia:')} {localizePlayer(g.assistPlayerName)}
                           </span>
                         )}
                       </div>
@@ -6576,8 +6576,8 @@ export const MatchSimulationView: React.FC<Props> = ({
                               </div>
                               <div className="text-xs font-bold text-white truncate">
                                 <span className="font-mono text-[10px] text-slate-400 mr-1">{s.position}</span>
-                                {s.playerName}
-                                <span className="text-[10px] text-slate-400 font-normal ml-1.5">({s.clubName})</span>
+                                {localizePlayer(s.playerName)}
+                                <span className="text-[10px] text-slate-400 font-normal ml-1.5">({tr(s.clubName)})</span>
                               </div>
                               <p className="text-[11px] text-slate-300 leading-snug">{tr(s.reason)}</p>
                             </div>
@@ -6649,7 +6649,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5">
                                     <span className="font-mono text-[10px] font-bold text-blue-500 w-7 shrink-0">{ps.playedPosition}</span>
-                                    <span className="font-bold truncate" style={{ color: 'var(--fm-text)' }}>{ps.playerName}</span>
+                                    <span className="font-bold truncate" style={{ color: 'var(--fm-text)' }}>{localizePlayer(ps.playerName)}</span>
                                     <span
                                       className="text-[9px] font-mono font-bold shrink-0"
                                       style={{ color: isStarter ? 'var(--fm-accent)' : 'var(--fm-text-muted)' }}
@@ -6891,7 +6891,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                                 <span className="w-5 text-slate-500 font-mono text-[11px]">#{p.shirtNumber}</span>
                                 <span className="w-8 font-bold text-blue-400 font-mono text-xs">{p.position}</span>
                                 <div>
-                                  <div className="text-xs font-bold text-white">{p.name}</div>
+                                  <div className="text-xs font-bold text-white">{localizePlayer(p.name)}</div>
                                   <div className="text-[10px] text-slate-400">
                                     {tx(`${p.age}歳`, `${p.age} yrs`, `${p.age} años`)} · {localizeStyle(p.playstyle)}
                                   </div>

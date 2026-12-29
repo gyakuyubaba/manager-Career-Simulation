@@ -56,7 +56,7 @@ const StatsRankTable: React.FC<StatsRankTableProps> = ({
   userClubId,
   clubs
 }) => {
-  const { tx } = useI18n();
+  const { tx, tr, localizePlayer } = useI18n();
   const maxHighlightVal = useMemo(() => {
     const getVal = (st: any) => {
       if (highlight === 'goals') return st?.goals || 0;
@@ -119,7 +119,7 @@ const StatsRankTable: React.FC<StatsRankTableProps> = ({
                   <td className="py-2.5 px-3">
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold text-white hover:text-emerald-400 transition-colors whitespace-nowrap">
-                        {p.name}
+                        {localizePlayer(p.name)}
                       </span>
                       {p.isLoaned && (
                         <span className="text-[10px] font-mono text-sky-400">
@@ -129,7 +129,7 @@ const StatsRankTable: React.FC<StatsRankTableProps> = ({
                     </div>
                   </td>
                   <td className="py-2.5 px-3 text-slate-300 truncate max-w-[130px]">
-                    {club?.name || p.clubId}
+                    {club ? tr(club.name) : p.clubId}
                   </td>
                   <td className="py-2.5 px-2 text-center font-mono font-bold text-slate-400">
                     <span className="inline-flex items-center justify-center gap-1">
@@ -206,7 +206,7 @@ const StatsRankTable: React.FC<StatsRankTableProps> = ({
 };
 
 export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
-  const { tx, tr, localizeComp, localizeNat } = useI18n();
+  const { tx, tr, localizeComp, localizeNat, localizePlayer } = useI18n();
   const [selectedLeague, setSelectedLeague] = useState<LeagueKey | 'all'>('all');
   const [activeCategory, setActiveCategory] = useState<'scorers' | 'assists' | 'gk' | 'ratings' | 'minutes' | 'cards' | 'ballondor'>('scorers');
   const [competitionScope, setCompetitionScope] = useState<CompetitionScope>('total');
@@ -822,7 +822,9 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
                   <div>
                     <span className="text-[10px] text-amber-300 block font-bold">{tx('年間最優秀選手（バロンドール受賞）', "Ballon d'Or Winner", 'Ganador del Balón de Oro')}</span>
                     <span className="text-xs font-black text-white">
-                      {state.players[state.ballonDorWinnerId || '']?.name || tx('発表済み', 'Announced', 'Anunciado')}
+                      {state.players[state.ballonDorWinnerId || '']?.name
+                        ? localizePlayer(state.players[state.ballonDorWinnerId || ''].name)
+                        : tx('発表済み', 'Announced', 'Anunciado')}
                     </span>
                   </div>
                 </div>
@@ -874,7 +876,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-white">{c.playerName}</span>
+                            <span className="font-bold text-white">{localizePlayer(c.playerName)}</span>
                             {isWinner && (
                               <span className="px-1.5 py-0.5 rounded text-[10px] bg-amber-400 text-slate-950 font-black whitespace-nowrap">
                                 {tx('受賞決定', 'Winner', 'Ganador')}
@@ -882,7 +884,7 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
                             )}
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-slate-300">{c.clubName}</td>
+                        <td className="py-3 px-4 text-slate-300">{tr(c.clubName)}</td>
                         <td className="py-3 px-3 text-center text-slate-400">{localizeNat(c.nationality)}</td>
                         <td className="py-3 px-3 text-center font-mono font-bold text-slate-400">{c.position}</td>
                         <td className="py-3 px-3 text-center font-mono font-bold text-emerald-400">{c.ovr}</td>
@@ -976,16 +978,16 @@ export const PlayerStatsTab: React.FC<Props> = ({ state, onSelectPlayer }) => {
               />
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-bold text-white">{inspectingPlayer.name}</h3>
+                  <h3 className="text-lg font-bold text-white">{localizePlayer(inspectingPlayer.name)}</h3>
                   <span className="font-mono text-xs text-slate-400">
                     {inspectingPlayer.shirtNumber >= 1 && inspectingPlayer.shirtNumber <= 99 ? `#${inspectingPlayer.shirtNumber}` : '--'}
                   </span>
                 </div>
                 <div className="text-xs text-slate-400 mt-0.5">
-                  {state.clubs[inspectingPlayer.clubId]?.name || inspectingPlayer.clubId}
+                  {state.clubs[inspectingPlayer.clubId]?.name ? tr(state.clubs[inspectingPlayer.clubId].name) : inspectingPlayer.clubId}
                   {inspectingPlayer.isLoaned && inspectingPlayer.parentClubId && (
                     <span className="text-blue-400 ml-1">
-                      ({tx('所属元:', 'Parent Club:', 'Club origen:')} {state.clubs[inspectingPlayer.parentClubId]?.name || inspectingPlayer.parentClubId})
+                      ({tx('所属元:', 'Parent Club:', 'Club origen:')} {state.clubs[inspectingPlayer.parentClubId]?.name ? tr(state.clubs[inspectingPlayer.parentClubId].name) : inspectingPlayer.parentClubId})
                     </span>
                   )}
                 </div>

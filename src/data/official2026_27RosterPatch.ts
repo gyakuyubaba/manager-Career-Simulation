@@ -12,6 +12,7 @@ import {
 import { GROUP_B_TOURNAMENT_CLUBS } from './europeanCompetitionClubs2026';
 import { applyOfficialSquadSync2026_12_28 } from './officialSquadSync2026_12_28';
 import { applyOfficialLiveSync2026_12_28 } from './officialLiveSync2026_12_28';
+import { applyFreeAgentClubRestore2026_12_28 } from './freeAgentClubRestore2026_12_28';
 
 export const EXTERNAL_SEARCHABLE_CLUBS: Club[] = [
   {
@@ -2293,6 +2294,11 @@ export function applyVerified2026_27RosterUpdates(
   // STEP 4.95: Live Official 2026-12-28 Squad Sync (110 clubs: PL/BL1/BL2/J1/J2/J3)
   // ============================================================================
   applyOfficialLiveSync2026_12_28(registry, clubsMap, movePlayer, removePlayer);
+
+  // ============================================================================
+  // STEP 4.98: Restore Verified 2026-12-29 Players From free_agent to Loaded Clubs
+  // ============================================================================
+  applyFreeAgentClubRestore2026_12_28(registry, clubsMap, movePlayer, removePlayer);
 
   // ============================================================================
   // STEP 5: Guarantee Unique Squad Shirt Numbers Within Every Club (1..99)

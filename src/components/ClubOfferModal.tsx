@@ -48,7 +48,7 @@ export const ClubOfferModal: React.FC<Props> = ({
   onSelectClub,
   onBackToManagerCreation
 }) => {
-  const { tx, tr, localizeComp, localizeNat } = useI18n();
+  const { tx, tr, localizeComp, localizeNat, localizePlayer } = useI18n();
   const dismissedSet = useMemo(() => new Set(dismissedClubIds || []), [dismissedClubIds]);
 
   const allSelectableClubs = useMemo(() => {
@@ -416,7 +416,7 @@ export const ClubOfferModal: React.FC<Props> = ({
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="w-5 font-mono text-slate-500 text-right shrink-0">{p.shirtNumber || idx + 1}</span>
                           <span className="w-8 font-mono font-bold text-blue-400 text-[11px] shrink-0">{p.position}</span>
-                          <span className="text-slate-100 font-semibold truncate">{p.name}</span>
+                          <span className="text-slate-100 font-semibold truncate">{localizePlayer(p.name)}</span>
                         </div>
                         <span className="font-mono font-bold text-white shrink-0 ml-2 tabular-nums">{p.ovr}</span>
                       </div>

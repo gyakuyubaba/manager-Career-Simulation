@@ -1,6 +1,7 @@
 import type { Language } from './translations';
 import { translateEngineProse, translateExactEngineProse } from './engineProseTranslator';
 import { romanizeKnownJapaneseEntities, romanizeClubsAndBilingualNames, looksLikeStandaloneJpName } from './jpEntityRomanizer';
+import { getLocalizedPlayerName } from './playerNameLocalizer';
 
 type LocalizedTuple = { en: string; es: string };
 
@@ -871,13 +872,7 @@ export function localizeClubName(name: string, lang: Language): string {
 }
 
 export function localizePlayerName(name: string, lang: Language): string {
-  if (!name || lang === 'ja') return name;
-  if (name.includes('未確認')) {
-    return name
-      .replace(/未確認/g, lang === 'en' ? 'Unscouted' : 'Sin otear')
-      .replace(/・/g, ' · ');
-  }
-  return romanizeKnownJapaneseEntities(name);
+  return getLocalizedPlayerName(name, lang);
 }
 
 // ============================================================================

@@ -22,7 +22,7 @@ interface Props {
 }
 
 export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
-  const { tx, tr, localizeNat, localizeTactic } = useI18n();
+  const { tx, tr, localizeNat, localizeTactic, localizePlayer } = useI18n();
   const initialClubCountry = state.userClubId ? state.clubs[state.userClubId]?.country : '日本';
   const defaultCategory: 'japan' | 'overseas' = initialClubCountry && initialClubCountry !== '日本' ? 'overseas' : 'japan';
   const defaultRegion = SCOUT_REGIONS.find(r => r.category === defaultCategory) || SCOUT_REGIONS[0];
@@ -66,9 +66,9 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
       onUpdateState(updatedState);
       setSigningModalProspect(null);
       setActionMessage(tx(
-        `🎉 ${signedPlayer.name}選手との契約（${asType2Registration ? '2種登録' : 'プロ契約'}）が完了しました！チーム編成に合流しました。`,
-        `🎉 Signed ${signedPlayer.name} (${asType2Registration ? 'Youth Type-2 Reg.' : 'Pro Contract'})! Added to your squad.`,
-        `🎉 ¡Fichado ${signedPlayer.name} (${asType2Registration ? 'Registro Tipo-2' : 'Contrato Pro'})! Se unió a la plantilla.`
+        `🎉 ${localizePlayer(signedPlayer.name)}選手との契約（${asType2Registration ? '2種登録' : 'プロ契約'}）が完了しました！チーム編成に合流しました。`,
+        `🎉 Signed ${localizePlayer(signedPlayer.name)} (${asType2Registration ? 'Youth Type-2 Reg.' : 'Pro Contract'})! Added to your squad.`,
+        `🎉 ¡Fichado ${localizePlayer(signedPlayer.name)} (${asType2Registration ? 'Registro Tipo-2' : 'Contrato Pro'})! Se unió a la plantilla.`
       ));
     } catch (err: any) {
       setActionMessage(err?.message ? tr(err.message) : tx('契約処理中にエラーが発生しました', 'Failed to complete signing', 'Error al completar el fichaje'));
@@ -297,8 +297,8 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                           type="button"
                           onClick={() => setInspectedProspect(prospect)}
                           className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-blue-400"
-                          title={tx(`${prospect.name}の詳細を見る`, `Inspect ${prospect.name}`, `Ver ${prospect.name}`)}
-                          aria-label={tx(`${prospect.name}の詳細を見る`, `Inspect ${prospect.name}`, `Ver ${prospect.name}`)}
+                          title={tx(`${localizePlayer(prospect.name)}の詳細を見る`, `Inspect ${localizePlayer(prospect.name)}`, `Ver ${localizePlayer(prospect.name)}`)}
+                          aria-label={tx(`${localizePlayer(prospect.name)}の詳細を見る`, `Inspect ${localizePlayer(prospect.name)}`, `Ver ${localizePlayer(prospect.name)}`)}
                         >
                           <AbstractPlayerAvatar
                             position={prospect.position}
@@ -309,7 +309,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                         </button>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-sm font-bold text-white truncate">{prospect.name}</h4>
+                            <h4 className="text-sm font-bold text-white truncate">{localizePlayer(prospect.name)}</h4>
                           </div>
                           <div className="text-[11px] text-slate-400 mt-0.5 truncate">
                             {prospect.position} · {localizeNat(prospect.nationality)} · {tx(`${prospect.age}歳`, `${prospect.age}y`, `${prospect.age}a`)}
@@ -418,7 +418,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                 />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-lg font-bold text-white truncate">{inspectedProspect.name}</h3>
+                    <h3 className="text-lg font-bold text-white truncate">{localizePlayer(inspectedProspect.name)}</h3>
                     <span className="text-xs font-mono font-black text-emerald-400">OVR {inspectedProspect.ovr}</span>
                     <span className="text-xs font-mono font-bold text-sky-400">POT {inspectedProspect.potential}</span>
                   </div>
@@ -507,7 +507,7 @@ export const ScoutTab: React.FC<Props> = ({ state, onUpdateState }) => {
                     : tx('プロ契約の締結確認', 'Confirm Pro Contract Signing', 'Confirmar Contrato Profesional')}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  {signingModalProspect.name} ({tx(`${signingModalProspect.age}歳`, `Age ${signingModalProspect.age}`, `${signingModalProspect.age} años`)} · {signingModalProspect.position})
+                  {localizePlayer(signingModalProspect.name)} ({tx(`${signingModalProspect.age}歳`, `Age ${signingModalProspect.age}`, `${signingModalProspect.age} años`)} · {signingModalProspect.position})
                 </p>
               </div>
             </div>

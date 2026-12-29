@@ -77,7 +77,7 @@ export const NationalTeamTab: React.FC<Props> = ({
   onOpenMatch,
   onSelectPlayer
 }) => {
-  const { t, tx, tr, localizeNat, localizeComp, language } = useI18n();
+  const { t, tx, tr, localizeNat, localizeComp, language, localizePlayer } = useI18n();
   const fmtDate = (d: string) => (language === 'ja' ? formatDateJP(d) : d);
   const [subTab, setSubTab] = useState<NationalSubTab>('overview');
   const [statusMessage, setStatusMessage] = useState<{ type: 'info' | 'warn'; text: string } | null>(null);
@@ -1123,7 +1123,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                             onClick={() => onSelectPlayer?.(p)}
                             className="font-bold text-white text-xs sm:text-sm truncate hover:underline cursor-pointer text-left"
                           >
-                            {p.name}
+                            {localizePlayer(p.name)}
                           </button>
                           {elig.status === 'injured' && (
                             <span className="text-[11px] font-bold text-rose-400 shrink-0">
@@ -1365,9 +1365,9 @@ export const NationalTeamTab: React.FC<Props> = ({
                       <span>
                         <ArrowLeftRight className="w-3.5 h-3.5 inline mr-1.5" />
                         {tx(
-                          `入れ替え先選手を選択してください（現在選択中: ${state.players[selectedTacticSwapId]?.name || ''}）`,
-                          `Select a player to swap with (Selected: ${state.players[selectedTacticSwapId]?.name || ''})`,
-                          `Elige un jugador para intercambiar (Seleccionado: ${state.players[selectedTacticSwapId]?.name || ''})`
+                          `入れ替え先選手を選択してください（現在選択中: ${state.players[selectedTacticSwapId]?.name ? localizePlayer(state.players[selectedTacticSwapId].name) : ''}）`,
+                          `Select a player to swap with (Selected: ${state.players[selectedTacticSwapId]?.name ? localizePlayer(state.players[selectedTacticSwapId].name) : ''})`,
+                          `Elige un jugador para intercambiar (Seleccionado: ${state.players[selectedTacticSwapId]?.name ? localizePlayer(state.players[selectedTacticSwapId].name) : ''})`
                         )}
                       </span>
                       <button
@@ -1430,7 +1430,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                             >
                               <div className="flex items-center gap-2 min-w-0">
                                 <span className="font-mono text-[11px] font-bold text-sky-400 w-8 shrink-0">{slot.position}</span>
-                                <span className="text-xs font-bold text-white truncate">{p.name}</span>
+                                <span className="text-xs font-bold text-white truncate">{localizePlayer(p.name)}</span>
                               </div>
                               <div className="flex items-center gap-2 font-mono text-xs tabular-nums shrink-0">
                                 <span className="text-slate-400 text-[10px]">{tx('適性', 'Fit', 'Aj.')} {fit.fitGrade}</span>
@@ -1491,7 +1491,7 @@ export const NationalTeamTab: React.FC<Props> = ({
                               >
                                 <div className="flex items-center gap-2 min-w-0">
                                   <span className="font-mono text-[11px] font-bold text-slate-400 w-8 shrink-0">{p.position}</span>
-                                  <span className="text-xs font-bold text-slate-200 truncate">{p.name}</span>
+                                  <span className="text-xs font-bold text-slate-200 truncate">{localizePlayer(p.name)}</span>
                                 </div>
                                 <span className="font-mono text-xs font-bold text-slate-300 tabular-nums shrink-0">{p.ovr}</span>
                               </button>

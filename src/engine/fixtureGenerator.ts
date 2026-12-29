@@ -158,6 +158,88 @@ function generateCalendarDatesForRounds(seasonYear: number, roundCount: number):
   return dates.slice(0, roundCount);
 }
 
+export interface JLeagueWinterBreakWindow {
+  start: string;
+  end: string;
+  lastBeforeRound: number;
+  lastBeforeDate: string;
+  resumeRound: number;
+  resumeDate: string;
+}
+
+export function getJLeagueWinterBreak(
+  leagueKey: string | undefined,
+  seasonYear: number = 2026
+): JLeagueWinterBreakWindow | null {
+  if (leagueKey === 'j1-league') {
+    return {
+      start: `${seasonYear}-12-20`,
+      end: `${seasonYear + 1}-02-12`,
+      lastBeforeRound: 20,
+      lastBeforeDate: `${seasonYear}-12-19`,
+      resumeRound: 21,
+      resumeDate: `${seasonYear + 1}-02-13`
+    };
+  }
+  if (leagueKey === 'j2-league' || leagueKey === 'j3-league') {
+    return {
+      start: `${seasonYear}-12-14`,
+      end: `${seasonYear + 1}-02-19`,
+      lastBeforeRound: 22,
+      lastBeforeDate: `${seasonYear}-12-13`,
+      resumeRound: 23,
+      resumeDate: `${seasonYear + 1}-02-20`
+    };
+  }
+  return null;
+}
+
+export function isDateInJLeagueWinterBreak(
+  isoDate: string,
+  leagueKey: string | undefined,
+  seasonYear?: number
+): boolean {
+  if (!isoDate || isoDate.length < 10 || !leagueKey) return false;
+  const yr = seasonYear ?? (parseInt(isoDate.slice(5, 7), 10) >= 7 ? parseInt(isoDate.slice(0, 4), 10) : parseInt(isoDate.slice(0, 4), 10) - 1);
+  const win = getJLeagueWinterBreak(leagueKey, yr);
+  if (!win) return false;
+  return isoDate >= win.start && isoDate <= win.end;
+}
+
+function distributeRoundDates(startIso: string, endIso: string, count: number): string[] {
+  if (count <= 0) return [];
+  if (count === 1) return [startIso];
+  const startMs = Date.parse(`${startIso}T12:00:00Z`);
+  const endMs = Date.parse(`${endIso}T12:00:00Z`);
+  const dayMs = 24 * 3600 * 1000;
+  const totalDays = Math.max(count - 1, Math.round((endMs - startMs) / dayMs));
+  const out: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const offset = Math.round((i * totalDays) / (count - 1));
+    const dt = new Date(startMs + offset * dayMs);
+    out.push(dt.toISOString().split('T')[0]);
+  }
+  return out;
+}
+
+/**
+ * Generates strictly increasing round dates for J1/J2/J3 with exact 2026/27 winter break:
+ * - J1: MD20 on 12/19 -> 0 league matches 12/20..02/12 -> MD21 resumes 02/13
+ * - J2/J3: MD22 on 12/13 -> 0 league matches 12/14..02/19 -> MD23 resumes 02/20
+ */
+export function generateJLeagueRoundDates(
+  leagueKey: 'j1-league' | 'j2-league' | 'j3-league',
+  seasonYear: number,
+  roundCount: number
+): string[] {
+  const win = getJLeagueWinterBreak(leagueKey, seasonYear)!;
+  const firstHalfCount = Math.min(roundCount, win.lastBeforeRound);
+  const secondHalfCount = Math.max(0, roundCount - firstHalfCount);
+  const firstHalf = distributeRoundDates(`${seasonYear}-08-08`, win.lastBeforeDate, firstHalfCount);
+  const secondHalf = distributeRoundDates(win.resumeDate, `${seasonYear + 1}-05-23`, secondHalfCount);
+  return [...firstHalf, ...secondHalf];
+}
+
 /**
  * Deterministically + variety-seeded selection of exact power-of-2 cup teams.
  * Guarantees userClubId (when eligible) and top-division / high-rep clubs are always entered.
@@ -806,12 +888,14 @@ export function deconflictClubFixtureDates(fixtures: MatchFixture[], seasonYear:
       continue;
     }
 
+    const isJLeagueFix = fix.competition === 'j1-league' || fix.competition === 'j2-league' || fix.competition === 'j3-league';
     const baseDayNum = parseDayNumFast(fix.date);
     if (!Number.isNaN(baseDayNum)) {
       for (let i = 0; i < offsets.length; i++) {
         const iso = formatDayNumFast(baseDayNum + offsets[i]);
         if (iso < hardMinIso || iso > hardMaxIso) continue;
         if (isClubFifaBreakDate(iso, seasonYear)) continue;
+        if (isJLeagueFix && isDateInJLeagueWinterBreak(iso, fix.competition, seasonYear)) continue;
         if (!isOccupied(fix.homeClubId, iso) && !isOccupied(fix.awayClubId, iso)) {
           fix.date = iso;
           break;
@@ -871,7 +955,10 @@ export function generateSeasonFixtures(
     }
 
     const roundCount = 2 * (adjustedClubs.length - 1);
-    const roundDates = generateCalendarDatesForRounds(seasonYear, roundCount);
+    const roundDates =
+      leagueKey === 'j1-league' || leagueKey === 'j2-league' || leagueKey === 'j3-league'
+        ? generateJLeagueRoundDates(leagueKey, seasonYear, roundCount)
+        : generateCalendarDatesForRounds(seasonYear, roundCount);
     const roundPairs = generateRoundRobinPairs(adjustedClubs);
 
     roundPairs.forEach((matches, roundIdx) => {

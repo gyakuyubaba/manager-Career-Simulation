@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { GameWorldState, MatchFixture } from '../../types/game';
 import { formatDateJP } from '../../engine/dateEngine';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, Trophy, Clock, Play, MapPin, Award } from 'lucide-react';
+import { getJLeagueWinterBreak, isDateInJLeagueWinterBreak } from '../../engine/fixtureGenerator';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X, Trophy, Clock, Play, MapPin, Award, Snowflake } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
 
 interface Props {
@@ -89,6 +90,14 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
   const isWinterDeadline = (d: string) => d.endsWith('-01-31');
   const isBallonDorNominees = (d: string) => d.endsWith('-11-05');
   const isBallonDorGala = (d: string) => d.endsWith('-11-28');
+
+  // J-League Winter Break window for user's club
+  const userClubLeague = userClubId ? state.clubs[userClubId]?.league : undefined;
+  const seasonStartYear = parseInt((state.season || '2026/27').split('/')[0], 10) || 2026;
+  const winterBreakWindow = getJLeagueWinterBreak(userClubLeague, seasonStartYear);
+  const isWinterBreakDay = (d: string) =>
+    Boolean(winterBreakWindow && isDateInJLeagueWinterBreak(d, userClubLeague, seasonStartYear));
+  const isSelectedDateWinterBreak = isWinterBreakDay(selectedDate);
 
   // Days array for grid
   const daysArray: (number | null)[] = [];
@@ -189,6 +198,29 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
           </div>
         </div>
 
+        {/* J-League Winter Break Notice Banner */}
+        {winterBreakWindow && (
+          <div className="mb-5 px-4 py-2.5 rounded-xl bg-sky-500/10 border border-sky-400/30 text-sky-200 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Snowflake className="w-4 h-4 text-sky-300 shrink-0" />
+              <span>
+                {tx(
+                  `ウィンターブレイク（リーグ戦休止期間）: ${formatLocalizedDate(winterBreakWindow.start)} 〜 ${formatLocalizedDate(winterBreakWindow.end)}`,
+                  `Winter Break (No League Matches): ${formatLocalizedDate(winterBreakWindow.start)} – ${formatLocalizedDate(winterBreakWindow.end)}`,
+                  `Parón Invernal (Sin Liga): ${formatLocalizedDate(winterBreakWindow.start)} – ${formatLocalizedDate(winterBreakWindow.end)}`
+                )}
+              </span>
+            </div>
+            <span className="text-[11px] font-mono text-sky-300">
+              {tx(
+                `再開: 第${winterBreakWindow.resumeRound}節 (${formatLocalizedDate(winterBreakWindow.resumeDate)})`,
+                `Resumes: MD${winterBreakWindow.resumeRound} (${formatLocalizedDate(winterBreakWindow.resumeDate)})`,
+                `Reanuda: J${winterBreakWindow.resumeRound} (${formatLocalizedDate(winterBreakWindow.resumeDate)})`
+              )}
+            </span>
+          </div>
+        )}
+
         {/* Calendar Grid + Details Split */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
@@ -220,6 +252,7 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                 );
 
                 const hasEvent = isSummerDeadline(dateStr) || isWinterDeadline(dateStr) || isBallonDorGala(dateStr);
+                const inWinterBreak = isWinterBreakDay(dateStr);
 
                 return (
                   <button
@@ -231,6 +264,8 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                         ? 'bg-indigo-600/30 border-indigo-400 ring-2 ring-indigo-500/40 shadow-lg'
                         : isToday
                         ? 'bg-blue-950/35 border-emerald-500/60'
+                        : inWinterBreak
+                        ? 'bg-sky-950/35 hover:bg-sky-900/40 border-sky-500/25'
                         : 'bg-[#121926]/60 hover:bg-slate-800/80 border-white/[0.07]'
                     }`}
                   >
@@ -267,6 +302,12 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                       {!userFixture && dayFixtures.length > 0 && (
                         <div className="text-[9px] text-slate-500 truncate">
                           {tx(`${dayFixtures.length}試合`, `${dayFixtures.length} matches`, `${dayFixtures.length} part.`)}
+                        </div>
+                      )}
+
+                      {inWinterBreak && !userFixture && (
+                        <div className="text-[9px] font-bold px-1 rounded bg-sky-500/20 text-sky-300 truncate">
+                          {tx('❄ 休止', '❄ Break', '❄ Pausa')}
                         </div>
                       )}
 
@@ -328,6 +369,18 @@ export const CalendarScheduleModal: React.FC<Props> = ({ state, onFastForwardToD
                 <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-2">
                   <Award className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>{tx('バロンドール公式授賞式・世界年間最優秀選手発表', "Ballon d'Or Official Gala Ceremony", 'Gala Oficial del Balón de Oro')}</span>
+                </div>
+              )}
+              {isSelectedDateWinterBreak && winterBreakWindow && (
+                <div className="mb-4 p-3 rounded-xl bg-sky-500/10 border border-sky-400/30 text-sky-200 text-xs font-bold flex items-center gap-2">
+                  <Snowflake className="w-4 h-4 text-sky-300 shrink-0" />
+                  <span>
+                    {tx(
+                      `ウィンターブレイク期間（${formatLocalizedDate(winterBreakWindow.start)}〜${formatLocalizedDate(winterBreakWindow.end)} / リーグ戦休止・疲労回復期間）`,
+                      `Winter Break (${formatLocalizedDate(winterBreakWindow.start)} – ${formatLocalizedDate(winterBreakWindow.end)} / League paused, fatigue recovers)`,
+                      `Parón Invernal (${formatLocalizedDate(winterBreakWindow.start)} – ${formatLocalizedDate(winterBreakWindow.end)} / Liga pausada, recuperación)`
+                    )}
+                  </span>
                 </div>
               )}
 

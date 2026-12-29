@@ -20,7 +20,7 @@ const formatMillions = (val: number): string => {
 };
 
 export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, state, onClose }) => {
-  const { tx, tr, language } = useI18n();
+  const { tx, tr, language, localizePlayer } = useI18n();
 
   // Build ordered list of all archived seasons (newest first), keeping dismissed + new-club summaries distinct
   const seasonOptions = useMemo(() => {
@@ -206,7 +206,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
       <div className="p-3.5 rounded-xl bg-[#0e1420] border border-white/[0.06] flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[11px] font-semibold text-blue-400">{label}</div>
-          <div className="text-sm font-bold text-white truncate mt-0.5">{tr(player.playerName)}</div>
+          <div className="text-sm font-bold text-white truncate mt-0.5">{localizePlayer(player.playerName)}</div>
           <div className="text-[11px] text-slate-400 truncate">
             {player.position} · {tr(player.clubName)}
           </div>
@@ -478,7 +478,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                       <div className="min-w-0">
                         <div className="text-[11px] font-semibold text-emerald-400">{tx('クラブ得点王（リーグ戦）', 'Club Top Scorer (League)')}</div>
                         <div className="text-sm font-bold text-white truncate mt-0.5">
-                          {tr(summary.clubLeagueTopScorer.playerName)}
+                          {localizePlayer(summary.clubLeagueTopScorer.playerName)}
                           <span className="ml-1.5 text-[11px] font-mono text-slate-400">{summary.clubLeagueTopScorer.position}</span>
                         </div>
                       </div>
@@ -493,7 +493,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                       <div className="min-w-0">
                         <div className="text-[11px] font-semibold text-blue-400">{tx('クラブ得点王（全大会）', 'Club Top Scorer (All Comps)')}</div>
                         <div className="text-sm font-bold text-white truncate mt-0.5">
-                          {tr(summary.clubTopScorer.playerName)}
+                          {localizePlayer(summary.clubTopScorer.playerName)}
                           <span className="ml-1.5 text-[11px] font-mono text-slate-400">{summary.clubTopScorer.position}</span>
                         </div>
                       </div>
@@ -562,7 +562,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                       <tbody>
                         {summary.departures.map((d, i) => (
                           <tr key={`${d.playerId}_${i}`} className="border-b border-white/[0.04] last:border-b-0">
-                            <td className="py-1 pr-2 text-white font-semibold truncate">{tr(d.playerName)}</td>
+                            <td className="py-1 pr-2 text-white font-semibold truncate">{localizePlayer(d.playerName)}</td>
                             <td className="py-1 pr-2 font-mono text-slate-400">{d.position}</td>
                             <td className="py-1 pr-2 text-amber-300 font-semibold">{d.reason}</td>
                             <td className="py-1 text-slate-400 truncate">{tr(d.destinationName)}</td>
@@ -583,7 +583,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                   {growthHighlights.map(({ player: p, delta }) => (
                     <div key={p.id} className="p-3 rounded-xl bg-[#0e1420] border border-white/[0.06] flex items-center justify-between gap-2 text-xs">
                       <div className="min-w-0">
-                        <div className="font-bold text-white truncate">{tr(p.name)}</div>
+                        <div className="font-bold text-white truncate">{localizePlayer(p.name)}</div>
                         <div className="text-[11px] text-slate-400 font-mono">{p.position} · {p.age}{tx('歳', 'y')} · OVR {p.ovr}</div>
                       </div>
                       <span className={`font-mono font-bold text-sm shrink-0 ${delta > 0 ? 'text-green-400' : 'text-red-400'}`}>
@@ -618,7 +618,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                         <div key={`${p.playerId}_${idx}`} className="px-2.5 py-1.5 rounded-lg bg-[#121926] border border-white/[0.06] flex items-center justify-between gap-1">
                           <span className="truncate text-slate-200">
                             <span className="text-blue-400 font-mono mr-1">{p.position}</span>
-                            {tr(p.playerName)}
+                            {localizePlayer(p.playerName)}
                           </span>
                           <span className="font-mono text-slate-400 shrink-0">{p.avgRating > 0 ? p.avgRating.toFixed(1) : p.ovr}</span>
                         </div>

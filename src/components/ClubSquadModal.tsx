@@ -13,7 +13,7 @@ interface Props {
 }
 
 type PosFilter = 'ALL' | 'GK' | 'DF' | 'MF' | 'FW';
-type SortKey = 'position' | 'ovr' | 'age' | 'value';
+type SortKey = 'position' | 'ovr' | 'age' | 'value' | 'name';
 
 const POS_ORDER: Record<Position, number> = {
   GK: 0,
@@ -45,7 +45,7 @@ function formatMarketValue(val?: number): string {
 }
 
 export const ClubSquadModal: React.FC<Props> = ({ club, state, isTopModal = true, onSelectPlayer, onClose }) => {
-  const { tx, tr, localizeComp, localizeNat } = useI18n();
+  const { tx, tr, localizeComp, localizeNat, localizePlayer, language } = useI18n();
   const [posFilter, setPosFilter] = useState<PosFilter>('ALL');
   const [sortBy, setSortBy] = useState<SortKey>('ovr');
 
@@ -88,9 +88,12 @@ export const ClubSquadModal: React.FC<Props> = ({ club, state, isTopModal = true
       if (sortBy === 'value') {
         return (b.marketValue || 0) - (a.marketValue || 0) || b.ovr - a.ovr;
       }
+      if (sortBy === 'name') {
+        return localizePlayer(a.name).localeCompare(localizePlayer(b.name), language);
+      }
       return b.ovr - a.ovr || (POS_ORDER[a.position] ?? 99) - (POS_ORDER[b.position] ?? 99);
     });
-  }, [squadPlayers, posFilter, sortBy]);
+  }, [squadPlayers, posFilter, sortBy, localizePlayer, language]);
 
   const leagueTable = state.standings?.[club.league] || [];
   const rankIdx = leagueTable.findIndex(r => r.clubId === club.id);
@@ -177,7 +180,8 @@ export const ClubSquadModal: React.FC<Props> = ({ club, state, isTopModal = true
               { id: 'ovr', label: 'OVR' },
               { id: 'position', label: tx('Pos', 'Pos') },
               { id: 'age', label: tx('年齢', 'Age') },
-              { id: 'value', label: tx('市場価値', 'Value') }
+              { id: 'value', label: tx('市場価値', 'Value') },
+              { id: 'name', label: tx('名前', 'Name', 'Nombre') }
             ] as { id: SortKey; label: string }[]).map(opt => (
               <button
                 key={opt.id}
@@ -219,7 +223,7 @@ export const ClubSquadModal: React.FC<Props> = ({ club, state, isTopModal = true
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-xs sm:text-sm font-bold text-white truncate">{tr(p.name)}</span>
+                      <span className="text-xs sm:text-sm font-bold text-white truncate">{localizePlayer(p.name)}</span>
                       {p.isLoaned && (
                         <span className="px-1 py-0.2 rounded bg-sky-950/70 text-sky-300 border border-sky-500/30 text-[9px] font-bold shrink-0">
                           {tx('レンタル', 'Loan')}

@@ -31,7 +31,7 @@ export const TeamHubModal: React.FC<Props> = ({
   onOpenBatchRenewal,
   onClose
 }) => {
-  const { tx, tr, t, language } = useI18n();
+  const { tx, tr, t, language, localizePlayer } = useI18n();
   const localizeRole = (role: Player['squadRole']) => {
     switch (role) {
       case '絶対的主力': return tx('絶対的主力', 'Crucial Starter', 'Titular Indiscutible');
@@ -80,19 +80,20 @@ export const TeamHubModal: React.FC<Props> = ({
     setProposedRole(p.squadRole);
     setNegotiationDone(false);
     setFeedbackBanner(null);
+    const pName = localizePlayer(p.name);
     setChatHistory([
       {
         sender: 'player',
         text: activeProm
           ? tx(
-              `${p.name}（${p.age}歳 / OVR ${p.ovr}）の代理人です。先日約束された昇給交渉（目標週給目安 €${activeProm.requestedMinWage.toLocaleString()}以上 / 期限 ${activeProm.deadlineDate}）について正式な条件をご提示ください。現在の週給は €${p.wage.toLocaleString()}です。`,
-              `Agent for ${p.name} (Age ${p.age} / OVR ${p.ovr}). Regarding your promised wage review (target €${activeProm.requestedMinWage.toLocaleString()}+/wk by ${activeProm.deadlineDate}), current wage is €${p.wage.toLocaleString()}/wk. Please share your offer.`,
-              `Representante de ${p.name} (${p.age} años / OVR ${p.ovr}). Respecto a la revisión salarial prometida (objetivo €${activeProm.requestedMinWage.toLocaleString()}+/sem antes del ${activeProm.deadlineDate}), su salario actual es €${p.wage.toLocaleString()}/sem.`
+              `${pName}（${p.age}歳 / OVR ${p.ovr}）の代理人です。先日約束された昇給交渉（目標週給目安 €${activeProm.requestedMinWage.toLocaleString()}以上 / 期限 ${activeProm.deadlineDate}）について正式な条件をご提示ください。現在の週給は €${p.wage.toLocaleString()}です。`,
+              `Agent for ${pName} (Age ${p.age} / OVR ${p.ovr}). Regarding your promised wage review (target €${activeProm.requestedMinWage.toLocaleString()}+/wk by ${activeProm.deadlineDate}), current wage is €${p.wage.toLocaleString()}/wk. Please share your offer.`,
+              `Representante de ${pName} (${p.age} años / OVR ${p.ovr}). Respecto a la revisión salarial prometida (objetivo €${activeProm.requestedMinWage.toLocaleString()}+/sem antes del ${activeProm.deadlineDate}), su salario actual es €${p.wage.toLocaleString()}/sem.`
             )
           : tx(
-              `${p.name}（${p.age}歳 / OVR ${p.ovr}）の代理人です。現在の週給は €${p.wage.toLocaleString()}、契約残年数は ${p.contractYears}年、チーム内の役割は「${localizeRole(p.squadRole)}」です。契約更新・役割見直しのご提案をお聞かせください。`,
-              `I am the agent for ${p.name} (Age ${p.age} / OVR ${p.ovr}). Current wage is €${p.wage.toLocaleString()}/wk with ${p.contractYears} yr(s) left and role "${localizeRole(p.squadRole)}". Let us hear your renewal proposal.`,
-              `Soy el representante de ${p.name} (${p.age} años / OVR ${p.ovr}). Su salario actual es €${p.wage.toLocaleString()}/sem, le quedan ${p.contractYears} año(s) y su rol es "${localizeRole(p.squadRole)}". Escuchamos su propuesta de renovación.`
+              `${pName}（${p.age}歳 / OVR ${p.ovr}）の代理人です。現在の週給は €${p.wage.toLocaleString()}、契約残年数は ${p.contractYears}年、チーム内の役割は「${localizeRole(p.squadRole)}」です。契約更新・役割見直しのご提案をお聞かせください。`,
+              `I am the agent for ${pName} (Age ${p.age} / OVR ${p.ovr}). Current wage is €${p.wage.toLocaleString()}/wk with ${p.contractYears} yr(s) left and role "${localizeRole(p.squadRole)}". Let us hear your renewal proposal.`,
+              `Soy el representante de ${pName} (${p.age} años / OVR ${p.ovr}). Su salario actual es €${p.wage.toLocaleString()}/sem, le quedan ${p.contractYears} año(s) y su rol es "${localizeRole(p.squadRole)}". Escuchamos su propuesta de renovación.`
             )
       }
     ]);
@@ -281,9 +282,9 @@ export const TeamHubModal: React.FC<Props> = ({
     ]);
     setFeedbackBanner(
       tx(
-        `${revaluedPlayer.name}との契約・役割交渉が成立しました！`,
-        `Contract & role agreement completed with ${revaluedPlayer.name}!`,
-        `¡Renovación y acuerdo de rol completados con ${revaluedPlayer.name}!`
+        `${localizePlayer(revaluedPlayer.name)}との契約・役割交渉が成立しました！`,
+        `Contract & role agreement completed with ${localizePlayer(revaluedPlayer.name)}!`,
+        `¡Renovación y acuerdo de rol completados con ${localizePlayer(revaluedPlayer.name)}!`
       )
     );
   };
@@ -319,7 +320,7 @@ export const TeamHubModal: React.FC<Props> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-base sm:text-lg font-bold text-white truncate">
-                {tx('チームハブ', 'Team Hub', 'Centro del Equipo')} — {userClub.name}
+                {tx('チームハブ', 'Team Hub', 'Centro del Equipo')} — {tr(userClub.name)}
               </h3>
               <div className="text-[11px] text-slate-400 font-mono tabular-nums">
                 {tx(`所属 ${squadPlayers.length}名`, `${squadPlayers.length} Players`, `${squadPlayers.length} Jugadores`)} · {tx(`空き週給枠 €${availWage.toLocaleString()} / 週`, `Wage Room €${availWage.toLocaleString()}/wk`, `Margen €${availWage.toLocaleString()}/sem`)} · {t.transferBudget} €{(userClub.transferBudget / 1000000).toFixed(1)}M
@@ -355,7 +356,7 @@ export const TeamHubModal: React.FC<Props> = ({
                     {tx('クラブ契約・役割交渉', 'CLUB CONTRACT & ROLE NEGOTIATION', 'NEGOCIACIÓN DE CONTRATO Y ROL')}
                   </span>
                   <h4 className="text-base font-bold text-white">
-                    {negotiatingPlayer.name} ({negotiatingPlayer.position}, {tx(`${negotiatingPlayer.age}歳`, `Age ${negotiatingPlayer.age}`, `${negotiatingPlayer.age} años`)} · OVR {negotiatingPlayer.ovr})
+                    {localizePlayer(negotiatingPlayer.name)} ({negotiatingPlayer.position}, {tx(`${negotiatingPlayer.age}歳`, `Age ${negotiatingPlayer.age}`, `${negotiatingPlayer.age} años`)} · OVR {negotiatingPlayer.ovr})
                   </h4>
                 </div>
                 <button
@@ -411,7 +412,7 @@ export const TeamHubModal: React.FC<Props> = ({
                         <span className={`text-[10px] font-bold block mb-0.5 ${isUser ? 'text-emerald-300' : 'text-amber-300'}`}>
                           {isUser
                             ? tx('あなた（監督）', 'You (Manager)', 'Tú (Mánager)')
-                            : tx(`${negotiatingPlayer.name} / 代理人`, `${negotiatingPlayer.name} / Agent`, `${negotiatingPlayer.name} / Agente`)}
+                            : tx(`${localizePlayer(negotiatingPlayer.name)} / 代理人`, `${localizePlayer(negotiatingPlayer.name)} / Agent`, `${localizePlayer(negotiatingPlayer.name)} / Agente`)}
                         </span>
                         <p>{tr(msg.text)}</p>
                       </div>
@@ -586,7 +587,7 @@ export const TeamHubModal: React.FC<Props> = ({
                                   : 'bg-blue-950/70 border-blue-500/40 text-blue-300'
                             }`}
                           >
-                            {a.playerName} · {tx(`残${a.monthsRemaining}ヶ月`, `${a.monthsRemaining}m`, `${a.monthsRemaining}m`)}
+                            {localizePlayer(a.playerName)} · {tx(`残${a.monthsRemaining}ヶ月`, `${a.monthsRemaining}m`, `${a.monthsRemaining}m`)}
                           </span>
                         ))}
                         {expiringAlerts.length > 8 && (
@@ -653,8 +654,8 @@ export const TeamHubModal: React.FC<Props> = ({
                             type="button"
                             onClick={() => onInspectPlayer(p)}
                             className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-blue-400"
-                            title={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
-                            aria-label={tx(`${p.name}の詳細を開く`, `Inspect ${p.name}`, `Ver ${p.name}`)}
+                            title={tx(`${localizePlayer(p.name)}の詳細を開く`, `Inspect ${localizePlayer(p.name)}`, `Ver ${localizePlayer(p.name)}`)}
+                            aria-label={tx(`${localizePlayer(p.name)}の詳細を開く`, `Inspect ${localizePlayer(p.name)}`, `Ver ${localizePlayer(p.name)}`)}
                           >
                             <AbstractPlayerAvatar
                               position={p.position}
@@ -669,7 +670,7 @@ export const TeamHubModal: React.FC<Props> = ({
                               <span className="px-1.5 py-0.5 rounded bg-blue-950 text-blue-300 text-[10px] font-mono font-bold border border-blue-800">
                                 {p.position}
                               </span>
-                              <span className="font-bold text-sm text-white truncate">{p.name}</span>
+                              <span className="font-bold text-sm text-white truncate">{localizePlayer(p.name)}</span>
                               {p.salaryPromise?.status === 'active' && (
                                 <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-bold whitespace-nowrap">
                                   {tx('約束中', 'Promised', 'Prometido')}

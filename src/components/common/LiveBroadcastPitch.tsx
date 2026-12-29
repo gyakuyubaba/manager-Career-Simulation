@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Club, MatchEvent, Player, TeamTactics } from '../../types/game';
 import { FORMATION_TEMPLATES } from '../../engine/tacticsEngine';
 import { formatPlayerShortName } from '../../utils/playerNameFormat';
+import { getLocalizedPlayerName } from '../../i18n/playerNameLocalizer';
 import { PITCH_H, PITCH_W } from './goalReplayChoreographer';
 import { TacticalMotionProfile, deriveTacticalMotionProfile } from './tacticsMotionProfile';
 import { resolveMatchKitColors } from './kitClashHelper';
@@ -1822,8 +1823,8 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
         {activeActionBadge?.scored && isGoalBadge && (
           <div className="absolute inset-x-0 top-3 flex justify-center pointer-events-none z-20">
             <div className="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs sm:text-sm tracking-wider shadow-lg">
-              GOAL!! · {activeActionBadge.scorerName}
-              {activeActionBadge.assisterName ? ` (${activeActionBadge.assisterName})` : ''}
+              GOAL!! · {getLocalizedPlayerName(activeActionBadge.scorerName, language)}
+              {activeActionBadge.assisterName ? ` (${getLocalizedPlayerName(activeActionBadge.assisterName, language)})` : ''}
             </div>
           </div>
         )}
@@ -1948,7 +1949,7 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
           <span className="truncate font-medium" style={{ color: 'var(--fm-text)' }}>
             {latestEvent
               ? localizeDescription(latestEvent.description) ||
-                `${latestEvent.playerName || ''} ${eventTag}`
+                `${latestEvent.playerName ? getLocalizedPlayerName(latestEvent.playerName, language) : ''} ${eventTag}`
               : tx(
                   '試合開始。両チームがフォーメーションを組みキックオフの合図を待ちます。',
                   'Match underway. Both sides take their shapes across the pitch.',

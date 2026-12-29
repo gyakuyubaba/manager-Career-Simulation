@@ -7,8 +7,10 @@ import {
   localizePlaystyle,
   localizeInjuryName,
   localizeTacticValue,
-  localizeNewsCategory
+  localizeNewsCategory,
+  localizePlayerName
 } from './dynamicTranslator';
+import { playerMatchesSearchQuery } from './playerNameLocalizer';
 
 interface LanguageContextType {
   language: Language;
@@ -22,6 +24,8 @@ interface LanguageContextType {
   localizeInjury: (inj: string) => string;
   localizeTactic: (val: string) => string;
   localizeNewsCat: (cat: string) => string;
+  localizePlayer: (name: string | undefined | null) => string;
+  matchPlayerSearch: (name: string | undefined | null, query: string) => boolean;
 }
 
 const LanguageContext = createContext<LanguageContextType>({
@@ -35,7 +39,9 @@ const LanguageContext = createContext<LanguageContextType>({
   localizeStyle: (style: string) => style,
   localizeInjury: (inj: string) => inj,
   localizeTactic: (val: string) => val,
-  localizeNewsCat: (cat: string) => cat
+  localizeNewsCat: (cat: string) => cat,
+  localizePlayer: (name: string | undefined | null) => name || '',
+  matchPlayerSearch: (name: string | undefined | null, query: string) => playerMatchesSearchQuery(name, query)
 });
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -59,6 +65,8 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const localizeInjury = (inj: string) => localizeInjuryName(inj, language);
   const localizeTactic = (val: string) => localizeTacticValue(val, language);
   const localizeNewsCat = (cat: string) => localizeNewsCategory(cat, language);
+  const localizePlayer = (name: string | undefined | null) => localizePlayerName(name || '', language);
+  const matchPlayerSearch = (name: string | undefined | null, query: string) => playerMatchesSearchQuery(name, query);
 
   return (
     <LanguageContext.Provider
@@ -73,7 +81,9 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         localizeStyle,
         localizeInjury,
         localizeTactic,
-        localizeNewsCat
+        localizeNewsCat,
+        localizePlayer,
+        matchPlayerSearch
       }}
     >
       {children}
