@@ -19,6 +19,7 @@ import {
 import { useI18n } from '../../i18n/LanguageContext';
 import { saveGameToStorage, downloadCareerSaveFile, importSaveDataFromJSONAsync } from '../../engine/storageEngine';
 import { computeSeasonFinancialSummary } from '../../engine/financialLedger';
+import { computeClubExactWageSpend, formatWeeklyWageShort } from '../../engine/wageEngine';
 import { ManagerCareerTimeline, HallOfFamePanel } from '../common/CareerTimelineAndLegends';
 import { Download, Upload } from 'lucide-react';
 import { generateRandomYouthAcademy } from '../../data/youthGenerator';
@@ -903,13 +904,13 @@ export const ManagerCareerTab: React.FC<Props> = ({
               <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">
                 <span className="text-slate-500 block mb-1">{tx('週給予算枠', 'Wage Budget', 'Presupuesto Salarial')}</span>
                 <span className="text-base sm:text-lg font-bold text-white font-mono">
-                  €{((userClub?.wageBudget || 0) / 1000).toFixed(0)}k {tx('/週', '/wk', '/sem')}
+                  {formatWeeklyWageShort(userClub?.wageBudget || 0)} {tx('/週', '/wk', '/sem')}
                 </span>
               </div>
               <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">
                 <span className="text-slate-500 block mb-1">{tx('現在の選手給与総額', 'Current Wage Spend', 'Gasto Salarial Actual')}</span>
                 <span className="text-base sm:text-lg font-bold text-slate-300 font-mono">
-                  €{((userClub?.currentWageSpend || 0) / 1000).toFixed(0)}k {tx('/週', '/wk', '/sem')}
+                  {formatWeeklyWageShort(userClub ? computeClubExactWageSpend(userClub.id, state.players) : 0)} {tx('/週', '/wk', '/sem')}
                 </span>
               </div>
               <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">

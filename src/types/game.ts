@@ -1682,6 +1682,7 @@ export interface GameWorldState {
   rosterDataVersion?: string; // Tracks official roster updates e.g. "2026_27_V2_OFFICIAL"
   marketValueNormalized2026?: boolean;
   budgetRebalanced2026?: boolean;
+  wagesRebalanced2026?: boolean;
   isTransferWindowOpen: boolean;
   transferWindowClosingDays: number;
   manager: ManagerProfile;

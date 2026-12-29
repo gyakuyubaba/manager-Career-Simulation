@@ -16,6 +16,7 @@ import { localizeRecoveryState } from '../i18n/translations';
 import { getSkillDefinition, SKILL_CATEGORY_LABELS } from '../engine/skillEngine';
 import { explainPlayerMarketValue, syncPlayerGkAttributes } from '../engine/valuationEngine';
 import { calculatePlayerInterestInUserClub, calculateContractTerminationFee } from '../engine/transferEngine';
+import { formatWeeklyWageShort } from '../engine/wageEngine';
 import { Shield, Heart, Zap, Award, AlertTriangle, Calendar, DollarSign, X, TrendingUp, UserCheck, ArrowRightLeft } from 'lucide-react';
 
 interface Props {
@@ -866,7 +867,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
               <div className="bg-[#0b0f17] p-3 rounded-xl border border-white/[0.08]">
                 <span className="text-[10px] text-slate-500 block">{tx('市場価値・週給', 'Market Value & Wage', 'Valor y Salario')}</span>
                 <div className="text-xs font-bold text-emerald-400 font-mono mt-0.5">
-                  €{((player.marketValue ?? 0) / 1000000).toFixed(1)}M ({tx(`週給€${((player.wage ?? 0) / 1000).toFixed(0)}k`, `€${((player.wage ?? 0) / 1000).toFixed(0)}k/wk`, `€${((player.wage ?? 0) / 1000).toFixed(0)}k/sem`)})
+                  €{((player.marketValue ?? 0) / 1000000).toFixed(1)}M ({tx(`週給${formatWeeklyWageShort(player.wage ?? 0)}`, `${formatWeeklyWageShort(player.wage ?? 0)}/wk`, `${formatWeeklyWageShort(player.wage ?? 0)}/sem`)})
                 </div>
               </div>
 

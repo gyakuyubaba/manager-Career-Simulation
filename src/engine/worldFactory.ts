@@ -42,6 +42,7 @@ import { generateClubVisionRoadmap } from './clubVisionEngine';
 import { initializePlayerSkills } from './skillEngine';
 import { normalizeAllPlayerMarketValues, syncPlayerGkAttributes } from './valuationEngine';
 import { calculateCalibratedClubTransferBudget, rebalanceExistingSaveClubBudgets } from './clubBudgetEngine';
+import { rebalanceAllWorldWages, syncAllClubWageSpends } from './wageEngine';
 import { calculateAppointmentInitialConfidence, isClubDismissedInSeason } from './boardConfidenceEngine';
 import {
   cleanupOldClubNotificationsForClubChange,
@@ -420,6 +421,10 @@ export function createNewGameWorld(
     }
   });
 
+  const rebalancedWorldWages = rebalanceAllWorldWages(players, clubs);
+  const finalPlayers = rebalancedWorldWages.players;
+  const finalClubs = rebalancedWorldWages.clubs;
+
   return ensureNationalWorldState({
     schemaVersion: CURRENT_SCHEMA_VERSION,
     currentDate: initialDate,
@@ -427,6 +432,7 @@ export function createNewGameWorld(
     rosterDataVersion: CURRENT_ROSTER_DATA_VERSION,
     marketValueNormalized2026: true,
     budgetRebalanced2026: true,
+    wagesRebalanced2026: true,
     isTransferWindowOpen: !isMidSeason,
     transferWindowClosingDays: isMidSeason ? 0 : getDaysUntilDeadline(initialDate),
     manager: updatedManagerProfile,
@@ -445,9 +451,9 @@ export function createNewGameWorld(
     difficultySettings: difficultySettings || { ...DEFAULT_DIFFICULTY_SETTINGS },
     settings: normalizeGameSettings(undefined, difficultySettings, true),
     processedInternationalWindowIds: [],
-    clubs,
+    clubs: finalClubs,
     players: (() => {
-      Object.entries(players).forEach(([id, p]) => {
+      Object.entries(finalPlayers).forEach(([id, p]) => {
         if (p.birthDate) {
           p.age = calculateAge(p.birthDate, initialDate);
         }
@@ -460,7 +466,7 @@ export function createNewGameWorld(
           p.altPositions = deriveRealisticAltPositions(p.position, p.preferredFoot, p.playstyle, p.name);
         }
         p.positionProficiency = calculatePlayerPositionProficiency(p);
-        let enriched = initializePlayerSkills(p, clubs[p.clubId]);
+        let enriched = initializePlayerSkills(p, finalClubs[p.clubId]);
         enriched = enforceOver40Decline(enriched);
         enriched = syncPlayerGkAttributes(enriched);
         enriched = ensurePlayerStaminaProfile(enriched);
@@ -474,9 +480,9 @@ export function createNewGameWorld(
             }
           ];
         }
-        players[id] = enriched;
+        finalPlayers[id] = enriched;
       });
-      return players;
+      return finalPlayers;
     })(),
     transferHistory: (() => {
       const seedDeals: Array<{
@@ -623,8 +629,8 @@ export function createNewGameWorld(
 
       const validRecords: CompletedTransferRecord[] = [];
       seedDeals.forEach(d => {
-        const p = players[d.playerId];
-        if (!p || !clubs[d.sellerClubId] || !clubs[d.buyerClubId]) return;
+        const p = finalPlayers[d.playerId];
+        if (!p || !finalClubs[d.sellerClubId] || !finalClubs[d.buyerClubId]) return;
         const rec: CompletedTransferRecord = {
           id: d.id,
           date: d.date,
@@ -644,9 +650,9 @@ export function createNewGameWorld(
           date: d.date,
           season: '2026/27',
           fromClubId: d.sellerClubId,
-          fromClubName: clubs[d.sellerClubId].name,
+          fromClubName: finalClubs[d.sellerClubId].name,
           toClubId: d.buyerClubId,
-          toClubName: clubs[d.buyerClubId].name,
+          toClubName: finalClubs[d.buyerClubId].name,
           fee: d.fee,
           type: d.type,
           note: d.note
@@ -658,7 +664,7 @@ export function createNewGameWorld(
       });
 
       // Attach verified player-level career history for Cancelo & Eric García if present
-      Object.values(players).forEach(p => {
+      Object.values(finalPlayers).forEach(p => {
         if (p.clubId === 'barcelona' && p.name.includes('Cancelo')) {
           const prev = Array.isArray(p.transferHistory) ? p.transferHistory : [];
           if (!prev.some(item => item.id === 'pre_tr_cancelo_barca_2026')) {
@@ -670,7 +676,7 @@ export function createNewGameWorld(
                 fromClubId: 'free_agent',
                 fromClubName: 'Al-Hilal',
                 toClubId: 'barcelona',
-                toClubName: clubs['barcelona']?.name || 'FC Barcelona',
+                toClubName: finalClubs['barcelona']?.name || 'FC Barcelona',
                 fee: 0,
                 type: 'permanent',
                 note: 'FCバルセロナへ復帰加入（2026/27）'
@@ -688,9 +694,9 @@ export function createNewGameWorld(
                 date: '2024-06-30',
                 season: '2024/25',
                 fromClubId: 'girona',
-                fromClubName: clubs['girona']?.name || 'Girona FC',
+                fromClubName: finalClubs['girona']?.name || 'Girona FC',
                 toClubId: 'barcelona',
-                toClubName: clubs['barcelona']?.name || 'FC Barcelona',
+                toClubName: finalClubs['barcelona']?.name || 'FC Barcelona',
                 fee: 0,
                 type: 'loan_return',
                 note: 'ジローナでのローン満了後バルセロナに定着（#24）'
@@ -706,7 +712,7 @@ export function createNewGameWorld(
     tactics: initialTactics,
     fixtures,
     standings: initialStandings,
-    tournaments: initializeTournamentCompetitions(2026, clubs, initialDate),
+    tournaments: initializeTournamentCompetitions(2026, finalClubs, initialDate),
     negotiations: {},
     news: [welcomeNews],
     youthAcademy: generateRandomYouthAcademy(manager.nationality === '日本' ? '日本' : 'イングランド', 6, initialDate),
@@ -719,10 +725,10 @@ export function createNewGameWorld(
       currentDate: initialDate,
       season: '2026/27',
       manager: updatedManagerProfile,
-      clubs,
-      players,
-      news: [welcomeNews]
-    } as GameWorldState).smartphone
+    clubs: finalClubs,
+    players: finalPlayers,
+    news: [welcomeNews]
+  } as GameWorldState).smartphone
   });
 }
 
@@ -1273,6 +1279,17 @@ export function migrateGameState(state: GameWorldState, oldVersion: number = 1):
     const reb = rebalanceExistingSaveClubBudgets(migrated.clubs);
     migrated.clubs = reb.clubs;
     migrated.budgetRebalanced2026 = true;
+  }
+
+  if (migrated.players && migrated.clubs) {
+    if (!migrated.wagesRebalanced2026) {
+      const wageReb = rebalanceAllWorldWages(migrated.players, migrated.clubs);
+      migrated.players = wageReb.players;
+      migrated.clubs = wageReb.clubs;
+      migrated.wagesRebalanced2026 = true;
+    } else {
+      migrated.clubs = syncAllClubWageSpends(migrated.clubs, migrated.players);
+    }
   }
 
   if (!Array.isArray(migrated.preSeasonHistory)) {

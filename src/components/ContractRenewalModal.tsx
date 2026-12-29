@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { GameWorldState, Player } from '../types/game';
 import { applyBatchContractRenewals, getExpiringContractAlerts } from '../engine/dateEngine';
+import { computeClubExactWageSpend, formatWeeklyWageShort, roundRealisticWage } from '../engine/wageEngine';
 import { useI18n } from '../i18n/LanguageContext';
 import { X, CheckSquare, Square, FileSignature, CheckCircle2, AlertCircle } from 'lucide-react';
 
@@ -57,15 +58,15 @@ export const ContractRenewalModal: React.FC<Props> = ({
   }, [onClose]);
 
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
-  const currentWageSpend = userClub?.currentWageSpend || 0;
+  const currentWageSpend = userClub ? computeClubExactWageSpend(userClub.id, state.players) : 0;
   const wageBudget = userClub?.wageBudget || 0;
   const remainingWageCap = wageBudget > 0 ? wageBudget - currentWageSpend : Infinity;
   const selectedWageDelta = useMemo(() => {
     return selectedIds.reduce((sum, pid) => {
       const p = state.players[pid];
       if (!p) return sum;
-      const base = Math.max(2000, p.wage || 5000);
-      const next = Math.round((base * (1 + wageBoostPct / 100)) / 500) * 500;
+      const base = roundRealisticWage(p.wage || 500);
+      const next = roundRealisticWage(base * (1 + wageBoostPct / 100));
       return sum + (next - base);
     }, 0);
   }, [selectedIds, state.players, wageBoostPct]);
@@ -76,8 +77,8 @@ export const ContractRenewalModal: React.FC<Props> = ({
   const getPlayerWageDelta = (pid: string): number => {
     const p = state.players[pid];
     if (!p) return 0;
-    const base = Math.max(2000, p.wage || 5000);
-    const next = Math.round((base * (1 + wageBoostPct / 100)) / 500) * 500;
+    const base = roundRealisticWage(p.wage || 500);
+    const next = roundRealisticWage(base * (1 + wageBoostPct / 100));
     return Math.max(0, next - base);
   };
 
@@ -213,22 +214,22 @@ export const ContractRenewalModal: React.FC<Props> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono tabular-nums">
                 <div>
                   <span className="text-[10px] text-slate-400 block">{tx('現在の週給総額', 'Current')}</span>
-                  <span className="font-bold text-white">€{Math.round(currentWageSpend / 1000).toLocaleString()}k</span>
+                  <span className="font-bold text-white">{formatWeeklyWageShort(currentWageSpend)}</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 block">{tx('今回の増額', 'Delta')}</span>
-                  <span className="font-bold text-sky-300">+€{(selectedWageDelta / 1000).toFixed(1)}k</span>
+                  <span className="font-bold text-sky-300">+€{(selectedWageDelta / 1000).toFixed(selectedWageDelta % 1000 === 0 ? 0 : 1)}k</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 block">{tx('提示後の週給', 'Projected')}</span>
                   <span className={`font-bold ${isOverWageCap ? 'text-rose-300' : 'text-emerald-400'}`}>
-                    €{Math.round(projectedWageSpend / 1000).toLocaleString()}k
+                    {formatWeeklyWageShort(projectedWageSpend)}
                   </span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 block">{tx('枠までの残り', 'Cap Room')}</span>
                   <span className={`font-bold ${isOverWageCap ? 'text-rose-300' : 'text-emerald-400'}`}>
-                    {isOverWageCap ? '-' : '+'}€{Math.round(Math.abs(wageHeadroomAfter) / 1000).toLocaleString()}k
+                    {isOverWageCap ? '-' : '+'}€{(Math.abs(wageHeadroomAfter) / 1000).toFixed(Math.abs(wageHeadroomAfter) % 1000 === 0 ? 0 : 1)}k
                   </span>
                 </div>
               </div>
@@ -239,7 +240,7 @@ export const ContractRenewalModal: React.FC<Props> = ({
                 />
               </div>
               <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
-                <span>{tx('週給予算上限', 'Wage Cap')}: €{Math.round(wageBudget / 1000).toLocaleString()}k/w</span>
+                <span>{tx('週給予算上限', 'Wage Cap')}: {formatWeeklyWageShort(wageBudget)}/w</span>
                 <span className={isOverWageCap ? 'text-rose-300 font-bold' : 'text-emerald-400'}>
                   {isOverWageCap
                     ? tx('給与枠を超過しています。「予算内で自動選択」をご活用ください', 'Over cap — use Auto-select within budget')
@@ -329,8 +330,8 @@ export const ContractRenewalModal: React.FC<Props> = ({
                   const p = state.players[alert.playerId];
                   if (!p) return null;
                   const checked = selectedIds.includes(alert.playerId);
-                  const curWage = Math.max(2000, p.wage || 5000);
-                  const offered = Math.round((curWage * (1 + wageBoostPct / 100)) / 500) * 500;
+                  const curWage = roundRealisticWage(p.wage || 500);
+                  const offered = roundRealisticWage(curWage * (1 + wageBoostPct / 100));
                   return (
                     <div key={alert.playerId} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                       <button
@@ -347,7 +348,7 @@ export const ContractRenewalModal: React.FC<Props> = ({
                         <div className="min-w-0">
                           <div className="font-bold text-white truncate">{localizePlayer(p.name)}</div>
                           <div className="text-[11px] font-mono text-slate-400 tabular-nums">
-                            {p.age}{tx('歳', 'y')} · OVR {p.ovr} · €{(curWage / 1000).toFixed(1)}k → €{(offered / 1000).toFixed(1)}k/w
+                            {p.age}{tx('歳', 'y')} · OVR {p.ovr} · {formatWeeklyWageShort(curWage)} → {formatWeeklyWageShort(offered)}/w
                           </div>
                         </div>
                       </button>

@@ -18,6 +18,7 @@ import { recordUserFinancialLedgerEntry, pruneAndPreserveUserTransfers } from '.
 import { recordUserSquadEvent } from './squadLedger';
 import { isJLeagueClub } from './skillEngine';
 import { assignAvailableShirtNumber } from '../data/youthGenerator';
+import { calculateLeagueAwareWageDemand, roundRealisticWage, getLeagueWageProfile } from './wageEngine';
 
 // Realistic Derby & Direct Rivalry Mapping across all 6 leagues
 export const CLUB_RIVALRIES: Record<string, string[]> = {
@@ -286,8 +287,16 @@ export function createTransferNegotiation(
       : valuation;
 
   const initialBid = options?.bidFee ?? defaultBid;
-  const defaultWage = options?.wageOffer ?? Math.round((targetPlayer.wage || 10000) * (isFreeAgent ? 1.05 : 1.15));
   const defaultRole = options?.squadRole ?? (targetPlayer.ovr >= 85 ? '絶対的主力' : '重要選手');
+  const buyerForDemand = userClub || ({ id: 'neutral', league: 'championship', reputation: 72, tier: 'Mid' } as Club);
+  const initialDemandInfo = calculateLeagueAwareWageDemand(
+    targetPlayer,
+    buyerForDemand,
+    55,
+    defaultRole,
+    sellerClub?.league
+  );
+  const defaultWage = roundRealisticWage(options?.wageOffer ?? initialDemandInfo.wageDemand);
   const defaultYears = options?.contractYears ?? (isLoan ? 1 : targetPlayer.age >= 36 ? 2 : 3);
   const interest = calculatePlayerInterestInUserClub(
     targetPlayer,
@@ -336,7 +345,7 @@ export function createTransferNegotiation(
         }
       ],
       wageOffered: defaultWage,
-      wageDemanded: Math.round((targetPlayer.wage || 10000) * 1.05),
+      wageDemanded: initialDemandInfo.wageDemand,
       contractYearsOffered: targetPlayer.age >= 38 ? 1 : 2,
       squadRoleOffered: defaultRole,
       signingBonusOffered: options?.signingBonus ?? 500000,
@@ -380,7 +389,7 @@ export function createTransferNegotiation(
       }
     ],
     wageOffered: defaultWage,
-    wageDemanded: Math.round((targetPlayer.wage || 10000) * 1.15),
+    wageDemanded: initialDemandInfo.wageDemand,
     contractYearsOffered: defaultYears,
     squadRoleOffered: defaultRole,
     signingBonusOffered: options?.signingBonus ?? 500000,
@@ -572,7 +581,8 @@ export function calculateTransferWageDemand(
   player: Player,
   buyerClub: Club,
   interestScore: number,
-  role: Player['squadRole']
+  role: Player['squadRole'],
+  sellerLeague?: LeagueKey | string
 ): {
   wageDemand: number;
   minAcceptableWage: number;
@@ -581,15 +591,17 @@ export function calculateTransferWageDemand(
   allowedRoles: Player['squadRole'][];
 } {
   const isRival = isRivalClub(player.clubId, buyerClub.id);
-  let wageDemand = Math.round((player.wage || 10000) * 1.12);
-  if (role === '絶対的主力') wageDemand = Math.round(wageDemand * 1.06);
-  if (interestScore < 35) wageDemand = Math.round(wageDemand * 1.20);
-  else if (interestScore >= 78) wageDemand = Math.round(wageDemand * 0.95);
+  const base = calculateLeagueAwareWageDemand(player, buyerClub, interestScore, role, sellerLeague);
+  let wageDemand = base.wageDemand;
 
   if (isRival && player.contractYears > 1 && player.personality !== '野心的') {
-    wageDemand = Math.round(wageDemand * 1.22);
+    wageDemand = roundRealisticWage(wageDemand * 1.18);
   }
-  const minAcceptableWage = Math.round(wageDemand * 0.94);
+  const buyerProfile = getLeagueWageProfile(buyerClub.league);
+  const minAcceptableWage = Math.min(
+    wageDemand,
+    Math.max(buyerProfile.minWage, roundRealisticWage(wageDemand * 0.92))
+  );
   const minRequiredBonus = isRival ? Math.round(Math.min(2500000, (player.marketValue || 0) * 0.04)) : 0;
   const allowedRoles: Player['squadRole'][] =
     interestScore < 25
@@ -629,7 +641,7 @@ export function handlePlayerNegotiationStep(
 
   const dateLabel = currentDate || negotiation.lastUpdatedDate || '今日';
   const interestScore = negotiation.interestScore ?? 55;
-  const safeWageOffered = Math.max(0, Math.round(Number.isFinite(wageOffered) ? wageOffered : 0));
+  const safeWageOffered = Math.max(0, roundRealisticWage(Number.isFinite(wageOffered) ? wageOffered : 0));
   const safeBonus = Math.max(0, Math.round(Number.isFinite(bonus) ? bonus : 0));
   const updated: TransferNegotiation = {
     ...negotiation,
@@ -899,7 +911,7 @@ export function executeTransferCompletion(
   }
   const isRival = isFreeAgent ? false : (sellerClub ? isRivalClub(sellerClub.id, buyerClub.id) : false);
   const transferFee = isFreeAgent ? 0 : negotiation.currentBidFee;
-  const weeklyWage = negotiation.wageOffered;
+  const weeklyWage = roundRealisticWage(negotiation.wageOffered || player.wage || 500);
   const isLoan = !!negotiation.isLoan || negotiation.negotiationType === 'loan' || negotiation.negotiationType === 'dev_loan';
 
   // Requirement 10: Transfer window timing check & pending transfers
@@ -2069,7 +2081,8 @@ export function processShortlistCompetingOffers(
       const estimatedFee = player.clubId === 'free_agent' ? 0 : player.marketValue;
       if (c.transferBudget < estimatedFee * 1.05) return false;
       const availWage = Math.max(0, c.wageBudget - c.currentWageSpend);
-      if (availWage < Math.max(10000, player.wage * 1.1)) return false;
+      const cMinWage = getLeagueWageProfile(c.league).minWage;
+      if (availWage < Math.max(cMinWage, (player.wage || cMinWage) * 1.05)) return false;
       // Match club ambition with player OVR
       if (player.ovr >= 82 && c.tier !== 'Elite' && c.tier !== 'Upper') return false;
       return true;
@@ -2087,8 +2100,9 @@ export function processShortlistCompetingOffers(
           Math.floor(rivalClub.transferBudget * 0.85),
           Math.round(player.marketValue * (1.08 + Math.random() * 0.22))
         );
-    const aiWage = Math.round(
-      Math.max(player.wage * 1.25, existingNeg ? existingNeg.wageOffered * 1.12 : player.wage * 1.25)
+    const aiDemand = calculateLeagueAwareWageDemand(player, rivalClub, 65, '重要選手');
+    const aiWage = roundRealisticWage(
+      Math.max(aiDemand.wageDemand, existingNeg ? existingNeg.wageOffered * 1.10 : aiDemand.wageDemand)
     );
     const aiRole: Player['squadRole'] = player.ovr >= (rivalClub.reputation || 75) ? '絶対的主力' : '重要選手';
     const aiYears = player.age >= 34 ? 2 : 4;
@@ -2556,7 +2570,10 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
           currentBidFee: agreedFee,
           clubPatience: 3,
           clubMessages: [],
-          wageOffered: Math.max(2500, Math.round(chosenPlayer.wage * (executeAsLoan ? 1.0 : 1.12))),
+          wageOffered: (() => {
+            const d = calculateLeagueAwareWageDemand(chosenPlayer, buyerClub, 60, chosenPlayer.ovr >= 82 ? '重要選手' : 'ローテーション', chosenSeller.league);
+            return executeAsLoan ? roundRealisticWage(Math.min(d.wageDemand, chosenPlayer.wage || d.wageDemand)) : d.wageDemand;
+          })(),
           wageDemanded: chosenPlayer.wage,
           contractYearsOffered: executeAsLoan ? 1 : (chosenPlayer.age >= 32 ? 2 : 4),
           squadRoleOffered: chosenPlayer.ovr >= 82 ? '重要選手' : 'ローテーション',
@@ -2639,9 +2656,12 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
 
         if (tierMatched.length > 0) {
           const buyerClub = tierMatched[Math.floor(Math.random() * tierMatched.length)];
-          const affordableWage = Math.max(
-            2000,
-            Math.min(targetFA.wage || 15000, Math.max(5000, Math.round((buyerClub.wageBudget || 500000) * 0.20)))
+          const buyerDemand = calculateLeagueAwareWageDemand(targetFA, buyerClub, 65, targetFA.ovr >= 83 ? '絶対的主力' : '重要選手');
+          const affordableWage = roundRealisticWage(
+            Math.max(
+              getLeagueWageProfile(buyerClub.league).minWage,
+              Math.min(buyerDemand.wageDemand, Math.max(getLeagueWageProfile(buyerClub.league).minWage, (buyerClub.wageBudget || 200000) * 0.18))
+            )
           );
           const freeAgentNegotiation: TransferNegotiation = {
             id: `ai_fa_neg_${Date.now()}_${targetFA.id}`,
@@ -2676,9 +2696,9 @@ export function simulateAITransfers(state: GameWorldState): GameWorldState {
 export function calculateContractTerminationFee(player: Player): number {
   if (!player || player.isLoaned) return 0;
   const remainingYears = Math.max(0.5, player.contractYears || 1);
-  const weeklyWage = Math.max(1000, player.wage || 2000);
+  const weeklyWage = Math.max(500, player.wage || 1000);
   const rawSeverance = remainingYears * weeklyWage * 52 * 0.35;
-  return Math.max(10000, Math.round(rawSeverance / 1000) * 1000);
+  return Math.max(5000, Math.round(rawSeverance / 1000) * 1000);
 }
 
 export function terminatePlayerContract(

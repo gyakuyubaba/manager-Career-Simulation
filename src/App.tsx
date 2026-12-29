@@ -58,6 +58,7 @@ import { exerciseLoanBuyOption, terminatePlayerContract } from './engine/transfe
 import { updatePlayerShirtNumber } from './engine/dataValidator';
 import { initializePlayerSkills } from './engine/skillEngine';
 import { recalculateDynamicMarketValue, syncPlayerGkAttributes } from './engine/valuationEngine';
+import { calculateRealisticPlayerWage, computeClubExactWageSpend } from './engine/wageEngine';
 import { calculatePlayerPositionProficiency } from './data/playerPositionsHelper';
 import { normalizeCompatiblePlaystyle } from './data/realPlayersDatabase';
 import {
@@ -1030,7 +1031,10 @@ export default function App() {
     };
     draftPlayer.positionProficiency = calculatePlayerPositionProficiency(draftPlayer);
     const newPlayer = recalculateDynamicMarketValue(
-      syncPlayerGkAttributes(initializePlayerSkills(draftPlayer)),
+      syncPlayerGkAttributes(initializePlayerSkills({
+        ...draftPlayer,
+        wage: calculateRealisticPlayerWage(draftPlayer, userClub)
+      })),
       gameState.currentDate,
       'アカデミー昇格'
     );
@@ -1040,7 +1044,7 @@ export default function App() {
       ...gameState.clubs,
       [userClub.id]: {
         ...userClub,
-        currentWageSpend: (userClub.currentWageSpend || 0) + (newPlayer.wage || 0),
+        currentWageSpend: computeClubExactWageSpend(userClub.id, updatedPlayers),
         playerIds: userClub.playerIds.includes(newPlayerId)
           ? userClub.playerIds
           : [...userClub.playerIds, newPlayerId]

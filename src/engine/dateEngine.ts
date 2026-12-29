@@ -28,6 +28,13 @@ import {
 } from './cupEngine';
 import { evaluateDailyUnexpectedEvent, processSponsorContractsDaily } from './unexpectedEventsEngine';
 import { evaluatePromisesAfterMatch, evaluatePromisesDaily } from './promiseEngine';
+import {
+  calculateRealisticPlayerWage,
+  computeAdjustedWageBudgetForLeagueMove,
+  computeClubExactWageSpend,
+  getLeagueWageProfile,
+  roundRealisticWage
+} from './wageEngine';
 import { processSkillDeclineCheck, initializePlayerSkills, isJLeagueClub } from './skillEngine';
 import { recalculateDynamicMarketValue, syncPlayerGkAttributes } from './valuationEngine';
 import { processDailySmartphoneEvents, recordMatchSmartphoneUpdate } from './smartphoneEngine';
@@ -4607,10 +4614,13 @@ export function processSeasonEndPromotionsAndRelegations(
     if (!existingRc) return;
     const prevBudget = existingRc.transferBudget || 0;
     const nextBudget = Math.round(prevBudget * 0.55); // 45% reduction due to lower broadcast & ticket revenue
+    const exactSpend = computeClubExactWageSpend(cId, state.players);
+    const nextWageBudget = computeAdjustedWageBudgetForLeagueMove(existingRc, existingRc.league, exactSpend, 'relegated');
     const rc: Club = {
       ...existingRc,
       transferBudget: nextBudget,
-      wageBudget: Math.round(existingRc.wageBudget * 0.65), // 35% wage budget slash
+      wageBudget: nextWageBudget,
+      currentWageSpend: exactSpend,
       target: '1部昇格'
     };
     clubs[cId] = rc;
@@ -4630,7 +4640,8 @@ export function processSeasonEndPromotionsAndRelegations(
 
     // Player transfer requests (scoped by club.playerIds instead of 9,631 full scan)
     const clubPlayers = (rc.playerIds || []).map(id => state.players[id]).filter(Boolean);
-    const starPlayers = clubPlayers.filter(p => (rc.league === 'j2-league' ? p.ovr >= 70 : p.ovr >= 75) || p.wage >= 40000);
+    const relegWageTrigger = rc.league === 'j2-league' ? 5000 : rc.league === 'j3-league' ? 2500 : ['championship', 'segunda-division', '2-bundesliga', 'serie-b', 'ligue-2'].includes(rc.league) ? 20000 : 40000;
+    const starPlayers = clubPlayers.filter(p => (rc.league === 'j2-league' ? p.ovr >= 70 : p.ovr >= 75) || p.wage >= relegWageTrigger);
 
     if (starPlayers.length > 0) {
       starPlayers.forEach(p => {
@@ -4656,10 +4667,12 @@ export function processSeasonEndPromotionsAndRelegations(
     if (!existingPc) return;
     const prevBudget = existingPc.transferBudget || 0;
     const nextBudget = Math.round(prevBudget * 1.35); // 35% promotion bonus
+    const exactSpend = computeClubExactWageSpend(cId, state.players);
     clubs[cId] = {
       ...existingPc,
       transferBudget: nextBudget,
-      wageBudget: Math.round(existingPc.wageBudget * 1.25),
+      wageBudget: computeAdjustedWageBudgetForLeagueMove(existingPc, existingPc.league, exactSpend, 'promoted'),
+      currentWageSpend: exactSpend,
       target: 'リーグ残留'
     };
     if (cId === state.userClubId && nextBudget !== prevBudget) {
@@ -8171,17 +8184,22 @@ export function evaluateContractRenewalOffer(
   if (!player) {
     return { acceptancePercent: 0, expectedWage: 0, preferredYears: 2, reason: '選手データが見つかりません。' };
   }
-  const currentWage = Math.max(2000, player.wage || 5000);
+  const club = player.clubId ? state.clubs[player.clubId] : undefined;
+  const leagueProfile = getLeagueWageProfile(club?.league);
+  const marketWage = club ? calculateRealisticPlayerWage(player, club) : roundRealisticWage(player.wage || leagueProfile.minWage);
+  const currentWage = Math.max(leagueProfile.minWage, player.wage || marketWage);
   const age = player.age || 25;
   const ovr = player.ovr || 68;
   const trust = player.managerTrust ?? 70;
   const isExpiring = (player.contractYears ?? 2) <= 1;
 
-  const ageFactor = age <= 24 ? 1.12 : age <= 29 ? 1.08 : age <= 33 ? 1.0 : 0.9;
-  const ovrFactor = ovr >= 86 ? 1.12 : ovr >= 80 ? 1.08 : ovr >= 74 ? 1.04 : 1.0;
+  const ageFactor = age <= 24 ? 1.08 : age <= 29 ? 1.05 : age <= 33 ? 1.0 : 0.90;
+  const ovrFactor = ovr >= 86 ? 1.08 : ovr >= 80 ? 1.05 : ovr >= 74 ? 1.02 : 1.0;
+  // Blend current wage with realistic league anchor so lower-league players never demand top-league pay
+  const anchorBase = Math.min(leagueProfile.maxWage, Math.max(leagueProfile.minWage, (currentWage * 0.6 + marketWage * 0.4)));
   const expectedWage = Math.max(
-    2000,
-    Math.round((currentWage * ageFactor * ovrFactor * (isExpiring ? 1.03 : 1.0)) / 500) * 500
+    leagueProfile.minWage,
+    Math.min(leagueProfile.maxWage, roundRealisticWage(anchorBase * ageFactor * ovrFactor * (isExpiring ? 1.03 : 1.0)))
   );
   const preferredYears = age >= 33 ? 1 : age >= 30 ? 2 : age >= 26 ? 3 : 4;
 
@@ -8228,7 +8246,7 @@ export function applyContractRenewal(
     };
   }
   const safeYears = Math.max(1, Math.min(5, Math.round(offeredYears)));
-  const safeWage = Math.max(1000, Math.round(offeredWage));
+  const safeWage = roundRealisticWage(Math.max(500, offeredWage));
   const evalRes = evaluateContractRenewalOffer(state, playerId, safeWage, safeYears);
   const roll = Math.random() * 100;
 
@@ -8275,9 +8293,8 @@ export function applyContractRenewal(
   }
 
   if (evalRes.acceptancePercent >= 40 || roll < Math.min(92, evalRes.acceptancePercent + 30)) {
-    const counterWage = Math.max(
-      safeWage + 1000,
-      Math.round(((safeWage + evalRes.expectedWage) / 2) / 500) * 500
+    const counterWage = roundRealisticWage(
+      Math.max(safeWage + 500, (safeWage + evalRes.expectedWage) / 2)
     );
     const counterYears = evalRes.preferredYears;
     return {
@@ -8315,8 +8332,8 @@ export function applyBatchContractRenewals(
   for (const pid of playerIds) {
     const p = nextState.players[pid];
     if (!p || p.clubId !== nextState.userClubId || p.isRetired || p.isLoaned) continue;
-    const baseWage = Math.max(2000, p.wage || 5000);
-    const offeredWage = Math.round((baseWage * (1 + wageBoostPct / 100)) / 500) * 500;
+    const baseWage = Math.max(500, p.wage || 1000);
+    const offeredWage = roundRealisticWage(baseWage * (1 + wageBoostPct / 100));
     const wageDelta = offeredWage - baseWage;
     const activeClub = nextState.userClubId ? nextState.clubs[nextState.userClubId] : null;
     if (activeClub && activeClub.wageBudget > 0 && (activeClub.currentWageSpend || 0) + wageDelta > activeClub.wageBudget) {

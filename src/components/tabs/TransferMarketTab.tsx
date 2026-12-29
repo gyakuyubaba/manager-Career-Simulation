@@ -15,6 +15,7 @@ import {
 } from '../../engine/transferEngine';
 import { upsertTransferRumorAndPost } from '../../engine/socialRumorEngine';
 import { getSkillDefinition } from '../../engine/skillEngine';
+import { computeClubExactWageSpend, formatWeeklyWageShort } from '../../engine/wageEngine';
 import { 
   Search, 
   CheckCircle, 
@@ -574,7 +575,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
             : [
                 {
                   sender: 'agent',
-                  text: `「${targetPlayer.name}の公認代理人です。クラブ間合意の報告を受けました。本人の希望条件は週給€${Math.round((res.updatedNegotiation.wageDemanded || targetPlayer.wage * 1.15) / 1000)}k前後、契約年数、および明確なチーム内役割です。」`,
+                  text: `「${targetPlayer.name}の公認代理人です。クラブ間合意の報告を受けました。本人の希望条件は週給${formatWeeklyWageShort(res.updatedNegotiation.wageDemanded || targetPlayer.wage * 1.15)}前後、契約年数、および明確なチーム内役割です。」`,
                   date: state.currentDate
                 }
               ]
@@ -635,13 +636,14 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
     const targetPlayer = state.players[activeNegotiation.playerId];
     if (!targetPlayer) return;
 
-    const availableWage = userClub.wageBudget - userClub.currentWageSpend;
+    const liveWageSpend = computeClubExactWageSpend(userClub.id, state.players);
+    const availableWage = userClub.wageBudget - liveWageSpend;
     if (wageOffer > availableWage) {
       setBudgetError(
         tx(
-          `週給予算が不足しています (空き週給枠: €${(availableWage / 1000).toFixed(0)}k / 提示週給: €${(wageOffer / 1000).toFixed(0)}k)`,
-          `Insufficient wage budget (Available: €${(availableWage / 1000).toFixed(0)}k/wk / Offer: €${(wageOffer / 1000).toFixed(0)}k/wk)`,
-          `Presupuesto salarial insuficiente (Disponible: €${(availableWage / 1000).toFixed(0)}k/sem / Oferta: €${(wageOffer / 1000).toFixed(0)}k/sem)`
+          `週給予算が不足しています (空き週給枠: ${formatWeeklyWageShort(Math.max(0, availableWage))} / 提示週給: ${formatWeeklyWageShort(wageOffer)})`,
+          `Insufficient wage budget (Available: ${formatWeeklyWageShort(Math.max(0, availableWage))}/wk / Offer: ${formatWeeklyWageShort(wageOffer)}/wk)`,
+          `Presupuesto salarial insuficiente (Disponible: ${formatWeeklyWageShort(Math.max(0, availableWage))}/sem / Oferta: ${formatWeeklyWageShort(wageOffer)}/sem)`
         )
       );
       return;
@@ -1954,7 +1956,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           €{(p.marketValue / 1000000).toFixed(1)}M
                         </div>
                         <div className="text-[10px] text-slate-500 font-mono">
-                          €{(p.wage / 1000).toFixed(0)}k/w · {tx(`${p.contractYears}y`, `${p.contractYears}y`, `${p.contractYears}a`)}
+                          {formatWeeklyWageShort(p.wage)}/w · {tx(`${p.contractYears}y`, `${p.contractYears}y`, `${p.contractYears}a`)}
                         </div>
                       </div>
 
@@ -2121,7 +2123,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 block">{tx('週給', 'Wage', 'Salario')}</span>
-                  <span className="text-xs sm:text-sm font-bold text-white">€{(inspectedPlayer.wage / 1000).toFixed(0)}k</span>
+                  <span className="text-xs sm:text-sm font-bold text-white">{formatWeeklyWageShort(inspectedPlayer.wage)}</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 block">{tx('契約残', 'Contract', 'Contrato')}</span>
@@ -2446,7 +2448,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       </div>
 
                       <div className="text-xs font-mono text-slate-300 tabular-nums shrink-0">
-                        {tx('提示:', 'Offer:', 'Oferta:')} €{(neg.currentBidFee / 1000000).toFixed(1)}M · {tx('週給', 'Wage', 'Salario')} €{Math.round(neg.wageOffered / 1000)}k · {tx(`${neg.contractYearsOffered}年`, `${neg.contractYearsOffered}y`, `${neg.contractYearsOffered}a`)} · {tr(neg.squadRoleOffered)}
+                        {tx('提示:', 'Offer:', 'Oferta:')} €{(neg.currentBidFee / 1000000).toFixed(1)}M · {tx('週給', 'Wage', 'Salario')} {formatWeeklyWageShort(neg.wageOffered)} · {tx(`${neg.contractYearsOffered}年`, `${neg.contractYearsOffered}y`, `${neg.contractYearsOffered}a`)} · {tr(neg.squadRoleOffered)}
                       </div>
                     </div>
 
@@ -2457,7 +2459,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                         </div>
                         {neg.competingOffers.map(co => (
                           <div key={co.id}>
-                            {co.clubName} ({co.clubTier}) — {tx('移籍金', 'Fee', 'Traspaso')} €{(co.offeredFee / 1000000).toFixed(1)}M · {tx('週給', 'Wage', 'Salario')} €{Math.round(co.wageOffered / 1000)}k · {tr(co.squadRoleOffered)}
+                            {co.clubName} ({co.clubTier}) — {tx('移籍金', 'Fee', 'Traspaso')} €{(co.offeredFee / 1000000).toFixed(1)}M · {tx('週給', 'Wage', 'Salario')} {formatWeeklyWageShort(co.wageOffered)} · {tr(co.squadRoleOffered)}
                           </div>
                         ))}
                       </div>
@@ -2582,7 +2584,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                   {tx('自クラブ利用可能 移籍予算 / 空き週給', 'Available Transfer / Wage Budget', 'Presupuesto Fichajes / Salarios')}
                 </span>
                 <span className="font-mono font-bold text-emerald-400 text-xs sm:text-sm tabular-nums">
-                  €{((userClub?.transferBudget || 0) / 1000000).toFixed(1)}M · {tx('週給枠', 'Wage', 'Salario')} €{Math.max(0, Math.round(((userClub?.wageBudget || 0) - (userClub?.currentWageSpend || 0)) / 1000))}k
+                  €{((userClub?.transferBudget || 0) / 1000000).toFixed(1)}M · {tx('週給枠', 'Wage', 'Salario')} €{Math.max(0, Math.round(((userClub?.wageBudget || 0) - (userClub ? computeClubExactWageSpend(userClub.id, state.players) : 0)) / 1000))}k
                 </span>
               </div>
 
@@ -2887,7 +2889,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                       <label className="text-xs text-slate-300 block mb-1">{tx('提示週給 (Weekly Wage)', 'Offered Weekly Wage', 'Salario Semanal Ofertado')}</label>
                       <input
                         type="number"
-                        step={5000}
+                        step={500}
                         min={0}
                         max={Math.max(2000000, (targetPlayerInNeg.wage || 10000) * 5)}
                         value={wageOffer === 0 ? '' : wageOffer}
@@ -2907,7 +2909,8 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                               targetPlayerInNeg,
                               userClub,
                               activeNegotiation.interestScore ?? 55,
-                              squadRole
+                              squadRole,
+                              state.clubs[activeNegotiation.sellerClubId]?.league
                             )
                           : null;
                         return (
@@ -2915,7 +2918,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                             <div>{tx('現在給与:', 'Current Wage:', 'Salario actual:')} €{targetPlayerInNeg.wage.toLocaleString()} {tx('/週', '/wk', '/sem')}</div>
                             {demand && (
                               <div className="text-emerald-300">
-                                {tx('希望目安:', 'Expected:', 'Esperado:')} €{Math.round(demand.wageDemand / 1000).toLocaleString()}k/週 ({tx('最低', 'Min')} €{Math.round(demand.minAcceptableWage / 1000).toLocaleString()}k)
+                                {tx('希望目安:', 'Expected:', 'Esperado:')} {formatWeeklyWageShort(demand.wageDemand)}/週 ({tx('最低', 'Min')} {formatWeeklyWageShort(demand.minAcceptableWage)})
                                 {demand.minRequiredBonus > 0 ? ` · ${tx('最低契約金', 'Min Bonus')} €${(demand.minRequiredBonus / 1000000).toFixed(2)}M` : ''}
                               </div>
                             )}
@@ -3071,14 +3074,14 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     <button
                       type="button"
                       onClick={submitPlayerContractBid}
-                      disabled={wageOffer > ((userClub?.wageBudget || 0) - (userClub?.currentWageSpend || 0))}
+                      disabled={wageOffer > ((userClub?.wageBudget || 0) - (userClub ? computeClubExactWageSpend(userClub.id, state.players) : 0))}
                       className={`min-h-[44px] px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-md ${
-                        wageOffer > ((userClub?.wageBudget || 0) - (userClub?.currentWageSpend || 0))
+                        wageOffer > ((userClub?.wageBudget || 0) - (userClub ? computeClubExactWageSpend(userClub.id, state.players) : 0))
                           ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
                           : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20 cursor-pointer'
                       }`}
                     >
-                      {wageOffer > ((userClub?.wageBudget || 0) - (userClub?.currentWageSpend || 0))
+                      {wageOffer > ((userClub?.wageBudget || 0) - (userClub ? computeClubExactWageSpend(userClub.id, state.players) : 0))
                         ? tx('給与予算超過', 'Over Wage Budget', 'Excede Límite Salarial')
                         : tx('個人条件メッセージを送信', 'Send Contract Offer', 'Enviar Oferta de Contrato')}
                     </button>
@@ -3107,7 +3110,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     <div className="bg-amber-950/35 border border-amber-500/40 rounded-2xl p-3 text-xs text-amber-200 space-y-1">
                       <div className="font-bold">{tx('競合注意（お気に入り登録選手の横取りリスク）', 'Hijack Risk Warning', 'Aviso de Oferta Rival')}</div>
                       <div>
-                        {activeNegotiation.competingOffers.map(co => `${co.clubName} (€${(co.offeredFee / 1000000).toFixed(1)}M / ${tx('週給', 'Wage', 'Sal.')} €${Math.round(co.wageOffered / 1000)}k)`).join(' · ')}{' '}
+                        {activeNegotiation.competingOffers.map(co => `${co.clubName} (€${(co.offeredFee / 1000000).toFixed(1)}M / ${tx('週給', 'Wage', 'Sal.')} ${formatWeeklyWageShort(co.wageOffered)})`).join(' · ')}{' '}
                         {tx(
                           'が並行オファーを提示しています。確定を先延ばしにすると横取りされる可能性があります。',
                           'have submitted rival bids. Delaying final confirmation risks losing this player.',
@@ -3124,7 +3127,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                     </div>
                     <div>
                       <span className="text-slate-400 block">{tx('提示週給', 'Weekly Wage', 'Salario Semanal')}</span>
-                      <span className="font-mono font-bold text-emerald-400">€{Math.round(activeNegotiation.wageOffered / 1000)}k {tx('/週', '/wk', '/sem')}</span>
+                      <span className="font-mono font-bold text-emerald-400">{formatWeeklyWageShort(activeNegotiation.wageOffered)} {tx('/週', '/wk', '/sem')}</span>
                     </div>
                     <div>
                       <span className="text-slate-400 block">{tx('契約年数 / 役割', 'Years / Role', 'Años / Rol')}</span>

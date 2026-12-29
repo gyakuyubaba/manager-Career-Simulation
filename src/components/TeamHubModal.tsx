@@ -5,6 +5,7 @@ import { upsertTransferRumorAndPost } from '../engine/socialRumorEngine';
 import { Check, MessageSquare, Search, Shield, Users, X, Globe, AlertTriangle } from 'lucide-react';
 import { isPlayerUnavailableDueToNationalDuty } from '../engine/nationalTeamEngine';
 import { getExpiringContractAlerts } from '../engine/dateEngine';
+import { computeClubExactWageSpend, formatWeeklyWageShort, roundRealisticWage } from '../engine/wageEngine';
 import { useI18n } from '../i18n/LanguageContext';
 import { localizeRecoveryState } from '../i18n/translations';
 import { AbstractPlayerAvatar } from './common/FootballVisuals';
@@ -72,8 +73,8 @@ export const TeamHubModal: React.FC<Props> = ({
       p.salaryPromise && (p.salaryPromise.status === 'active' || p.salaryPromise.status === 'expired' || p.salaryPromise.status === 're_demanding')
         ? p.salaryPromise
         : null;
-    const defaultSuggested = Math.max(5000, Math.round((p.wage * 1.1) / 1000) * 1000);
-    const initialWage = activeProm ? Math.max(defaultSuggested, activeProm.promisedWage) : defaultSuggested;
+    const defaultSuggested = roundRealisticWage((p.wage || 500) * 1.1);
+    const initialWage = activeProm ? Math.max(defaultSuggested, roundRealisticWage(activeProm.promisedWage)) : defaultSuggested;
     setProposedWage(initialWage);
     setProposedWageInput(String(initialWage));
     setProposedYears(Math.min(5, Math.max(2, (p.contractYears || 2) + 1)));
@@ -104,7 +105,8 @@ export const TeamHubModal: React.FC<Props> = ({
 
     const currentWage = negotiatingPlayer.wage;
     const wageDelta = proposedWage - currentWage;
-    const availableWageRoom = Math.max(0, userClub.wageBudget - userClub.currentWageSpend);
+    const liveWageSpend = computeClubExactWageSpend(userClub.id, state.players);
+    const availableWageRoom = Math.max(0, userClub.wageBudget - liveWageSpend);
 
     if (wageDelta > availableWageRoom) {
       setChatHistory(prev => [
@@ -138,7 +140,7 @@ export const TeamHubModal: React.FC<Props> = ({
     };
 
     const trust = negotiatingPlayer.managerTrust ?? 70;
-    const expectedWage = Math.round(
+    const expectedWage = roundRealisticWage(
       currentWage * (negotiatingPlayer.age >= 32 ? 0.92 : negotiatingPlayer.ovr >= 82 ? 1.12 : 1.05)
     );
     const roleDowngraded = roleRanks[proposedRole] < roleRanks[negotiatingPlayer.squadRole];
@@ -153,7 +155,7 @@ export const TeamHubModal: React.FC<Props> = ({
     };
 
     if (proposedWage < expectedWage * 0.85 || (roleDowngraded && proposedWage <= currentWage)) {
-      const counterWage = Math.max(expectedWage, Math.round((currentWage * 1.08) / 1000) * 1000);
+      const counterWage = Math.max(expectedWage, roundRealisticWage(currentWage * 1.08));
       setChatHistory(prev => [
         ...prev,
         userMsg,
@@ -221,9 +223,13 @@ export const TeamHubModal: React.FC<Props> = ({
       isPromiseFulfilled ? `昇給約束達成・契約更新（${proposedYears}年）` : `契約更新・役割見直し（${proposedYears}年）`
     );
 
+    const updatedPlayersMap = {
+      ...state.players,
+      [revaluedPlayer.id]: revaluedPlayer
+    };
     const updatedClub: Club = {
       ...userClub,
-      currentWageSpend: Math.max(0, userClub.currentWageSpend + wageDelta)
+      currentWageSpend: computeClubExactWageSpend(userClub.id, updatedPlayersMap)
     };
 
     const nextCooldownDate = (() => {
@@ -300,7 +306,8 @@ export const TeamHubModal: React.FC<Props> = ({
 
   if (!userClub) return null;
 
-  const availWage = Math.max(0, userClub.wageBudget - userClub.currentWageSpend);
+  const liveWageSpend = computeClubExactWageSpend(userClub.id, state.players);
+  const availWage = Math.max(0, userClub.wageBudget - liveWageSpend);
   const expiringAlerts = getExpiringContractAlerts(state);
   const expiringByPlayerId = new Map(expiringAlerts.map(a => [a.playerId, a]));
 
@@ -512,11 +519,11 @@ export const TeamHubModal: React.FC<Props> = ({
                   .map(a => state.players[a.playerId])
                   .filter((pl): pl is Player => Boolean(pl && !pl.isRetired && !pl.isLoaned));
                 const simDelta = simPlayers.reduce((sum, pl) => {
-                  const baseW = Math.max(2000, pl.wage || 5000);
-                  const nextW = Math.round((baseW * 1.1) / 500) * 500;
+                  const baseW = roundRealisticWage(pl.wage || 500);
+                  const nextW = roundRealisticWage(baseW * 1.1);
                   return sum + Math.max(0, nextW - baseW);
                 }, 0);
-                const projectedSpend = (userClub.currentWageSpend || 0) + simDelta;
+                const projectedSpend = liveWageSpend + simDelta;
                 const fitsBudget = userClub.wageBudget <= 0 || projectedSpend <= userClub.wageBudget;
                 return (
                   <div className={`rounded-2xl border p-3.5 space-y-2.5 ${
@@ -556,15 +563,15 @@ export const TeamHubModal: React.FC<Props> = ({
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono tabular-nums">
                       <div className="rounded-xl bg-[#0b0f17]/80 border border-white/[0.07] px-2.5 py-1.5">
                         <span className="text-[10px] text-slate-400 font-sans block">{tx('現在週給総額', 'Current Payroll', 'Masa Actual')}</span>
-                        <span className="text-white font-bold">€{Math.round((userClub.currentWageSpend || 0) / 1000).toLocaleString()}k</span>
+                        <span className="text-white font-bold">{formatWeeklyWageShort(liveWageSpend)}</span>
                       </div>
                       <div className="rounded-xl bg-[#0b0f17]/80 border border-white/[0.07] px-2.5 py-1.5">
                         <span className="text-[10px] text-slate-400 font-sans block">{tx('週給予算空き枠', 'Wage Room', 'Margen')}</span>
-                        <span className="text-emerald-400 font-bold">€{Math.round(availWage / 1000).toLocaleString()}k</span>
+                        <span className="text-emerald-400 font-bold">{formatWeeklyWageShort(availWage)}</span>
                       </div>
                       <div className="rounded-xl bg-[#0b0f17]/80 border border-white/[0.07] px-2.5 py-1.5">
                         <span className="text-[10px] text-slate-400 font-sans block">{tx('全員+10%更新試算', 'All +10% Est.', 'Est. +10%')}</span>
-                        <span className="text-amber-300 font-bold">+€{Math.round(simDelta / 1000).toLocaleString()}k/{tx('週', 'wk', 'sem')}</span>
+                        <span className="text-amber-300 font-bold">+€{(simDelta / 1000).toFixed(simDelta % 1000 === 0 ? 0 : 1)}k/{tx('週', 'wk', 'sem')}</span>
                       </div>
                       <div className="rounded-xl bg-[#0b0f17]/80 border border-white/[0.07] px-2.5 py-1.5">
                         <span className="text-[10px] text-slate-400 font-sans block">{tx('予算枠判定', 'Cap Check', 'Límite')}</span>
