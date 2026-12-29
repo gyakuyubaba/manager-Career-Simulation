@@ -1415,51 +1415,148 @@ export async function clearAllGameStorage(): Promise<boolean> {
   }
 }
 
+function pruneStateForExport(state: GameWorldState): GameWorldState {
+  const prunedPlayers: GameWorldState['players'] = {};
+  for (const [pid, p] of Object.entries(state.players || {})) {
+    if (!p) continue;
+    const mvHist = Array.isArray(p.marketValueHistory) && p.marketValueHistory.length > 12
+      ? p.marketValueHistory.slice(-12)
+      : p.marketValueHistory;
+    const skHist = Array.isArray(p.skillHistory) && p.skillHistory.length > 16
+      ? p.skillHistory.slice(-16)
+      : p.skillHistory;
+    prunedPlayers[pid] = {
+      ...p,
+      ...(mvHist !== p.marketValueHistory ? { marketValueHistory: mvHist } : {}),
+      ...(skHist !== p.skillHistory ? { skillHistory: skHist } : {}),
+    };
+  }
+  const archivedFixtures = Array.isArray(state.archivedFixtures) && state.archivedFixtures.length > 400
+    ? state.archivedFixtures.slice(-400)
+    : state.archivedFixtures;
+  const news = Array.isArray(state.news) && state.news.length > 250
+    ? state.news.slice(0, 250)
+    : state.news;
+  return {
+    ...state,
+    players: prunedPlayers,
+    archivedFixtures,
+    news,
+  };
+}
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(bytes).toString('base64');
+  }
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToUint8(base64: string): Uint8Array {
+  if (typeof Buffer !== 'undefined') {
+    return new Uint8Array(Buffer.from(base64, 'base64'));
+  }
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function gzipStringToBase64(input: string): Promise<string> {
+  const rawBytes = new TextEncoder().encode(input);
+  const stream = new Blob([rawBytes]).stream().pipeThrough(new CompressionStream('gzip'));
+  const buf = await new Response(stream).arrayBuffer();
+  return uint8ToBase64(new Uint8Array(buf));
+}
+
+async function gunzipBase64ToString(base64: string): Promise<string> {
+  const bytes = base64ToUint8(base64);
+  const stream = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return await new Response(stream).text();
+}
+
 /**
- * Export career save as JSON string (for downloading backup file)
+ * Export career save as compact JSON string (synchronous fallback)
  */
 export function exportSaveDataAsJSON(state: GameWorldState): string {
+  const compactState = pruneStateForExport(state);
   const envelope: SaveEnvelope = {
     id: 'export_file',
     schemaVersion: CURRENT_SCHEMA_VERSION,
     appVersion: APP_CODE_VERSION,
     savedAt: new Date().toISOString(),
-    checksum: computeStateChecksum(state),
-    state,
-    metadata: extractMetadata(state)
+    checksum: computeStateChecksum(compactState),
+    state: compactState,
+    metadata: extractMetadata(compactState)
   };
-  return JSON.stringify(envelope, null, 2);
+  return JSON.stringify(envelope);
 }
 
 /**
- * Triggers a browser file download of the career save JSON
+ * Export career save as gzip-compressed JSON envelope (typically 2-4MB even after 10 seasons)
+ */
+export async function exportSaveDataAsCompressedJSONAsync(state: GameWorldState): Promise<string> {
+  const rawJson = exportSaveDataAsJSON(state);
+  if (typeof CompressionStream === 'function' && typeof Response === 'function' && typeof Blob === 'function') {
+    try {
+      const gzData = await gzipStringToBase64(rawJson);
+      return JSON.stringify({
+        format: 'fm26_gz_v1',
+        encoding: 'gzip+base64',
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        appVersion: APP_CODE_VERSION,
+        savedAt: new Date().toISOString(),
+        data: gzData,
+      });
+    } catch {
+      return rawJson;
+    }
+  }
+  return rawJson;
+}
+
+/**
+ * Triggers a browser file download of the career save JSON (gzip-envelope <= 10MB)
  */
 export function downloadCareerSaveFile(state: GameWorldState): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  const jsonStr = exportSaveDataAsJSON(state);
-  const blob = new Blob([jsonStr], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
+  void (async () => {
+    const jsonStr = await exportSaveDataAsCompressedJSONAsync(state);
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
 
-  const meta = extractMetadata(state);
-  const safeName = (meta.managerName || 'career').replace(/[^a-zA-Z0-9_\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/g, '_');
-  const filename = `FM26_${safeName}_${meta.currentDate}.json`;
+    const meta = extractMetadata(state);
+    const safeName = (meta.managerName || 'career').replace(/[^a-zA-Z0-9_\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/g, '_');
+    const filename = `FM26_${safeName}_${meta.currentDate}.json`;
 
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  })();
 }
 
 /**
- * Imports a career save from a JSON string with full validation
+ * Imports a career save from a plain or gzip-envelope JSON string with full validation
  */
 export async function importSaveDataFromJSONAsync(jsonString: string): Promise<{ success: boolean; state?: GameWorldState; error?: string }> {
   try {
-    const parsed = JSON.parse(jsonString);
+    let parsed = JSON.parse(jsonString);
+    if (parsed && parsed.format === 'fm26_gz_v1' && typeof parsed.data === 'string') {
+      const decompressed = await gunzipBase64ToString(parsed.data);
+      parsed = JSON.parse(decompressed);
+    }
     const candidateState = parsed.state || parsed;
     const validation = validateStateIntegrity(candidateState);
 

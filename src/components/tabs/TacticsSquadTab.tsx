@@ -346,9 +346,9 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
     if (p?.injury?.isInjured || p?.injuryStatus === 'INJURED' || (state.currentDate && p?.injuryReturnDate && p.injuryReturnDate > state.currentDate)) {
       setBenchLimitError(
         tx(
-          `【負傷警告】${p?.name || 'この'}選手は負傷中のため、ベンチに登録できません。(復帰予定: ${p?.injuryReturnDate || '未定'})`,
-          `[Injury Warning] ${p?.name || 'This player'} is injured and cannot be placed on the bench. (Est. return: ${p?.injuryReturnDate || 'TBD'})`,
-          `[Aviso de lesión] ${p?.name || 'Este jugador'} está lesionado y no puede ir al banquillo. (Regreso: ${p?.injuryReturnDate || 'N/D'})`
+          `【負傷警告】${p?.name ? localizePlayer(p.name) : 'この'}選手は負傷中のため、ベンチに登録できません。(復帰予定: ${p?.injuryReturnDate || '未定'})`,
+          `[Injury Warning] ${p?.name ? localizePlayer(p.name) : 'This player'} is injured and cannot be placed on the bench. (Est. return: ${p?.injuryReturnDate || 'TBD'})`,
+          `[Aviso de lesión] ${p?.name ? localizePlayer(p.name) : 'Este jugador'} está lesionado y no puede ir al banquillo. (Regreso: ${p?.injuryReturnDate || 'N/D'})`
         )
       );
       return;

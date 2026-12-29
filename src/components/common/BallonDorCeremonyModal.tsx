@@ -36,11 +36,11 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 text-left"
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/90 fm-ballon-dor-backdrop backdrop-blur-md flex items-center justify-center p-3 sm:p-6 text-left"
       role="dialog"
       aria-modal="true"
     >
-      <div className="relative w-full max-w-4xl bg-gradient-to-b from-slate-900 via-slate-950 to-black border border-amber-500/30 rounded-2xl p-6 sm:p-8 shadow-2xl shadow-amber-500/10 text-white my-8 overflow-hidden">
+      <div className="relative w-full max-w-4xl fm-ballon-dor-card bg-gradient-to-b from-slate-900 via-slate-950 to-black border border-amber-500/30 rounded-2xl p-6 sm:p-8 shadow-2xl shadow-amber-500/10 text-white my-8 overflow-hidden">
         
         {/* Gold Glow Accents */}
         <div className="absolute -top-24 -left-24 w-72 h-72 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -110,7 +110,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
         {/* Tab 1: Winner Announcement Gala */}
         {activeTab === 'winner' && (
           <div className="space-y-6">
-            <div className="relative rounded-2xl p-6 sm:p-8 bg-gradient-to-b from-amber-950/40 via-slate-900/90 to-slate-950 border border-amber-500/30 overflow-hidden text-center">
+            <div className="relative rounded-2xl p-6 sm:p-8 fm-ballon-dor-stage bg-gradient-to-b from-amber-950/40 via-slate-900/90 to-slate-950 border border-amber-500/30 overflow-hidden text-center">
               
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold mb-4">
                 <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
@@ -125,7 +125,7 @@ export const BallonDorCeremonyModal: React.FC<Props> = ({ ceremony, onClose }) =
                 </div>
               </div>
 
-              <h1 className="text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 tracking-tight">
+              <h1 className="text-3xl sm:text-4xl font-black fm-ballon-dor-title text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 tracking-tight">
                 {localizePlayer(winner.playerName)}
               </h1>
 

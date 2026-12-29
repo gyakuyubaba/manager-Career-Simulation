@@ -564,7 +564,11 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   <div key={alert.playerId} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 ${tierColor}`}>
-                        {tx(`残${alert.monthsRemaining}ヶ月`, `${alert.monthsRemaining}m`, `${alert.monthsRemaining}m`)}
+                        {alert.daysRemaining <= 0
+                          ? tx('満了当日', 'Expires Today', 'Expira Hoy')
+                          : alert.daysRemaining < 30
+                            ? tx(`残${alert.daysRemaining}日`, `${alert.daysRemaining}d`, `${alert.daysRemaining}d`)
+                            : tx(`残${alert.monthsRemaining}ヶ月`, `${alert.monthsRemaining}m`, `${alert.monthsRemaining}m`)}
                       </span>
                       <span className="font-mono text-slate-400 text-[11px] shrink-0">{alert.position}</span>
                       <span className="font-bold text-white truncate">{localizePlayer(alert.playerName)}</span>

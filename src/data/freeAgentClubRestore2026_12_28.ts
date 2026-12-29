@@ -92,6 +92,15 @@ const VERIFIED_FREE_AGENT_RESTORES: VerifiedRestoreEntry[] = [
   { playerId: 'omiya-ardija_j26_2_', targetClubId: 'az_alkmaar' },
   { playerId: 'sagan-tosu_j26_2_', targetClubId: 'kvc_westerlo' },
   { playerId: 'magdeburg_ger26_24_tatsuyaito', targetClubId: 'kawasaki-frontale', replaceDuplicateId: 'off26_kawasaki-frontale_伊藤達哉_17' },
+  { playerId: 'fagiano-okayama_jtop26_3_佐藤龍之介', targetClubId: 'valencia' },
+];
+
+/**
+ * Players belonging to non-loaded leagues (e.g. Saudi Pro League) who must be placed in free_agent
+ * rather than remaining tied to an unplayable club or previous club.
+ */
+const FORCE_FREE_AGENT_IDS: string[] = [
+  'al_hilal_v26_tr_theohernandez',
 ];
 
 /**
@@ -110,6 +119,17 @@ export function applyFreeAgentClubRestore2026_12_28(
   for (const dupId of DUPLICATE_FREE_AGENT_IDS_TO_REMOVE) {
     if (registry[dupId] && registry[dupId].clubId === 'free_agent') {
       removePlayer(dupId);
+    }
+  }
+
+  for (const faId of FORCE_FREE_AGENT_IDS) {
+    const p = registry[faId];
+    if (p && p.clubId !== 'free_agent') {
+      movePlayer(faId, 'free_agent', {
+        contractYears: 0,
+        contractYearsRemaining: 0,
+        shirtNumber: undefined,
+      });
     }
   }
 

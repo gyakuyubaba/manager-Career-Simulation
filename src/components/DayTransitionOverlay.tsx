@@ -83,7 +83,7 @@ export const DayTransitionOverlay: React.FC<DayTransitionOverlayProps> = ({
   summary,
   onDismiss
 }) => {
-  const { language, tx } = useI18n();
+  const { language, tx, tr } = useI18n();
   const [visible, setVisible] = useState(false);
 
   const hasEvents = Boolean(
@@ -268,7 +268,7 @@ export const DayTransitionOverlay: React.FC<DayTransitionOverlayProps> = ({
                         color: 'var(--fm-text)'
                       }}
                     >
-                      {item.headline}
+                      {tr(item.headline)}
                     </div>
                   ))}
                 </section>
@@ -293,7 +293,7 @@ export const DayTransitionOverlay: React.FC<DayTransitionOverlayProps> = ({
                         color: 'var(--fm-text)'
                       }}
                     >
-                      {item.text}
+                      {tr(item.text)}
                     </div>
                   ))}
                 </section>
@@ -318,7 +318,7 @@ export const DayTransitionOverlay: React.FC<DayTransitionOverlayProps> = ({
                         color: 'var(--fm-text)'
                       }}
                     >
-                      {item.headline}
+                      {tr(item.headline)}
                     </div>
                   ))}
                 </section>

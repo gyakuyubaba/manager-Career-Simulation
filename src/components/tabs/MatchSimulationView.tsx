@@ -2295,7 +2295,7 @@ export const MatchSimulationView: React.FC<Props> = ({
 
   if (!homeClub || !awayClub) {
     return (
-      <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 text-slate-100">
+      <div className="fixed inset-0 z-50 fm-match-sim-root bg-black/90 backdrop-blur-md flex items-center justify-center p-4 text-slate-100">
         <div className="max-w-md w-full bg-[#121926] border border-rose-500/40 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
           <AlertTriangle className="w-10 h-10 text-rose-400 mx-auto" />
           <h3 className="text-base font-bold text-white">
@@ -2317,7 +2317,7 @@ export const MatchSimulationView: React.FC<Props> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/90 backdrop-blur-md flex flex-col text-slate-100">
+    <div className="fixed inset-0 z-50 overflow-y-auto fm-match-sim-root bg-black/90 backdrop-blur-md flex flex-col text-slate-100">
       {matchRuntimeError && (
         <div className="bg-rose-950/90 border-b border-rose-500/40 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-rose-200 z-50">
           <div className="flex items-center gap-2">
@@ -6792,7 +6792,7 @@ export const MatchSimulationView: React.FC<Props> = ({
                       : tx(`退場処分による試合一時停止 (${activeIncidentNotice.minute}分)`, `Match Paused: Dismissal (${activeIncidentNotice.minute}')`, `Partido pausado por expulsión (${activeIncidentNotice.minute}')`)}
                   </span>
                   <h3 className="text-lg font-black text-white">
-                    {activeIncidentNotice.player.name} ({activeIncidentNotice.clubName})
+                    {localizePlayer(activeIncidentNotice.player.name)} ({activeIncidentNotice.clubName})
                   </h3>
                 </div>
               </div>
@@ -6804,9 +6804,9 @@ export const MatchSimulationView: React.FC<Props> = ({
                     <span>❌</span>
                     <span>
                       {tx(
-                        `${activeIncidentNotice.player.name} 選手はプレー続行不可能です`,
-                        `${activeIncidentNotice.player.name} cannot continue playing`,
-                        `${activeIncidentNotice.player.name} no puede continuar`
+                        `${localizePlayer(activeIncidentNotice.player.name)} 選手はプレー続行不可能です`,
+                        `${localizePlayer(activeIncidentNotice.player.name)} cannot continue playing`,
+                        `${localizePlayer(activeIncidentNotice.player.name)} no puede continuar`
                       )}
                     </span>
                   </div>

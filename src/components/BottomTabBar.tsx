@@ -102,7 +102,7 @@ export const BottomTabBar: React.FC<Props> = ({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={tx('その他のメニュー', 'More navigation')}
+            aria-label={tx('その他のメニュー', 'More navigation', 'Más opciones')}
             className="fixed bottom-16 left-0 right-0 z-40 px-3 pb-3 pt-2"
           >
             <div className="max-w-lg mx-auto bg-[#121926] border border-white/[0.12] rounded-2xl p-2.5 shadow-2xl space-y-1.5 max-h-[75vh] overflow-y-auto">
@@ -110,14 +110,14 @@ export const BottomTabBar: React.FC<Props> = ({
                 {
                   key: 'scout',
                   active: activeTab === 'scout',
-                  label: tx('スカウト', 'Scouting'),
+                  label: tx('スカウト', 'Scouting', 'Ojeadores'),
                   icon: Compass,
                   onClick: () => handleMoreSelect('scout')
                 },
                 {
                   key: 'national',
                   active: activeTab === 'national',
-                  label: tx('代表監督', 'National Team'),
+                  label: tx('代表監督', 'National Team', 'Selección'),
                   icon: Globe,
                   badge: pendingNationalOffersCount > 0 ? pendingNationalOffersCount : undefined,
                   dot: hasNationalBadge && pendingNationalOffersCount === 0,
@@ -126,21 +126,21 @@ export const BottomTabBar: React.FC<Props> = ({
                 {
                   key: 'club',
                   active: activeTab === 'club' && (activeClubSubSection === 'academy_training' || activeClubSubSection === 'finance_board'),
-                  label: tx('クラブ管理', 'Club'),
+                  label: tx('クラブ管理', 'Club', 'Club'),
                   icon: Building2,
                   onClick: () => handleClubSectionSelect('academy_training')
                 },
                 {
                   key: 'records',
                   active: activeTab === 'club' && activeClubSubSection === 'career_trophies',
-                  label: tx('総括・記録', 'Records'),
+                  label: tx('総括・記録', 'Records', 'Registros'),
                   icon: Trophy,
                   onClick: () => handleClubSectionSelect('career_trophies')
                 },
                 {
                   key: 'settings',
                   active: activeTab === 'club' && activeClubSubSection === 'settings',
-                  label: tx('設定', 'Settings'),
+                  label: tx('設定', 'Settings', 'Ajustes'),
                   icon: Settings,
                   onClick: () => handleClubSectionSelect('settings')
                 }
@@ -180,7 +180,7 @@ export const BottomTabBar: React.FC<Props> = ({
 
       {/* Clean Mobile 6-Tab Navigation Bar (incl. スマホ) */}
       <nav
-        aria-label={tx('メインナビゲーション', 'Main navigation')}
+        aria-label={tx('メインナビゲーション', 'Main navigation', 'Navegación principal')}
         className="fixed bottom-0 left-0 right-0 z-40 bg-[#0e1420]/95 backdrop-blur-md border-t border-white/[0.08]"
       >
         <div className={`grid ${onOpenSmartphone ? 'grid-cols-6' : 'grid-cols-5'} h-16 px-0.5`}>
@@ -255,7 +255,7 @@ export const BottomTabBar: React.FC<Props> = ({
               )}
             </div>
             <span className={`text-[10px] mt-1 whitespace-nowrap leading-none ${isMoreOpen || isSecondaryActive ? 'font-bold text-white' : 'font-medium'}`}>
-              {tx('その他', 'More')}
+              {tx('その他', 'More', 'Más')}
             </span>
           </button>
         </div>

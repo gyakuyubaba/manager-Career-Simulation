@@ -168,10 +168,10 @@ export const SidebarNav: React.FC<Props> = ({
           )}
           <div className="min-w-0 flex-1">
             <div className="text-sm font-bold text-white truncate leading-snug">
-              {userClub ? tr(userClub.name) : activeNt ? `${tr(activeNt.nationName)}${tx('代表', ' NT')}` : tx('フリー監督', 'Unattached')}
+              {userClub ? tr(userClub.name) : activeNt ? `${tr(activeNt.nationName)}${tx('代表', ' NT', ' Sel.')}` : tx('フリー監督', 'Unattached', 'Sin Club')}
             </div>
             <div className="text-[11px] text-slate-400 truncate mt-0.5">
-              {userClub ? localizeComp(userClub.league) : tx('代表専念', 'National Manager')}
+              {userClub ? localizeComp(userClub.league) : tx('代表専念', 'National Manager', 'Seleccionador')}
             </div>
           </div>
         </div>
@@ -235,7 +235,7 @@ export const SidebarNav: React.FC<Props> = ({
           <div className="min-w-0 flex-1">
             <div className="text-xs font-bold text-white truncate">{state.manager.name}</div>
             <div className="text-[10px] text-slate-400 truncate font-mono tabular-nums">
-              {tx('評価', 'REP')} {Math.round(state.manager.reputation || 70)} · {state.manager.age}{tx('歳', 'y')}
+              {tx('評価', 'REP', 'REP')} {Math.round(state.manager.reputation || 70)} · {state.manager.age}{tx('歳', 'y', 'a')}
             </div>
           </div>
         </div>

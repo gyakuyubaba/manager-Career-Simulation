@@ -1,7 +1,7 @@
 import type { Language } from './translations';
 import { translateEngineProse, translateExactEngineProse } from './engineProseTranslator';
 import { romanizeKnownJapaneseEntities, romanizeClubsAndBilingualNames, looksLikeStandaloneJpName } from './jpEntityRomanizer';
-import { getLocalizedPlayerName } from './playerNameLocalizer';
+import { getLocalizedPlayerName, localizeEuropeanNamesInJaText } from './playerNameLocalizer';
 
 type LocalizedTuple = { en: string; es: string };
 
@@ -1175,7 +1175,8 @@ const WORD_FALLBACK_DICT: Array<[string, string, string]> = [
 ];
 
 export function localizeDynamicText(raw: string | undefined | null, lang: Language): string {
-  if (!raw || lang === 'ja') return raw || '';
+  if (!raw) return '';
+  if (lang === 'ja') return localizeEuropeanNamesInJaText(String(raw));
   let text = String(raw);
 
   // Fast exact checks across known dictionaries

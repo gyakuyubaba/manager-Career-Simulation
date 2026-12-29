@@ -796,8 +796,8 @@ export const ManagerCareerTab: React.FC<Props> = ({
                           <div className="text-[11px] text-slate-400 truncate">
                             {tr(summary.userClubName)} ·{' '}
                             {summary.userLeagueFinish > 0
-                              ? tx(`${summary.userLeagueFinish}位 · 評価 ${summary.managerGrade}`, `Rank #${summary.userLeagueFinish} · Grade ${summary.managerGrade}`)
-                              : tx(`監督評価 ${summary.managerGrade}`, `Manager Grade ${summary.managerGrade}`)}
+                              ? tx(`${summary.userLeagueFinish}位 · 評価 ${summary.managerGrade}`, `Rank #${summary.userLeagueFinish} · Grade ${summary.managerGrade}`, `Pos. #${summary.userLeagueFinish} · Nota ${summary.managerGrade}`)
+                              : tx(`監督評価 ${summary.managerGrade}`, `Manager Grade ${summary.managerGrade}`, `Nota Técnico ${summary.managerGrade}`)}
                           </div>
                         </div>
                         <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold whitespace-nowrap shrink-0">

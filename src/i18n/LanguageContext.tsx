@@ -53,9 +53,24 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const t = TRANSLATIONS[language] || TRANSLATIONS['ja'];
+  const ES_UI_FALLBACK: Record<string, string> = {
+    Rank: 'Pos.', Budget: 'Presup.', Trust: 'Conf.', 'FA Trust': 'Conf. Fed.',
+    'Pre-season': 'Pretemporada', Pre: 'Prev.', Close: 'Cerrar', Continue: 'Continuar',
+    Player: 'Jugador', Club: 'Club', Rating: 'Nota', More: 'Más',
+    Settings: 'Ajustes', Scouting: 'Ojeadores', Records: 'Registros',
+    'National Team': 'Selección', Low: 'Bajo', Out: 'Baja', Pos: 'Pos',
+    Min: 'Mín.', 'Min Bonus': 'Prima mín.', 'Window Closed': 'Mercado Cerrado',
+    G: 'G', A: 'A', 'No Club': 'Sin Club', 'Tap to view squad': 'Tocar para ver plantilla',
+    Grade: 'Nota', Points: 'Puntos', Start: 'Inicio', End: 'Final'
+  };
   const tx = (ja: string, en: string, es?: string) => {
     if (language === 'en') return en;
-    if (language === 'es') return es || en;
+    if (language === 'es') {
+      if (es) return es;
+      if (ES_UI_FALLBACK[en]) return ES_UI_FALLBACK[en];
+      const translated = localizeDynamicText(ja, 'es');
+      return translated && translated !== ja && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(translated) ? translated : en;
+    }
     return ja;
   };
   const tr = (text: string | undefined | null) => localizeDynamicText(text, language);

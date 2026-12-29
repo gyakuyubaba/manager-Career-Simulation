@@ -137,16 +137,16 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
       if (dupGlobal) continue;
       seenPlayerActionDates.push({ playerId: scopeKey, action: actionTag, ms: itemMs });
     }
-    if (item.relatedClubId && normHead.length >= 14 && Number.isFinite(itemMs)) {
-      const prefix = normHead.slice(0, 16);
+    if (normHead.length >= 10 && Number.isFinite(itemMs)) {
+      const prefix = normHead.slice(0, 14);
       const dupPrefix = seenClubCatHeads.some(
         x =>
-          x.clubId === item.relatedClubId &&
+          (x.clubId === (item.relatedClubId || '') || !x.clubId || !item.relatedClubId) &&
           x.prefix === prefix &&
-          Math.abs(x.ms - itemMs) <= 14 * 86400000
+          Math.abs(x.ms - itemMs) <= 21 * 86400000
       );
       if (dupPrefix) continue;
-      seenClubCatHeads.push({ clubId: item.relatedClubId, category: item.category || '', prefix, ms: itemMs });
+      seenClubCatHeads.push({ clubId: item.relatedClubId || '', category: item.category || '', prefix, ms: itemMs });
     }
     if (item.id) seenIds.add(item.id);
     if (normHead) {
@@ -3662,7 +3662,12 @@ export function advanceOneDay(
       seen.push(alert.tier);
       notifiedMap[alert.playerId] = seen;
       const tierLabel = alert.tier === '3m' ? '3ヶ月前' : alert.tier === '6m' ? '6ヶ月前' : '12ヶ月前';
-      const remainingText = alert.monthsRemaining <= 1 ? '残り約1ヶ月' : `残り約${alert.monthsRemaining}ヶ月`;
+      const remainingText =
+        alert.daysRemaining <= 0
+          ? '満了当日'
+          : alert.daysRemaining < 30
+            ? `残り${alert.daysRemaining}日`
+            : `残り約${alert.monthsRemaining}ヶ月`;
       const headline = `【契約満了${tierLabel}通知】${alert.playerName}がもう少しで満了退団します`;
       const body = `${alert.playerName}（${alert.position}・${alert.age}歳）の契約満了日（${alert.expiryDate}）まで${remainingText}となりました。契約更新を行わない場合、満了をもって退団（フリーエージェント化）します。選手詳細から契約更新の交渉に進んでください。`;
       newExpiryNews.push({
@@ -5240,8 +5245,8 @@ export function processSeasonEndPromotionsAndRelegations(
     });
     let counts = syncCounts();
     let rescueIdx = 1;
-    const targetRescueTotal = 20;
-    const targetRescueGks = 2;
+    const targetRescueTotal = 24;
+    const targetRescueGks = 3;
 
     const addRescuePlayer = (pos: Player['position']) => {
       // First try signing a realistic uncontracted free agent matching club tier
@@ -5581,17 +5586,25 @@ export function processSeasonEndPromotionsAndRelegations(
   endingSeasonSummary.departures = ledgerAudit.departures;
   endingSeasonSummary.squadAudit = ledgerAudit.squadAudit;
 
-  // Keep endingBudget strictly equal to pre-rollover HUD budget; expose adjustment bridge explicitly!
+  // Keep endingBudget strictly equal to pre-rollover HUD budget; expose prize bonus and mandatory maintenance separately!
   const postRolloverUserBudget = uClubObj ? uClubObj.transferBudget : preRolloverUserBudget;
   if (typeof preRolloverUserBudget === 'number' && typeof postRolloverUserBudget === 'number') {
     const bonusDiff = postRolloverUserBudget - preRolloverUserBudget;
+    const prizeEntries = rolloverLedgerEntries.filter(e => e.category === 'season_adjustment' && e.amount > 0);
+    const upkeepEntries = rolloverLedgerEntries.filter(e => e.category === 'season_adjustment' && e.amount < 0);
+    const prizeSum = prizeEntries.reduce((acc, e) => acc + e.amount, 0);
+    const upkeepSum = upkeepEntries.reduce((acc, e) => acc + e.amount, 0);
     endingSeasonSummary.financialSummary.endingBudget = preRolloverUserBudget;
     endingSeasonSummary.financialSummary.endingBudgetBeforeBonus = preRolloverUserBudget;
     endingSeasonSummary.financialSummary.nextSeasonStartingBudget = postRolloverUserBudget;
     endingSeasonSummary.financialSummary.rolloverPrizeAdjustment = bonusDiff;
+    endingSeasonSummary.financialSummary.rolloverPrizeBonus = prizeSum;
+    endingSeasonSummary.financialSummary.rolloverMaintenanceDeduction = upkeepSum;
     if (bonusDiff !== 0) {
       endingSeasonSummary.financialSummary.rolloverPrizeLabel =
-        rolloverLedgerEntries.find(e => e.category === 'season_adjustment')?.description || '順位賞金・年次維持調整';
+        prizeSum > 0 && upkeepSum < 0
+          ? '順位賞金・年次維持調整（純額）'
+          : (prizeSum > 0 ? prizeEntries[0].description : upkeepEntries[0]?.description || '年次維持・強制投資調整');
     }
   }
 
@@ -6235,8 +6248,10 @@ export function buildSeasonSummaryData(
   });
   const byScorer = [...awardPool].sort((a, b) => (b.stats?.goals || 0) - (a.stats?.goals || 0) || b.ovr - a.ovr);
   const byAssister = [...awardPool].sort((a, b) => (b.stats?.assists || 0) - (a.stats?.assists || 0) || b.ovr - a.ovr);
-  const youngPool = awardPool.filter(p => p.age <= 21);
-  const byYoung = [...(youngPool.length > 0 ? youngPool : awardPool)].sort((a, b) =>
+  const isValidU21Candidate = (p: Player) =>
+    p.age <= 21 && !p.isRetired && !(p.name || '').includes('未確認');
+  const youngPool = awardPool.filter(isValidU21Candidate);
+  const byYoung = [...youngPool].sort((a, b) =>
     ((b.stats?.avgRating || 6.5) * 10 + (b.stats?.goals || 0) + (b.stats?.assists || 0)) -
     ((a.stats?.avgRating || 6.5) * 10 + (a.stats?.goals || 0) + (a.stats?.assists || 0)) || b.ovr - a.ovr
   );
@@ -6263,8 +6278,9 @@ export function buildSeasonSummaryData(
     const mvpFromXi = snap.mvpPlayerId ? players[snap.mvpPlayerId] : undefined;
     const lkByScorer = [...lkPool].sort((a, b) => b.st.goals - a.st.goals || b.st.assists - a.st.assists || b.p.ovr - a.p.ovr);
     const lkByAssister = [...lkPool].sort((a, b) => b.st.assists - a.st.assists || b.st.goals - a.st.goals || b.p.ovr - a.p.ovr);
-    const lkYoung = lkPool.filter(e => e.p.age <= 21);
-    const lkByYoung = [...(lkYoung.length > 0 ? lkYoung : lkPool)].sort((a, b) =>
+    const lkYoung = lkPool.filter(e => isValidU21Candidate(e.p));
+    const lkYoungFallback = lkYoung.length > 0 ? lkYoung : lkEntries.filter(e => isValidU21Candidate(e.p));
+    const lkByYoung = [...lkYoungFallback].sort((a, b) =>
       (b.st.avgRating * 10 + b.st.goals + b.st.assists) -
       (a.st.avgRating * 10 + a.st.goals + a.st.assists) || b.p.ovr - a.p.ovr
     );
@@ -8035,7 +8051,7 @@ export function getExpiringContractAlerts(
     const expiryDate = `${expiryYear}-06-30`;
     const daysRemaining = daysBetweenDates(refDate, expiryDate);
     if (daysRemaining < 0 || daysRemaining > 365) continue;
-    const monthsRemaining = Math.max(1, Math.round(daysRemaining / 30));
+    const monthsRemaining = daysRemaining <= 0 ? 0 : Math.floor(daysRemaining / 30);
     const tier: '12m' | '6m' | '3m' =
       daysRemaining <= 95 ? '3m' : daysRemaining <= 185 ? '6m' : '12m';
     alerts.push({

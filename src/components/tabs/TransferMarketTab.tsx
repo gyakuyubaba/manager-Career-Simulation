@@ -2671,7 +2671,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
                           <div
                             className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed shadow-sm ${
                               isUser
-                                ? 'rounded-tr-sm bg-emerald-600/25 border border-emerald-500/40 text-emerald-100'
+                                ? 'rounded-tr-sm fm-neg-bubble-user bg-emerald-600/25 border border-emerald-500/40 text-emerald-100'
                                 : 'rounded-tl-sm bg-slate-900 border border-slate-800 text-slate-200'
                             }`}
                           >

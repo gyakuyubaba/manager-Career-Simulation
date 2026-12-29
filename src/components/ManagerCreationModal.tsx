@@ -128,7 +128,7 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
 
   // Step 3: Tactics
   const [tacticalType, setTacticalType] = useState<TacticalType>('ティキタカ（ポゼッション）');
-  const [preferredFormation, setPreferredFormation] = useState<string>('3-1-4-2');
+  const [preferredFormation, setPreferredFormation] = useState<string>('4-2-3-1');
   const [defensiveLine, setDefensiveLine] = useState(55);
   const [pressIntensity, setPressIntensity] = useState(60);
   const [buildUp, setBuildUp] = useState(35);
@@ -167,7 +167,7 @@ export const ManagerCreationModal: React.FC<Props> = ({ onComplete, onBack }) =>
 
   const TACTICAL_TYPES: Array<{ id: TacticalType; name: string; defaultForm: string; desc: string }> = [
     { id: 'ゲーゲンプレス', name: tx('ゲーゲンプレス', 'Gegenpressing', 'Gegenpressing'), defaultForm: '4-2-3-1', desc: tx('失った瞬間に奪い返す。前線の運動量が命。', 'High press and immediate ball recovery.', 'Presión alta y recuperación inmediata.') },
-    { id: 'ティキタカ（ポゼッション）', name: tx('ポゼッション', 'Possession', 'Posesión'), defaultForm: '3-1-4-2', desc: tx('中盤の数でボールを保持し、相手を動かして崩す。', 'Control possession and unlock blocks.', 'Control del balón y circulación.') },
+    { id: 'ティキタカ（ポゼッション）', name: tx('ポゼッション', 'Possession', 'Posesión'), defaultForm: '4-2-3-1', desc: tx('中盤の数でボールを保持し、相手を動かして崩す。', 'Control possession and unlock blocks.', 'Control del balón y circulación.') },
     { id: '堅守速攻（カウンター）', name: tx('カウンター', 'Counter-Attack', 'Contraataque'), defaultForm: '4-4-2', desc: tx('ブロックを作って奪い、速い2トップで仕留める。', 'Compact block and fast vertical breaks.', 'Bloque compacto y transiciones rápidas.') },
     { id: 'ハイブリッドプレッシング', name: tx('ハイブリッド', 'Hybrid Press', 'Híbrido'), defaultForm: '3-4-2-1', desc: tx('相手に応じてプレス位置を自在に切り替える。', 'Adaptive pressing height by opponent.', 'Presión adaptable según el rival.') },
     { id: '5バック低重心守備', name: tx('堅守速攻', 'Low Block', 'Bloque Bajo'), defaultForm: '5-3-2', desc: tx('5バックで中央を固め、好機を確実に決め切る。', 'Five-back solidity and lethal counters.', 'Línea de cinco sólida y eficacia.') },

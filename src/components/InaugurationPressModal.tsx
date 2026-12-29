@@ -51,12 +51,15 @@ export const InaugurationPressModal: React.FC<Props> = ({
       : club.tier === 'Upper'
         ? tx('カップ戦ベスト8・上位フィニッシュ', 'Cup Quarterfinals & Upper Finish', 'Cuartos de Copa')
         : tx('天皇杯・国内カップ戦ベスト8', 'Domestic Cup Quarterfinals', 'Cuartos de Copa');
+  const isTitleClub = club.target === 'リーグ優勝' || club.tier === 'Elite';
   const personalTarget =
     manager.personalAmbition === 'title'
       ? tx('優勝争いへの挑戦', 'Challenge for the Title', 'Pelear el Título')
       : manager.personalAmbition === 'project'
         ? tx(`若手U21積極起用（積極性 ${manager.youthTrust ?? 60}）`, `Youth Development (${manager.youthTrust ?? 60})`, `Cantera (${manager.youthTrust ?? 60})`)
-        : tx('残留・チーム基盤の安定化', 'Stability & Steady Progress', 'Estabilidad y Progreso');
+        : isTitleClub
+          ? tx('リーグ優勝・タイトル獲得への挑戦', 'Challenge for the League Title', 'Conquistar el Título de Liga')
+          : tx('残留・チーム基盤の安定化', 'Stability & Steady Progress', 'Estabilidad y Progreso');
 
   const baseConfidence = calculateAppointmentInitialConfidence(manager, club);
 

@@ -1618,4 +1618,7 @@ export const OFFICIAL_JP_PLAYER_ROMAJI: Record<string, string> = {
   "齊藤 隆成": "Ryusei Saito",
   "齋藤 功佑": "Kosuke Saito",
   "齋藤 恵太": "Keita Saito",
+  "木村 誠二": "Seiji Kimura",
+  "市原 吏音": "Rion Ichihara",
+  "野澤 大志ブランドン": "Taishi Brandon Nozawa",
 };

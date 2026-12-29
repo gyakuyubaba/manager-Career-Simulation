@@ -218,7 +218,34 @@ const FAMOUS_LATIN_TO_KATAKANA: Record<string, string> = {
   'nemanja matic': 'ネマニャ・マティッチ',
   'jerdy schouten': 'イェルディ・スハウテン',
   'nicolas otamendi': 'ニコラス・オタメンディ',
-  'nicolás otamendi': 'ニコラス・オタメンディ'
+  'nicolás otamendi': 'ニコラス・オタメンディ',
+  'wojciech szczęsny': 'ヴォイチェフ・シュチェスニー',
+  'wojciech szczesny': 'ヴォイチェフ・シュチェスニー',
+  'szczęsny': 'シュチェスニー',
+  'szczesny': 'シュチェスニー',
+  'piotr zieliński': 'ピオトル・ジエリンスキ',
+  'piotr zielinski': 'ピオトル・ジエリンスキ',
+  'nicola zalewski': 'ニコラ・ザレフスキ',
+  'jakub kiwior': 'ヤクブ・キヴィオル',
+  'matty cash': 'マティ・キャッシュ',
+  'jan bednarek': 'ヤン・ベドナレク',
+  'sebastian szymański': 'セバスティアン・シマンスキ',
+  'sebastian szymanski': 'セバスティアン・シマンスキ',
+  'krzysztof piątek': 'クシシュトフ・ピョンテク',
+  'krzysztof piatek': 'クシシュトフ・ピョンテク',
+  'arkadiusz milik': 'アルカディウシュ・ミリク',
+  'łukasz skorupski': 'ウカシュ・スコルプスキ',
+  'lukasz skorupski': 'ウカシュ・スコルプスキ',
+  'marcin bułka': 'マルチン・ブウカ',
+  'marcin bulka': 'マルチン・ブウカ',
+  'karol świderski': 'カロル・シヴィデルスキ',
+  'karol swiderski': 'カロル・シヴィデルスキ',
+  'kacper urbański': 'カツペル・ウルバンスキ',
+  'kacper urbanski': 'カツペル・ウルバンスキ',
+  'przemysław frankowski': 'プシェミスワフ・フランコフスキ',
+  'przemyslaw frankowski': 'プシェミスワフ・フランコフスキ',
+  'theo hernandez': 'テオ・エルナンデス',
+  'ryunosuke sato': '佐藤 龍之介'
 };
 
 /**
@@ -329,19 +356,24 @@ function latinTokenToKatakana(rawToken: string): string {
   const w = stripAccents(rawToken).replace(/[^a-z]/g, '');
   if (!w) return '';
 
-  // Preprocess common clusters
+  // Preprocess common European (incl. Polish/German/French) clusters cleanly
   let s = w
+    .replace(/szcz/g, 'shch')
     .replace(/tsch/g, 'ch')
     .replace(/sch/g, 'sh')
+    .replace(/sz/g, 'sh')
+    .replace(/cz/g, 'ch')
+    .replace(/rz/g, 'zh')
+    .replace(/dz/g, 'z')
     .replace(/ck/g, 'k')
     .replace(/ph/g, 'f')
     .replace(/gh/g, 'g')
     .replace(/kh/g, 'k')
     .replace(/wh/g, 'w')
     .replace(/dj/g, 'j')
-    .replace(/cz/g, 'ch')
-    .replace(/sz/g, 'sh')
     .replace(/ci(?=[aeou])/g, 'ch')
+    .replace(/cie/g, 'che')
+    .replace(/shch/g, 'shuch')
     .replace(/tion$/g, 'shon')
     .replace(/sion$/g, 'zhon')
     .replace(/que$/g, 'k')
@@ -349,6 +381,8 @@ function latinTokenToKatakana(rawToken: string): string {
     .replace(/ee/g, 'i')
     .replace(/oo/g, 'u')
     .replace(/ea/g, 'i')
+    .replace(/sny$/g, 'sni')
+    .replace(/ski$/g, 'suki')
     .replace(/c(?=[eiy])/g, 's')
     .replace(/c/g, 'k')
     .replace(/x/g, 'ks');
@@ -462,6 +496,279 @@ export function transliterateLatinToKatakana(name: string): string {
   return converted.join('・') || trimmed;
 }
 
+const EUROPEAN_LEAGUE_KEYS = new Set<string>([
+  'premier-league',
+  'championship',
+  'laliga',
+  'segunda-division',
+  'bundesliga',
+  '2-bundesliga',
+  'serie-a',
+  'serie-b',
+  'ligue-1',
+  'ligue-2',
+  'super-lig',
+  'primeira-liga',
+  'eredivisie',
+  'pro-league',
+  'uefa-tournament'
+]);
+
+const J_LEAGUE_KEYS = new Set<string>([
+  'j1-league',
+  'j2-league',
+  'j3-league'
+]);
+
+interface PlayerRegistryLike {
+  name?: string;
+  clubId?: string;
+}
+
+interface ClubRegistryLike {
+  id?: string;
+  league?: string;
+}
+
+let registryVersion = 0;
+let lastPlayersRef: unknown = null;
+let lastClubsRef: unknown = null;
+let lastRegistryFingerprint = '';
+
+const playerNameLeagueMode = new Map<string, 'en' | 'ja'>();
+const euroProseReplaceMap = new Map<string, string>();
+let euroProseReplaceRegex: RegExp | null = null;
+let euroProseEntriesCount = 0;
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function splitBilingualParts(trimmed: string): { jpPart: string; enPart: string } | null {
+  const parenJpLatin = trimmed.match(/^([\u3040-\u30ff\u4e00-\u9faf\uf900-\ufaff々ー・\s]+?)\s*[（(]([A-Za-zÀ-ÿĀ-žİıŞşĞğČčŠšŽžĐđŁł0-9.'\-\s]+?)[）)]$/);
+  if (parenJpLatin) {
+    return { jpPart: parenJpLatin[1].trim(), enPart: parenJpLatin[2].trim() };
+  }
+  const parenLatinJp = trimmed.match(/^([A-Za-zÀ-ÿĀ-žİıŞşĞğČčŠšŽžĐđŁł0-9.'\-\s]+?)\s*[（(]([\u3040-\u30ff\u4e00-\u9faf\uf900-\ufaff々ー・\s]+?)[）)]$/);
+  if (parenLatinJp) {
+    return { jpPart: parenLatinJp[2].trim(), enPart: parenLatinJp[1].trim() };
+  }
+  return null;
+}
+
+function resolveEnglishPlayerName(trimmed: string): string {
+  if (trimmed.includes('未確認')) {
+    return localizePlaceholder(trimmed, 'en');
+  }
+  const bilingual = splitBilingualParts(trimmed);
+  if (bilingual) {
+    return bilingual.enPart;
+  }
+  const hasJp = HAS_JP_RE.test(trimmed);
+  const hasLatin = HAS_LATIN_RE.test(trimmed);
+  if (hasJp && !hasLatin) {
+    const normalizedSp = trimmed.replace(/\s+/g, ' ');
+    const official = OFFICIAL_JP_PLAYER_ROMAJI[normalizedSp] || OFFICIAL_JP_PLAYER_ROMAJI[trimmed];
+    if (official) return official;
+    const rom = romanizeKnownJapaneseEntities(normalizedSp)
+      .replace(/Jyunpei/g, 'Junpei')
+      .replace(/jyunpei/g, 'junpei')
+      .replace(/[\u3040-\u30ff\u4e00-\u9faf\uf900-\ufaff]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return rom || trimmed;
+  }
+  if (hasLatin && !hasJp) {
+    return trimmed;
+  }
+  return romanizeKnownJapaneseEntities(trimmed)
+    .replace(/[\u3040-\u30ff\u4e00-\u9faf\uf900-\ufaff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim() || trimmed;
+}
+
+function resolveNameModeFromRegistry(trimmed: string): 'en' | 'ja' | null {
+  if (playerNameLeagueMode.size === 0) return null;
+  const low = trimmed.toLowerCase();
+  const direct = playerNameLeagueMode.get(low);
+  if (direct) return direct;
+  const stripped = stripAccents(trimmed);
+  if (stripped && stripped !== low) {
+    const byStripped = playerNameLeagueMode.get(stripped);
+    if (byStripped) return byStripped;
+  }
+  const bilingual = splitBilingualParts(trimmed);
+  if (bilingual) {
+    const byEn = playerNameLeagueMode.get(bilingual.enPart.toLowerCase()) || playerNameLeagueMode.get(stripAccents(bilingual.enPart));
+    if (byEn) return byEn;
+    const byJp = playerNameLeagueMode.get(bilingual.jpPart.toLowerCase());
+    if (byJp) return byJp;
+  }
+  return null;
+}
+
+/**
+ * Synchronizes the presentation-only player-to-league display registry from the current world state.
+ * NEVER mutates GameWorldState. Calling after transfers, day advances, or save/load immediately flips
+ * display names between English (European leagues) and Japanese (J1/J2/J3) in Japanese UI mode.
+ */
+export function syncPlayerLeagueDisplayRegistry(
+  players: Record<string, PlayerRegistryLike> | PlayerRegistryLike[] | undefined | null,
+  clubs: Record<string, ClubRegistryLike> | ClubRegistryLike[] | undefined | null,
+  fingerprintExtra = '',
+  force = false
+): void {
+  if (!players || !clubs) return;
+  if (!force && players === lastPlayersRef && clubs === lastClubsRef && fingerprintExtra === lastRegistryFingerprint) {
+    return;
+  }
+  lastPlayersRef = players;
+  lastClubsRef = clubs;
+  lastRegistryFingerprint = fingerprintExtra;
+
+  const clubLeagueMap = new Map<string, string>();
+  const clubList = Array.isArray(clubs) ? clubs : Object.values(clubs);
+  for (const c of clubList) {
+    if (c && c.id && c.league) {
+      clubLeagueMap.set(c.id, String(c.league));
+    }
+  }
+
+  playerNameLeagueMode.clear();
+  euroProseReplaceMap.clear();
+  const nextEuroKataSet = new Set<string>();
+  const euroProseCandidates: Array<[string, string]> = [];
+
+  const registerKey = (key: string, mode: 'en' | 'ja') => {
+    if (!key) return;
+    const low = key.toLowerCase();
+    playerNameLeagueMode.set(low, mode);
+    const stripped = stripAccents(key);
+    if (stripped && stripped !== low) {
+      playerNameLeagueMode.set(stripped, mode);
+    }
+  };
+
+  const registerProseAlias = (jpOrFull: string, enDisplay: string) => {
+    const clean = jpOrFull.trim();
+    if (!clean || clean.length < 2 || !enDisplay) return;
+    if (!euroProseReplaceMap.has(clean)) {
+      euroProseReplaceMap.set(clean, enDisplay);
+      euroProseCandidates.push([clean, enDisplay]);
+    }
+  };
+
+  const playerList = Array.isArray(players) ? players : Object.values(players);
+  for (const p of playerList) {
+    if (!p || !p.name || !p.clubId) continue;
+    const league = clubLeagueMap.get(p.clubId);
+    if (!league) continue;
+    const mode: 'en' | 'ja' | null = EUROPEAN_LEAGUE_KEYS.has(league)
+      ? 'en'
+      : J_LEAGUE_KEYS.has(league)
+        ? 'ja'
+        : null;
+    if (!mode) continue;
+
+    const trimmed = p.name.trim();
+    if (!trimmed) continue;
+
+    registerKey(trimmed, mode);
+    const bilingual = splitBilingualParts(trimmed);
+    if (bilingual) {
+      registerKey(bilingual.enPart, mode);
+      registerKey(bilingual.jpPart, mode);
+    }
+
+    if (mode === 'en') {
+      const enDisplay = resolveEnglishPlayerName(trimmed);
+      if (enDisplay && !HAS_JP_RE.test(enDisplay)) {
+        // Register bilingual and Japanese raw names so news/commentary prose in ja mode uses English too.
+        if (HAS_JP_RE.test(trimmed)) {
+          registerProseAlias(trimmed, enDisplay);
+          if (bilingual && !trimmed.includes('未確認')) {
+            registerProseAlias(bilingual.jpPart, enDisplay);
+            const compactJp = bilingual.jpPart.replace(/\s+/g, '');
+            if (compactJp.length >= 3) {
+              registerProseAlias(compactJp, enDisplay);
+            }
+          } else if (!trimmed.includes('未確認')) {
+            const compactJp = trimmed.replace(/\s+/g, '');
+            if (compactJp.length >= 3) {
+              registerProseAlias(compactJp, enDisplay);
+            }
+          }
+        } else {
+          // Pure Latin European player: also replace their famous katakana alias in ja prose if present.
+          const lowEn = enDisplay.toLowerCase();
+          const strippedEn = stripAccents(enDisplay);
+          const knownKata = FAMOUS_LATIN_TO_KATAKANA[lowEn] || FAMOUS_LATIN_TO_KATAKANA[strippedEn];
+          if (knownKata && !nextEuroKataSet.has(knownKata)) {
+            nextEuroKataSet.add(knownKata);
+            registerProseAlias(knownKata, enDisplay);
+          }
+        }
+      }
+    }
+  }
+
+  // Sort longest first so bilingual full forms match before bare JP parts.
+  euroProseCandidates.sort((a, b) => b[0].length - a[0].length);
+  euroProseEntriesCount = euroProseCandidates.length;
+  if (euroProseEntriesCount > 0) {
+    euroProseReplaceRegex = new RegExp(
+      euroProseCandidates.map(([k]) => escapeRegExp(k)).join('|'),
+      'g'
+    );
+  } else {
+    euroProseReplaceRegex = null;
+  }
+
+  registryVersion += 1;
+}
+
+/**
+ * Presentation-only helper for Japanese prose (news headlines/bodies, commentary, alerts).
+ * Replaces ONLY registered European-league players' bilingual/JP/known-katakana names with English,
+ * leaving J-League player names and all surrounding Japanese copy untouched.
+ */
+export function localizeEuropeanNamesInJaText(text: string): string {
+  if (!text || !euroProseReplaceRegex || euroProseEntriesCount === 0) return text;
+  if (!HAS_JP_RE.test(text)) return text;
+  return text.replace(euroProseReplaceRegex, (match) => euroProseReplaceMap.get(match) || match);
+}
+
+export function getPlayerLeagueDisplayRegistryVersion(): number {
+  return registryVersion;
+}
+
+/**
+ * Returns additional search variants (including katakana transliteration of the English name)
+ * so cross-script searches like "Yamal" and "ヤマル" always hit the same player.
+ */
+export function getPlayerSearchVariants(rawName: string | undefined | null): string[] {
+  if (!rawName) return [];
+  const trimmed = rawName.trim();
+  if (!trimmed) return [];
+  const out: string[] = [trimmed];
+  const enDisplay = resolveEnglishPlayerName(trimmed);
+  if (enDisplay && enDisplay !== trimmed) {
+    out.push(enDisplay);
+  }
+  const hasLatin = enDisplay && HAS_LATIN_RE.test(enDisplay) && !HAS_JP_RE.test(enDisplay);
+  if (hasLatin) {
+    const kata = transliterateLatinToKatakana(enDisplay);
+    if (kata && kata !== enDisplay) {
+      out.push(kata);
+    }
+    const stripped = stripAccents(enDisplay);
+    if (stripped && stripped !== enDisplay.toLowerCase()) {
+      out.push(stripped);
+    }
+  }
+  return out;
+}
+
 const DISPLAY_CACHE = new Map<string, string>();
 const MAX_CACHE_SIZE = 30000;
 
@@ -487,18 +794,38 @@ function localizePlaceholder(raw: string, lang: Language): string {
 
 /**
  * Primary presentation-layer player name resolver for ja / en / es.
- * - ja: Japanese players in kanji/kana, foreign players in katakana (0 Latin-only names left).
+ * - ja: European-league players (incl. Japanese players in Europe) in English / original Latin spelling
+ *       with accents preserved; J1/J2/J3 players remain in Japanese (kanji/katakana).
  * - en: Official J-League romaji ("Given Surname") or original Latin spelling (0 JP chars left).
  * - es: Official Spanish accented spelling when available, else official romaji / original Latin (0 JP chars left).
  */
-export function getLocalizedPlayerName(rawName: string | undefined | null, lang: Language): string {
+export function getLocalizedPlayerName(
+  rawName: string | undefined | null,
+  lang: Language,
+  hintLeague?: string
+): string {
   if (!rawName) return '';
   const trimmed = rawName.trim();
   if (!trimmed) return '';
 
-  const cacheKey = `${lang}|${trimmed}`;
+  const cacheKey = `${lang}|${registryVersion}|${hintLeague || ''}|${trimmed}`;
   const cached = DISPLAY_CACHE.get(cacheKey);
   if (cached !== undefined) return cached;
+
+  // In Japanese UI mode, European-league players always display in English / original Latin spelling.
+  if (lang === 'ja') {
+    let mode: 'en' | 'ja' | null = null;
+    if (hintLeague) {
+      if (EUROPEAN_LEAGUE_KEYS.has(hintLeague)) mode = 'en';
+      else if (J_LEAGUE_KEYS.has(hintLeague)) mode = 'ja';
+    }
+    if (!mode) {
+      mode = resolveNameModeFromRegistry(trimmed);
+    }
+    if (mode === 'en') {
+      return cacheSet(cacheKey, resolveEnglishPlayerName(trimmed));
+    }
+  }
 
   // Placeholder youth / unscouted labels
   if (trimmed.includes('未確認')) {
@@ -506,32 +833,16 @@ export function getLocalizedPlayerName(rawName: string | undefined | null, lang:
   }
 
   // Bilingual format: "日本語 (Latin)" or "Latin (日本語)"
-  const parenJpLatin = trimmed.match(/^([\u3040-\u30ff\u4e00-\u9faf\uf900-\ufaff々ー・\s]+?)\s*[（(]([A-Za-zÀ-ÿĀ-žİıŞşĞğČčŠšŽžĐđŁł0-9.'\-\s]+?)[）)]$/);
-  if (parenJpLatin) {
-    const jpPart = parenJpLatin[1].trim();
-    const enPart = parenJpLatin[2].trim();
+  const bilingual = splitBilingualParts(trimmed);
+  if (bilingual) {
     if (lang === 'ja') {
-      return cacheSet(cacheKey, jpPart);
+      return cacheSet(cacheKey, bilingual.jpPart);
     }
     if (lang === 'es') {
-      const esKey = stripAccents(enPart);
-      return cacheSet(cacheKey, OFFICIAL_ES_PLAYER_NAMES[esKey] || enPart);
+      const esKey = stripAccents(bilingual.enPart);
+      return cacheSet(cacheKey, OFFICIAL_ES_PLAYER_NAMES[esKey] || bilingual.enPart);
     }
-    return cacheSet(cacheKey, enPart);
-  }
-
-  const parenLatinJp = trimmed.match(/^([A-Za-zÀ-ÿĀ-žİıŞşĞğČčŠšŽžĐđŁł0-9.'\-\s]+?)\s*[（(]([\u3040-\u30ff\u4e00-\u9faf\uf900-\ufaff々ー・\s]+?)[）)]$/);
-  if (parenLatinJp) {
-    const enPart = parenLatinJp[1].trim();
-    const jpPart = parenLatinJp[2].trim();
-    if (lang === 'ja') {
-      return cacheSet(cacheKey, jpPart);
-    }
-    if (lang === 'es') {
-      const esKey = stripAccents(enPart);
-      return cacheSet(cacheKey, OFFICIAL_ES_PLAYER_NAMES[esKey] || enPart);
-    }
-    return cacheSet(cacheKey, enPart);
+    return cacheSet(cacheKey, bilingual.enPart);
   }
 
   const hasJp = HAS_JP_RE.test(trimmed);
@@ -586,8 +897,8 @@ export function getLocalizedPlayerName(rawName: string | undefined | null, lang:
 
 /**
  * Cross-language player search matcher.
- * Matches query against raw name, Japanese, English, and Spanish display names
- * (plus whitespace-collapsed variants) so searching "Maeda" and "前田" both hit the same player.
+ * Matches query against raw name, Japanese, English, Spanish display names,
+ * and katakana transliteration so searching "Yamal" and "ヤマル" (or "Maeda" and "前田") both hit the same player.
  */
 export function playerMatchesSearchQuery(rawName: string | undefined | null, query: string): boolean {
   if (!query || !query.trim()) return true;
@@ -600,7 +911,8 @@ export function playerMatchesSearchQuery(rawName: string | undefined | null, que
     rawName,
     getLocalizedPlayerName(rawName, 'ja'),
     getLocalizedPlayerName(rawName, 'en'),
-    getLocalizedPlayerName(rawName, 'es')
+    getLocalizedPlayerName(rawName, 'es'),
+    ...getPlayerSearchVariants(rawName)
   ];
   for (const c of candidates) {
     if (!c) continue;
@@ -611,3 +923,4 @@ export function playerMatchesSearchQuery(rawName: string | undefined | null, que
   }
   return false;
 }
+

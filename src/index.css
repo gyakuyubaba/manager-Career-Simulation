@@ -367,6 +367,53 @@ html[data-theme="light"] .bg-black\/85 {
   background-color: rgba(15, 23, 42, 0.48);
 }
 
+html[data-theme="light"] .bg-black\/90,
+html[data-theme="light"] .fm-match-sim-root {
+  background-color: rgba(241, 245, 249, 0.97) !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .bg-black\/40 {
+  background-color: rgba(226, 232, 240, 0.85);
+}
+
+html[data-theme="light"] .to-black {
+  --tw-gradient-to: #f1f5f9 var(--tw-gradient-to-position);
+}
+
+html[data-theme="light"] .from-amber-950\/40 {
+  --tw-gradient-from: #fef3c7 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(254 243 199 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-from), var(--tw-gradient-to));
+}
+
+/* --- Ballon d'Or Ceremony Gala Light Theme --- */
+html[data-theme="light"] .fm-ballon-dor-backdrop {
+  background-color: rgba(15, 23, 42, 0.55) !important;
+}
+html[data-theme="light"] .fm-ballon-dor-card {
+  background: linear-gradient(180deg, #fffdf7 0%, #fef9ec 55%, #f5ebd1 100%) !important;
+  border-color: rgba(180, 83, 9, 0.35) !important;
+  color: #0f172a !important;
+}
+html[data-theme="light"] .fm-ballon-dor-stage {
+  background: linear-gradient(180deg, #fef3c7 0%, #fffbeb 55%, #ffffff 100%) !important;
+  border-color: rgba(180, 83, 9, 0.35) !important;
+}
+html[data-theme="light"] .fm-ballon-dor-title {
+  background-image: linear-gradient(90deg, #78350f 0%, #b45309 50%, #92400e 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+}
+
+/* --- Transfer Negotiation User Chat Bubble Light Theme --- */
+html[data-theme="light"] .fm-neg-bubble-user {
+  background-color: #d1fae5 !important;
+  border-color: #34d399 !important;
+  color: #064e3b !important;
+}
+
 /* --- Borders & Dividers --- */
 html[data-theme="light"] [class*="border-white/"],
 html[data-theme="light"] .border-slate-800,
@@ -521,12 +568,14 @@ html[data-theme="light"] .hover\:bg-white\/\[0\.1\]:hover {
 }
 
 /* --- Semantic Pastel Text -> High-Contrast Readable Ink --- */
+html[data-theme="light"] .text-emerald-100,
 html[data-theme="light"] .text-emerald-200,
 html[data-theme="light"] .text-emerald-300,
 html[data-theme="light"] .text-emerald-400 {
   color: #047857;
 }
 
+html[data-theme="light"] .text-green-100,
 html[data-theme="light"] .text-green-200,
 html[data-theme="light"] .text-green-300,
 html[data-theme="light"] .text-green-400 {
@@ -540,12 +589,14 @@ html[data-theme="light"] .text-blue-400 {
   color: #1d4ed8;
 }
 
+html[data-theme="light"] .text-sky-100,
 html[data-theme="light"] .text-sky-200,
 html[data-theme="light"] .text-sky-300,
 html[data-theme="light"] .text-sky-400 {
   color: #0369a1;
 }
 
+html[data-theme="light"] .text-cyan-100,
 html[data-theme="light"] .text-cyan-200,
 html[data-theme="light"] .text-cyan-300,
 html[data-theme="light"] .text-cyan-400 {
@@ -559,36 +610,42 @@ html[data-theme="light"] .text-amber-400 {
   color: #b45309;
 }
 
+html[data-theme="light"] .text-yellow-100,
 html[data-theme="light"] .text-yellow-200,
 html[data-theme="light"] .text-yellow-300,
 html[data-theme="light"] .text-yellow-400 {
   color: #a16207;
 }
 
+html[data-theme="light"] .text-orange-100,
 html[data-theme="light"] .text-orange-200,
 html[data-theme="light"] .text-orange-300,
 html[data-theme="light"] .text-orange-400 {
   color: #c2410c;
 }
 
+html[data-theme="light"] .text-rose-100,
 html[data-theme="light"] .text-rose-200,
 html[data-theme="light"] .text-rose-300,
 html[data-theme="light"] .text-rose-400 {
   color: #be123c;
 }
 
+html[data-theme="light"] .text-red-100,
 html[data-theme="light"] .text-red-200,
 html[data-theme="light"] .text-red-300,
 html[data-theme="light"] .text-red-400 {
   color: #b91c1c;
 }
 
+html[data-theme="light"] .text-purple-100,
 html[data-theme="light"] .text-purple-200,
 html[data-theme="light"] .text-purple-300,
 html[data-theme="light"] .text-purple-400 {
   color: #7e22ce;
 }
 
+html[data-theme="light"] .text-indigo-100,
 html[data-theme="light"] .text-indigo-200,
 html[data-theme="light"] .text-indigo-300,
 html[data-theme="light"] .text-indigo-400 {

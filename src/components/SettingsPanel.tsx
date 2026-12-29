@@ -876,7 +876,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
               <div className="bg-[#0b0f17] p-3 rounded-2xl border border-white/[0.08]">
                 <span className="text-slate-500 block text-[10px]">{tx('収録クラブ', 'Clubs', 'Clubes')}</span>
-                <span className="text-white font-bold text-sm mt-0.5 block">{Object.keys(state.clubs).length}</span>
+                <span className="text-white font-bold text-sm mt-0.5 block">
+                  {Object.values(state.clubs).filter(c => c && c.id !== 'free_agent' && String(c.league) !== 'uefa-tournament' && String(c.league) !== 'non-league-searchable').length}
+                </span>
               </div>
               <div className="bg-[#0b0f17] p-3 rounded-2xl border border-white/[0.08]">
                 <span className="text-slate-500 block text-[10px]">{tx('登録選手数', 'Players', 'Jugadores')}</span>

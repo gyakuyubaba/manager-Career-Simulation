@@ -587,7 +587,11 @@ export const TeamHubModal: React.FC<Props> = ({
                                   : 'bg-blue-950/70 border-blue-500/40 text-blue-300'
                             }`}
                           >
-                            {localizePlayer(a.playerName)} · {tx(`残${a.monthsRemaining}ヶ月`, `${a.monthsRemaining}m`, `${a.monthsRemaining}m`)}
+                            {localizePlayer(a.playerName)} · {a.daysRemaining <= 0
+                              ? tx('満了当日', 'Today', 'Hoy')
+                              : a.daysRemaining < 30
+                                ? tx(`残${a.daysRemaining}日`, `${a.daysRemaining}d`, `${a.daysRemaining}d`)
+                                : tx(`残${a.monthsRemaining}ヶ月`, `${a.monthsRemaining}m`, `${a.monthsRemaining}m`)}
                           </span>
                         ))}
                         {expiringAlerts.length > 8 && (
@@ -750,7 +754,11 @@ export const TeamHubModal: React.FC<Props> = ({
                           return (
                             <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${cls}`}>
                               {expAlert
-                                ? tx(`残${expAlert.monthsRemaining}ヶ月`, `${expAlert.monthsRemaining}m left`, `${expAlert.monthsRemaining}m`)
+                                ? expAlert.daysRemaining <= 0
+                                  ? tx('満了当日', 'Expires Today', 'Expira Hoy')
+                                  : expAlert.daysRemaining < 30
+                                    ? tx(`残${expAlert.daysRemaining}日`, `${expAlert.daysRemaining}d left`, `${expAlert.daysRemaining}d`)
+                                    : tx(`残${expAlert.monthsRemaining}ヶ月`, `${expAlert.monthsRemaining}m left`, `${expAlert.monthsRemaining}m`)
                                 : tx(`残${yrs}年`, `${yrs}y left`, `${yrs}a`)}
                             </span>
                           );

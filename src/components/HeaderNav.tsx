@@ -96,7 +96,7 @@ export const HeaderNav: React.FC<Props> = ({
                   <>
                     <span className="text-slate-200 font-semibold truncate">{tr(userClub.shortName)}</span>
                     <span className="text-white font-bold whitespace-nowrap">
-                      {isPreSeasonNoGames ? tx('開幕前', 'Pre') : leagueRank ? tx(`${leagueRank}位`, `#${leagueRank}`) : '—'}
+                      {isPreSeasonNoGames ? tx('開幕前', 'Pre', 'Prev.') : leagueRank ? tx(`${leagueRank}位`, `#${leagueRank}`, `${leagueRank}º`) : '—'}
                     </span>
                     <span className="whitespace-nowrap">€{(userClub.transferBudget / 1_000_000).toFixed(1)}M</span>
                     <span className={`${confidenceColor} font-bold whitespace-nowrap`}>{confidenceVal}%</span>
@@ -115,19 +115,19 @@ export const HeaderNav: React.FC<Props> = ({
           {userClub ? (
             <div className="hidden lg:flex items-center divide-x divide-white/[0.08] shrink-0">
               <div className="px-4 flex items-baseline gap-2">
-                <span className="text-[11px] font-semibold text-slate-400">{tx('順位', 'Rank')}</span>
+                <span className="text-[11px] font-semibold text-slate-400">{tx('順位', 'Rank', 'Pos.')}</span>
                 <span className="text-xl font-bold text-white font-num leading-none whitespace-nowrap">
-                  {isPreSeasonNoGames ? tx('開幕前', 'Pre-season') : leagueRank ? tx(`${leagueRank}位`, `#${leagueRank}`) : '—'}
+                  {isPreSeasonNoGames ? tx('開幕前', 'Pre-season', 'Pretemporada') : leagueRank ? tx(`${leagueRank}位`, `#${leagueRank}`, `${leagueRank}º`) : '—'}
                 </span>
               </div>
               <div className="px-4 flex items-baseline gap-2">
-                <span className="text-[11px] font-semibold text-slate-400">{tx('予算', 'Budget')}</span>
+                <span className="text-[11px] font-semibold text-slate-400">{tx('予算', 'Budget', 'Presup.')}</span>
                 <span className="text-xl font-bold text-white font-num leading-none">
                   €{(userClub.transferBudget / 1_000_000).toFixed(1)}M
                 </span>
               </div>
               <div className="px-4 flex items-baseline gap-2">
-                <span className="text-[11px] font-semibold text-slate-400">{tx('信頼度', 'Trust')}</span>
+                <span className="text-[11px] font-semibold text-slate-400">{tx('信頼度', 'Trust', 'Conf.')}</span>
                 <span className={`text-xl font-bold font-num leading-none ${confidenceColor}`}>
                   {confidenceVal}%
                 </span>
@@ -143,7 +143,7 @@ export const HeaderNav: React.FC<Props> = ({
             <div className="hidden lg:flex items-center divide-x divide-white/[0.08] shrink-0">
               <div className="px-4 flex items-baseline gap-2">
                 <Globe className="w-3.5 h-3.5 text-blue-400 self-center" />
-                <span className="text-[11px] font-semibold text-slate-400">{tx('協会信任', 'FA Trust')}</span>
+                <span className="text-[11px] font-semibold text-slate-400">{tx('協会信任', 'FA Trust', 'Conf. Fed.')}</span>
                 <span className="text-xl font-bold text-white font-num leading-none">{activeNt.boardConfidence}%</span>
               </div>
               {activeNtRank && (
@@ -153,7 +153,7 @@ export const HeaderNav: React.FC<Props> = ({
                 </div>
               )}
               <div className="pl-4 text-xs font-mono text-slate-300 tabular-nums">
-                {tx(`${activeNt.wins}勝 ${activeNt.draws}分 ${activeNt.losses}敗`, `${activeNt.wins}W ${activeNt.draws}D ${activeNt.losses}L`)}
+                {tx(`${activeNt.wins}勝 ${activeNt.draws}分 ${activeNt.losses}敗`, `${activeNt.wins}W ${activeNt.draws}D ${activeNt.losses}L`, `${activeNt.wins}V ${activeNt.draws}E ${activeNt.losses}D`)}
               </div>
             </div>
           ) : null}
@@ -189,8 +189,8 @@ export const HeaderNav: React.FC<Props> = ({
                 type="button"
                 onClick={onOpenCalendar}
                 className="min-w-[40px] min-h-[40px] p-2 rounded-lg bg-[#182234] hover:bg-[#202d44] text-slate-200 border border-white/[0.08] transition-colors flex items-center justify-center cursor-pointer"
-                aria-label={tx('日程・カレンダーを開く', 'Open Schedule & Calendar')}
-                title={tx('日程・カレンダー', 'Schedule & Calendar')}
+                aria-label={tx('日程・カレンダーを開く', 'Open Schedule & Calendar', 'Abrir Calendario')}
+                title={tx('日程・カレンダー', 'Schedule & Calendar', 'Calendario')}
               >
                 <Calendar className="w-4 h-4 text-slate-300" />
               </button>
@@ -214,7 +214,7 @@ export const HeaderNav: React.FC<Props> = ({
               data-tutorial-target="header-fast-forward"
               aria-expanded={showSkipMenu}
               aria-haspopup="menu"
-              aria-label={tx('早送りメニューを開く', 'Open Fast Forward Menu')}
+              aria-label={tx('早送りメニューを開く', 'Open Fast Forward Menu', 'Abrir Menú de Avance')}
               className="min-w-[40px] min-h-[40px] sm:min-h-[42px] px-2 rounded-lg bg-[#182234] hover:bg-[#202d44] text-slate-200 border border-white/[0.08] transition-colors flex items-center justify-center cursor-pointer disabled:opacity-50"
             >
               <FastForward className="w-4 h-4 text-blue-400" />
@@ -233,7 +233,7 @@ export const HeaderNav: React.FC<Props> = ({
                   className="absolute right-0 top-full mt-2 w-72 sm:w-80 bg-[#121926] border border-white/[0.12] rounded-xl shadow-2xl py-1.5 z-50"
                 >
                   <div className="px-4 py-2 text-xs font-bold text-slate-300 border-b border-white/[0.08]">
-                    {tx('どこまで進めますか', 'Fast Forward To')}
+                    {tx('どこまで進めますか', 'Fast Forward To', 'Avanzar Hasta')}
                   </div>
 
                   {[
@@ -276,10 +276,10 @@ export const HeaderNav: React.FC<Props> = ({
                         )}
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-slate-100">
-                            {tx('重要な試合の前で止める', 'Stop before important matches')}
+                            {tx('重要な試合の前で止める', 'Stop before important matches', 'Detener antes de partidos clave')}
                           </div>
                           <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                            {tx('決勝・ダービー・優勝や降格がかかる試合', 'Finals, derbies, title or relegation deciders')}
+                            {tx('決勝・ダービー・優勝や降格がかかる試合', 'Finals, derbies, title or relegation deciders', 'Finales, derbis y partidos decisivos')}
                           </div>
                         </div>
                       </button>

@@ -2052,6 +2052,8 @@ export interface SeasonSummaryData {
     endingBudget: number;
     endingBudgetBeforeBonus?: number;
     rolloverPrizeAdjustment?: number;
+    rolloverPrizeBonus?: number;
+    rolloverMaintenanceDeduction?: number;
     rolloverPrizeLabel?: string;
     nextSeasonStartingBudget?: number;
     transferInSpend: number;

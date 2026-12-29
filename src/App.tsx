@@ -85,6 +85,7 @@ import { cleanupOldClubNotificationsForClubChange, recordMatchSmartphoneUpdate, 
 import { upsertTransferRumorAndPost } from './engine/socialRumorEngine';
 import { useI18n } from './i18n/LanguageContext';
 import { localizeDynamicText } from './i18n/dynamicTranslator';
+import { syncPlayerLeagueDisplayRegistry } from './i18n/playerNameLocalizer';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ThemeSwitcher } from './components/common/ThemeSwitcher';
 import { Bell, Database, X } from 'lucide-react';
@@ -117,6 +118,11 @@ const STOP_IMPORTANT_MATCH_KEY = 'fm_stop_important_match';
 export default function App() {
   const { language, setLanguage, tx } = useI18n();
   const [gameState, setGameState] = useState<GameWorldState | null>(null);
+  syncPlayerLeagueDisplayRegistry(
+    gameState?.players,
+    gameState?.clubs,
+    gameState ? `${gameState.currentDate}|${gameState.transferHistory?.length || 0}` : ''
+  );
   const [appPhase, setAppPhase] = useState<'title' | 'create_manager' | 'select_club' | 'inauguration' | 'playing'>('title');
   const [pendingInaugurationClubId, setPendingInaugurationClubId] = useState<string | null>(null);
   const [showTitleSettings, setShowTitleSettings] = useState<boolean>(false);

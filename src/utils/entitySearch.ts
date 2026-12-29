@@ -1,6 +1,6 @@
 import { Club, Player } from '../types/game';
 import { localizeCompetitionName, localizeNationality } from '../i18n/dynamicTranslator';
-import { getLocalizedPlayerName } from '../i18n/playerNameLocalizer';
+import { getLocalizedPlayerName, getPlayerSearchVariants } from '../i18n/playerNameLocalizer';
 
 /**
  * Normalize text for cross-script, diacritic-insensitive, punctuation-insensitive matching:
@@ -531,6 +531,7 @@ export function matchesPlayerSearch(
     getLocalizedPlayerName(player.name, 'ja'),
     getLocalizedPlayerName(player.name, 'en'),
     getLocalizedPlayerName(player.name, 'es'),
+    ...getPlayerSearchVariants(player.name),
     pExt.nameEn,
     pExt.nameEs,
     pExt.nameJa,

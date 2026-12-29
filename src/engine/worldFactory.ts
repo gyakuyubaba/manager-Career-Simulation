@@ -314,8 +314,55 @@ export function createNewGameWorld(
     }
   });
 
+  // Disperse initial contract expiry years evenly across 1–5 years per club
+  // so no club suffers massive simultaneous expirations in year 3.
+  Object.values(clubs).forEach(club => {
+    if (!club || club.id === 'free_agent') return;
+    const clubPlayers = (club.playerIds || [])
+      .map(id => players[id])
+      .filter((p): p is Player => Boolean(p && !p.isRetired && !p.isLoaned));
+    if (clubPlayers.length < 10) return;
+
+    // Sort deterministically by age descending then id so veterans take shorter deals
+    const sorted = [...clubPlayers].sort((a, b) => (b.age - a.age) || a.id.localeCompare(b.id));
+    const n = sorted.length;
+    // Target capacities across [1, 2, 3, 4, 5] years: balanced ~18%, ~20%, ~22%, ~22%, ~18%
+    const rawTargets = [
+      Math.max(1, Math.round(n * 0.16)),
+      Math.max(1, Math.round(n * 0.21)),
+      Math.max(1, Math.round(n * 0.23)),
+      Math.max(1, Math.round(n * 0.22)),
+      Math.max(1, Math.round(n * 0.18)),
+    ];
+    let sum = rawTargets.reduce((a, b) => a + b, 0);
+    let idxAdj = 2;
+    while (sum < n) {
+      rawTargets[idxAdj % 5] += 1;
+      sum += 1;
+      idxAdj += 1;
+    }
+    while (sum > n) {
+      const decIdx = idxAdj % 5;
+      if (rawTargets[decIdx] > 1) {
+        rawTargets[decIdx] -= 1;
+        sum -= 1;
+      }
+      idxAdj += 1;
+    }
+    const yearAssignments: number[] = [];
+    rawTargets.forEach((count, i) => {
+      for (let k = 0; k < count; k++) yearAssignments.push(i + 1);
+    });
+    sorted.forEach((p, idx) => {
+      // Keep youth stars (<=21 with high OVR/potential) out of 1y deals if possible by reversing bucket mapping slightly via age sort
+      const y = yearAssignments[idx] ?? 3;
+      p.contractYears = y;
+      p.contractYearsRemaining = y;
+    });
+  });
+
   const initialTactics: TeamTactics = {
-    formation: '4-3-3',
+    formation: '4-2-3-1',
     placementMode: 'formation',
     autoSubstitutionEnabled: true,
     customPositions: {},

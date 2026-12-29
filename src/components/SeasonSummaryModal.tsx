@@ -91,7 +91,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
         leagueKey: summary.leagueKey,
         leagueName: summary.leagueName,
         formation: summary.leagueBestXiFormation || '4-3-3',
-        criteria: tx('シーズン保存データ（各ポジション1名・重複なし）', 'Archived season Best XI (1 player per slot)'),
+        criteria: tx('シーズン保存データ（各ポジション1名・重複なし）', 'Archived season Best XI (1 player per slot)', 'Once ideal guardado (1 jugador por puesto)'),
         mvpPlayerId: mvpId,
         players: summary.leagueBestXi.map((p, idx) => ({
           ...p,
@@ -225,14 +225,21 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
 
   const mainLeagueOrder = [
     'premier-league',
+    'championship',
     'laliga',
+    'segunda-division',
     'serie-a',
+    'serie-b',
     'bundesliga',
+    '2-bundesliga',
     'ligue-1',
+    'ligue-2',
     'j1-league',
+    'j2-league',
+    'j3-league',
+    'super-lig',
     'primeira-liga',
     'eredivisie',
-    'super-lig',
     'pro-league'
   ];
 
@@ -283,12 +290,12 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
             <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-blue-400 text-xs font-bold tracking-wider uppercase font-mono">
                 <Trophy className="w-4 h-4 shrink-0" />
-                <span>{tx(`${summary.season} シーズン総括`, `${summary.season} Season Review`)}</span>
+                <span>{tx(`${summary.season} シーズン総括`, `${summary.season} Season Review`, `Resumen ${summary.season}`)}</span>
                 {seasonOptions.length > 1 && (
                   <select
                     value={selectedSeasonId}
                     onChange={e => setSelectedSeasonId(e.target.value)}
-                    aria-label={tx('シーズン切替', 'Select Season')}
+                    aria-label={tx('シーズン切替', 'Select Season', 'Seleccionar Temporada')}
                     className="ml-1 px-2 py-0.5 rounded bg-[#121926] border border-blue-500/40 text-white text-[11px] font-mono cursor-pointer focus:outline-none focus:border-blue-400"
                   >
                     {seasonOptions.map(opt => (
@@ -307,13 +314,13 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
 
             <div className="flex items-center gap-3 shrink-0">
               <div className="text-right">
-                <div className="text-[10px] font-semibold text-slate-400 uppercase">{tx('評価', 'Grade')}</div>
+                <div className="text-[10px] font-semibold text-slate-400 uppercase">{tx('評価', 'Grade', 'Nota')}</div>
                 <div className="text-3xl font-black text-white font-num leading-none">{summary.managerGrade}</div>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label={tx('閉じる', 'Close')}
+                aria-label={tx('閉じる', 'Close', 'Cerrar')}
                 className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -325,23 +332,23 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
             {/* Hero Final Finish + Record KPIs */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="col-span-2 sm:col-span-1 p-4 rounded-xl bg-[#0e1420] border border-blue-500/35">
-                <span className="text-[11px] text-blue-400 font-semibold block">{tx('最終順位', 'Final Finish')}</span>
+                <span className="text-[11px] text-blue-400 font-semibold block">{tx('最終順位', 'Final Finish', 'Posición Final')}</span>
                 <span className="text-5xl font-black text-white font-num leading-none mt-1 block">
-                  {summary.userLeagueFinish > 0 ? tx(`${summary.userLeagueFinish}位`, `#${summary.userLeagueFinish}`) : '—'}
+                  {summary.userLeagueFinish > 0 ? tx(`${summary.userLeagueFinish}位`, `#${summary.userLeagueFinish}`, `${summary.userLeagueFinish}º`) : '—'}
                 </span>
               </div>
               <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06]">
-                <span className="text-[11px] text-slate-400 block">{tx('獲得勝点', 'Points')}</span>
+                <span className="text-[11px] text-slate-400 block">{tx('獲得勝点', 'Points', 'Puntos')}</span>
                 <span className="text-3xl font-black text-white font-num mt-1 block">{summary.userLeaguePoints}</span>
               </div>
               <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06]">
-                <span className="text-[11px] text-slate-400 block">{tx('勝 / 分 / 敗', 'W / D / L')}</span>
+                <span className="text-[11px] text-slate-400 block">{tx('勝 / 分 / 敗', 'W / D / L', 'V / E / D')}</span>
                 <span className="text-xl font-bold text-white font-num mt-1 block">
                   {summary.userLeagueRecord.won}W {summary.userLeagueRecord.drawn}D {summary.userLeagueRecord.lost}L
                 </span>
               </div>
               <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06]">
-                <span className="text-[11px] text-slate-400 block">{tx('得点 / 失点', 'GF / GA')}</span>
+                <span className="text-[11px] text-slate-400 block">{tx('得点 / 失点', 'GF / GA', 'GF / GC')}</span>
                 <span className="text-xl font-bold text-white font-num mt-1 block">
                   {summary.userLeagueRecord.goalsFor} / {summary.userLeagueRecord.goalsAgainst}
                 </span>
@@ -351,9 +358,9 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
             {/* League Position Trend SVG Chart */}
             <section className="rounded-xl bg-[#0e1420] border border-white/[0.06] p-4 space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-white">{tx('シーズン順位推移', 'League Position Trend')}</span>
+                <span className="font-bold text-white">{tx('シーズン順位推移', 'League Position Trend', 'Evolución en Liga')}</span>
                 <span className="text-[11px] text-slate-400 font-mono">
-                  {tx('1位（上）〜下位（下）', '1st (Top) – Bottom')}
+                  {tx('1位（上）〜下位（下）', '1st (Top) – Bottom', '1º (Arriba) – Último')}
                 </span>
               </div>
               <div className="w-full overflow-hidden">
@@ -384,55 +391,69 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
             {/* Financial Summary */}
             <section className="rounded-xl bg-[#0e1420] border border-white/[0.06] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-white/[0.06] pb-2">
-                <span className="font-bold text-white">{tx('財務収支', 'Financial Summary')}</span>
+                <span className="font-bold text-white">{tx('財務収支', 'Financial Summary', 'Resumen Financiero')}</span>
                 <span className="font-mono text-slate-400 tabular-nums">
-                  {tx('期首', 'Start')}: {formatMillions(summary.financialSummary.startingBudget)} → {tx('期末', 'End')}: {formatMillions(summary.financialSummary.endingBudget)}
+                  {tx('期首', 'Start', 'Inicio')}: {formatMillions(summary.financialSummary.startingBudget)} → {tx('期末', 'End', 'Final')}: {formatMillions(summary.financialSummary.endingBudget)}
                 </span>
               </div>
               {typeof summary.financialSummary.rolloverPrizeAdjustment === 'number' && summary.financialSummary.rolloverPrizeAdjustment !== 0 && (
-                <div className="px-3 py-2 rounded-lg bg-blue-950/35 border border-blue-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
-                  <span className="text-blue-200 font-sans font-semibold">
-                    {tr(summary.financialSummary.rolloverPrizeLabel || tx('順位賞金・年次維持調整', 'Ranking Prize / Annual Adjustment'))}
-                  </span>
-                  <span className="text-white">
-                    {formatMillions(summary.financialSummary.endingBudgetBeforeBonus ?? summary.financialSummary.endingBudget)}
-                    {' '}
-                    <span className={summary.financialSummary.rolloverPrizeAdjustment >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-                      {summary.financialSummary.rolloverPrizeAdjustment >= 0 ? '+' : ''}
-                      {formatMillions(summary.financialSummary.rolloverPrizeAdjustment)}
+                <div className="px-3 py-2 rounded-lg bg-blue-950/35 border border-blue-500/30 space-y-1 text-[11px] font-mono tabular-nums">
+                  {(summary.financialSummary.rolloverPrizeBonus ?? 0) > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-blue-200 font-sans font-semibold">{tx('順位・優勝賞金', 'League Prize Bonus', 'Premio de Liga')}</span>
+                      <span className="text-emerald-400 font-bold">+{formatMillions(summary.financialSummary.rolloverPrizeBonus || 0)}</span>
+                    </div>
+                  )}
+                  {(summary.financialSummary.rolloverMaintenanceDeduction ?? 0) < 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-blue-200 font-sans font-semibold">{tx('年次施設維持・強制投資調整', 'Annual Maintenance / Upkeep', 'Mantenimiento Anual')}</span>
+                      <span className="text-rose-400 font-bold">{formatMillions(summary.financialSummary.rolloverMaintenanceDeduction || 0)}</span>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-1">
+                    <span className="text-blue-200 font-sans font-semibold">
+                      {tr(summary.financialSummary.rolloverPrizeLabel || tx('順位賞金・年次維持調整', 'Ranking Prize / Annual Adjustment', 'Ajuste Anual y Premios'))}
                     </span>
-                    {' '}→{' '}
-                    {tx('翌季期首', 'Next Start')} <span className="font-bold text-blue-300">{formatMillions(summary.financialSummary.nextSeasonStartingBudget ?? summary.financialSummary.endingBudget)}</span>
-                  </span>
+                    <span className="text-white">
+                      {formatMillions(summary.financialSummary.endingBudgetBeforeBonus ?? summary.financialSummary.endingBudget)}
+                      {' '}
+                      <span className={summary.financialSummary.rolloverPrizeAdjustment >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                        {summary.financialSummary.rolloverPrizeAdjustment >= 0 ? '+' : ''}
+                        {formatMillions(summary.financialSummary.rolloverPrizeAdjustment)}
+                      </span>
+                      {' '}→{' '}
+                      {tx('翌季期首', 'Next Start', 'Inicio Sig.')} <span className="font-bold text-blue-300">{formatMillions(summary.financialSummary.nextSeasonStartingBudget ?? summary.financialSummary.endingBudget)}</span>
+                    </span>
+                  </div>
                 </div>
               )}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
                 <div className="p-3 rounded-lg bg-[#121926] border border-white/[0.06]">
-                  <span className="text-[10px] text-slate-400 block">{tx('移籍支出', 'Transfer Spend')}</span>
+                  <span className="text-[10px] text-slate-400 block">{tx('移籍支出', 'Transfer Spend', 'Gasto Fichajes')}</span>
                   <span className="font-mono font-bold text-red-400 tabular-nums mt-0.5 block">
                     {summary.financialSummary.transferInSpend > 0 ? `-${formatMillions(summary.financialSummary.transferInSpend)}` : formatMillions(0)}
                   </span>
                 </div>
                 <div className="p-3 rounded-lg bg-[#121926] border border-white/[0.06]">
-                  <span className="text-[10px] text-slate-400 block">{tx('移籍売却収入', 'Transfer Income')}</span>
+                  <span className="text-[10px] text-slate-400 block">{tx('移籍売却収入', 'Transfer Income', 'Ingresos Ventas')}</span>
                   <span className="font-mono font-bold text-green-400 tabular-nums mt-0.5 block">
                     {summary.financialSummary.transferOutIncome > 0 ? `+${formatMillions(summary.financialSummary.transferOutIncome)}` : formatMillions(0)}
                   </span>
                 </div>
                 <div className="p-3 rounded-lg bg-[#121926] border border-white/[0.06]">
-                  <span className="text-[10px] text-slate-400 block">{tx('純移籍収支', 'Net Transfer')}</span>
+                  <span className="text-[10px] text-slate-400 block">{tx('純移籍収支', 'Net Transfer', 'Balance Fichajes')}</span>
                   <span className={`font-mono font-bold tabular-nums mt-0.5 block ${netTransfer >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                     {netTransfer >= 0 ? `+${formatMillions(netTransfer)}` : formatMillions(netTransfer)}
                   </span>
                 </div>
                 <div className="p-3 rounded-lg bg-[#121926] border border-white/[0.06]">
-                  <span className="text-[10px] text-slate-400 block">{tx('賞金・スポンサー', 'Prize & Sponsor')}</span>
+                  <span className="text-[10px] text-slate-400 block">{tx('賞金・スポンサー', 'Prize & Sponsor', 'Premios y Patroc.')}</span>
                   <span className="font-mono font-bold text-white tabular-nums mt-0.5 block">
                     {summary.financialSummary.prizeAndSponsorIncome >= 0 ? `+${formatMillions(summary.financialSummary.prizeAndSponsorIncome)}` : formatMillions(summary.financialSummary.prizeAndSponsorIncome)}
                   </span>
                 </div>
                 <div className="p-3 rounded-lg bg-[#121926] border border-white/[0.06]">
-                  <span className="text-[10px] text-slate-400 block">{tx('運営・違約金等', 'Ops / Severance')}</span>
+                  <span className="text-[10px] text-slate-400 block">{tx('運営・違約金等', 'Ops / Severance', 'Operación / Indem.')}</span>
                   <span className={`font-mono font-bold tabular-nums mt-0.5 block ${opsDelta >= 0 ? 'text-slate-200' : 'text-red-400'}`}>
                     {opsDelta >= 0 ? `+${formatMillions(opsDelta)}` : formatMillions(opsDelta)}
                   </span>
@@ -454,8 +475,8 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                       <div className="min-w-0">
                         <div className="text-[11px] font-semibold text-blue-400">
                           {['ucl', 'uel', 'uecl'].includes(cup.competitionId)
-                            ? tx('自クラブ 欧州大会成績', 'Club European Competition')
-                            : tx('自クラブ 国内カップ成績', 'Club Domestic Cup')}
+                            ? tx('自クラブ 欧州大会成績', 'Club European Competition', 'Competición Europea')
+                            : tx('自クラブ 国内カップ成績', 'Club Domestic Cup', 'Copa Nacional')}
                         </div>
                         <div className="text-sm font-bold text-white truncate mt-0.5">{tr(cup.competitionName)}</div>
                         {(cup.lastOpponentName || cup.lastScore) && (
@@ -476,30 +497,30 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                   {summary.clubLeagueTopScorer && (
                     <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] flex items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-emerald-400">{tx('クラブ得点王（リーグ戦）', 'Club Top Scorer (League)')}</div>
+                        <div className="text-[11px] font-semibold text-emerald-400">{tx('クラブ得点王（リーグ戦）', 'Club Top Scorer (League)', 'Goleador del Club (Liga)')}</div>
                         <div className="text-sm font-bold text-white truncate mt-0.5">
                           {localizePlayer(summary.clubLeagueTopScorer.playerName)}
                           <span className="ml-1.5 text-[11px] font-mono text-slate-400">{summary.clubLeagueTopScorer.position}</span>
                         </div>
                       </div>
                       <div className="text-right shrink-0 font-mono tabular-nums">
-                        <div className="text-base font-bold text-white">{summary.clubLeagueTopScorer.goals}{tx('得点', 'G')}</div>
-                        <div className="text-[10px] text-slate-400">{summary.clubLeagueTopScorer.assists}A · {summary.clubLeagueTopScorer.appearances}{tx('試合', ' Apps')}</div>
+                        <div className="text-base font-bold text-white">{summary.clubLeagueTopScorer.goals}{tx('得点', 'G', 'G')}</div>
+                        <div className="text-[10px] text-slate-400">{summary.clubLeagueTopScorer.assists}A · {summary.clubLeagueTopScorer.appearances}{tx('試合', ' Apps', ' PJ')}</div>
                       </div>
                     </div>
                   )}
                   {summary.clubTopScorer && (
                     <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.08] flex items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-blue-400">{tx('クラブ得点王（全大会）', 'Club Top Scorer (All Comps)')}</div>
+                        <div className="text-[11px] font-semibold text-blue-400">{tx('クラブ得点王（全大会）', 'Club Top Scorer (All Comps)', 'Goleador del Club (Total)')}</div>
                         <div className="text-sm font-bold text-white truncate mt-0.5">
                           {localizePlayer(summary.clubTopScorer.playerName)}
                           <span className="ml-1.5 text-[11px] font-mono text-slate-400">{summary.clubTopScorer.position}</span>
                         </div>
                       </div>
                       <div className="text-right shrink-0 font-mono tabular-nums">
-                        <div className="text-base font-bold text-white">{summary.clubTopScorer.goals}{tx('得点', 'G')}</div>
-                        <div className="text-[10px] text-slate-400">{summary.clubTopScorer.assists}A · {summary.clubTopScorer.appearances}{tx('試合', ' Apps')}</div>
+                        <div className="text-base font-bold text-white">{summary.clubTopScorer.goals}{tx('得点', 'G', 'G')}</div>
+                        <div className="text-[10px] text-slate-400">{summary.clubTopScorer.assists}A · {summary.clubTopScorer.appearances}{tx('試合', ' Apps', ' PJ')}</div>
                       </div>
                     </div>
                   )}
@@ -511,38 +532,38 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
             {summary.squadAudit && (
               <section className="rounded-xl bg-[#0e1420] border border-white/[0.08] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2">
-                  <span className="text-xs font-bold text-white">{tx('スカッド人数増減内訳（完全突合）', 'Squad Headcount Breakdown')}</span>
+                  <span className="text-xs font-bold text-white">{tx('スカッド人数増減内訳（完全突合）', 'Squad Headcount Breakdown', 'Desglose de Plantilla')}</span>
                   <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${
                     summary.squadAudit.reconciled
                       ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
                       : 'bg-red-950/60 border-red-500/40 text-red-300'
                   }`}>
                     {summary.squadAudit.reconciled
-                      ? tx('人数一致・説明なし減少0名', 'Reconciled (0 unexplained)')
-                      : tx(`要確認（差分 ${summary.squadAudit.unexplained ?? 0}名）`, `Check (diff ${summary.squadAudit.unexplained ?? 0})`)}
+                      ? tx('人数一致・説明なし減少0名', 'Reconciled (0 unexplained)', 'Cuadrado (0 sin explicar)')
+                      : tx(`要確認（差分 ${summary.squadAudit.unexplained ?? 0}名）`, `Check (diff ${summary.squadAudit.unexplained ?? 0})`, `Revisar (dif ${summary.squadAudit.unexplained ?? 0})`)}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono tabular-nums">
                   <div className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06]">
-                    <span className="text-[10px] text-slate-400 block font-sans">{tx('期首人数', 'Start')}</span>
-                    <span className="text-base font-bold text-white">{summary.squadAudit.prevCount}名</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">{tx('期首人数', 'Start', 'Inicio')}</span>
+                    <span className="text-base font-bold text-white">{summary.squadAudit.prevCount}{tx('名', '', '')}</span>
                   </div>
                   <div className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06]">
-                    <span className="text-[10px] text-slate-400 block font-sans">{tx('加入・昇格合計', 'Arrivals Total')}</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">{tx('加入・昇格合計', 'Arrivals Total', 'Altas Totales')}</span>
                     <span className="text-base font-bold text-emerald-400">+{summary.squadAudit.arrivals}</span>
                   </div>
                   <div className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06]">
-                    <span className="text-[10px] text-slate-400 block font-sans">{tx('退団合計', 'Departures')}</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">{tx('退団合計', 'Departures', 'Bajas')}</span>
                     <span className="text-base font-bold text-red-400">-{summary.squadAudit.departures}</span>
                   </div>
                   <div className="p-2.5 rounded-lg bg-[#121926] border border-blue-500/35">
-                    <span className="text-[10px] text-blue-300 block font-sans">{tx('期末人数', 'End')}</span>
-                    <span className="text-base font-bold text-white">{summary.squadAudit.currentCount}名</span>
+                    <span className="text-[10px] text-blue-300 block font-sans">{tx('期末人数', 'End', 'Final')}</span>
+                    <span className="text-base font-bold text-white">{summary.squadAudit.currentCount}{tx('名', '', '')}</span>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
                   <span>
-                    {tx('加入内訳:', 'In:')} {tx('移籍', 'TR')} {summary.squadAudit.transferIns ?? 0} · {tx('ローン', 'LN')} {summary.squadAudit.loanIns ?? 0} · {tx('フリー', 'FA')} {summary.squadAudit.freeIns ?? 0} · {tx('スカウト', 'SC')} {summary.squadAudit.scoutSignings ?? 0} · {tx('ユース', 'YA')} {summary.squadAudit.youthPromotions ?? 0} · {tx('補充', 'RS')} {summary.squadAudit.rescued}
+                    {tx('加入内訳:', 'In:', 'Altas:')} {tx('移籍', 'TR', 'TR')} {summary.squadAudit.transferIns ?? 0} · {tx('ローン', 'LN', 'CE')} {summary.squadAudit.loanIns ?? 0} · {tx('フリー', 'FA', 'AL')} {summary.squadAudit.freeIns ?? 0} · {tx('スカウト', 'SC', 'SC')} {summary.squadAudit.scoutSignings ?? 0} · {tx('ユース', 'YA', 'CA')} {summary.squadAudit.youthPromotions ?? 0} · {tx('補充', 'RS', 'RS')} {summary.squadAudit.rescued}
                   </span>
                   <span>
                     {summary.squadAudit.prevCount} + {summary.squadAudit.arrivals} − {summary.squadAudit.departures} = {summary.squadAudit.prevCount + summary.squadAudit.arrivals - summary.squadAudit.departures}
@@ -553,10 +574,10 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                     <table className="w-full text-left text-[11px]">
                       <thead>
                         <tr className="text-slate-500 border-b border-white/[0.06]">
-                          <th className="py-1 pr-2">{tx('選手名', 'Player')}</th>
-                          <th className="py-1 pr-2">{tx('Pos', 'Pos')}</th>
-                          <th className="py-1 pr-2">{tx('理由', 'Reason')}</th>
-                          <th className="py-1">{tx('行き先', 'Destination')}</th>
+                          <th className="py-1 pr-2">{tx('選手名', 'Player', 'Jugador')}</th>
+                          <th className="py-1 pr-2">{tx('Pos', 'Pos', 'Pos')}</th>
+                          <th className="py-1 pr-2">{tx('理由', 'Reason', 'Motivo')}</th>
+                          <th className="py-1">{tx('行き先', 'Destination', 'Destino')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -578,13 +599,13 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
             {/* Player Growth Highlights */}
             {growthHighlights.length > 0 && (
               <section className="space-y-2.5">
-                <h3 className="text-sm font-bold text-white">{tx('選手成長ハイライト', 'Player Growth Highlights')}</h3>
+                <h3 className="text-sm font-bold text-white">{tx('選手成長ハイライト', 'Player Growth Highlights', 'Progreso de Jugadores')}</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                   {growthHighlights.map(({ player: p, delta }) => (
                     <div key={p.id} className="p-3 rounded-xl bg-[#0e1420] border border-white/[0.06] flex items-center justify-between gap-2 text-xs">
                       <div className="min-w-0">
                         <div className="font-bold text-white truncate">{localizePlayer(p.name)}</div>
-                        <div className="text-[11px] text-slate-400 font-mono">{p.position} · {p.age}{tx('歳', 'y')} · OVR {p.ovr}</div>
+                        <div className="text-[11px] text-slate-400 font-mono">{p.position} · {p.age}{tx('歳', 'y', 'a')} · OVR {p.ovr}</div>
                       </div>
                       <span className={`font-mono font-bold text-sm shrink-0 ${delta > 0 ? 'text-green-400' : 'text-red-400'}`}>
                         {delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1)}
@@ -601,17 +622,17 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2">
                   <div className="flex items-center gap-2 text-white font-bold text-sm">
                     <Crown className="w-4 h-4 text-blue-400 shrink-0" />
-                    <span>{tx('天皇杯 総括', "Emperor's Cup Summary")}</span>
+                    <span>{tx('天皇杯 総括', "Emperor's Cup Summary", 'Resumen Copa Emperador')}</span>
                   </div>
                   {summary.emperorsCupChampion && (
                     <span className="text-xs font-mono font-bold text-slate-200 tabular-nums">
-                      {tx('優勝', 'Winner')}: {tr(summary.emperorsCupChampion.clubName)}
+                      {tx('優勝', 'Winner', 'Campeón')}: {tr(summary.emperorsCupChampion.clubName)}
                       {summary.emperorsCupChampion.finalScore ? ` (${summary.emperorsCupChampion.finalScore})` : ''}
                     </span>
                   )}
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div>{renderAwardRow(tx('大会MVP', 'MVP'), summary.emperorsCupMvp)}</div>
+                  <div>{renderAwardRow(tx('大会MVP', 'MVP', 'MVP'), summary.emperorsCupMvp)}</div>
                   {summary.emperorsCupBestXi && summary.emperorsCupBestXi.length > 0 && (
                     <div className="md:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
                       {summary.emperorsCupBestXi.map((p, idx) => (
@@ -633,14 +654,14 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-white">
-                  {tx('リーグ個人賞・ベストイレブン', 'League Awards & Best XI')}
+                  {tx('リーグ個人賞・ベストイレブン', 'League Awards & Best XI', 'Premios y Once Ideal')}
                 </h3>
                 <div className="flex flex-wrap items-center gap-2">
                   {/* Season Switcher */}
                   <select
                     value={selectedSeasonId}
                     onChange={e => setSelectedSeasonId(e.target.value)}
-                    aria-label={tx('シーズン選択', 'Season')}
+                    aria-label={tx('シーズン選択', 'Season', 'Temporada')}
                     className="min-h-[34px] px-2.5 rounded-lg bg-[#0e1420] border border-white/[0.12] text-xs font-mono font-bold text-white cursor-pointer focus:outline-none focus:border-blue-500"
                   >
                     {seasonOptions.map(opt => (
@@ -654,7 +675,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                   <select
                     value={selectedLeagueKey}
                     onChange={e => setSelectedLeagueKey(e.target.value as LeagueKey)}
-                    aria-label={tx('リーグ選択', 'League')}
+                    aria-label={tx('リーグ選択', 'League', 'Liga')}
                     className="min-h-[34px] px-2.5 rounded-lg bg-[#0e1420] border border-blue-500/40 text-xs font-bold text-white cursor-pointer focus:outline-none focus:border-blue-400 max-w-[200px]"
                   >
                     {ALL_BEST_XI_LEAGUES.map(lg => (
@@ -668,10 +689,10 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
 
               {activeAwards && (activeAwards.leagueMvp || activeAwards.leagueTopScorer || activeAwards.leagueTopAssister || activeAwards.leagueYoungPlayer) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {renderAwardRow(tx('年間MVP（リーグ戦基準）', 'MVP (League)'), activeAwards.leagueMvp)}
-                  {renderAwardRow(tx('リーグ得点王（リーグ戦基準）', 'Top Scorer (League)'), activeAwards.leagueTopScorer)}
-                  {renderAwardRow(tx('リーグアシスト王（リーグ戦基準）', 'Top Assister (League)'), activeAwards.leagueTopAssister)}
-                  {renderAwardRow(tx('最優秀若手賞 (U-21・リーグ戦)', 'Young Player (League)'), activeAwards.leagueYoungPlayer)}
+                  {renderAwardRow(tx('年間MVP（リーグ戦基準）', 'MVP (League)', 'MVP (Liga)'), activeAwards.leagueMvp)}
+                  {renderAwardRow(tx('リーグ得点王（リーグ戦基準）', 'Top Scorer (League)', 'Pichichi (Liga)'), activeAwards.leagueTopScorer)}
+                  {renderAwardRow(tx('リーグアシスト王（リーグ戦基準）', 'Top Assister (League)', 'Máximo Asistente (Liga)'), activeAwards.leagueTopAssister)}
+                  {renderAwardRow(tx('最優秀若手賞 (U-21・リーグ戦)', 'Young Player (U-21)', 'Mejor Joven (Sub-21)'), activeAwards.leagueYoungPlayer)}
                 </div>
               )}
 
@@ -706,7 +727,8 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                 <div className="p-6 rounded-xl bg-[#0e1420] border border-white/[0.06] text-center text-xs text-slate-400">
                   {tx(
                     `${summary.season} シーズンの「${ALL_BEST_XI_LEAGUES.find(l => l.key === selectedLeagueKey)?.labelJa || selectedLeagueKey}」ベストイレブン記録はまだ保存されていません（新シーズン終了時に全17リーグ分が自動保存されます）。`,
-                    `No archived Best XI record saved for ${ALL_BEST_XI_LEAGUES.find(l => l.key === selectedLeagueKey)?.labelEn || selectedLeagueKey} in ${summary.season}.`
+                    `No archived Best XI record saved for ${ALL_BEST_XI_LEAGUES.find(l => l.key === selectedLeagueKey)?.labelEn || selectedLeagueKey} in ${summary.season}.`,
+                    `No hay registro del Once Ideal para ${ALL_BEST_XI_LEAGUES.find(l => l.key === selectedLeagueKey)?.labelEs || selectedLeagueKey} en ${summary.season}.`
                   )}
                 </div>
               )}
@@ -716,7 +738,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06] space-y-2">
                 <div className="text-xs font-bold text-white border-b border-white/[0.06] pb-2">
-                  {tx('主要リーグ優勝', 'League Champions')}
+                  {tx('主要リーグ優勝', 'League Champions', 'Campeones de Liga')}
                 </div>
                 <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1 text-xs">
                   {orderedLeagueChampions.map(([lk, ch]) => {
@@ -742,7 +764,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
 
               <div className="p-4 rounded-xl bg-[#0e1420] border border-white/[0.06] space-y-2">
                 <div className="text-xs font-bold text-white border-b border-white/[0.06] pb-2">
-                  {tx('カップ・大陸大会王者', 'Cup & Continental Winners')}
+                  {tx('カップ・大陸大会王者', 'Cup & Continental Winners', 'Campeones de Copa y Europa')}
                 </div>
                 {cupList.length > 0 ? (
                   <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1 text-xs">
@@ -754,7 +776,7 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500">{tx('該当する確定記録はありません。', 'No completed cup finals recorded.')}</p>
+                  <p className="text-xs text-slate-500">{tx('該当する確定記録はありません。', 'No completed cup finals recorded.', 'No hay finales registradas.')}</p>
                 )}
               </div>
             </div>
@@ -763,14 +785,14 @@ export const SeasonSummaryModal: React.FC<Props> = ({ summary: initialSummary, s
           {/* Footer CTA */}
           <div className="px-5 py-4 sm:px-7 bg-[#0e1420] border-t border-white/[0.08] flex items-center justify-between gap-3">
             <span className="text-[11px] text-slate-400">
-              {tx('このレポートはサイドバー「総括・記録」からいつでも確認できます。', 'Revisit anytime under Summary & Records.')}
+              {tx('このレポートはサイドバー「総括・記録」からいつでも確認できます。', 'Revisit anytime under Summary & Records.', 'Puedes consultarlo en Resumen y Registros.')}
             </span>
             <button
               type="button"
               onClick={onClose}
               className="min-h-[42px] px-6 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm cursor-pointer whitespace-nowrap shrink-0"
             >
-              {tx('閉じる', 'Continue')}
+              {tx('閉じる', 'Continue', 'Cerrar')}
             </button>
           </div>
         </div>
