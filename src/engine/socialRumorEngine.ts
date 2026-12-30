@@ -18,6 +18,8 @@ import {
   TransferRumorScenario
 } from '../types/game';
 import { applyDiminishingTrustDelta, applyRollingMonthlyBoardDelta } from './boardConfidenceEngine';
+import { SnsLang, SnsMatchFacts, SnsMatchOutcome, generateRichMatchSnsPosts } from './snsReactionBank';
+import { detectDerbyMatch } from './realismSystemsEngine';
 
 export type FanArchetypeCategory =
   | 'enthusiastic'
@@ -1099,6 +1101,140 @@ export function generateDiverseSnsComments(
     ctx.kind === 'match' ? ctx.players : stateRef?.players
   );
   const recentTexts = collectRecentUsedCommentTexts(stateRef);
+  // Route match reactions directly through the 12-category, 300+ pattern rich SNS bank
+  // with exact chronological fact checking, persona voices, hashtags, <=30% emojis, and 20-match rolling dedup.
+  if (ctx.kind === 'match') {
+    const h = ctx.fixture.homeScore ?? 0;
+    const a = ctx.fixture.awayScore ?? 0;
+    const uScore = ctx.isUserHome ? h : a;
+    const oScore = ctx.isUserHome ? a : h;
+    const diff = uScore - oScore;
+    const events = (ctx.fixture.events || []).slice().sort((x, y) => (x.minute || 0) - (y.minute || 0));
+    const userGoals = events.filter(
+      e => (e.type === 'goal' || e.type === 'penalty') && e.clubId === ctx.userClub.id && !e.description?.includes('PK戦')
+    );
+    const oppGoals = events.filter(
+      e => (e.type === 'goal' || e.type === 'penalty') && e.clubId === ctx.oppClub.id && !e.description?.includes('PK戦')
+    );
+
+    // Chronologically replay score to detect true comebacks & late winners
+    let runU = 0;
+    let runO = 0;
+    let wasBehind = false;
+    let wasAhead = false;
+    let lastLeadMin = 0;
+    for (const ev of events) {
+      if ((ev.type === 'goal' || ev.type === 'penalty') && !ev.description?.includes('PK戦')) {
+        if (ev.clubId === ctx.userClub.id) runU++;
+        else if (ev.clubId === ctx.oppClub.id) runO++;
+        if (runU < runO) wasBehind = true;
+        if (runU > runO) {
+          wasAhead = true;
+          lastLeadMin = ev.minute || 0;
+        }
+      }
+    }
+    const isComebackWin = diff > 0 && wasBehind;
+    const isComebackLoss = diff < 0 && wasAhead;
+    const lateWinner = diff > 0 && lastLeadMin >= 80 && userGoals.length > 0;
+
+    const outcome: SnsMatchOutcome = isComebackWin
+      ? 'comeback_win'
+      : isComebackLoss
+        ? 'comeback_loss'
+        : diff >= 3
+          ? 'big_win'
+          : diff <= -3
+            ? 'big_loss'
+            : diff > 0
+              ? 'win'
+              : diff < 0
+                ? 'loss'
+                : 'draw';
+
+    const decisiveUserGoal = userGoals.length > 0 ? userGoals[userGoals.length - 1] : undefined;
+    const redCardEv = events.find(e => e.type === 'red_card');
+    const penaltyEv = events.find(e => e.type === 'penalty' || (e.description || '').includes('PK'));
+    const injuryEv = events.find(e => e.type === 'injury');
+
+    const formTokens = (signals.recentFormStr || '').split(/[^WDL]/i).filter(Boolean);
+    let streakType: SnsMatchFacts['streakType'] = 'none';
+    let streakCount = 0;
+    if (diff > 0) {
+      streakType = 'win';
+      streakCount = Math.max(1, formTokens.filter(t => t === 'W').length);
+    } else if (diff < 0) {
+      streakType = 'loss';
+      streakCount = Math.max(1, ctx.consecutiveLosses || formTokens.filter(t => t === 'L').length);
+    } else {
+      streakType = 'draw';
+      streakCount = 1;
+    }
+
+    const langRaw = stateRef?.settings?.language || 'ja';
+    const lang: SnsLang = langRaw === 'en' ? 'en' : langRaw === 'es' ? 'es' : 'ja';
+    const streakStr =
+      lang === 'en'
+        ? (streakType === 'win' ? `${streakCount}W run` : streakType === 'loss' ? `${streakCount}L run` : 'draw')
+        : lang === 'es'
+          ? (streakType === 'win' ? `${streakCount}V seguidas` : streakType === 'loss' ? `${streakCount}D seguidas` : 'empate')
+          : (streakType === 'win' ? `${streakCount}連勝` : streakType === 'loss' ? `${streakCount}連敗` : '引き分け');
+
+    const derbyCheck = detectDerbyMatch(ctx.userClub.id, ctx.oppClub.id);
+    const facts: SnsMatchFacts = {
+      outcome,
+      club: ctx.userClub.shortName || ctx.userClub.name,
+      opp: ctx.oppClub.shortName || ctx.oppClub.name,
+      rival: ctx.oppClub.shortName || ctx.oppClub.name,
+      comp: ctx.fixture.competitionName || 'リーグ戦',
+      scoreStr: `${uScore}-${oScore}`,
+      uScore,
+      oScore,
+      scorer: decisiveUserGoal?.playerName || undefined,
+      scorerMin: decisiveUserGoal?.minute || undefined,
+      oppScorer: oppGoals[oppGoals.length - 1]?.playerName || undefined,
+      lateWinner,
+      isComebackWin,
+      isComebackLoss,
+      isDerby: Boolean(derbyCheck?.isDerby),
+      hasRedCard: Boolean(redCardEv),
+      redCardClub: redCardEv?.clubId,
+      hasPenalty: Boolean(penaltyEv),
+      hasInjury: Boolean(injuryEv),
+      injuredName: injuryEv?.playerName,
+      rankStr: signals.leagueRankStr || '中位',
+      streakStr,
+      streakCount,
+      streakType,
+      managerName: ctx.managerName,
+      youthName: signals.topU21Name || '若手選手',
+      cleanSheet: oScore === 0
+    };
+
+    const richPosts = generateRichMatchSnsPosts({
+      facts,
+      seedId,
+      count,
+      lang,
+      commitHistory: true
+    });
+
+    return richPosts.map(p => ({
+      id: p.id,
+      author: p.author,
+      handle: p.handle,
+      avatar: p.avatar,
+      authorRole: p.authorRole,
+      sentiment: p.sentiment,
+      perspectiveLabel: p.perspectiveLabel,
+      text: p.text,
+      likes: p.likes,
+      reposts: p.reposts,
+      postedAt: p.postedAt,
+      wave: 1
+    }));
+  }
+
   const usedAuthors = new Set<string>();
   const personas = pickPersonas(`${seedId}_${ctx.kind}`, count, usedAuthors);
   const usedInThread = new Set<string>();
@@ -1116,9 +1252,7 @@ export function generateDiverseSnsComments(
       const rTarget = variant === 0 ? replyCandidate : undefined;
       let candidate: { text: string; sentiment: 'positive' | 'neutral' | 'critical' | 'mixed'; perspectiveLabel: string; replyToAuthor?: string };
 
-      if (ctx.kind === 'match') {
-        candidate = buildMatchCommentText(persona, ctx, signals, seed, rTarget);
-      } else if (ctx.kind === 'club_intro') {
+      if (ctx.kind === 'club_intro') {
         candidate = buildStarterIntroCommentText(persona, ctx, signals, seed, rTarget);
       } else {
         candidate = buildTransferRumorCommentText(persona, ctx, signals, seed, rTarget);

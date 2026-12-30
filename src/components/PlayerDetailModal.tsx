@@ -38,6 +38,7 @@ interface Props {
   onExerciseBuyOption?: (player: Player) => void;
   onUpdateShirtNumber?: (playerId: string, newNumber: number, forceSwap: boolean) => { success: boolean; message: string; conflictPlayer?: Player };
   onRecommendRetirement?: (playerId: string) => { accepted: boolean; message: string };
+  onCancelRetirement?: (playerId: string) => { ok: boolean; message: string };
   onTerminateContract?: (playerId: string) => { success: boolean; message: string };
   onRenewContract?: (
     playerId: string,
@@ -68,6 +69,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
   onExerciseBuyOption,
   onUpdateShirtNumber,
   onRecommendRetirement,
+  onCancelRetirement,
   onTerminateContract,
   onRenewContract,
   seasonalTerminationsUsed = 0,
@@ -83,6 +85,7 @@ export const PlayerDetailModal: React.FC<Props> = ({
   const [shirtMsg, setShirtMsg] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Player | null>(null);
   const [retirementMsg, setRetirementMsg] = useState<string | null>(null);
+  const [showRetireConfirmDialog, setShowRetireConfirmDialog] = useState(false);
   const [confirmRelease, setConfirmRelease] = useState(false);
   const [releaseMsg, setReleaseMsg] = useState<{ success: boolean; text: string } | null>(null);
   const [showRenewalPanel, setShowRenewalPanel] = useState<boolean>(Boolean(player && (player.contractYears ?? 2) <= 1));
@@ -1576,35 +1579,107 @@ export const PlayerDetailModal: React.FC<Props> = ({
               );
             })()}
 
-            {/* Long-term Injury Retirement Recommendation */}
-            {isUserPlayer && !player.isRetired && (player.injuryStatus === 'INJURED' || (player.injuryDaysRemaining || 0) >= 180 || (player.injury?.recoveryDays || 0) >= 180 || player.injuryType?.includes('前十字') || player.injuryType?.includes('アキレス腱')) && onRecommendRetirement && (
-              <div className="w-full mt-4 p-4 bg-rose-950/40 border border-rose-500/40 rounded-2xl space-y-2">
-                <div className="flex items-center gap-2 text-rose-300 text-xs font-bold">
-                  <AlertTriangle className="w-4 h-4 text-rose-400" />
-                  <span>🏥 {tx('長期離脱に伴うキャリア面談（引退勧告・セカンドキャリア相談）', 'Long-Term Injury Career Consultation (Retirement Advice)', 'Consulta de Carrera por Lesión Grave')}</span>
-                </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  {tx(
-                    `選手は全治長期（180日〜365日以上）の深刻な負傷（${player.injuryType || '重傷'}）を負っています。監督として現役引退およびセカンドキャリアへの移行を打診することができます（ベテラン選手ほど受諾率が高くなります）。`,
-                    `This player suffered a severe long-term injury (${localizeInjury(player.injuryType || '重傷')}, 180+ days). You may advise them to consider retirement and transition to a post-playing career (veterans are more likely to accept).`,
-                    `El jugador sufrió una lesión grave de larga duración (${localizeInjury(player.injuryType || '重傷')}). Puedes sugerirle el retiro profesional.`
+            {/* Scheduled End-of-Season Retirement Banner & Recommendation with Confirmation Dialog */}
+            {isUserPlayer && !player.isRetired && (player.retirementAnnounced || player.age >= 32 || player.injuryStatus === 'INJURED' || (player.injuryDaysRemaining || 0) >= 180 || (player.injury?.recoveryDays || 0) >= 180 || player.injuryType?.includes('前十字') || player.injuryType?.includes('アキレス腱')) && onRecommendRetirement && (
+              <div className={`w-full mt-4 p-4 rounded-2xl space-y-2 border ${player.retirementAnnounced ? 'bg-amber-950/40 border-amber-500/50' : 'bg-rose-950/40 border-rose-500/40'}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className={`flex items-center gap-2 text-xs font-bold ${player.retirementAnnounced ? 'text-amber-300' : 'text-rose-300'}`}>
+                    <AlertTriangle className={`w-4 h-4 ${player.retirementAnnounced ? 'text-amber-400' : 'text-rose-400'}`} />
+                    <span>
+                      {player.retirementAnnounced
+                        ? tx('今シーズン限りで引退', 'Retiring at End of Season', 'Se retira al final de temporada')
+                        : tx('キャリア面談（引退勧告）', 'Career Consultation (Retirement Advice)', 'Consulta de Carrera (Retiro)')}
+                    </span>
+                  </div>
+                  {player.retirementAnnounced && (
+                    <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-bold">
+                      {tx('今シーズン限りで引退', 'Retiring End of Season', 'Retiro Fin Temp.')}
+                    </span>
                   )}
+                </div>
+
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  {player.retirementAnnounced
+                    ? tx(
+                        `${localizePlayer(player.name)}は今シーズン限りで引退します。シーズン終了まではスカッドに残り、通常どおり試合へ出場できます。`,
+                        `${localizePlayer(player.name)} will retire at the end of the season. They remain in the squad and eligible to play until rollover.`,
+                        `${localizePlayer(player.name)} se retirará al final de la temporada. Seguirá disponible para jugar hasta el final.`
+                      )
+                    : tx(
+                        `選手に今シーズン限りでの現役引退を推奨します。ボタンを押してもすぐには確定せず、確認ダイアログでOKを押した場合のみ確定します。`,
+                        `Recommend end-of-season retirement. Nothing changes until you confirm inside the dialog.`,
+                        `Sugiere el retiro al final de la temporada. Nada cambiará hasta que confirmes en el cuadro.`
+                      )}
                 </p>
-                {retirementMsg ? (
+
+                {retirementMsg && (
                   <div className="p-3 rounded-xl bg-[#121926] border border-white/[0.10] text-xs text-white">
                     {tr(retirementMsg)}
                   </div>
+                )}
+
+                {player.retirementAnnounced ? (
+                  onCancelRetirement && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = onCancelRetirement(player.id);
+                        setRetirementMsg(res.message);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold transition-all cursor-pointer whitespace-nowrap border border-white/15"
+                    >
+                      {tx('引退確定を取り消す', 'Cancel Scheduled Retirement', 'Cancelar Retiro Programado')}
+                    </button>
+                  )
                 ) : (
                   <button
                     type="button"
-                    onClick={() => {
-                      const res = onRecommendRetirement(player.id);
-                      setRetirementMsg(res.message);
-                    }}
+                    onClick={() => setShowRetireConfirmDialog(true)}
                     className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-600/20 cursor-pointer whitespace-nowrap"
                   >
-                    {tx('現役引退を推奨する (打診)', 'Recommend Retirement', 'Recomendar Retiro')}
+                    {tx('現役引退を推奨する', 'Recommend Retirement', 'Recomendar Retiro')}
                   </button>
+                )}
+
+                {showRetireConfirmDialog && (
+                  <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true">
+                    <div className="w-full max-w-md rounded-2xl bg-[#111827] border border-rose-500/40 p-5 space-y-4 shadow-2xl">
+                      <div className="flex items-center gap-2 text-rose-300 font-bold text-sm">
+                        <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
+                        <span>{tx('引退勧告の確認', 'Confirm Retirement Recommendation', 'Confirmar Retiro')}</span>
+                      </div>
+                      <div className="text-xs text-slate-200 leading-relaxed space-y-2">
+                        <p className="font-bold text-white text-sm">{localizePlayer(player.name)}</p>
+                        <p>
+                          {tx(
+                            '今シーズン限りで引退します。シーズン終了までは通常どおり出場できます。',
+                            'This player will retire at the end of the season. They can play normally until the season ends.',
+                            'Se retirará al final de la temporada. Podrá jugar con normalidad hasta el cierre.'
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setShowRetireConfirmDialog(false)}
+                          className="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-bold cursor-pointer"
+                        >
+                          {tx('キャンセル', 'Cancel', 'Cancelar')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowRetireConfirmDialog(false);
+                            const res = onRecommendRetirement(player.id);
+                            setRetirementMsg(res.message);
+                          }}
+                          className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+                        >
+                          {tx('OK（引退を確定）', 'OK (Confirm Retirement)', 'OK (Confirmar Retiro)')}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 )}
               </div>
             )}

@@ -23,6 +23,10 @@ import {
   isLiveMatchClearedSync
 } from './engine/gameState';
 import {
+  confirmPlayerRetirementEndOfSeason,
+  cancelScheduledPlayerRetirement
+} from './engine/realismSystemsEngine';
+import {
   readLiveMatchSnapshotFromIDB,
   writeLiveMatchSnapshotToIDB
 } from './engine/storageEngine';
@@ -2005,59 +2009,37 @@ export default function App() {
           }}
           onRecommendRetirement={(playerId) => {
             if (!gameState) return { accepted: false, message: 'ゲーム状態が無効です' };
-            const p = gameState.players[playerId];
-            if (!p) return { accepted: false, message: '選手が見つかりません' };
-
-            const acceptProb = p.age >= 33 ? 0.85 : p.age >= 29 ? 0.45 : 0.15;
-            const isAccepted = Math.random() < acceptProb;
-
-            if (isAccepted) {
-              const updatedPlayer: Player = {
-                ...p,
-                isRetired: true,
-                retirementAnnounced: true,
-                retirementDate: gameState.currentDate,
-                retirementReason: `度重なる重傷（${p.injuryType || '長期離脱'}）に伴う現役引退`,
-                squadStatus: 'OUT_OF_SQUAD'
-              };
-              const userClub = gameState.userClubId ? gameState.clubs[gameState.userClubId] : null;
-              const retirementNews: NewsItem = {
-                id: `news_retire_inj_${Date.now()}`,
-                date: gameState.currentDate,
-                headline: `【現役引退】${p.name}が度重なる怪我と戦い抜いた末、現役引退を表明`,
-                body: `${userClub?.name}所属の${p.name}（${p.age}歳）が、クラブ・監督との面談を経て現役引退を正式に決断しました。${gameState.manager.name}監督は「彼のこれまでの献身と勇気ある戦いに最大の敬意を表する」とコメントしています。`,
-                category: 'board',
-                relatedClubId: userClub?.id,
-                relatedPlayerId: p.id,
-                importance: 'high'
-              };
-              setGameState({
-                ...gameState,
-                players: {
-                  ...gameState.players,
-                  [playerId]: updatedPlayer
-                },
-                news: [retirementNews, ...gameState.news].slice(0, 100)
-              });
-              setInspectingPlayer(updatedPlayer);
-              return {
-                accepted: true,
-                message: tx(
-                  `${p.name}選手は熟考の末、監督の言葉を受け入れて現役引退を決断しました。クラブのレジェンドとして功績が称えられます。`,
-                  `After careful reflection, ${p.name} accepted your advice and decided to retire as a respected club legend.`,
-                  `Tras reflexionar, ${p.name} aceptó tus palabras y decidió retirarse con todos los honores del club.`
-                )
-              };
-            } else {
-              return {
-                accepted: false,
-                message: tx(
-                  `${p.name}選手は「まだピッチを諦めたくない。過酷なリハビリを乗り越えて必ず復帰してみせる」と語り、現役続行への強い意志を示しました。`,
-                  `${p.name} insisted: "I'm not ready to give up on the pitch yet. I will overcome rehab and return stronger."`,
-                  `${p.name} respondió: "No quiero rendirme todavía. Superaré la rehabilitación y volveré al campo."`
-                )
-              };
-            }
+            const res = confirmPlayerRetirementEndOfSeason(gameState, playerId);
+            if (!res.ok) return { accepted: false, message: res.message };
+            setGameState(res.state);
+            saveGameState(res.state);
+            const updatedPlayer = res.state.players[playerId];
+            if (updatedPlayer) setInspectingPlayer(updatedPlayer);
+            return {
+              accepted: true,
+              message: tx(
+                `${updatedPlayer?.name || ''}選手は今シーズン限りで引退することが確定しました。シーズン終了までは通常どおり出場できます。`,
+                `${updatedPlayer?.name || ''} is now scheduled to retire at the end of the season and remains available to play until then.`,
+                `${updatedPlayer?.name || ''} se retirará al final de la temporada y seguirá disponible hasta entonces.`
+              )
+            };
+          }}
+          onCancelRetirement={(playerId) => {
+            if (!gameState) return { ok: false, message: 'ゲーム状態が無効です' };
+            const res = cancelScheduledPlayerRetirement(gameState, playerId);
+            if (!res.ok) return { ok: false, message: res.message };
+            setGameState(res.state);
+            saveGameState(res.state);
+            const updatedPlayer = res.state.players[playerId];
+            if (updatedPlayer) setInspectingPlayer(updatedPlayer);
+            return {
+              ok: true,
+              message: tx(
+                `${updatedPlayer?.name || ''}選手の引退確定を取り消しました。通常の選手に戻ります。`,
+                `Scheduled retirement for ${updatedPlayer?.name || ''} has been cancelled.`,
+                `Se ha cancelado el retiro programado de ${updatedPlayer?.name || ''}.`
+              )
+            };
           }}
           onTerminateContract={(playerId) => {
             if (!gameState) return { success: false, message: 'ゲーム状態が無効です' };

@@ -2215,6 +2215,11 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                                   {tx('出場停止', 'Suspended', 'Sancionado')}
                                 </span>
                               )}
+                              {p.retirementAnnounced && !p.isRetired && (
+                                <span className="px-1.5 py-0.2 rounded bg-amber-950/90 text-amber-300 text-[9px] font-bold border border-amber-500/50 whitespace-nowrap">
+                                  {tx('今シーズン限りで引退', 'Retiring End of Season', 'Retiro Fin Temp.')}
+                                </span>
+                              )}
                               {!isInjured && !isSuspended && (
                                 <span className="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-400 text-[9px] font-semibold border border-emerald-800/60 whitespace-nowrap">
                                   {tx('出場可', 'Available', 'Disponible')}

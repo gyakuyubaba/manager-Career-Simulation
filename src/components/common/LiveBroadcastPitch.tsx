@@ -13,6 +13,12 @@ import {
   computeLaneBlockTarget,
   detectPassInterception
 } from './livePitchTactics';
+import {
+  PitchRoleGroup,
+  classifyPitchRole,
+  computeRoleTargetPosition,
+  enforceTeamDefensiveBoundsAndSpacing
+} from './pitchPositionBounds';
 
 interface LiveBroadcastPitchProps {
   homeClub: Club | undefined;
@@ -44,6 +50,7 @@ interface StaticPlayerNode {
   ink: string;
   isGk: boolean;
   isDefender: boolean;
+  role: PitchRoleGroup;
   idx: number;
 }
 
@@ -82,8 +89,6 @@ interface PendingAction {
   impacted: boolean;
   gkDiveY: number;
 }
-
-const DEF_POSITIONS = new Set(['CB', 'LB', 'RB', 'LWB', 'RWB', 'SW']);
 
 /** Attacking-team relative coordinates mapped cleanly to horizontal broadcast pitch */
 function attackPos(isHome: boolean, distFromGoal: number, lateral: number): { x: number; y: number } {
@@ -178,10 +183,19 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
   const simSpeedRef = useRef(simSpeed);
   const matchPhaseRef = useRef(matchPhase);
   const languageRef = useRef(language);
+  const minuteRef = useRef(minute);
+  const scoreDiffHomeRef = useRef(0);
   isPlayingRef.current = isPlaying;
   simSpeedRef.current = simSpeed;
   matchPhaseRef.current = matchPhase;
   languageRef.current = language;
+  minuteRef.current = minute;
+  scoreDiffHomeRef.current = revealedEvents.reduce((acc, ev) => {
+    if ((ev.type === 'goal' || ev.type === 'penalty') && !ev.description?.includes('PK戦')) {
+      return acc + (ev.clubId === homeClub?.id ? 1 : ev.clubId === awayClub?.id ? -1 : 0);
+    }
+    return acc;
+  }, 0);
 
   // Base static player roster & formation slots using resolved clash-free kit colors
   const staticNodes: StaticPlayerNode[] = useMemo(() => {
@@ -196,8 +210,9 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
         const custom = tactics.customPositions?.[s.playerId];
         const rawX = typeof custom?.x === 'number' ? custom.x : slot.pitchX;
         const rawY = typeof custom?.y === 'number' ? custom.y : slot.pitchY;
-        const isGk = s.position === 'GK' || idx === 0;
-        const isDefender = !isGk && DEF_POSITIONS.has(s.position);
+        const role = classifyPitchRole(s.position, idx);
+        const isGk = role === 'GK';
+        const isDefender = role === 'CB' || role === 'FB';
 
         const baseX = isHome
           ? 5.2 + ((100 - rawY) / 100) * 44
@@ -222,6 +237,7 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
           ink: isHome ? kits.homeInk : kits.awayInk,
           isGk,
           isDefender,
+          role,
           idx
         });
       });
@@ -698,45 +714,34 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
       phys: typeof physRef.current,
       myProfile: TacticalMotionProfile,
       isAttacking: boolean,
-      isCarrier: boolean
+      isCarrier: boolean,
+      opts?: { isLateLosingSetPiece?: boolean; isDefendingSetPiece?: boolean }
     ) => {
-      const dir = n.isHome ? 1 : -1;
-      const ballRel = (phys.ballX - 50) * dir;
-      // Smoothly blend team shape between attacking & defending so turnovers transition organically
-      // instead of instantly snapping every player's target by 30+ units!
       const atkBlend = n.isHome ? phys.possessionBlend : 1 - phys.possessionBlend;
-      const atkPush = (10 + n.depthRank * 24) * myProfile.attackPushMult;
-      const defPush = -2 + (n.depthRank - 0.35) * 4;
-      const inPossessionPush = defPush + (atkPush - defPush) * atkBlend;
-      const linePush =
-        inPossessionPush +
-        myProfile.lineShift * (0.9 - 0.35 * atkBlend);
-      const ballFollow = ballRel * (0.42 - 0.04 * atkBlend);
-      const compactPull = (0.5 - n.depthRank) * (1 - myProfile.compactnessMult) * 16;
-
-      // Only genuine counter-attacking tactics get a modest, smoothly eased forward run
-      const isTrueCounter = isAttacking && myProfile.counterWindowSec >= 1.5 && phys.counterTimer > 0;
-      const counterProg = isTrueCounter
-        ? 1 - Math.min(1, phys.counterTimer / myProfile.counterWindowSec)
-        : 0;
-      const counterSprint =
-        isTrueCounter && n.depthRank >= 0.42
-          ? 4.2 * Math.sin(counterProg * Math.PI)
-          : 0;
-      const dribbleLead = isCarrier ? 3.2 : 0;
-
-      const baseLat = n.baseY - PITCH_H / 2;
-      const defWidth = Math.max(0.76, myProfile.widthMult * 0.86);
-      const latScaled = baseLat * (defWidth + (myProfile.widthMult - defWidth) * atkBlend);
-      const ballLatShift = (phys.ballY - PITCH_H / 2) * (0.28 - 0.08 * atkBlend);
-
-      const swayX = Math.sin(phys.simClock * 0.85 + n.idx * 1.7 + (n.isHome ? 0 : 2.1)) * (isCarrier ? 0.9 : 1.5);
-      const swayY = Math.cos(phys.simClock * 0.75 + n.idx * 1.35) * (isCarrier ? 0.9 : 1.25);
-
-      return {
-        x: Math.max(7, Math.min(93, n.baseX + dir * (linePush + ballFollow + compactPull + counterSprint + dribbleLead) + swayX)),
-        y: Math.max(4.5, Math.min(PITCH_H - 4.5, PITCH_H / 2 + latScaled + ballLatShift + swayY))
-      };
+      const swayX = Math.sin(phys.simClock * 0.85 + n.idx * 1.7 + (n.isHome ? 0 : 2.1)) * (isCarrier ? 0.7 : 1.1);
+      const swayY = Math.cos(phys.simClock * 0.75 + n.idx * 1.35) * (isCarrier ? 0.7 : 1.0);
+      const res = computeRoleTargetPosition({
+        role: n.role,
+        lineLevel: myProfile.lineLevel,
+        isHome: n.isHome,
+        isAttacking,
+        atkBlend,
+        baseX: n.baseX,
+        baseY: n.baseY,
+        pitchH: PITCH_H,
+        ballX: phys.ballX,
+        ballY: phys.ballY,
+        widthMult: myProfile.widthMult,
+        compactnessMult: myProfile.compactnessMult,
+        attackPushMult: myProfile.attackPushMult,
+        isLateLosingSetPiece: opts?.isLateLosingSetPiece,
+        isDefendingSetPiece: opts?.isDefendingSetPiece,
+        isCarrier,
+        swayX,
+        swayY,
+        idx: n.idx
+      });
+      return { x: res.x, y: res.y };
     };
 
     const tick = (now: number) => {
@@ -947,12 +952,25 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
                 const gkRate = act.stage === 'shot' ? 9.5 : 4.2;
                 clampMove(cur, gkRestX, gkTargetY, gkRate, act.stage === 'shot' ? 22 : 11);
                 cur.scale += (1.0 - cur.scale) * alpha(8);
+              } else if (n.isGk && n.isHome === atkHome) {
+                const isLateLosingCorner =
+                  act.isCorner &&
+                  minuteRef.current >= 85 &&
+                  (atkHome ? scoreDiffHomeRef.current < 0 : scoreDiffHomeRef.current > 0);
+                const gkTarget = computeTacticalTarget(n, phys, myProf, true, false, {
+                  isLateLosingSetPiece: isLateLosingCorner
+                });
+                clampMove(cur, gkTarget.x, gkTarget.y, isLateLosingCorner ? 4.5 : 3.2, isLateLosingCorner ? 20 : 12);
+                cur.scale += (1 - cur.scale) * alpha(8);
               } else if (!n.isGk) {
-                let target = computeTacticalTarget(n, phys, myProf, n.isHome === atkHome, false);
+                const isDefSetPiece = (act.isCorner || act.isPenalty) && n.isHome !== atkHome;
+                let target = computeTacticalTarget(n, phys, myProf, n.isHome === atkHome, false, {
+                  isDefendingSetPiece: isDefSetPiece
+                });
                 if (act.isPenalty) {
                   const boxEdgeDist = n.isHome === atkHome ? 19.5 : 18.5;
                   target.x = atkHome ? Math.min(97 - boxEdgeDist, target.x) : Math.max(3 + boxEdgeDist, target.x);
-                } else if (act.isCorner && Math.abs(target.x - (atkHome ? 97 : 3)) > 22 && n.depthRank > 0.35) {
+                } else if (act.isCorner && n.isHome === atkHome && n.role !== 'CB' && n.role !== 'FB' && n.depthRank > 0.35) {
                   const boxTarget = attackPos(atkHome, 8 + (n.idx % 4) * 2.5, ((n.idx % 5) - 2) * 4.5);
                   target = boxTarget;
                 }
@@ -1224,10 +1242,9 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
 
               if (n.isGk) {
                 cur.pressing = false;
-                const gkTrackY = 31 + Math.max(-3.6, Math.min(3.6, (phys.ballY - 31) * 0.16));
-                const sweeperX = n.baseX + (n.isHome ? 1 : -1) * Math.max(0, myProfile.lineShift * 0.28);
-                cur.x += (sweeperX - cur.x) * alpha(4.5);
-                cur.y += (gkTrackY - cur.y) * alpha(4.5);
+                const gkTarget = computeTacticalTarget(n, phys, myProfile, isAttacking, false);
+                cur.x += (gkTarget.x - cur.x) * alpha(3.6);
+                cur.y += (gkTarget.y - cur.y) * alpha(4.2);
                 cur.scale += (1 - cur.scale) * alpha(6);
                 continue;
               }
@@ -1571,6 +1588,41 @@ export const LiveBroadcastPitch: React.FC<LiveBroadcastPitchProps> = ({
           }
         }
       }
+
+      // Enforce symmetric hard role caps, CB average limits, and anti-bunching spacing for BOTH teams every frame!
+      const activeAct = activeActionRef.current;
+      const homeLateCorner = Boolean(
+        phys.playState === 'action' &&
+        activeAct?.isCorner &&
+        activeAct.attackingIsHome &&
+        minuteRef.current >= 85 &&
+        scoreDiffHomeRef.current < 0
+      );
+      const awayLateCorner = Boolean(
+        phys.playState === 'action' &&
+        activeAct?.isCorner &&
+        !activeAct.attackingIsHome &&
+        minuteRef.current >= 85 &&
+        scoreDiffHomeRef.current > 0
+      );
+      enforceTeamDefensiveBoundsAndSpacing({
+        isHome: true,
+        lineLevel: homeProf.lineLevel,
+        isAttacking: phys.possessionHome,
+        isLateLosingSetPiece: homeLateCorner,
+        nodes: nodes.filter(n => n.isHome),
+        positions: phys.nodes,
+        pitchH: PITCH_H
+      });
+      enforceTeamDefensiveBoundsAndSpacing({
+        isHome: false,
+        lineLevel: awayProf.lineLevel,
+        isAttacking: !phys.possessionHome,
+        isLateLosingSetPiece: awayLateCorner,
+        nodes: nodes.filter(n => !n.isHome),
+        positions: phys.nodes,
+        pitchH: PITCH_H
+      });
 
       // Subtle defensive line depth guide SVG lines
       const homeDefXs = nodes.filter(n => n.isHome && n.isDefender).map(n => phys.nodes[n.id]?.x ?? n.baseX);

@@ -5088,7 +5088,10 @@ export function processSeasonEndPromotionsAndRelegations(
       const clubRef = finalClubId !== 'free_agent' ? clubs[finalClubId] : null;
       const clubPlayersCount = clubRef ? clubRef.playerIds.length : 99;
       const clubGkCount = clubRef ? clubRef.playerIds.filter(id => state.players[id]?.position === 'GK').length : 99;
-      const safeToRemove = !clubRef || (clubPlayersCount > 19 && (p.position !== 'GK' || clubGkCount > 2));
+      const safeToRemove =
+        !clubRef ||
+        (p.retirementAnnounced && clubPlayersCount > 16 && (p.position !== 'GK' || clubGkCount > 1)) ||
+        (clubPlayersCount > 19 && (p.position !== 'GK' || clubGkCount > 2));
       if (safeToRemove) {
         shouldRetire = true;
         if (clubRef) {

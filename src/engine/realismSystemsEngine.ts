@@ -5,6 +5,7 @@ import {
   CupKey,
   GameWorldState,
   ManagerContractInfo,
+  Player,
   PlayerContractClauseConfig
 } from '../types/game';
 import { computeClubExactWageSpend, calculateRealisticPlayerWage } from './wageEngine';
@@ -277,6 +278,128 @@ export function recommendPlayerRetirement(state: GameWorldState, playerId: strin
         },
         ...state.news
       ]
+    }
+  };
+}
+
+/**
+ * Confirms end-of-season retirement AFTER user clicks OK in the confirmation dialog.
+ * Player remains active, stays in the squad, and can play normally until season rollover.
+ * Emits 1 news item and 1 smartphone SNS post ONLY upon confirmation.
+ */
+export function confirmPlayerRetirementEndOfSeason(
+  state: GameWorldState,
+  playerId: string,
+  reason?: string
+): { state: GameWorldState; ok: boolean; message: string } {
+  const p = state.players[playerId];
+  if (!p) return { state, ok: false, message: '選手が見つかりません' };
+  if (p.isRetired) return { state, ok: false, message: 'すでに引退済みの選手です' };
+  if (p.retirementAnnounced) {
+    return { state, ok: true, message: `${p.name}はすでに今シーズン限りでの引退が確定しています。` };
+  }
+
+  const seasonEndYear = Number((state.season || '2026/27').split('/')[0]) + 1;
+  const retireDate = `${seasonEndYear}-06-30`;
+  const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
+  const updatedPlayer: Player = {
+    ...p,
+    isRetired: false, // stays active & playable until end of season!
+    retirementAnnounced: true,
+    retirementDate: retireDate,
+    retirementReason: reason || `クラブ・監督との面談を経て今シーズン限りで現役引退`
+  };
+
+  const retirementNews = {
+    id: `news_retire_confirm_${state.currentDate}_${playerId}`,
+    date: state.currentDate,
+    headline: `【現役引退表明】${p.name}（${p.age}歳）、今シーズン限りでの現役引退を確定`,
+    body: `${userClub?.name || 'クラブ'}所属の${p.name}が監督との面談を経て、今シーズン終了（${retireDate}）をもって現役引退することを正式に表明しました。シーズン最終戦まではこれまで通りスカッドに残り、公式戦へ出場可能です。`,
+    category: 'board' as const,
+    relatedClubId: userClub?.id,
+    relatedPlayerId: p.id,
+    importance: 'high' as const
+  };
+
+  const nextSmartphone = state.smartphone
+    ? {
+        ...state.smartphone,
+        newsFeed: [
+          {
+            id: `sns_retire_confirm_${state.currentDate}_${playerId}`,
+            date: state.currentDate,
+            title: `${p.name}が今シーズン限りで現役引退へ`,
+            summary: `${p.name}（${p.age}歳）はシーズン終了までは通常どおり出場を続けます。ラストシーズンを全力で見届けよう。`,
+            category: 'club' as const,
+            relatedClubId: userClub?.id,
+            relatedPlayerId: p.id,
+            comments: [
+              {
+                id: `cmt_ret_${playerId}_0`,
+                author: 'ゴール裏のタケシ',
+                handle: '@takeshi_curva',
+                avatar: { emoji: '👏', bgClass: 'bg-emerald-700' },
+                authorRole: '自クラブサポ',
+                sentiment: 'positive' as const,
+                perspectiveLabel: '感謝・労い',
+                text: `最後まで${p.name}の背中を押して、最高の形で送り出そう。`,
+                likes: 412,
+                reposts: 68,
+                postedAt: '2m',
+                wave: 1 as const
+              }
+            ],
+            isRead: false
+          },
+          ...(state.smartphone.newsFeed || [])
+        ].slice(0, 60)
+      }
+    : state.smartphone;
+
+  return {
+    ok: true,
+    message: `${p.name}は今シーズン限りでの引退が確定しました。シーズン終了までは通常どおり出場できます。`,
+    state: {
+      ...state,
+      players: {
+        ...state.players,
+        [playerId]: updatedPlayer
+      },
+      news: [retirementNews, ...state.news].slice(0, 100),
+      smartphone: nextSmartphone
+    }
+  };
+}
+
+/**
+ * Cancels a scheduled end-of-season retirement before season rollover.
+ * Removes the retirement badge and returns the player to normal active status.
+ */
+export function cancelScheduledPlayerRetirement(
+  state: GameWorldState,
+  playerId: string
+): { state: GameWorldState; ok: boolean; message: string } {
+  const p = state.players[playerId];
+  if (!p) return { state, ok: false, message: '選手が見つかりません' };
+  if (p.isRetired) return { state, ok: false, message: 'シーズン終了後の引退処理が完了しているため取り消せません' };
+  if (!p.retirementAnnounced) return { state, ok: false, message: '引退確定は設定されていません' };
+
+  const updatedPlayer: Player = {
+    ...p,
+    retirementAnnounced: false,
+    retirementDate: undefined,
+    retirementReason: undefined
+  };
+
+  return {
+    ok: true,
+    message: `${p.name}の今シーズン限りでの引退確定を取り消しました。通常の選手に戻ります。`,
+    state: {
+      ...state,
+      players: {
+        ...state.players,
+        [playerId]: updatedPlayer
+      }
     }
   };
 }

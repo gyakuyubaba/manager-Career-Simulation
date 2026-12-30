@@ -1,6 +1,8 @@
 import { TeamTactics } from '../../types/game';
 
 export interface TacticalMotionProfile {
+  /** 4-tier defensive line height level used for strict role coordinate bounds */
+  lineLevel: 'low' | 'normal' | 'high' | 'highest';
   /** Vertical defensive line shift in pitch units (+ = higher up pitch, - = deeper toward own GK) */
   lineShift: number;
   /** How many non-GK outfield players actively sprint to press the ball carrier (0..3) */
@@ -47,19 +49,24 @@ export function deriveTacticalMotionProfile(tactics: TeamTactics | undefined): T
   const tempo = ins?.tempo || '標準';
   const counter = ins?.counterUrgency || '一度落ち着いて組み立て';
 
-  // 1. Defensive Line height (shifted visibly up/down the pitch)
+  // 1. Defensive Line height (shifted visibly up/down the pitch, strictly capped by role bounds)
+  let lineLevel: 'low' | 'normal' | 'high' | 'highest' = 'normal';
   let lineShift = 0;
   let lineLabelJa = '標準ライン';
   if (defLine === '超ハイライン・オフサイドトラップ特化') {
-    lineShift = 11.5;
+    lineLevel = 'highest';
+    lineShift = 10.5;
     lineLabelJa = '超ハイライン';
   } else if (defLine === 'ハイライン') {
-    lineShift = 7.0;
+    lineLevel = 'high';
+    lineShift = 6.5;
     lineLabelJa = 'ハイライン';
   } else if (defLine === 'ディープライン') {
-    lineShift = -8.0;
+    lineLevel = 'low';
+    lineShift = -7.5;
     lineLabelJa = 'ディープライン';
   } else if (defLine === '可変ディフェンスライン') {
+    lineLevel = 'normal';
     lineShift = 1.5;
     lineLabelJa = '可変ライン';
   }
@@ -189,6 +196,7 @@ export function deriveTacticalMotionProfile(tactics: TeamTactics | undefined): T
   }
 
   return {
+    lineLevel,
     lineShift: Math.max(-13, Math.min(15, lineShift)),
     pressCount,
     pressTriggerDist,
