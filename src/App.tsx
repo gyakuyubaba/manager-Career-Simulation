@@ -415,15 +415,42 @@ export default function App() {
     try {
       const { appointUserToClub } = await import('./engine/worldFactory');
       const appointed = appointUserToClub(gameState, payload.clubId);
-      const nextConfidence = Math.max(25, Math.min(90, Math.round((appointed.boardConfidence ?? 55) + payload.confidenceDelta)));
+      const baseConfidence = Math.round(appointed.boardConfidence ?? 55);
+      const nextConfidence = Math.max(25, Math.min(90, Math.round(baseConfidence + payload.confidenceDelta)));
+      const actualDelta = nextConfidence - baseConfidence;
+      const inaugurationAuditEntry = {
+        date: appointed.currentDate,
+        delta: actualDelta,
+        newConfidence: nextConfidence,
+        reason: `就任会見の姿勢・方針評価 (${baseConfidence}% → ${nextConfidence}%)`,
+        stage: (nextConfidence >= 50 ? '通常' : nextConfidence >= 40 ? '注意' : '警告') as '通常' | '注意' | '警告' | '解任危機' | '解任'
+      };
       const welcomeNews: NewsItem = {
         id: `news_inauguration_${Date.now()}`,
         date: appointed.currentDate,
         ...payload.inaugurationNews
       };
+      const appointedClub = appointed.clubs[payload.clubId];
+      const annualManagerSalary = Math.max(
+        180_000,
+        Math.round(((appointedClub?.wageBudget || 80_000) * 52 * 0.032) / 50_000) * 50_000
+      );
+      const endYear = (parseInt((appointed.currentDate || '2026').slice(0, 4), 10) || 2026) + 2;
       const updated: GameWorldState = {
         ...appointed,
         boardConfidence: nextConfidence,
+        boardConfidenceAuditLog: [inaugurationAuditEntry, ...(appointed.boardConfidenceAuditLog || [])].slice(0, 30),
+        managerContract: {
+          clubId: payload.clubId,
+          annualSalary: annualManagerSalary,
+          signedDate: appointed.currentDate,
+          endDate: `${endYear}-06-30`,
+          yearsRemaining: 2,
+          releaseClause: Math.round(annualManagerSalary * 1.5),
+          minimumTarget: appointedClub?.target || '中位安定',
+          renewalBonus: Math.round(annualManagerSalary * 0.35),
+          autoRenewIfTargetMet: true
+        },
         news: [welcomeNews, ...appointed.news]
       };
       saveGameState(updated);
@@ -1684,6 +1711,10 @@ export default function App() {
           <CompetitionsTab
             state={gameState}
             onOpenMatch={(f) => setActiveMatchFixture(f)}
+            onUpdateState={(ns) => {
+              saveGameState(ns);
+              setGameState(ns);
+            }}
             onOpenSeasonSummary={(seasonId) => {
               setGameState(prev => (prev ? { ...prev, pendingSeasonSummarySeasonId: seasonId } : prev));
             }}

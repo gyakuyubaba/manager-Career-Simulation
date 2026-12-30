@@ -1152,7 +1152,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                     </button>
                     {showTrustBreakdown && (
                       <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
-                        {(state.boardConfidenceAuditLog || []).slice(-5).reverse().map((entry, idx) => (
+                        {(state.boardConfidenceAuditLog || []).slice(0, 5).map((entry, idx) => (
                           <div key={`${entry.date}_${entry.matchId || idx}`} className="flex items-start justify-between gap-2 text-[10px] py-1 border-b border-white/[0.04] last:border-b-0">
                             <div className="min-w-0">
                               <span className="text-slate-500 font-mono mr-1.5">{entry.date.slice(5)}</span>

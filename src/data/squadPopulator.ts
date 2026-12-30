@@ -841,11 +841,12 @@ export function buildCompletePlayersRegistry(): Record<string, Player> {
       
       const potential = age <= 22 ? Math.min(90, ovr + 7) : ovr;
 
-      // Transparent unconfirmed squad depth slot for simulation integrity
-      const clubTag = club.shortName || club.name;
-      const uniqueFullName = isJapan 
-        ? `[未確認・U21枠] GK ${gkOrder} (${clubTag})` 
-        : `[未確認・U21] GK ${gkOrder} (${clubTag})`;
+      // Assign a realistic generated squad depth name matching the club's country
+      const gkFIdx = (clubIdx * 7 + gIdx * 3 + gkOrder) % depthData.firstNames.length;
+      const gkLIdx = (clubIdx * 11 + gIdx * 5 + gkOrder * 2) % depthData.lastNames.length;
+      const uniqueFullName = isJapan
+        ? `${depthData.lastNames[gkLIdx]} ${depthData.firstNames[gkFIdx]}`
+        : `${depthData.firstNames[gkFIdx]} ${depthData.lastNames[gkLIdx]}`;
 
       const gkPlayer = makeRealPlayer(
         pId,
@@ -914,11 +915,12 @@ export function buildCompletePlayersRegistry(): Record<string, Player> {
             ? Math.max(ovr, ovr + (i % 2))
             : ovr;
 
-      // Transparent unconfirmed squad depth slot for simulation integrity
-      const clubTag = club.shortName || club.name;
-      const uniqueFullName = isJapan 
-        ? `[未確認・U21枠] ${pos} ${i + 1} (${clubTag})` 
-        : `[未確認・U21] ${pos} ${i + 1} (${clubTag})`;
+      // Assign a realistic generated squad depth name matching the club's country
+      const ofFIdx = (clubIdx * 13 + i * 7 + 3) % depthData.firstNames.length;
+      const ofLIdx = (clubIdx * 17 + i * 5 + 1) % depthData.lastNames.length;
+      const uniqueFullName = isJapan
+        ? `${depthData.lastNames[ofLIdx]} ${depthData.firstNames[ofFIdx]}`
+        : `${depthData.firstNames[ofFIdx]} ${depthData.lastNames[ofLIdx]}`;
 
       const player = makeRealPlayer(
         pId,
@@ -1038,12 +1040,11 @@ export function populateClubsWithDefaultSquads(
     for (let g = 0; g < neededGks; g++) {
       const gkOrder = existingGks.length + g + 1;
       const pId = `p_${club.id}_gk_supp_${club.playerIds.length + 1}`;
-      const fIdx = (clubIdx * 7 + g * 3) % depthData.firstNames.length;
-      const lIdx = (clubIdx * 11 + g * 5) % depthData.lastNames.length;
-      const clubTag = club.shortName || club.name;
-      const name = isJapan 
-        ? `[未確認・U21枠] GK ${gkOrder} (${clubTag})` 
-        : `[未確認・U21] GK ${gkOrder} (${clubTag})`;
+      const fIdx = (clubIdx * 7 + g * 3 + gkOrder) % depthData.firstNames.length;
+      const lIdx = (clubIdx * 11 + g * 5 + gkOrder * 2) % depthData.lastNames.length;
+      const name = isJapan
+        ? `${depthData.lastNames[lIdx]} ${depthData.firstNames[fIdx]}`
+        : `${depthData.firstNames[fIdx]} ${depthData.lastNames[lIdx]}`;
       const gkPlayer = makeRealPlayer(
         pId,
         name,
@@ -1074,10 +1075,11 @@ export function populateClubsWithDefaultSquads(
     for (let i = 0; i < neededOutfield; i++) {
       const pId = `p_${club.id}_supp_${club.playerIds.length + 1}`;
       const pos = OUTFIELD_POS[i % OUTFIELD_POS.length];
-      const clubTag = club.shortName || club.name;
-      const name = isJapan 
-        ? `[未確認・U21枠] ${pos} ${i + 1} (${clubTag})` 
-        : `[未確認・U21] ${pos} ${i + 1} (${clubTag})`;
+      const fIdx = (clubIdx * 13 + i * 7 + 5) % depthData.firstNames.length;
+      const lIdx = (clubIdx * 17 + i * 5 + 2) % depthData.lastNames.length;
+      const name = isJapan
+        ? `${depthData.lastNames[lIdx]} ${depthData.firstNames[fIdx]}`
+        : `${depthData.firstNames[fIdx]} ${depthData.lastNames[lIdx]}`;
       const outfieldPlayer = makeRealPlayer(
         pId,
         name,

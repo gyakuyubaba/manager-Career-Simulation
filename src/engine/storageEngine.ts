@@ -16,6 +16,7 @@ import {
   GameSettings,
   DEFAULT_GAME_SETTINGS,
   LiveMatchSnapshot,
+  MatchFixture,
   Player
 } from '../types/game';
 import { REPAIR_SAVE_DATA_INTEGRITY } from './dataValidator';
@@ -1201,13 +1202,65 @@ export function normalizeLoadedStateFields(state: GameWorldState): GameWorldStat
       const hasLongMv = Array.isArray(p.marketValueHistory) && p.marketValueHistory.length > mvLimit;
       const hasLongSk = Array.isArray(p.skillHistory) && p.skillHistory.length > skLimit;
       const hasLongDates = Array.isArray(p.recentMatchDates) && p.recentMatchDates.length > 6;
+      const missingHydration =
+        !p.currentClubId ||
+        p.contractYearsRemaining === undefined ||
+        !p.injury ||
+        !p.suspension ||
+        !p.stats ||
+        p.stats.appearances === undefined ||
+        !Array.isArray(p.altPositions) ||
+        !Array.isArray(p.relationships);
       const sanitizedSkills = sanitizePlayerSkills(p, next.clubs?.[p.clubId]);
       const rareChanged = (p.rareSkills?.length || 0) !== sanitizedSkills.rareSkills.length;
       const needsAge40Cap = p.age >= 40 && p.ovr >= 80;
-      if (hasBloatedSeasonHist || hasLongMv || hasLongSk || hasLongDates || rareChanged || needsAge40Cap) {
+      if (hasBloatedSeasonHist || hasLongMv || hasLongSk || hasLongDates || rareChanged || needsAge40Cap || missingHydration) {
         anyPlayerCompacted = true;
+        const hydratedStats = {
+          appearances: p.stats?.appearances || 0,
+          starts: p.stats?.starts || 0,
+          minutes: p.stats?.minutes || 0,
+          goals: p.stats?.goals || 0,
+          assists: p.stats?.assists || 0,
+          cleanSheets: p.stats?.cleanSheets || 0,
+          yellowCards: p.stats?.yellowCards || 0,
+          redCards: p.stats?.redCards || 0,
+          avgRating: p.stats?.avgRating || 0,
+          saves: p.stats?.saves || 0,
+          goalsConceded: p.stats?.goalsConceded || 0
+        };
         compactedPlayers[pid] = {
           ...p,
+          currentClubId: p.currentClubId || p.clubId,
+          contractYearsRemaining: p.contractYearsRemaining ?? p.contractYears ?? 1,
+          injury: p.injury || { isInjured: false, type: '', daysRemaining: 0 },
+          suspension: p.suspension || { isSuspended: false, reason: '', matchesRemaining: 0 },
+          altPositions: Array.isArray(p.altPositions) ? p.altPositions : [],
+          relationships: Array.isArray(p.relationships) ? p.relationships : [],
+          isLoaned: Boolean(p.isLoaned),
+          isTransferListed: Boolean(p.isTransferListed),
+          isLoanListed: Boolean(p.isLoanListed),
+          isVerified: Boolean(p.isVerified),
+          fatigue: p.fatigue ?? 0,
+          accumulatedFatigue: p.accumulatedFatigue ?? 0,
+          accumulatedYellowCards: (p.accumulatedYellowCards && typeof p.accumulatedYellowCards === 'object') ? p.accumulatedYellowCards : {},
+          accumulatedRedCards: (p.accumulatedRedCards && typeof p.accumulatedRedCards === 'object') ? p.accumulatedRedCards : {},
+          recentMinutesPlayed: p.recentMinutesPlayed ?? 0,
+          recentMatchesCount: p.recentMatchesCount ?? 0,
+          exactOvr: p.exactOvr ?? p.ovr,
+          initialOvr: p.initialOvr ?? p.ovr,
+          seasonStartOvr: p.seasonStartOvr ?? p.ovr,
+          seasonStartExactOvr: p.seasonStartExactOvr ?? p.exactOvr ?? p.ovr,
+          stamina: p.stamina ?? 75,
+          maxStamina: p.maxStamina ?? 100,
+          matchStartStamina: p.matchStartStamina ?? p.maxStamina ?? 100,
+          currentMatchStamina: p.currentMatchStamina ?? p.maxStamina ?? 100,
+          matchEndStamina: p.matchEndStamina ?? p.maxStamina ?? 100,
+          inMatchStamina: p.inMatchStamina ?? p.maxStamina ?? 100,
+          preferredFoot: p.preferredFoot || '右',
+          managerTrust: p.managerTrust ?? 75,
+          condition: p.condition || 'yellow',
+          stats: hydratedStats,
           ...(rareChanged ? { rareSkills: sanitizedSkills.rareSkills } : {}),
           ...(needsAge40Cap ? { ovr: 78, exactOvr: Math.min(p.exactOvr ?? 78, 78.0), potential: Math.min(p.potential ?? 78, 78) } : {}),
           ...(hasBloatedSeasonHist
@@ -1416,32 +1469,221 @@ export async function clearAllGameStorage(): Promise<boolean> {
 }
 
 function pruneStateForExport(state: GameWorldState): GameWorldState {
+  const uClubId = state.userClubId;
   const prunedPlayers: GameWorldState['players'] = {};
   for (const [pid, p] of Object.entries(state.players || {})) {
     if (!p) continue;
-    const mvHist = Array.isArray(p.marketValueHistory) && p.marketValueHistory.length > 12
-      ? p.marketValueHistory.slice(-12)
-      : p.marketValueHistory;
-    const skHist = Array.isArray(p.skillHistory) && p.skillHistory.length > 16
-      ? p.skillHistory.slice(-16)
-      : p.skillHistory;
-    prunedPlayers[pid] = {
-      ...p,
-      ...(mvHist !== p.marketValueHistory ? { marketValueHistory: mvHist } : {}),
-      ...(skHist !== p.skillHistory ? { skillHistory: skHist } : {}),
-    };
+    const isUserPlayer = Boolean(uClubId && p.clubId === uClubId);
+    const out: Record<string, any> = { ...p };
+
+    // Remove redundant aliases rehydrated on load
+    if (out.currentClubId === out.clubId) delete out.currentClubId;
+    if (out.contractYearsRemaining === out.contractYears) delete out.contractYearsRemaining;
+    if (out.position !== 'GK') delete out.gkAttributes;
+
+    // Strip default empty/false/zero fields rehydrated on load
+    if (out.injury && !out.injury.isInjured) delete out.injury;
+    if (out.suspension && !out.suspension.isSuspended) delete out.suspension;
+    if (out.isLoaned === false) delete out.isLoaned;
+    if (out.isTransferListed === false) delete out.isTransferListed;
+    if (out.isLoanListed === false) delete out.isLoanListed;
+    if (out.isRetired === false) delete out.isRetired;
+    if (out.isVerified === false) delete out.isVerified;
+    if (out.fatigue === 0) delete out.fatigue;
+    if (out.accumulatedFatigue === 0) delete out.accumulatedFatigue;
+    if (out.accumulatedYellowCards === 0 || (out.accumulatedYellowCards && typeof out.accumulatedYellowCards === 'object' && Object.keys(out.accumulatedYellowCards).length === 0)) delete out.accumulatedYellowCards;
+    if (out.accumulatedRedCards === 0 || (out.accumulatedRedCards && typeof out.accumulatedRedCards === 'object' && Object.keys(out.accumulatedRedCards).length === 0)) delete out.accumulatedRedCards;
+    if (out.recentMinutesPlayed === 0) delete out.recentMinutesPlayed;
+    if (out.recentMatchesCount === 0) delete out.recentMatchesCount;
+    if (out.exactOvr === out.ovr) delete out.exactOvr;
+    if (out.initialOvr === out.ovr) delete out.initialOvr;
+    if (out.seasonStartOvr === out.ovr) delete out.seasonStartOvr;
+    if (out.seasonStartExactOvr === (out.exactOvr ?? out.ovr)) delete out.seasonStartExactOvr;
+    const ms = out.maxStamina ?? 100;
+    if (out.matchStartStamina === ms) delete out.matchStartStamina;
+    if (out.currentMatchStamina === ms) delete out.currentMatchStamina;
+    if (out.matchEndStamina === ms) delete out.matchEndStamina;
+    if (out.inMatchStamina === ms) delete out.inMatchStamina;
+    if (out.maxStamina === 100) delete out.maxStamina;
+    if (out.lastSeasonGrowthDelta === 0) delete out.lastSeasonGrowthDelta;
+    if (out.ovrGrowthProgress === 0) delete out.ovrGrowthProgress;
+    if (Array.isArray(out.altPositions) && out.altPositions.length === 0) delete out.altPositions;
+    if (Array.isArray(out.secondaryPositions) && out.secondaryPositions.length === 0) delete out.secondaryPositions;
+    if (Array.isArray(out.relationships) && out.relationships.length === 0) delete out.relationships;
+    if (Array.isArray(out.rareSkills) && out.rareSkills.length === 0) delete out.rareSkills;
+    if (Array.isArray(out.recentMatchDates) && out.recentMatchDates.length === 0) delete out.recentMatchDates;
+    if (out.competitionStats && Object.keys(out.competitionStats).length === 0) delete out.competitionStats;
+    if (!isUserPlayer) {
+      delete out.positionProficiency;
+      delete out.matchRatingsHistory;
+      delete out.marketValueReason;
+      delete out.marketValueHistory;
+      delete out.skills;
+      delete out.skillHistory;
+      delete out.transferHistory;
+      delete out.seasonHistory;
+      delete out.recoveryState;
+      delete out.injuryStatus;
+      delete out.lastSeasonGrowthDelta;
+      delete out.lastFatigueAppliedFixtureId;
+      delete out.birthCountry;
+      delete out.competitionStats;
+      delete out.recentMatchDates;
+      delete out.matchStartStamina;
+      delete out.currentMatchStamina;
+      delete out.matchEndStamina;
+      delete out.inMatchStamina;
+      if (Array.isArray(out.eligibleNationalities) && out.eligibleNationalities.length <= 1) delete out.eligibleNationalities;
+      if (out.verificationStatus === 'unconfirmed') delete out.verificationStatus;
+      if (out.condition === 'yellow') delete out.condition;
+      if (out.preferredFoot === '右') delete out.preferredFoot;
+      if (out.managerTrust === 75) delete out.managerTrust;
+      if (typeof out.marketValue === 'number' && out.marketValue >= 100_000) {
+        out.marketValue = Math.round(out.marketValue / 50_000) * 50_000;
+      }
+      if (typeof out.exactOvr === 'number') {
+        out.exactOvr = Math.round(out.exactOvr * 2) / 2;
+      }
+      if (out.exactOvr === out.ovr) delete out.exactOvr;
+      if (out.seasonStartExactOvr !== undefined) delete out.seasonStartExactOvr;
+      if (out.seasonStartOvr !== undefined) delete out.seasonStartOvr;
+    }
+
+    // Drop zero-valued stats keys to dramatically shrink 13,000+ player records
+    if (out.stats && typeof out.stats === 'object') {
+      const compactStats: Record<string, number> = {};
+      for (const [sk, sv] of Object.entries(out.stats)) {
+        if (typeof sv === 'number' && sv !== 0) compactStats[sk] = sv;
+      }
+      if (Object.keys(compactStats).length > 0) {
+        out.stats = compactStats;
+      } else {
+        delete out.stats;
+      }
+    }
+
+    // Keep user-club histories compactly
+    if (isUserPlayer) {
+      if (Array.isArray(out.marketValueHistory) && out.marketValueHistory.length > 4) {
+        out.marketValueHistory = out.marketValueHistory.slice(0, 4);
+      }
+      if (Array.isArray(out.skillHistory) && out.skillHistory.length > 4) {
+        out.skillHistory = out.skillHistory.slice(0, 4);
+      }
+      if (Array.isArray(out.transferHistory) && out.transferHistory.length > 6) {
+        out.transferHistory = out.transferHistory.slice(0, 6);
+      }
+      if (Array.isArray(out.seasonHistory) && out.seasonHistory.length > 5) {
+        out.seasonHistory = out.seasonHistory.slice(-5);
+      }
+    }
+
+    prunedPlayers[pid] = out as Player;
   }
-  const archivedFixtures = Array.isArray(state.archivedFixtures) && state.archivedFixtures.length > 400
-    ? state.archivedFixtures.slice(-400)
+
+  // Strip heavy event/stats payloads from non-user finished fixtures
+  const compactFixtures = Array.isArray(state.fixtures)
+    ? state.fixtures.map(f => {
+        if (!f || f.status !== 'finished') return f;
+        const isUser = Boolean(f.isUserMatch || (uClubId && (f.homeClubId === uClubId || f.awayClubId === uClubId)));
+        if (isUser) {
+          const copy = { ...f };
+          if (copy.stats?.liveRatingsByMinute) {
+            copy.stats = { ...copy.stats };
+            delete copy.stats.liveRatingsByMinute;
+          }
+          return copy;
+        }
+        return {
+          id: f.id,
+          date: f.date,
+          competition: f.competition,
+          round: f.round,
+          seasonId: f.seasonId,
+          homeClubId: f.homeClubId,
+          awayClubId: f.awayClubId,
+          homeScore: f.homeScore,
+          awayScore: f.awayScore,
+          winnerClubId: f.winnerClubId,
+          status: f.status,
+          ...(f.isFinal ? { isFinal: true } : {})
+        } as MatchFixture;
+      })
+    : state.fixtures;
+
+  const archivedFixtures = Array.isArray(state.archivedFixtures)
+    ? state.archivedFixtures
+        .filter(f => f && (f.isUserMatch || (uClubId && (f.homeClubId === uClubId || f.awayClubId === uClubId)) || f.isFinal))
+        .slice(-60)
+        .map(f => {
+          const isUser = Boolean(f.isUserMatch || (uClubId && (f.homeClubId === uClubId || f.awayClubId === uClubId)));
+          return compactFinishedFixture(f, isUser, true);
+        })
     : state.archivedFixtures;
-  const news = Array.isArray(state.news) && state.news.length > 250
-    ? state.news.slice(0, 250)
+
+  const news = Array.isArray(state.news) && state.news.length > 60
+    ? state.news.slice(0, 60)
     : state.news;
+
+  const compactSmartphone = state.smartphone
+    ? {
+        ...state.smartphone,
+        emails: Array.isArray(state.smartphone.emails) ? state.smartphone.emails.slice(0, 20) : state.smartphone.emails,
+        newsFeed: Array.isArray(state.smartphone.newsFeed) ? state.smartphone.newsFeed.slice(0, 20) : state.smartphone.newsFeed,
+        clubNotices: Array.isArray(state.smartphone.clubNotices) ? state.smartphone.clubNotices.slice(0, 15) : state.smartphone.clubNotices,
+        notifications: Array.isArray(state.smartphone.notifications) ? state.smartphone.notifications.slice(0, 15) : state.smartphone.notifications,
+        frontOfficeThread: Array.isArray(state.smartphone.frontOfficeThread) ? state.smartphone.frontOfficeThread.slice(0, 15) : state.smartphone.frontOfficeThread,
+        generatedTriggerKeys: Array.isArray(state.smartphone.generatedTriggerKeys) ? state.smartphone.generatedTriggerKeys.slice(-50) : state.smartphone.generatedTriggerKeys
+      }
+    : state.smartphone;
+
+  const compactFifaRankings = Array.isArray(state.fifaRankings)
+    ? state.fifaRankings.map(r => ({
+        ...r,
+        history: Array.isArray(r.history) ? r.history.slice(-4) : r.history
+      }))
+    : state.fifaRankings;
+
+  const compactNationalFixtures = Array.isArray(state.nationalFixtures)
+    ? state.nationalFixtures.slice(-120).map(f => {
+        if (!f || f.status !== 'finished') return f;
+        return {
+          id: f.id,
+          date: f.date,
+          competition: f.competition,
+          homeClubId: f.homeClubId,
+          awayClubId: f.awayClubId,
+          homeScore: f.homeScore,
+          awayScore: f.awayScore,
+          winnerClubId: f.winnerClubId,
+          status: f.status,
+          isNationalTeamMatch: true
+        } as MatchFixture;
+      })
+    : state.nationalFixtures;
+
   return {
     ...state,
     players: prunedPlayers,
+    fixtures: compactFixtures,
     archivedFixtures,
     news,
+    smartphone: compactSmartphone,
+    fifaRankings: compactFifaRankings,
+    nationalFixtures: compactNationalFixtures,
+    opponentAnalysisCache: undefined,
+    transferHistory: Array.isArray(state.transferHistory) ? state.transferHistory.slice(0, 100) : state.transferHistory,
+    financialLedger: Array.isArray(state.financialLedger) ? state.financialLedger.slice(-100) : state.financialLedger,
+    squadEventLedger: Array.isArray(state.squadEventLedger) ? state.squadEventLedger.slice(-100) : state.squadEventLedger,
+    processedMatchIds: Array.isArray(state.processedMatchIds) ? state.processedMatchIds.slice(-150) : state.processedMatchIds,
+    processedStatMatchIds: Array.isArray(state.processedStatMatchIds) ? state.processedStatMatchIds.slice(-150) : state.processedStatMatchIds,
+    processedBoardConfidenceMatchIds: Array.isArray(state.processedBoardConfidenceMatchIds) ? state.processedBoardConfidenceMatchIds.slice(-100) : state.processedBoardConfidenceMatchIds,
+    processedFifaMatchIds: Array.isArray(state.processedFifaMatchIds) ? state.processedFifaMatchIds.slice(-80) : state.processedFifaMatchIds,
+    processedInternationalWindowIds: Array.isArray(state.processedInternationalWindowIds) ? state.processedInternationalWindowIds.slice(-20) : state.processedInternationalWindowIds,
+    processedEventIds: Array.isArray(state.processedEventIds) ? state.processedEventIds.slice(-80) : state.processedEventIds,
+    emittedTransferNewsKeys: Array.isArray(state.emittedTransferNewsKeys) ? state.emittedTransferNewsKeys.slice(-80) : state.emittedTransferNewsKeys,
+    transferRumors: Array.isArray(state.transferRumors) ? state.transferRumors.slice(0, 20) : state.transferRumors,
+    interviewHistory: Array.isArray(state.interviewHistory) ? state.interviewHistory.slice(0, 15) : state.interviewHistory
   };
 }
 

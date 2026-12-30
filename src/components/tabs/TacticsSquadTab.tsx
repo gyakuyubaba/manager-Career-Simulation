@@ -29,6 +29,7 @@ import {
   getInstructionAnchorSliders,
   resolveEffectiveSliders
 } from '../../engine/tacticsSliders';
+import { getSquadRegistrationQuotas, togglePlayerRegistration } from '../../engine/realismSystemsEngine';
 
 const formatShirtTag = (n?: number): string => (n && n >= 1 && n <= 99 ? `#${n}` : '--');
 
@@ -2675,6 +2676,117 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
               </select>
             </div>
           </div>
+
+          {/* Set-Piece Routines & Placement Tactics */}
+          <div className="mt-4 pt-4 border-t border-white/[0.08] grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-slate-300 mb-1 block">{tx('CKルーティン', 'Corner Routine', 'Rutina de Córner')}</label>
+              <select
+                value={tactics.setPieceRoutines?.cornerRoutine || 'penalty_spot'}
+                onChange={e => onUpdateTactics({
+                  ...tactics,
+                  setPieceRoutines: {
+                    cornerRoutine: e.target.value as 'near_post' | 'far_post' | 'short_corner' | 'penalty_spot',
+                    freeKickRoutine: tactics.setPieceRoutines?.freeKickRoutine || 'inswinger_cross',
+                    throwInRoutine: tactics.setPieceRoutines?.throwInRoutine || 'short_keep'
+                  }
+                })}
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2 text-xs text-white"
+              >
+                <option value="near_post">{tx('ニアポスト狙い', 'Near Post', 'Primer Palo')}</option>
+                <option value="far_post">{tx('ファーポスト折返し', 'Far Post', 'Segundo Palo')}</option>
+                <option value="penalty_spot">{tx('ペナルティスポット集中', 'Penalty Spot', 'Punto de Penalti')}</option>
+                <option value="short_corner">{tx('ショートコーナー', 'Short Corner', 'Córner Corto')}</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-300 mb-1 block">{tx('FKルーティン', 'Free-Kick Routine', 'Rutina de Falta')}</label>
+              <select
+                value={tactics.setPieceRoutines?.freeKickRoutine || 'inswinger_cross'}
+                onChange={e => onUpdateTactics({
+                  ...tactics,
+                  setPieceRoutines: {
+                    cornerRoutine: tactics.setPieceRoutines?.cornerRoutine || 'penalty_spot',
+                    freeKickRoutine: e.target.value as 'direct_shot' | 'inswinger_cross' | 'quick_short' | 'far_post_header',
+                    throwInRoutine: tactics.setPieceRoutines?.throwInRoutine || 'short_keep'
+                  }
+                })}
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2 text-xs text-white"
+              >
+                <option value="direct_shot">{tx('直接シュート', 'Direct Shot', 'Tiro Directo')}</option>
+                <option value="inswinger_cross">{tx('インスイングクロス', 'Inswinger Cross', 'Centro Cerrado')}</option>
+                <option value="far_post_header">{tx('ファー合わせヘッド', 'Far-Post Header', 'Cabeza Segundo Palo')}</option>
+                <option value="quick_short">{tx('クイックリスタート', 'Quick Short', 'Rápido en Corto')}</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-300 mb-1 block">{tx('スローイン方針', 'Throw-In Routine', 'Saque de Banda')}</label>
+              <select
+                value={tactics.setPieceRoutines?.throwInRoutine || 'short_keep'}
+                onChange={e => onUpdateTactics({
+                  ...tactics,
+                  setPieceRoutines: {
+                    cornerRoutine: tactics.setPieceRoutines?.cornerRoutine || 'penalty_spot',
+                    freeKickRoutine: tactics.setPieceRoutines?.freeKickRoutine || 'inswinger_cross',
+                    throwInRoutine: e.target.value as 'short_keep' | 'long_throw_box'
+                  }
+                })}
+                className="w-full bg-slate-800 border border-white/[0.10] rounded-xl p-2 text-xs text-white"
+              >
+                <option value="short_keep">{tx('ショート保持', 'Short Keep', 'Mantener Corto')}</option>
+                <option value="long_throw_box">{tx('ロングスロー投入', 'Long Throw into Box', 'Saque Largo al Área')}</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Squad Registration Quotas Panel */}
+          {userClub && onUpdateState && (() => {
+            const quotas = getSquadRegistrationQuotas(userClub);
+            const squadList = userClub.playerIds.map(id => state.players[id]).filter(Boolean);
+            const regSet = new Set(
+              state.squadRegistration?.clubId === userClub.id && state.squadRegistration?.season === state.season
+                ? state.squadRegistration.registeredPlayerIds
+                : squadList.slice().sort((a, b) => (b.ovr || 0) - (a.ovr || 0)).slice(0, quotas.maxSeniorSlots).map(p => p.id)
+            );
+            const foreignCount = squadList.filter(p => regSet.has(p.id) && p.nationality !== quotas.domesticCountry).length;
+            const homegrownCount = squadList.filter(p => regSet.has(p.id) && p.nationality === quotas.domesticCountry).length;
+            return (
+              <div className="mt-4 pt-4 border-t border-white/[0.08] space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-white">{tx('リーグ選手登録枠管理', 'Squad Registration Quotas', 'Inscripción de Plantilla')}</span>
+                  <span className="font-mono text-[11px] text-slate-300">
+                    {tx(
+                      `登録 ${regSet.size}/${quotas.maxSeniorSlots} · 外国籍 ${foreignCount}/${quotas.maxForeignSlots} · 国内育成 ${homegrownCount}/${quotas.minHomegrownSlots}`,
+                      `Reg ${regSet.size}/${quotas.maxSeniorSlots} · Foreign ${foreignCount}/${quotas.maxForeignSlots} · HG ${homegrownCount}/${quotas.minHomegrownSlots}`,
+                      `Insc ${regSet.size}/${quotas.maxSeniorSlots} · Extr ${foreignCount}/${quotas.maxForeignSlots} · Cantera ${homegrownCount}/${quotas.minHomegrownSlots}`
+                    )}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
+                  {squadList.map(pl => {
+                    const isReg = regSet.has(pl.id);
+                    return (
+                      <button
+                        key={pl.id}
+                        type="button"
+                        onClick={() => {
+                          const res = togglePlayerRegistration(state, pl.id);
+                          if (res.ok) onUpdateState(res.state);
+                        }}
+                        className={`px-2 py-1 rounded-lg border text-[10px] font-semibold cursor-pointer ${
+                          isReg
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                            : 'bg-slate-900 border-white/[0.08] text-slate-500'
+                        }`}
+                      >
+                        {localizePlayer(pl.name)} {pl.injury?.isInjured ? '🏥' : pl.suspension?.isSuspended ? '🟥' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 

@@ -83,7 +83,7 @@ const FAMOUS_LATIN_TO_KATAKANA: Record<string, string> = {
   'jules koundé': 'ジュール・クンデ',
   'alejandro balde': 'アレハンドロ・バルデ',
   'ronald araújo': 'ロナルド・アラウホ',
-  'thibaut courtois': 'ティボ・クルトワ',
+  'thibaut courtois': 'ティボー・クルトワ',
   'federico valverde': 'フェデリコ・バルベルデ',
   'eduardo camavinga': 'エドゥアルド・カマヴィンガ',
   'aurélien tchouaméni': 'オーレリアン・チュアメニ',

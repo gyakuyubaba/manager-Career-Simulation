@@ -65,6 +65,7 @@ import { recordMilestoneBackupSync } from './storageEngine';
 import { calculatePlayerPositionProficiency } from '../data/playerPositionsHelper';
 import { romanizeKnownJapaneseEntities } from '../i18n/jpEntityRomanizer';
 import { deduplicateClubShirtNumbers } from '../data/official2026_27RosterPatch';
+import { computeMatchAttendanceAndGate, getStaffBonuses, evaluateContractClauses } from './realismSystemsEngine';
 
 // Deduplicate identical news events globally across all dates (same id, same normalized headline/event, or same normalized body)
 export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
@@ -150,10 +151,23 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
         x =>
           (x.clubId === (item.relatedClubId || '') || !x.clubId || !item.relatedClubId) &&
           x.prefix === prefix &&
-          Math.abs(x.ms - itemMs) <= 21 * 86400000
+          Math.abs(x.ms - itemMs) <= 45 * 86400000
       );
       if (dupPrefix) continue;
       seenClubCatHeads.push({ clubId: item.relatedClubId || '', category: item.category || '', prefix, ms: itemMs });
+    }
+    // Also collapse repeated identical club+player+category news within 30 days
+    if (item.relatedPlayerId && item.category === 'transfer' && Number.isFinite(itemMs)) {
+      const isOffer = /(オファー|獲得関心|打診)/.test(rawHead);
+      const isDone = /(完全移籍|合意|獲得決定|フリー獲得)/.test(rawHead);
+      if (isOffer || isDone) {
+        const subTag = isDone ? 'tx_done' : 'tx_offer';
+        const dupTx = seenPlayerActionDates.some(
+          x => x.playerId === item.relatedPlayerId && x.action === subTag && Math.abs(x.ms - itemMs) <= 60 * 86400000
+        );
+        if (dupTx) continue;
+        seenPlayerActionDates.push({ playerId: item.relatedPlayerId, action: subTag, ms: itemMs });
+      }
     }
     if (item.id) seenIds.add(item.id);
     if (normHead) {
@@ -484,6 +498,10 @@ export const STANDINGS_LEAGUES: LeagueKey[] = [
   'serie-b',
   'ligue-1',
   'ligue-2',
+  'super-lig',
+  'primeira-liga',
+  'eredivisie',
+  'pro-league',
   'j1-league',
   'j2-league',
   'j3-league'
@@ -2750,15 +2768,22 @@ export function advanceOneDay(
       if (!club || club.id === 'free_agent' || club.isTournamentOnly || (club.league as string) === 'uefa-tournament') continue;
 
       const weeklySpend = club.currentWageSpend || 0;
-      const wagesPaid = Math.round(weeklySpend * 4.33);
+      const staffBonus = cid === userClubId ? getStaffBonuses(state.clubStaff || []) : { monthlyPayroll: 0, growthBonusPct: 0, scoutAccuracyPct: 0, recoveryBonusPct: 0 };
+      const wagesPaid = Math.round(weeklySpend * 4.33) + staffBonus.monthlyPayroll;
       const homeMatches = homeMatchCounts.get(cid) || 0;
       const cap = club.stadiumCapacity || 18000;
       const rep = club.reputation || 65;
-      const fillRate = Math.max(0.45, Math.min(0.96, 0.45 + (rep - 50) * 0.011));
       const divMult = club.division === 3 ? 0.55 : club.division === 2 ? 0.72 : 1.0;
       const top5Mult = ['premier-league', 'laliga', 'bundesliga', 'serie-a', 'ligue-1'].includes(club.league) ? 1.55 : 1.0;
-      const avgTicket = Math.round(22 * divMult * top5Mult);
-      const gateReceipts = Math.round(homeMatches * cap * fillRate * avgTicket);
+      let gateReceipts: number;
+      if (cid === userClubId && typeof state.ticketPriceLevel === 'number' && state.ticketPriceLevel > 0) {
+        const est = computeMatchAttendanceAndGate(club, state.ticketPriceLevel, false, state.fanApproval ?? 60);
+        gateReceipts = Math.round(homeMatches * est.gateReceiptPerMatch);
+      } else {
+        const fillRate = Math.max(0.45, Math.min(0.96, 0.45 + (rep - 50) * 0.011));
+        const avgTicket = Math.round(22 * divMult * top5Mult);
+        gateReceipts = Math.round(homeMatches * cap * fillRate * avgTicket);
+      }
 
       // Commercial + TV broadcast monthly distribution calibrated to sustain clubs with realistic wage & upkeep drag
       const baseMonthlyRev = Math.round((club.wageBudget || weeklySpend || 100000) * 3.9);
@@ -5248,6 +5273,30 @@ export function processSeasonEndPromotionsAndRelegations(
     }
   });
 
+  // Enforce max 8 players expiring in 1 year per club after rollover (prevents mass contract expiry concentration)
+  const MAX_NEXT_YEAR_EXPIRING = 8;
+  Object.values(clubs).forEach(clubRef => {
+    if (!clubRef || clubRef.id === 'free_agent' || clubRef.isTournamentOnly || (clubRef.league as string) === 'uefa-tournament') return;
+    const expiringNext = clubRef.playerIds
+      .map(id => updatedPlayers[id])
+      .filter(pl => pl && !pl.isRetired && !pl.isLoaned && (pl.contractYears ?? 2) <= 1)
+      .sort((a, b) => (b.potential || b.ovr) - (a.potential || a.ovr) || (a.age || 25) - (b.age || 25));
+    if (expiringNext.length > MAX_NEXT_YEAR_EXPIRING) {
+      const surplus = expiringNext.slice(MAX_NEXT_YEAR_EXPIRING);
+      surplus.forEach((pl, idx) => {
+        const extYears = idx % 2 === 0 ? 2 : 3;
+        updatedPlayers[pl.id] = {
+          ...updatedPlayers[pl.id],
+          contractYears: extYears,
+          contractYearsRemaining: extYears
+        };
+        if (clubRef.id === uClubId) {
+          autoExtendedUserPlayersForNews.push(pl);
+        }
+      });
+    }
+  });
+
   // Squad rescue safeguard: guarantee user club always has >= 18 players and >= 2 GKs to fill a full bench
   let rescuedCount = 0;
   const rescuedNewsItems: NewsItem[] = [];
@@ -5383,7 +5432,8 @@ export function processSeasonEndPromotionsAndRelegations(
           goalsConceded: 0
         }
       };
-      updatedPlayers[yId] = recalculateDynamicMarketValue(newPlayer);
+      const calibratedRescueWage = calculateRealisticPlayerWage(newPlayer, uClubObj);
+      updatedPlayers[yId] = recalculateDynamicMarketValue({ ...newPlayer, wage: calibratedRescueWage });
       uClubObj.playerIds.push(yId);
       rescuedCount += 1;
       nextSquadEventLedger = appendSquadEvent(nextSquadEventLedger, {
@@ -5711,10 +5761,36 @@ export function processSeasonEndPromotionsAndRelegations(
     D: -4
   };
   const seasonRepDelta = gradeRepDeltaMap[endingSeasonSummary.managerGrade] ?? 0;
-  const maxRepByTrophies = (state.manager.careerTrophies || 0) >= 3 ? 98 : (state.manager.careerTrophies || 0) >= 1 ? 92 : 84;
+  const wonUserLeagueTitle = Boolean(
+    uClubId &&
+    endingSeasonSummary.userLeagueFinish === 1 &&
+    (endingSeasonSummary.userLeagueRecord?.played || 0) > 0
+  );
+  const existingTrophiesWon = Array.isArray(state.managerHistory?.trophiesWon)
+    ? [...state.managerHistory!.trophiesWon]
+    : [];
+  let addedLeagueTrophy = 0;
+  if (wonUserLeagueTitle && uClubId && uClubObj) {
+    const trophyKey = `league_${endingSeason}_${preRolloverUserLeagueKey || uClubObj.league}_${uClubId}`;
+    if (!existingTrophiesWon.some(t => t.id === trophyKey)) {
+      existingTrophiesWon.push({
+        id: trophyKey,
+        season: endingSeason,
+        competition: preRolloverUserLeagueKey || uClubObj.league,
+        competitionName: endingSeasonSummary.leagueName || (preRolloverUserLeagueKey || uClubObj.league),
+        clubId: uClubId,
+        clubName: uClubObj.name,
+        date: state.currentDate
+      });
+      addedLeagueTrophy = 1;
+    }
+  }
+  const nextCareerTrophies = (state.manager.careerTrophies || 0) + addedLeagueTrophy;
+  const maxRepByTrophies = nextCareerTrophies >= 3 ? 98 : nextCareerTrophies >= 1 ? 92 : 84;
   const updatedManagerForNextSeason = {
     ...state.manager,
     age: (state.manager.age ?? 40) + 1,
+    careerTrophies: nextCareerTrophies,
     reputation: Math.max(35, Math.min(maxRepByTrophies, (state.manager.reputation ?? 55) + seasonRepDelta))
   };
 
@@ -5740,6 +5816,18 @@ export function processSeasonEndPromotionsAndRelegations(
     preSeasonTournament: undefined,
     preSeasonInvitations: nextYearInvitations,
     preSeasonHistory: state.preSeasonHistory || [],
+    managerHistory: {
+      ...(state.managerHistory || {}),
+      trophiesWon: existingTrophiesWon
+    },
+    ...(state.managerContract && state.managerContract.clubId === uClubId
+      ? {
+          managerContract: {
+            ...state.managerContract,
+            yearsRemaining: Math.max(1, state.managerContract.yearsRemaining - 1)
+          }
+        }
+      : {}),
     clubVision: updatedVision,
     boardWarningIssued: false,
     boardWarningMatchCount: 0,
@@ -5811,6 +5899,10 @@ export function processSeasonEndPromotionsAndRelegations(
   };
 
   rolledState = validateAndRepairSeasonSchedule(rolledState).state;
+  rolledState = evaluateContractClauses(
+    rolledState,
+    Boolean(uClubId && allRelegatedClubIds.includes(uClubId))
+  ).state;
 
   const existingDepPlayerIds = new Set(
     (rolledState.news || [])

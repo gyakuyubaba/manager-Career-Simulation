@@ -328,6 +328,7 @@ export interface Player {
   isLoanListed?: boolean;
   loanListed?: boolean;
   contractYearsRemaining?: number;
+  releaseClause?: number;
   accumulatedYellowCards?: Record<string, number>; // competition -> count
   accumulatedRedCards?: Record<string, number>;
   // Type 2 High School Player Registration (2種登録選手) & Special Designated Player (特別指定選手)
@@ -1011,6 +1012,11 @@ export interface TeamTactics {
     cornerTakerId?: string;
   };
   sliders?: ManagerTacticalSliders;
+  setPieceRoutines?: {
+    cornerRoutine: 'near_post' | 'far_post' | 'short_corner' | 'penalty_spot';
+    freeKickRoutine: 'direct_shot' | 'inswinger_cross' | 'quick_short' | 'far_post_header';
+    throwInRoutine?: 'short_keep' | 'long_throw_box';
+  };
   philosophyAligned?: boolean;
   isCustomTactics?: boolean;
   philosophyTag?: string;
@@ -1883,6 +1889,88 @@ export interface GameWorldState {
   seasonStartingSquadCounts?: Record<string, number>;
   tutorialCompleted?: boolean;
   matchViewMode?: MatchViewingMode;
+
+  // 16 Realism Systems state (all optional for full backward compatibility)
+  clubStaff?: ClubStaffMember[];
+  staffMarket?: ClubStaffMember[];
+  retiredCoachPool?: ClubStaffMember[];
+  ticketPriceLevel?: number; // €15 - €120 avg ticket price override
+  youthRescoutCountBySeason?: Record<string, number>;
+  squadRegistration?: {
+    clubId: string;
+    season: string;
+    registeredPlayerIds: string[];
+    maxSeniorSlots: number;
+    maxForeignSlots: number;
+    minHomegrownSlots: number;
+    lockedAtDate?: string;
+  };
+  buybackClauses?: BuybackClauseRecord[];
+  playerContractClauses?: Record<string, PlayerContractClauseConfig>;
+  managerContract?: ManagerContractInfo;
+  ffpAudit?: {
+    season: string;
+    wageRatioPct: number;
+    netTransferSpend: number;
+    status: 'compliant' | 'warning' | 'registration_limit' | 'sanctioned';
+    fineApplied: number;
+    pointsDeducted: number;
+    lastCheckedDate: string;
+  };
+  cupDrawHistory?: Record<string, {
+    cupId: string;
+    cupName: string;
+    roundLabel: string;
+    drawnDate: string;
+    pairings: Array<{ homeClubId: string; awayClubId: string; homeName: string; awayName: string }>;
+  }>;
+  deadlineRushOffersTriggeredDate?: string;
+}
+
+export interface ClubStaffMember {
+  id: string;
+  name: string;
+  role: 'coach' | 'scout' | 'doctor';
+  rating: number; // 1-100
+  specialty: string;
+  monthlySalary: number;
+  hiredDate?: string;
+  isRetiredLegend?: boolean;
+  formerPlayerId?: string;
+  age: number;
+  nationality: string;
+}
+
+export interface BuybackClauseRecord {
+  id: string;
+  playerId: string;
+  playerName: string;
+  sellerClubId: string; // club holding the buy-back right
+  buyerClubId: string;
+  buybackFee: number;
+  expiresDate: string;
+  agreedDate: string;
+  status: 'active' | 'exercised' | 'expired';
+}
+
+export interface PlayerContractClauseConfig {
+  autoExtendAppsThreshold?: number;
+  autoExtendYears?: number;
+  relegationReleaseFee?: number;
+  autoExtendedSeason?: string;
+  relegationClauseTriggered?: boolean;
+}
+
+export interface ManagerContractInfo {
+  clubId: string;
+  annualSalary: number;
+  signedDate: string;
+  endDate: string;
+  yearsRemaining: number;
+  releaseClause: number;
+  minimumTarget: string;
+  renewalBonus: number;
+  autoRenewIfTargetMet: boolean;
 }
 
 export type MatchViewingMode = 'normal' | 'highlights_only' | 'instant_result';

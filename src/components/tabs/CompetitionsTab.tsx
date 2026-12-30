@@ -7,12 +7,14 @@ import { Trophy, Calendar, CheckCircle2, Clock, Shield, Swords, Globe } from 'lu
 
 import { PlayerStatsTab } from './PlayerStatsTab';
 import { useI18n } from '../../i18n/LanguageContext';
+import { runCupDrawCeremony, detectDerbyMatch } from '../../engine/realismSystemsEngine';
 
 interface Props {
   state: GameWorldState;
   onOpenMatch: (fixture: MatchFixture) => void;
   onOpenSeasonSummary?: (seasonId: string) => void;
   onSelectClub?: (clubId: string) => void;
+  onUpdateState?: (newState: GameWorldState) => void;
 }
 
 const ALL_LEAGUE_NAMES: Record<LeagueKey, string> = {
@@ -37,7 +39,7 @@ const ALL_LEAGUE_NAMES: Record<LeagueKey, string> = {
 
 const LEAGUE_NAMES: Partial<Record<LeagueKey, string>> = ALL_LEAGUE_NAMES;
 
-export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSeasonSummary, onSelectClub }) => {
+export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSeasonSummary, onSelectClub, onUpdateState }) => {
   const { t, tx, tr, localizeComp, language } = useI18n();
   const fmtDate = (d: string) => (language === 'ja' ? formatDateJP(d) : d);
   const userClub = state.userClubId ? state.clubs[state.userClubId] : null;
@@ -206,6 +208,34 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
           )}
         </div>
       </div>
+
+      {/* Upcoming Derby Match Spotlight Banner */}
+      {(() => {
+        const nextUserFix = state.fixtures
+          .filter(f => f.status === 'upcoming' && state.userClubId && (f.homeClubId === state.userClubId || f.awayClubId === state.userClubId))
+          .sort((a, b) => a.date.localeCompare(b.date))[0];
+        if (!nextUserFix) return null;
+        const derby = detectDerbyMatch(nextUserFix.homeClubId, nextUserFix.awayClubId);
+        if (!derby.isDerby) return null;
+        return (
+          <div className="bg-gradient-to-r from-amber-500/15 via-rose-500/10 to-amber-500/15 border border-amber-500/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Swords className="w-5 h-5 text-amber-400 shrink-0" />
+              <div>
+                <div className="text-xs font-black text-amber-300 uppercase tracking-wider">
+                  {tx(`ダービーマッチ予告 · ${derby.nameJa}`, `Derby Spotlight · ${derby.nameEn}`, `Clásico / Derbi · ${derby.nameEs}`)}
+                </div>
+                <div className="text-[11px] text-slate-300">
+                  {fmtDate(nextUserFix.date)} · {tr(state.clubs[nextUserFix.homeClubId]?.name || nextUserFix.homeClubId)} vs {tr(state.clubs[nextUserFix.awayClubId]?.name || nextUserFix.awayClubId)} · {tx(`理事会・ファン評価 ×${derby.confidenceMultiplier}`, `Board/Fan Impact ×${derby.confidenceMultiplier}`, `Impacto ×${derby.confidenceMultiplier}`)}
+                </div>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[11px] font-bold">
+              {tx(`観客動員 +${Math.round(derby.attendanceBoost * 100)}%`, `Attendance +${Math.round(derby.attendanceBoost * 100)}%`, `Afluencia +${Math.round(derby.attendanceBoost * 100)}%`)}
+            </span>
+          </div>
+        );
+      })()}
 
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       {/* VIEW MODE 1: LEAGUE STANDINGS */}
@@ -567,29 +597,68 @@ export const CompetitionsTab: React.FC<Props> = ({ state, onOpenMatch, onOpenSea
             </div>
 
             {/* Sub-mode for European Cups */}
-            {isEuroCup && (
-              <div className="flex items-center gap-1 p-1 bg-[#0b0f17] rounded-xl border border-white/[0.08]">
+            <div className="flex items-center gap-2 flex-wrap">
+              {onUpdateState && (
                 <button
                   type="button"
-                  onClick={() => setEuroSubMode('league_phase')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    euroSubMode === 'league_phase' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'
-                  }`}
+                  onClick={() => {
+                    const res = runCupDrawCeremony(state, selectedCup, currentCupMeta.name, 'Round of 16');
+                    onUpdateState(res.state);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer whitespace-nowrap"
                 >
-                  {tx('リーグフェーズ順位表 (36チーム)', 'League Phase Table (36)', 'Tabla Fase Liga (36)')}
+                  {tx('抽選会を実施', 'Run Cup Draw', 'Realizar Sorteo')}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setEuroSubMode('bracket')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    euroSubMode === 'bracket' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {tx('決勝トーナメント表', 'Knockout Bracket', 'Cuadro Eliminatorio')}
-                </button>
-              </div>
-            )}
+              )}
+              {isEuroCup && (
+                <div className="flex items-center gap-1 p-1 bg-[#0b0f17] rounded-xl border border-white/[0.08]">
+                  <button
+                    type="button"
+                    onClick={() => setEuroSubMode('league_phase')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      euroSubMode === 'league_phase' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {tx('リーグフェーズ順位表 (36チーム)', 'League Phase Table (36)', 'Tabla Fase Liga (36)')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEuroSubMode('bracket')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      euroSubMode === 'bracket' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {tx('決勝トーナメント表', 'Knockout Bracket', 'Cuadro Eliminatorio')}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
+
+          {/* Persisted Cup Draw Ceremony Results */}
+          {state.cupDrawHistory?.[selectedCup] && (
+            <div className="bg-[#121926] border border-amber-500/35 rounded-2xl p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-amber-300">
+                  {tx(
+                    `抽選会確定カード: ${state.cupDrawHistory[selectedCup].cupName} (${state.cupDrawHistory[selectedCup].roundLabel})`,
+                    `Official Draw: ${state.cupDrawHistory[selectedCup].cupName} (${state.cupDrawHistory[selectedCup].roundLabel})`,
+                    `Sorteo Oficial: ${state.cupDrawHistory[selectedCup].cupName}`
+                  )}
+                </span>
+                <span className="text-[11px] font-mono text-slate-400">{fmtDate(state.cupDrawHistory[selectedCup].drawnDate)}</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                {state.cupDrawHistory[selectedCup].pairings.map((pair, idx) => (
+                  <div key={`${pair.homeClubId}_${pair.awayClubId}_${idx}`} className="p-2.5 rounded-xl bg-[#0b0f17] border border-white/[0.07] flex items-center justify-between gap-1.5">
+                    <span className="truncate font-semibold text-white">{tr(pair.homeName)}</span>
+                    <span className="text-[10px] font-mono text-amber-400 shrink-0">vs</span>
+                    <span className="truncate font-semibold text-white text-right">{tr(pair.awayName)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* EUROPEAN LEAGUE PHASE STANDINGS */}
           {isEuroCup && euroSubMode === 'league_phase' && (

@@ -33,10 +33,10 @@ const LEAGUES: Array<{ id: LeagueKey; name: string; count: number }> = [
   { id: 'serie-b', name: 'セリエB', count: 20 },
   { id: 'ligue-1', name: 'リーグ・アン', count: 18 },
   { id: 'ligue-2', name: 'リーグ・ドゥ', count: 18 },
-  { id: 'super-lig', name: 'スュペル・リグ', count: 19 },
+  { id: 'super-lig', name: 'スュペル・リグ', count: 18 },
   { id: 'primeira-liga', name: 'プリメイラ・リーガ', count: 18 },
   { id: 'eredivisie', name: 'エールディヴィジ', count: 18 },
-  { id: 'pro-league', name: 'ベルギー・プロ・リーグ', count: 16 }
+  { id: 'pro-league', name: 'ベルギー・プロ・リーグ', count: 18 }
 ];
 
 export const ClubOfferModal: React.FC<Props> = ({

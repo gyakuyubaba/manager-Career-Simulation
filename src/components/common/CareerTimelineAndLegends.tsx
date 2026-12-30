@@ -308,16 +308,18 @@ export const HallOfFamePanel: React.FC<{ state: GameWorldState }> = ({ state }) 
       if (sum.cupChampions && typeof sum.cupChampions === 'object') {
         for (const cup of Object.values(sum.cupChampions)) {
           if (cup && cup.championClubId === sum.userClubId) {
-            trophyList.push(`${sum.season} ${cup.competitionName || 'カップ'}`);
+            trophyList.push(`${sum.season} ${cup.competitionName || 'Cup'}`);
           }
         }
       }
     }
+    const reconciledTrophies = Math.max(trophies, trophyList.length);
+    const updatedLegacyScore = reconciledTrophies * 120 + wins * 2 + seasonsDone * 25;
 
     return {
-      legacyScore,
+      legacyScore: updatedLegacyScore,
       nextGoal,
-      progressPct: Math.min(100, Math.round((legacyScore / nextGoal) * 100)),
+      progressPct: Math.min(100, Math.round((updatedLegacyScore / nextGoal) * 100)),
       tierJa,
       tierEn,
       tierEs,

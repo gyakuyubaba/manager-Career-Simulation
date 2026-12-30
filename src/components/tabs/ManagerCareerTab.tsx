@@ -27,6 +27,20 @@ import { getDefaultTacticsForClub } from '../../data/tacticsHelper';
 import { getBoardConfidenceBreakdown, calculateAppointmentInitialConfidence, isClubDismissedInSeason } from '../../engine/boardConfidenceEngine';
 import { SettingsPanel } from '../SettingsPanel';
 import { investInClubFacility, getFacilityUpgradeCost, ClubFacilityKey, deduplicateNewsItems } from '../../engine/dateEngine';
+import {
+  buildDefaultStaffMarket,
+  computeMatchAttendanceAndGate,
+  enforceFFPSanction,
+  ensureManagerContract,
+  evaluateClubFFP,
+  fireClubStaffMember,
+  getStaffBonuses,
+  getYouthRescoutCost,
+  hireClubStaffMember,
+  MAX_YOUTH_RESCOUTS_PER_SEASON,
+  recommendPlayerRetirement,
+  requestManagerContractRenewal
+} from '../../engine/realismSystemsEngine';
 import stadiumNightBackdrop from '../../assets/images/stadium_night_backdrop_1798029750299.jpg';
 import {
   AbstractPlayerAvatar,
@@ -264,19 +278,51 @@ export const ManagerCareerTab: React.FC<Props> = ({
   };
 
   const [youthScoutMessage, setYouthScoutMessage] = useState<string | null>(null);
+  const youthRescoutUsed = state.youthRescoutCountBySeason?.[state.season] || 0;
+  const youthRescoutRemaining = Math.max(0, MAX_YOUTH_RESCOUTS_PER_SEASON - youthRescoutUsed);
+  const youthRescoutFee = getYouthRescoutCost(userClub || undefined);
 
   const handleScoutNewYouth = () => {
-    const clubCountry = userClub?.country || (state.manager.nationality === '日本' ? '日本' : 'イングランド');
+    if (youthRescoutRemaining <= 0) {
+      setYouthScoutMessage(tx(
+        `今季の再スカウト上限（${MAX_YOUTH_RESCOUTS_PER_SEASON}回）に達しています。来季以降に再開できます。`,
+        `Seasonal youth re-scout limit (${MAX_YOUTH_RESCOUTS_PER_SEASON}) reached.`,
+        `Límite anual de ojeo juvenil (${MAX_YOUTH_RESCOUTS_PER_SEASON}) alcanzado.`
+      ));
+      setTimeout(() => setYouthScoutMessage(null), 3500);
+      return;
+    }
+    if (!userClub || (userClub.transferBudget || 0) < youthRescoutFee) {
+      setYouthScoutMessage(tx(
+        `予算が不足しています（必要: €${(youthRescoutFee / 1000).toFixed(0)}k）。`,
+        `Insufficient budget (need €${(youthRescoutFee / 1000).toFixed(0)}k).`,
+        `Presupuesto insuficiente (€${(youthRescoutFee / 1000).toFixed(0)}k).`
+      ));
+      setTimeout(() => setYouthScoutMessage(null), 3500);
+      return;
+    }
+    const clubCountry = userClub.country || (state.manager.nationality === '日本' ? '日本' : 'イングランド');
     const newAcademy = generateRandomYouthAcademy(clubCountry, 6, state.currentDate);
     onUpdateState({
       ...state,
-      youthAcademy: newAcademy
+      clubs: {
+        ...state.clubs,
+        [userClub.id]: {
+          ...userClub,
+          transferBudget: Math.max(0, userClub.transferBudget - youthRescoutFee)
+        }
+      },
+      youthAcademy: newAcademy,
+      youthRescoutCountBySeason: {
+        ...(state.youthRescoutCountBySeason || {}),
+        [state.season]: youthRescoutUsed + 1
+      }
     });
     setSelectedYouthId(newAcademy[0]?.id || null);
     setYouthScoutMessage(tx(
-      'スカウト網が新しい有望ユース選手を発掘・選出しました！',
-      'Scouting network has discovered and selected new youth prospects!',
-      '¡La red de ojeadores ha descubierto nuevas promesas juveniles!'
+      `スカウト費用 €${(youthRescoutFee / 1000).toFixed(0)}k を投じ、新ユース候補を発掘！（今季残${youthRescoutRemaining - 1}回）`,
+      `Spent €${(youthRescoutFee / 1000).toFixed(0)}k to scout new prospects (${youthRescoutRemaining - 1} left this season).`,
+      `Gasto €${(youthRescoutFee / 1000).toFixed(0)}k en nueva cantera (${youthRescoutRemaining - 1} rest.).`
     ));
     setTimeout(() => setYouthScoutMessage(null), 3500);
   };
@@ -534,12 +580,17 @@ export const ManagerCareerTab: React.FC<Props> = ({
                 </span>
                 <button
                   type="button"
+                  disabled={youthRescoutRemaining <= 0 || (userClub?.transferBudget || 0) < youthRescoutFee}
                   onClick={handleScoutNewYouth}
-                  className="min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 cursor-pointer whitespace-nowrap"
-                  title={tx('世界・国内スカウト網を再展開して新しいユース選手候補を発掘します', 'Redeploy domestic and global scouts to discover new youth candidates', 'Redespliega ojeadores para descubrir nuevos talentos juveniles')}
+                  className={`min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                    youthRescoutRemaining <= 0 || (userClub?.transferBudget || 0) < youthRescoutFee
+                      ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                      : 'bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-600/20 cursor-pointer'
+                  }`}
+                  title={tx('費用と回数制限ありで国内・海外スカウト網を再展開します', 'Redeploy scouts (cost & seasonal cap apply)', 'Redespliega ojeadores (con coste y límite)')}
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>{tx('新ユース再スカウト', 'Re-Scout Youth', 'Otear Cantera')}</span>
+                  <span>{tx(`再スカウト €${(youthRescoutFee / 1000).toFixed(0)}k (残${youthRescoutRemaining})`, `Re-Scout €${(youthRescoutFee / 1000).toFixed(0)}k (${youthRescoutRemaining})`, `Otear €${(youthRescoutFee / 1000).toFixed(0)}k (${youthRescoutRemaining})`)}</span>
                 </button>
               </div>
             </div>
@@ -752,7 +803,19 @@ export const ManagerCareerTab: React.FC<Props> = ({
               </div>
               <div className="bg-[#0b0f17] p-3.5 rounded-2xl border border-white/[0.08]">
                 <span className="text-xs text-slate-500 block">{tx('獲得メジャートロフィー', 'Major Trophies', 'Títulos Mayores')}</span>
-                <span className="text-xl font-bold text-amber-300 font-mono">{state.manager.careerTrophies}</span>
+                <span className="text-xl font-bold text-amber-300 font-mono">{(() => {
+                  let archivedWins = 0;
+                  for (const sum of Object.values(state.seasonSummaries || {})) {
+                    if (!sum) continue;
+                    if (sum.userLeagueFinish === 1) archivedWins += 1;
+                    if (sum.cupChampions) {
+                      for (const cup of Object.values(sum.cupChampions)) {
+                        if (cup && cup.championClubId === sum.userClubId) archivedWins += 1;
+                      }
+                    }
+                  }
+                  return Math.max(state.manager.careerTrophies || 0, archivedWins);
+                })()}</span>
               </div>
             </div>
           </div>
@@ -937,7 +1000,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
                   {tx('理事会信頼度の変動内訳（直近6件）', 'Board Confidence Breakdown (Last 6)', 'Historial de Confianza')}
                 </h4>
                 <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
-                  {(state.boardConfidenceAuditLog || []).slice(-6).reverse().map((entry, idx) => (
+                  {(state.boardConfidenceAuditLog || []).slice(0, 6).map((entry, idx) => (
                     <div key={`${entry.date}_${entry.matchId || idx}`} className="flex items-start justify-between gap-3 rounded-xl bg-[#0b0f17] border border-white/[0.06] px-3 py-2 text-[11px]">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 font-mono text-[10px] text-slate-400">
@@ -1014,6 +1077,167 @@ export const ManagerCareerTab: React.FC<Props> = ({
               </div>
             </div>
 
+            {/* Club Operations & Realism Suite: Manager Contract, FFP, Ticket Pricing, Staff & Retired Legends */}
+            {userClub && (() => {
+              const mgrContract = ensureManagerContract(state);
+              const ffp = evaluateClubFFP(state);
+              const currentTicketPrice = state.ticketPriceLevel ?? (['premier-league', 'laliga', 'bundesliga', 'serie-a', 'ligue-1'].includes(userClub.league) ? 55 : userClub.division === 3 ? 18 : userClub.division === 2 ? 28 : 38);
+              const attEst = computeMatchAttendanceAndGate(userClub, currentTicketPrice, false, state.fanApproval ?? 60);
+              const staffMarket = state.staffMarket && state.staffMarket.length > 0 ? state.staffMarket : buildDefaultStaffMarket(userClub, state.currentDate);
+              const currentStaff = state.clubStaff || [];
+              const staffBonuses = getStaffBonuses(currentStaff);
+              const veteranPlayers = userClub.playerIds
+                .map(id => state.players[id])
+                .filter(p => p && !p.isRetired && p.age >= 32 && !p.retirementAnnounced)
+                .sort((a, b) => b.age - a.age)
+                .slice(0, 3);
+              const retiredPool = state.retiredCoachPool || [];
+
+              return (
+                <div className="mt-4 pt-4 border-t border-white/[0.07] space-y-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    {/* Manager Contract Card */}
+                    {mgrContract && (
+                      <div className="p-3.5 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-white">{tx('監督契約', 'Manager Contract', 'Contrato del Técnico')}</span>
+                          <span className="font-mono text-emerald-400">€{(mgrContract.annualSalary / 1_000_000).toFixed(2)}M / {tx('年', 'yr', 'año')}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-400 flex flex-wrap gap-x-3 gap-y-1 font-mono">
+                          <span>{tx('残契約', 'Left', 'Rest.')}: {mgrContract.yearsRemaining}{tx('年', 'y', 'a')} ({mgrContract.endDate})</span>
+                          <span>{tx('解除金', 'Clause', 'Cláusula')}: €{(mgrContract.releaseClause / 1_000_000).toFixed(2)}M</span>
+                          <span>{tx('条件', 'Target', 'Objetivo')}: {tr(mgrContract.minimumTarget)}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = requestManagerContractRenewal(state);
+                            setYouthScoutMessage(res.message);
+                            if (res.ok) onUpdateState(res.state);
+                            setTimeout(() => setYouthScoutMessage(null), 3500);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          {tx('契約延長を申請（信頼度55%以上）', 'Request Contract Renewal', 'Solicitar Renovación')}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* FFP / Wage-Ratio Regulation Card */}
+                    <div className="p-3.5 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-white">{tx('FFP・給与比率規定', 'FFP & Wage Ratio', 'FFP y Ratio Salarial')}</span>
+                        <span className={`font-mono font-bold ${
+                          ffp.status === 'compliant' ? 'text-emerald-400' : ffp.status === 'warning' ? 'text-amber-400' : 'text-rose-400'
+                        }`}>
+                          {ffp.wageRatioPct}% · {ffp.status === 'compliant' ? tx('適合', 'Compliant', 'OK') : ffp.status === 'warning' ? tx('警告', 'Warning', 'Alerta') : ffp.status === 'registration_limit' ? tx('登録制限', 'Reg. Limit', 'Límite') : tx('制裁対象', 'Sanction', 'Sanción')}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 font-mono">
+                        {tx('年俸総額', 'Wages', 'Salarios')}: €{(ffp.annualWageBill / 1_000_000).toFixed(1)}M / {tx('推定売上', 'Rev', 'Ingr.')}: €{(ffp.estimatedAnnualRevenue / 1_000_000).toFixed(1)}M
+                        {ffp.pointsDeduction > 0 && ` · -${ffp.pointsDeduction}pts`}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onUpdateState(enforceFFPSanction(state))}
+                        className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        {tx('財務監査を実行', 'Run FFP Audit', 'Auditar FFP')}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Ticket Pricing & Attendance Card */}
+                  <div className="p-3.5 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-white">{tx('チケット価格・観客動員設定', 'Ticket Pricing & Attendance', 'Precios de Entrada y Afluencia')}</span>
+                      <span className="font-mono text-emerald-300">
+                        €{currentTicketPrice} · {attEst.attendance.toLocaleString()} ({attEst.fillRatePct}%) · +€{(attEst.gateReceiptPerMatch / 1_000_000).toFixed(2)}M / {tx('試合', 'match', 'part.')}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={15}
+                      max={120}
+                      step={5}
+                      value={currentTicketPrice}
+                      onChange={e => onUpdateState({ ...state, ticketPriceLevel: Number(e.target.value) })}
+                      className="w-full accent-blue-500 cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Staff Market & Retired Legend Coach Conversion */}
+                  <div className="p-3.5 rounded-xl bg-[#0b0f17] border border-white/[0.08] space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-white">{tx('スタッフ雇用・引退選手コーチ登用', 'Staff & Retired Coach Conversion', 'Cuerpo Técnico y Leyendas')}</span>
+                      <span className="font-mono text-[11px] text-sky-300">
+                        {tx(
+                          `成長+${staffBonuses.growthBonusPct}% / スカウト+${staffBonuses.scoutAccuracyPct}% / 回復+${staffBonuses.recoveryBonusPct}%`,
+                          `Growth+${staffBonuses.growthBonusPct}% / Scout+${staffBonuses.scoutAccuracyPct}% / Rec+${staffBonuses.recoveryBonusPct}%`,
+                          `Prog+${staffBonuses.growthBonusPct}% / Ojeo+${staffBonuses.scoutAccuracyPct}% / Rec+${staffBonuses.recoveryBonusPct}%`
+                        )}
+                      </span>
+                    </div>
+                    {currentStaff.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {currentStaff.map(st => (
+                          <div key={st.id} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+                            <span className="font-semibold text-white">{tr(st.name)}</span>
+                            <span className="text-[10px] font-mono text-emerald-300">{st.role.toUpperCase()} {st.rating}</span>
+                            <button
+                              type="button"
+                              onClick={() => onUpdateState(fireClubStaffMember(state, st.id))}
+                              className="text-[10px] text-rose-300 hover:text-rose-200 cursor-pointer"
+                            >
+                              {tx('解任', 'Fire', 'Cesar')}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                      {[...retiredPool, ...staffMarket].slice(0, 4).map(cand => (
+                        <div key={cand.id} className="p-2.5 rounded-lg bg-[#121926] border border-white/[0.06] flex flex-col justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-white truncate">{tr(cand.name)} {cand.isRetiredLegend ? '★' : ''}</div>
+                            <div className="text-[10px] text-slate-400 font-mono">{cand.role.toUpperCase()} · {cand.rating} · €{(cand.monthlySalary / 1000).toFixed(0)}k/{tx('月', 'mo', 'mes')}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = hireClubStaffMember(state, cand);
+                              if (res.ok) onUpdateState(res.state);
+                            }}
+                            className="w-full py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            {tx('雇用', 'Hire', 'Contratar')}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    {veteranPlayers.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/[0.06]">
+                        <span className="text-[10px] text-slate-400">{tx('引退勧告・指導者候補化:', 'Retire to Coach:', 'Retirar a Técnico:')}</span>
+                        {veteranPlayers.map(vp => (
+                          <button
+                            key={vp.id}
+                            type="button"
+                            onClick={() => {
+                              const res = recommendPlayerRetirement(state, vp.id);
+                              if (res.ok) onUpdateState(res.state);
+                            }}
+                            className="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 text-[10px] font-bold cursor-pointer"
+                          >
+                            {localizePlayer(vp.name)} ({vp.age})
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Monthly Cashflow Breakdown */}
             {(() => {
               const history = (state.monthlyCashflowHistory || []).filter(e => e.clubId === state.userClubId);
@@ -1038,7 +1262,19 @@ export const ManagerCareerTab: React.FC<Props> = ({
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                         <div className="bg-[#0e1420]/85 p-3 rounded-xl border border-white/[0.08]">
                           <span className="text-slate-500 block mb-0.5">{tx('入場料収入', 'Gate Receipts', 'Taquilla')}</span>
-                          <span className="font-mono font-bold text-emerald-400">+{fmtEur(latest.gateReceipts)}</span>
+                          {(() => {
+                            const lastActiveGate = latest.gateReceipts > 0 ? latest : history.find(h => h.gateReceipts > 0);
+                            return (
+                              <>
+                                <span className="font-mono font-bold text-emerald-400">+{fmtEur(latest.gateReceipts)}</span>
+                                {latest.gateReceipts === 0 && lastActiveGate && (
+                                  <span className="block text-[10px] text-slate-400 mt-0.5 font-mono">
+                                    {tx(`直近開催 (${lastActiveGate.month})`, `Last match month (${lastActiveGate.month})`, `Últ. mes con partido (${lastActiveGate.month})`)}: +{fmtEur(lastActiveGate.gateReceipts)}
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
                         </div>
                         <div className="bg-[#0e1420]/85 p-3 rounded-xl border border-white/[0.08]">
                           <span className="text-slate-500 block mb-0.5">{tx('放映権・協賛金', 'TV & Sponsors', 'TV y Patrocinio')}</span>
@@ -1114,6 +1350,22 @@ export const ManagerCareerTab: React.FC<Props> = ({
                       {tx('収支差', 'Net', 'Neto')}: {netDiff >= 0 ? `+${fmtM(netDiff)}` : fmtM(netDiff)}
                     </span>
                   </div>
+                  {totalIncome === 0 && totalExpense === 0 && (() => {
+                    const prevSummaryKey = Object.keys(state.seasonSummaries || {}).sort((a, b) => b.localeCompare(a))[0];
+                    const prevFin = prevSummaryKey ? state.seasonSummaries?.[prevSummaryKey]?.financialSummary : null;
+                    if (!prevFin) return null;
+                    const pInc = (prevFin.transferOutIncome || 0) + (prevFin.prizeAndSponsorIncome || 0) + (prevFin.operatingGateReceipts || 0) + (prevFin.operatingTvAndSponsor || 0);
+                    const pExp = (prevFin.transferInSpend || 0) + (prevFin.operatingWagesPaid || 0) + (prevFin.severancePaid || 0);
+                    return (
+                      <div className="rounded-lg bg-sky-500/10 border border-sky-500/25 px-3 py-1.5 text-[11px] text-sky-200">
+                        {tx(
+                          `新シーズン開始直後のため今季累計は精算前です（参考・昨季${prevSummaryKey}実績: 収入 +${fmtM(pInc)} / 支出 -${fmtM(pExp)} / 入場料 +${fmtM(prevFin.operatingGateReceipts || 0)}）`,
+                          `New season just opened; settlements start next month (Ref ${prevSummaryKey}: Income +${fmtM(pInc)} / Expense -${fmtM(pExp)} / Gate +${fmtM(prevFin.operatingGateReceipts || 0)})`,
+                          `Inicio de temporada; ref. ${prevSummaryKey}: Ingresos +${fmtM(pInc)} / Gastos -${fmtM(pExp)} / Taquilla +${fmtM(prevFin.operatingGateReceipts || 0)}`
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Income vs Expense Ratio Bar */}
                   <div className="space-y-1">

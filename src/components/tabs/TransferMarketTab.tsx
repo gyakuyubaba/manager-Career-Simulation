@@ -16,6 +16,7 @@ import {
 import { upsertTransferRumorAndPost } from '../../engine/socialRumorEngine';
 import { getSkillDefinition } from '../../engine/skillEngine';
 import { computeClubExactWageSpend, formatWeeklyWageShort } from '../../engine/wageEngine';
+import { isTransferDeadlineDay, triggerDeadlineRushOffer, exerciseBuybackClause } from '../../engine/realismSystemsEngine';
 import { 
   Search, 
   CheckCircle, 
@@ -221,6 +222,9 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
       .filter(c =>
         c.id !== 'free_agent' &&
         !c.id.startsWith('nt_') &&
+        !c.isTournamentOnly &&
+        (c.league as string) !== 'uefa-tournament' &&
+        (c.league as string) !== 'non-league-searchable' &&
         (leagueFilter === 'ALL' || c.league === leagueFilter)
       )
       .sort((a, b) => tr(a.name).localeCompare(tr(b.name), language));
@@ -967,6 +971,56 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
             </div>
           </div>
         </div>
+
+        {/* Deadline Day Countdown & Buy-back Clauses */}
+        {(isTransferDeadlineDay(state.currentDate) || (state.buybackClauses || []).some(c => c.status === 'active')) && (
+          <div className="space-y-2 pt-2 border-t border-slate-800/80">
+            {isTransferDeadlineDay(state.currentDate) && (
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="font-bold text-rose-200">
+                  {tx(
+                    `⏰ 移籍デッドラインデー！残り ${state.deadlineHoursRemaining ?? 12} 時間`,
+                    `⏰ Transfer Deadline Day! ${state.deadlineHoursRemaining ?? 12}h remaining`,
+                    `⏰ ¡Último día de fichajes! Quedan ${state.deadlineHoursRemaining ?? 12}h`
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const res = triggerDeadlineRushOffer(state);
+                    if (res.ok) onUpdateState(res.state);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold cursor-pointer"
+                >
+                  {tx('駆け込みオファー受信', 'Check Rush Offers', 'Ver Ofertas Urgentes')}
+                </button>
+              </div>
+            )}
+            {(state.buybackClauses || []).filter(c => c.status === 'active').length > 0 && (
+              <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/35 space-y-2 text-xs">
+                <div className="font-bold text-sky-300">{tx('有効な買戻し条項', 'Active Buy-Back Clauses', 'Cláusulas de Recompra Activas')}</div>
+                <div className="flex flex-wrap gap-2">
+                  {(state.buybackClauses || []).filter(c => c.status === 'active').map(cl => (
+                    <div key={cl.id} className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0b0f17] border border-white/[0.08]">
+                      <span className="font-semibold text-white">{cl.playerName}</span>
+                      <span className="font-mono text-sky-300">€{(cl.buybackFee / 1_000_000).toFixed(1)}M</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = exerciseBuybackClause(state, cl.id);
+                          if (res.ok) onUpdateState(res.state);
+                        }}
+                        className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        {tx('行使', 'Exercise', 'Ejercer')}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Segmented Sub-Tabs: Market | Shortlist | Negotiation List */}
         <div className="flex items-center gap-2 overflow-x-auto pt-2 border-t border-slate-800/80">
