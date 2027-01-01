@@ -884,8 +884,20 @@ export function normalizeSnsDedupKey(text: string): string {
 
 function isSnsTextFactContradictory(text: string, facts: SnsMatchFacts, cat: SnsCategory): boolean {
   const isWin = facts.outcome === 'win' || facts.outcome === 'big_win' || facts.outcome === 'comeback_win';
+  const totalGoals = (facts.uScore || 0) + (facts.oScore || 0);
+  const margin = (facts.uScore || 0) - (facts.oScore || 0);
   if (facts.isFriendly) {
     if (/(勝点|勝ち点|順位|連勝|連敗|残留|降格|タイトル争い|優勝争い|首位|勝ち点差|CL圏|昇格|\bpoints\b|\bpts\b|\bstandings\b|\btable\b|\brelegat|\btitle race\b|\bpuntos\b|\btabla\b|\bdescenso\b)/i.test(text)) {
+      return true;
+    }
+  }
+  if (facts.uScore === 0) {
+    if (/(コースを射抜|攻撃陣|決定力|ゴールを奪|先制点|追加点|ゴールラッシュ|得点力|決め切っ|決めきっ|勝負を決める男|一撃|弾丸|clinical finish|great attack|decisive strike|ataque letal)/i.test(text)) {
+      return true;
+    }
+  }
+  if (totalGoals <= 2) {
+    if (/(打ち合い|乱打戦|ゴールショー|撃ち合い|goalfest|thriller|lluvia de goles)/i.test(text)) {
       return true;
     }
   }
@@ -894,8 +906,10 @@ function isSnsTextFactContradictory(text: string, facts: SnsMatchFacts, cat: Sns
     if (/(苦戦|結果が出ない|結果が伴わない|勝てない|勝てず|敗戦|大敗|取りこぼし|ガス欠|解任|怒り|最悪|崩れた|落とした|情けない|ショック|失点続き|反省材料だらけ|温存で勝点|struggling|poor result|embarrassing|dropped points|sacked|disaster|no results|sin resultados|desastre|despido|derrota)/i.test(text)) {
       return true;
     }
-    if (facts.outcome === 'big_win' && /(薄氷|辛勝|ギリギリ|ヒヤヒヤ|運が良かった|内容が伴わない|narrow win|lucky|por los pelos)/i.test(text)) {
-      return true;
+    if (facts.outcome === 'big_win' || margin >= 3) {
+      if (/(接戦|薄氷|辛勝|ギリギリ|ぎりぎり|ヒヤヒヤ|土壇場|打ち合い|乱打戦|運が良かった|内容が伴わない|narrow win|tight game|close match|nail-biter|lucky|por los pelos|partido cerrado)/i.test(text)) {
+        return true;
+      }
     }
   }
   if (facts.outcome === 'loss' || facts.outcome === 'big_loss' || facts.outcome === 'comeback_loss') {
@@ -953,18 +967,33 @@ function preferredPersonaForCategory(cat: SnsCategory): SnsPersonaKind[] {
 }
 
 function buildContextualHashtags(facts: SnsMatchFacts, cat: SnsCategory, seed: number): string {
-  // Attach hashtags on ~55% of posts, always varied & context-matched
+  // Attach hashtags on ~55% of posts, always complete and never truncated mid-word
   if (seed % 9 < 4) return '';
-  const cleanTag = (s: string) => s.replace(/[\s・\-.'’()/]/g, '').slice(0, 14);
-  const candidates: string[] = [
-    `#${cleanTag(facts.club)}`,
-    `#${cleanTag(facts.comp)}`
-  ];
+  const cleanTag = (s: string) =>
+    s
+      .replace(/第\s*\d+\s*節.*$/g, '')
+      .replace(/\s*(MD|Matchday|Jornada)\s*\d+.*$/i, '')
+      .replace(/リーグフェーズ.*$/g, '')
+      .replace(/[\s・\-.'’()/【】「」『』]/g, '')
+      .replace(/第$/g, '')
+      .trim();
+  const candidates: string[] = [];
+  const clubTag = cleanTag(facts.club);
+  if (clubTag.length >= 2) candidates.push(`#${clubTag}`);
+  const compTag = cleanTag(facts.comp);
+  if (compTag.length >= 2) candidates.push(`#${compTag}`);
   if (facts.isDerby) candidates.push('#ダービー', '#DerbyDay');
-  if (cat === 'player_praise' && facts.scorer) candidates.push(`#${cleanTag(facts.scorer)}`);
+  if (cat === 'player_praise' && facts.scorer && facts.uScore > 0) {
+    const scTag = cleanTag(facts.scorer);
+    if (scTag.length >= 2) candidates.push(`#${scTag}`);
+  }
   if (cat === 'transfer_contract') candidates.push('#移籍情報');
-  if (cat === 'youth_hope' && facts.youthName) candidates.push(`#${cleanTag(facts.youthName)}`);
+  if (cat === 'youth_hope' && facts.youthName) {
+    const yTag = cleanTag(facts.youthName);
+    if (yTag.length >= 2) candidates.push(`#${yTag}`);
+  }
   if (cat === 'referee_var') candidates.push('#VAR');
+  if (candidates.length === 0) return '';
   return ` ${candidates[seed % candidates.length]}`;
 }
 

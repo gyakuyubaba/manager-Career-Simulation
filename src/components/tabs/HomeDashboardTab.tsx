@@ -252,7 +252,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
               <div className="px-5 py-3 bg-[#0e1420] border-b border-white/[0.08] flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="font-bold text-blue-400 tracking-wider uppercase font-mono shrink-0">
-                    {tx('NEXT MATCH', 'NEXT MATCH')}
+                    {tx('次戦', 'NEXT MATCH', 'PRÓXIMO PARTIDO')}
                   </span>
                   <span className="text-slate-600">·</span>
                   <span className="text-slate-200 font-semibold truncate">
@@ -270,7 +270,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                       {tr(homeClub.name)}
                     </div>
                     <div className="text-[11px] text-slate-400 font-mono">
-                      HOME{homeClub.id === state.userClubId ? ` · ${tx('自クラブ', 'YOU')}` : ''}
+                      {tx('ホーム', 'HOME', 'LOCAL')}{homeClub.id === state.userClubId ? ` · ${tx('自クラブ', 'YOU', 'TÚ')}` : ''}
                     </div>
                   </div>
                   <ClubEmblem
@@ -287,7 +287,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                   {liveSnapForNext ? (
                     <>
                       <span className="text-[11px] font-bold text-amber-400 font-mono mb-1">
-                        {tx(`中断 ${liveSnapForNext.minute}'`, `${liveSnapForNext.minute}' LIVE`)}
+                        {tx(`中断 ${liveSnapForNext.minute}'`, `${liveSnapForNext.minute}' LIVE`, `${liveSnapForNext.minute}' VIVO`)}
                       </span>
                       <div className="text-3xl sm:text-4xl font-black text-white font-num leading-none tracking-tight">
                         {liveSnapForNext.score[0]} - {liveSnapForNext.score[1]}
@@ -298,7 +298,7 @@ export const HomeDashboardTab: React.FC<Props> = ({
                       <div className="text-2xl sm:text-3xl font-black text-slate-400 font-num tracking-wider">VS</div>
                       {nextFixture.date === state.currentDate && (
                         <span className="text-[11px] font-bold text-blue-400 mt-1 whitespace-nowrap">
-                          {tx('本日試合日', 'MATCHDAY')}
+                          {tx('本日試合日', 'MATCHDAY', 'JORNADA')}
                         </span>
                       )}
                     </>

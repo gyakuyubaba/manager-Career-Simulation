@@ -32,7 +32,7 @@ export const SackedDismissalModal: React.FC<Props> = ({ state, onProceedToNewOff
         {/* Title */}
         <div className="space-y-1.5">
           <div className="text-xs font-mono font-bold uppercase tracking-wider text-red-400">
-            OFFICIAL BOARD ANNOUNCEMENT
+            {tx('取締役会公式発表', 'OFFICIAL BOARD ANNOUNCEMENT', 'COMUNICADO OFICIAL DE LA DIRECTIVA')}
           </div>
           <h2 id="sacked-modal-title" className="text-2xl font-black text-white font-display">
             {tx('監督解任通告', 'Manager Dismissal Notice', 'Comunicado de Cese')}

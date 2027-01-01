@@ -3310,7 +3310,7 @@ export const TransferMarketTab: React.FC<Props> = ({ state, onUpdateState, onSel
               <div className="flex items-center justify-between border-b border-slate-800 pb-4 mb-4">
                 <div>
                   <span className="text-xs text-emerald-400 uppercase tracking-wider font-semibold font-mono">
-                    OFFICIAL TRANSFER RECAP
+                    {tx('公式移籍総括', 'OFFICIAL TRANSFER RECAP', 'RESUMEN OFICIAL DEL MERCADO')}
                   </span>
                   <h3 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
                     {tx('移籍市場まとめ (全クラブ移籍・レンタル一覧)', 'Transfer Window Summary (All Deals)', 'Resumen del Mercado (Todos los Traspasos)')}

@@ -2,7 +2,9 @@ import { Club } from '../types/game';
 import { ALL_CLUBS, ENABLE_J_LEAGUE } from '../data/clubsData';
 import { J2_20_CLUBS, J3_20_CLUBS } from '../data/jLeagueClubsData';
 import { ALL_EUROPEAN_2ND_DIVISION_CLUBS } from '../data/europeanSecondDivisionClubs';
+import { applySeason2026_27ClubAlignment } from '../data/season2026_27ClubAlignment';
 import { ALL_NEW_4_LEAGUES_CLUBS } from '../data/europeanNewLeaguesClubs';
+import { EXTERNAL_SEARCHABLE_CLUBS } from '../data/official2026_27RosterPatch';
 
 const TOP_5_LEAGUES = new Set([
   'premier-league',
@@ -240,15 +242,25 @@ export function getAllCalibratedSelectableClubs(): Club[] {
     ...(ENABLE_J_LEAGUE ? J2_20_CLUBS : []),
     ...(ENABLE_J_LEAGUE ? J3_20_CLUBS : []),
     ...ALL_EUROPEAN_2ND_DIVISION_CLUBS,
-    ...ALL_NEW_4_LEAGUES_CLUBS
+    ...ALL_NEW_4_LEAGUES_CLUBS,
+    ...EXTERNAL_SEARCHABLE_CLUBS.filter(c => c.id === 'bolton')
   ];
-  const dedup = new Map<string, Club>();
+  const clubRecord: Record<string, Club> = {};
   list.forEach(c => {
-    if (c && c.id !== 'free_agent' && !c.isTournamentOnly && (c.league as string) !== 'uefa-tournament') {
-      dedup.set(c.id, getClubWithCalibratedBudget(c));
+    if (c && c.id) {
+      clubRecord[c.id] = getClubWithCalibratedBudget(c);
     }
   });
-  return Array.from(dedup.values());
+  applySeason2026_27ClubAlignment(clubRecord);
+  return Object.values(clubRecord).filter(
+    c =>
+      c &&
+      c.id !== 'free_agent' &&
+      !c.id.startsWith('nt_') &&
+      !c.isTournamentOnly &&
+      (c.league as string) !== 'uefa-tournament' &&
+      (c.league as string) !== 'non-league-searchable'
+  );
 }
 
 /**

@@ -1136,7 +1136,7 @@ export function generateDiverseSnsComments(
     }
     const isComebackWin = diff > 0 && wasBehind;
     const isComebackLoss = diff < 0 && wasAhead;
-    const lateWinner = diff > 0 && lastLeadMin >= 80 && userGoals.length > 0;
+    const lateWinner = diff === 1 && lastLeadMin >= 80 && userGoals.length > 0;
 
     const outcome: SnsMatchOutcome = isComebackWin
       ? 'comeback_win'

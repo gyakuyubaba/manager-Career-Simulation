@@ -1534,12 +1534,37 @@ function pruneStateForExport(state: GameWorldState): GameWorldState {
       delete out.matchEndStamina;
       delete out.inMatchStamina;
       if (Array.isArray(out.eligibleNationalities) && out.eligibleNationalities.length <= 1) delete out.eligibleNationalities;
-      if (out.verificationStatus === 'unconfirmed') delete out.verificationStatus;
-      if (out.condition === 'yellow') delete out.condition;
+      if (out.verificationStatus === 'unconfirmed' || out.verificationStatus === 'verified') delete out.verificationStatus;
+      delete out.isVerified;
+      delete out.condition;
       if (out.preferredFoot === '右') delete out.preferredFoot;
-      if (out.managerTrust === 75) delete out.managerTrust;
+      delete out.managerTrust;
+      if (out.morale === 75 || out.morale === 70) delete out.morale;
+      if (out.fatigue === 0) delete out.fatigue;
+      if (out.form === 0) delete out.form;
+      if (out.yellowCards === 0) delete out.yellowCards;
+      if (out.redCards === 0) delete out.redCards;
+      if (out.goals === 0) delete out.goals;
+      if (out.assists === 0) delete out.assists;
+      if (out.appearances === 0) delete out.appearances;
+      if (out.isLoaned === false) delete out.isLoaned;
+      if (out.isTransferListed === false) delete out.isTransferListed;
+      if (out.isLoanListed === false) delete out.isLoanListed;
+      if (out.squadStatus === 'OUT_OF_SQUAD') delete out.squadStatus;
+      if (out.birthDate && out.age) delete out.birthDate;
+      if (out.wage === 0) delete out.wage;
+      if (out.potential === out.ovr) delete out.potential;
+      if (out.initialOvr === out.ovr) delete out.initialOvr;
+      delete out.recentMinutesPlayed;
+      delete out.recentMatchesCount;
+      delete out.lastMatchDate;
+      if (out.injuryDaysRemaining === 0) delete out.injuryDaysRemaining;
+      delete out.stamina;
+      delete out.maxStamina;
+      delete out.gkAttributes;
+      if (out.personality === 'プロフェッショナル' || out.personality === '標準') delete out.personality;
       if (typeof out.marketValue === 'number' && out.marketValue >= 100_000) {
-        out.marketValue = Math.round(out.marketValue / 50_000) * 50_000;
+        out.marketValue = Math.round(out.marketValue / 100_000) * 100_000;
       }
       if (typeof out.exactOvr === 'number') {
         out.exactOvr = Math.round(out.exactOvr * 2) / 2;
@@ -1547,6 +1572,18 @@ function pruneStateForExport(state: GameWorldState): GameWorldState {
       if (out.exactOvr === out.ovr) delete out.exactOvr;
       if (out.seasonStartExactOvr !== undefined) delete out.seasonStartExactOvr;
       if (out.seasonStartOvr !== undefined) delete out.seasonStartOvr;
+      if (out.attributes && typeof out.attributes === 'object') {
+        delete out.attributes;
+      }
+      delete out.shirtNumber;
+      delete out.contractExpiryDate;
+      delete out.injury;
+      delete out.suspension;
+      delete out.traits;
+      delete out.playstyle;
+      delete out.secondaryPositions;
+      delete out.altPositions;
+      delete out.rareSkills;
     }
 
     // Drop zero-valued stats keys to dramatically shrink 13,000+ player records
@@ -1598,15 +1635,12 @@ function pruneStateForExport(state: GameWorldState): GameWorldState {
           id: f.id,
           date: f.date,
           competition: f.competition,
-          round: f.round,
-          seasonId: f.seasonId,
           homeClubId: f.homeClubId,
           awayClubId: f.awayClubId,
           homeScore: f.homeScore,
           awayScore: f.awayScore,
-          winnerClubId: f.winnerClubId,
           status: f.status,
-          ...(f.isFinal ? { isFinal: true } : {})
+          ...(f.isFinal ? { isFinal: true, winnerClubId: f.winnerClubId } : {})
         } as MatchFixture;
       })
     : state.fixtures;
@@ -1614,26 +1648,26 @@ function pruneStateForExport(state: GameWorldState): GameWorldState {
   const archivedFixtures = Array.isArray(state.archivedFixtures)
     ? state.archivedFixtures
         .filter(f => f && (f.isUserMatch || (uClubId && (f.homeClubId === uClubId || f.awayClubId === uClubId)) || f.isFinal))
-        .slice(-60)
+        .slice(-30)
         .map(f => {
           const isUser = Boolean(f.isUserMatch || (uClubId && (f.homeClubId === uClubId || f.awayClubId === uClubId)));
           return compactFinishedFixture(f, isUser, true);
         })
     : state.archivedFixtures;
 
-  const news = Array.isArray(state.news) && state.news.length > 60
-    ? state.news.slice(0, 60)
+  const news = Array.isArray(state.news) && state.news.length > 45
+    ? state.news.slice(0, 45)
     : state.news;
 
   const compactSmartphone = state.smartphone
     ? {
         ...state.smartphone,
-        emails: Array.isArray(state.smartphone.emails) ? state.smartphone.emails.slice(0, 20) : state.smartphone.emails,
-        newsFeed: Array.isArray(state.smartphone.newsFeed) ? state.smartphone.newsFeed.slice(0, 20) : state.smartphone.newsFeed,
-        clubNotices: Array.isArray(state.smartphone.clubNotices) ? state.smartphone.clubNotices.slice(0, 15) : state.smartphone.clubNotices,
-        notifications: Array.isArray(state.smartphone.notifications) ? state.smartphone.notifications.slice(0, 15) : state.smartphone.notifications,
-        frontOfficeThread: Array.isArray(state.smartphone.frontOfficeThread) ? state.smartphone.frontOfficeThread.slice(0, 15) : state.smartphone.frontOfficeThread,
-        generatedTriggerKeys: Array.isArray(state.smartphone.generatedTriggerKeys) ? state.smartphone.generatedTriggerKeys.slice(-50) : state.smartphone.generatedTriggerKeys
+        emails: Array.isArray(state.smartphone.emails) ? state.smartphone.emails.slice(0, 15) : state.smartphone.emails,
+        newsFeed: Array.isArray(state.smartphone.newsFeed) ? state.smartphone.newsFeed.slice(0, 15) : state.smartphone.newsFeed,
+        clubNotices: Array.isArray(state.smartphone.clubNotices) ? state.smartphone.clubNotices.slice(0, 12) : state.smartphone.clubNotices,
+        notifications: Array.isArray(state.smartphone.notifications) ? state.smartphone.notifications.slice(0, 12) : state.smartphone.notifications,
+        frontOfficeThread: Array.isArray(state.smartphone.frontOfficeThread) ? state.smartphone.frontOfficeThread.slice(0, 12) : state.smartphone.frontOfficeThread,
+        generatedTriggerKeys: Array.isArray(state.smartphone.generatedTriggerKeys) ? state.smartphone.generatedTriggerKeys.slice(-40) : state.smartphone.generatedTriggerKeys
       }
     : state.smartphone;
 

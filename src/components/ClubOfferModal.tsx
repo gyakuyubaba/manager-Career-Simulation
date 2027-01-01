@@ -52,11 +52,18 @@ export const ClubOfferModal: React.FC<Props> = ({
   const dismissedSet = useMemo(() => new Set(dismissedClubIds || []), [dismissedClubIds]);
 
   const allSelectableClubs = useMemo(() => {
-    return clubs && Object.keys(clubs).length > 50
-      ? CALIBRATED_SELECTABLE_CLUBS.map(c => clubs[c.id] || c).filter(
-          c => c && c.id !== 'free_agent' && !c.isTournamentOnly && (c.league as string) !== 'uefa-tournament'
-        )
-      : CALIBRATED_SELECTABLE_CLUBS;
+    if (clubs && Object.keys(clubs).length > 50) {
+      return Object.values(clubs).filter(
+        c =>
+          c &&
+          c.id !== 'free_agent' &&
+          !c.id.startsWith('nt_') &&
+          !c.isTournamentOnly &&
+          (c.league as string) !== 'uefa-tournament' &&
+          (c.league as string) !== 'non-league-searchable'
+      );
+    }
+    return CALIBRATED_SELECTABLE_CLUBS;
   }, [clubs]);
 
   const calibratedOffers = useMemo(() => {

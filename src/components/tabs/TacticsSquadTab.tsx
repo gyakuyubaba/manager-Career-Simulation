@@ -1092,7 +1092,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
             <div className="flex items-center justify-between text-xs text-slate-400 mb-3 px-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-semibold text-emerald-400 uppercase tracking-wider font-mono">
-                  {tx('TACTICAL BOARD', 'TACTICAL BOARD', 'PIZARRA TÁCTICA')} ({tr(tactics.formation)})
+                  {tx('戦術ボード', 'TACTICAL BOARD', 'PIZARRA TÁCTICA')} ({tr(tactics.formation)})
                 </span>
                 <span className="font-mono text-[11px] font-bold text-slate-300">
                   DF:{starterCounts.df} · MF:{starterCounts.mf} · FW:{starterCounts.fw}
@@ -1542,13 +1542,19 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
 
                       {!isUnavailable && getPlayerStaminaPercent(p) < 60 && (
                         <span className="text-[9px] bg-red-600 text-white font-bold px-1.5 py-0.5 rounded mt-0.5 shadow whitespace-nowrap leading-none">
-                          {tx('疲労', 'Low')} {getPlayerStaminaPercent(p)}%
+                          {tx('疲労', 'Low', 'Baja')} {getPlayerStaminaPercent(p)}%
                         </span>
                       )}
 
                       {isUnavailable && (
                         <span className="text-[9px] bg-red-700 text-white font-bold px-1.5 py-0.5 rounded mt-0.5 shadow whitespace-nowrap leading-none">
-                          {tx('出場不可', 'Out')}
+                          {tx('出場不可', 'Out', 'Baja')}
+                        </span>
+                      )}
+
+                      {p.retirementAnnounced && !p.isRetired && (
+                        <span className="text-[8.5px] bg-amber-950/95 text-amber-300 border border-amber-500/60 font-bold px-1.5 py-0.5 rounded mt-0.5 shadow whitespace-nowrap leading-none">
+                          {tx('今シーズン限りで引退', 'Retiring', 'Retiro')}
                         </span>
                       )}
                     </div>
@@ -1975,22 +1981,22 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                                 <>
                                   <span
                                     className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 whitespace-nowrap tabular-nums ${badgeCls}`}
-                                    title={
-                                      selectedStarterSlot
-                                        ? tx(`${evalPos}起用時の適性: ${pct}%`, `Fit at ${evalPos}: ${pct}%`)
-                                        : tx(`本職${p.position}適性: ${pct}%`, `Fit at ${p.position}: ${pct}%`)
-                                    }
-                                  >
-                                    {selectedStarterSlot ? `${evalPos} ${pct}%` : tx(`適性 ${pct}%`, `${pct}%`)}
-                                  </span>
-                                  {bestAlt && altPct !== null && (
-                                    <span
-                                      className={`px-1 py-0.5 rounded border text-[10px] font-mono font-semibold shrink-0 whitespace-nowrap tabular-nums ${altCls}`}
-                                      title={tx(`サブ${bestAlt}適性: ${altPct}%`, `Secondary ${bestAlt}: ${altPct}%`)}
+                                      title={
+                                        selectedStarterSlot
+                                          ? tx(`${evalPos}起用時の適性: ${pct}%`, `Fit at ${evalPos}: ${pct}%`, `Ajuste en ${evalPos}: ${pct}%`)
+                                          : tx(`本職${p.position}適性: ${pct}%`, `Fit at ${p.position}: ${pct}%`, `Ajuste en ${p.position}: ${pct}%`)
+                                      }
                                     >
-                                      {bestAlt} {altPct}%
+                                      {selectedStarterSlot ? `${evalPos} ${pct}%` : tx(`適性 ${pct}%`, `${pct}%`, `${pct}%`)}
                                     </span>
-                                  )}
+                                    {bestAlt && altPct !== null && (
+                                      <span
+                                        className={`px-1 py-0.5 rounded border text-[10px] font-mono font-semibold shrink-0 whitespace-nowrap tabular-nums ${altCls}`}
+                                        title={tx(`サブ${bestAlt}適性: ${altPct}%`, `Secondary ${bestAlt}: ${altPct}%`, `Secundaria ${bestAlt}: ${altPct}%`)}
+                                      >
+                                        {bestAlt} {altPct}%
+                                      </span>
+                                    )}
                                 </>
                               );
                             })()}
@@ -2010,6 +2016,11 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
                             {remSta < 60 && (
                               <span className="px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-sans font-bold whitespace-nowrap">
                                 {tx('要休養', 'Low STA', 'Fatiga')}
+                              </span>
+                            )}
+                            {p.retirementAnnounced && !p.isRetired && (
+                              <span className="px-1.5 py-0.2 rounded bg-amber-950/90 text-amber-300 text-[9px] font-sans font-bold border border-amber-500/50 whitespace-nowrap">
+                                {tx('今シーズン限りで引退', 'Retiring End of Season', 'Retiro Fin Temp.')}
                               </span>
                             )}
                             <span className="text-slate-400 font-sans whitespace-nowrap">
@@ -2096,7 +2107,7 @@ export const TacticsSquadTab: React.FC<Props> = ({ state, onUpdateTactics, onSel
               <div className="flex items-center justify-between mb-3 pb-2 border-b border-white/[0.08]">
                 <div>
                   <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                    {tx('ベンチ外メンバー (Out of Squad / Reserves)', 'Reserves (Out of Matchday Squad)', 'Reservas (Fuera de convocatoria)')}
+                    {tx('ベンチ外メンバー', 'Reserves (Out of Matchday Squad)', 'Reservas (Fuera de convocatoria)')}
                   </span>
                   <p className="text-[10px] text-slate-500 mt-0.5">
                     {tx(

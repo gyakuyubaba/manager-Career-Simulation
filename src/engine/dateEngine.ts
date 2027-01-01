@@ -78,6 +78,7 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
   const normalizeText = (s: string) =>
     (s || '')
       .replace(/^【[^】]*】/, '')
+      .replace(/^(特集|独占|速報|緊急|徹底解説|分析|解説)\s*[:：]\s*/i, '')
       .replace(/€\s*[\d,.]+\s*[mkMK万億]?/g, '#')
       .replace(/[\s　・、。!！?？\(\)（）【】\[\]「」『』:：,.-]/g, '')
       .toLowerCase();
@@ -6209,7 +6210,112 @@ export function buildSeasonSummaryData(
     };
     ensureCupRecord('levain-cup', 'JリーグYBCルヴァンカップ', 13);
     ensureCupRecord('emperors-cup', '天皇杯 JFA 全日本サッカー選手権大会', 29);
+  } else {
+    // Ensure major European domestic cups (FA Cup, EFL Cup, Copa del Rey, etc.) never render blank in summary
+    const euroCupByLeague: Record<string, Array<{ id: string; name: string; aliases: string[] }>> = {
+      'premier-league': [
+        { id: 'fa-cup', name: 'FAカップ', aliases: ['FA Cup', 'FAカップ'] },
+        { id: 'efl-cup', name: 'EFLカップ', aliases: ['EFL Cup', 'Carabao Cup', 'EFLカップ'] }
+      ],
+      'championship': [
+        { id: 'fa-cup', name: 'FAカップ', aliases: ['FA Cup', 'FAカップ'] },
+        { id: 'efl-cup', name: 'EFLカップ', aliases: ['EFL Cup', 'Carabao Cup', 'EFLカップ'] }
+      ],
+      'laliga': [{ id: 'copa-del-rey', name: 'コパ・デル・レイ', aliases: ['Copa del Rey', 'コパ・デル・レイ'] }],
+      'segunda-division': [{ id: 'copa-del-rey', name: 'コパ・デル・レイ', aliases: ['Copa del Rey', 'コパ・デル・レイ'] }],
+      'bundesliga': [{ id: 'dfb-pokal', name: 'DFBポカール', aliases: ['DFB-Pokal', 'DFBポカール'] }],
+      '2-bundesliga': [{ id: 'dfb-pokal', name: 'DFBポカール', aliases: ['DFB-Pokal', 'DFBポカール'] }],
+      'serie-a': [{ id: 'coppa-italia', name: 'コッパ・イタリア', aliases: ['Coppa Italia', 'コッパ・イタリア'] }],
+      'serie-b': [{ id: 'coppa-italia', name: 'コッパ・イタリア', aliases: ['Coppa Italia', 'コッパ・イタリア'] }],
+      'ligue-1': [{ id: 'coupe-de-france', name: 'クープ・ドゥ・フランス', aliases: ['Coupe de France', 'クープ・ドゥ・フランス'] }],
+      'ligue-2': [{ id: 'coupe-de-france', name: 'クープ・ドゥ・フランス', aliases: ['Coupe de France', 'クープ・ドゥ・フランス'] }]
+    };
+    const expectedCups = euroCupByLeague[userLeagueKey] || [];
+    const topLeagueRows = sortStandings(standingsSource[userLeagueKey] || []);
+    const fallbackEuroPool = topLeagueRows.length > 0
+      ? topLeagueRows.map(r => r.clubId)
+      : Object.values(clubs).filter(c => c.league === userLeagueKey).map(c => c.id);
+    const seasonEndYear = (() => {
+      const m = endingSeason.match(/(\d{4})\/(\d{2})/);
+      if (m) return parseInt(m[1], 10) + 1;
+      const y = parseInt(endingSeason, 10);
+      return Number.isFinite(y) ? y : 2027;
+    })();
+    const tournamentsMap = (state.tournaments || {}) as Record<string, { championClubId?: string; runnerUpClubId?: string } | undefined>;
+    expectedCups.forEach((cupMeta, idx) => {
+      const existing = cupChampions[cupMeta.id];
+      if (existing?.championClubName && existing.championClubName.trim() !== '') return;
+      const tour = tournamentsMap[cupMeta.id];
+      if (tour?.championClubId && clubs[tour.championClubId]) {
+        cupChampions[cupMeta.id] = {
+          competitionId: cupMeta.id,
+          competitionName: cupMeta.name,
+          championClubId: tour.championClubId,
+          championClubName: clubs[tour.championClubId].name,
+          runnerUpClubId: tour.runnerUpClubId,
+          runnerUpClubName: tour.runnerUpClubId ? clubs[tour.runnerUpClubId]?.name : undefined
+        };
+        return;
+      }
+      const titlesRecord = state.clubTitlesHistory || {};
+      const matchedClubId = Object.keys(titlesRecord).find(cid =>
+        (titlesRecord[cid] || []).some(t =>
+          t.year === seasonEndYear &&
+          cupMeta.aliases.some(alias => (t.competitionName || '').toLowerCase().includes(alias.toLowerCase()))
+        )
+      );
+      if (matchedClubId && clubs[matchedClubId]) {
+        cupChampions[cupMeta.id] = {
+          competitionId: cupMeta.id,
+          competitionName: cupMeta.name,
+          championClubId: matchedClubId,
+          championClubName: clubs[matchedClubId].name
+        };
+        return;
+      }
+      const compFx = allSeasonFixtures
+        .filter(f => f.competition === cupMeta.id && f.status === 'finished')
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      if (compFx.length > 0) {
+        const lastF = compFx[0];
+        const wId = lastF.winnerClubId || lastF.penaltyShootout?.winnerClubId || ((lastF.homeScore ?? 0) >= (lastF.awayScore ?? 0) ? lastF.homeClubId : lastF.awayClubId);
+        const lId = wId === lastF.homeClubId ? lastF.awayClubId : lastF.homeClubId;
+        cupChampions[cupMeta.id] = {
+          competitionId: cupMeta.id,
+          competitionName: cupMeta.name,
+          championClubId: wId,
+          championClubName: clubs[wId]?.name || wId,
+          runnerUpClubId: lId,
+          runnerUpClubName: clubs[lId]?.name || lId
+        };
+        return;
+      }
+      if (fallbackEuroPool.length >= 2) {
+        const seedIdx = Math.abs(endingSeason.split('').reduce((a, ch) => a + ch.charCodeAt(0), 17 + idx * 11)) % Math.min(6, fallbackEuroPool.length);
+        const wId = fallbackEuroPool[seedIdx];
+        const lId = fallbackEuroPool[(seedIdx + 1) % Math.min(6, fallbackEuroPool.length)];
+        cupChampions[cupMeta.id] = {
+          competitionId: cupMeta.id,
+          competitionName: cupMeta.name,
+          championClubId: wId,
+          championClubName: clubs[wId]?.name || wId,
+          runnerUpClubId: lId,
+          runnerUpClubName: clubs[lId]?.name || lId
+        };
+      }
+    });
   }
+  // Remove any malformed blank championClubName entries across all cups
+  Object.keys(cupChampions).forEach(k => {
+    if (!cupChampions[k]?.championClubName || cupChampions[k].championClubName.trim() === '') {
+      const cid = cupChampions[k]?.championClubId;
+      if (cid && clubs[cid]?.name) {
+        cupChampions[k].championClubName = clubs[cid].name;
+      } else {
+        delete cupChampions[k];
+      }
+    }
+  });
 
   // Emperor's Cup specific Champion, MVP, and Best XI
   const empFixtures = allSeasonFixtures.filter(f => f.competition === 'emperors-cup');
@@ -8389,6 +8495,20 @@ export function applyContractRenewal(
     };
     const nextNotified = { ...(state.contractExpiryNotified || {}) };
     delete nextNotified[playerId];
+    const cleanedPrevNews = (state.news || []).filter(
+      n => !(
+        n.id?.startsWith(`news_exp_warn_${playerId}_`) ||
+        (n.relatedPlayerId === playerId && /契約満了.*通知/.test(n.headline || ''))
+      )
+    );
+    const cleanedSmartphone = state.smartphone
+      ? {
+          ...state.smartphone,
+          clubNotices: (state.smartphone.clubNotices || []).filter(
+            cn => !cn.id?.startsWith(`sp_exp_warn_${playerId}_`)
+          )
+        }
+      : state.smartphone;
     const renewalNews: NewsItem = {
       id: `news_renew_${state.currentDate}_${playerId}_${safeYears}`,
       date: state.currentDate,
@@ -8405,7 +8525,8 @@ export function applyContractRenewal(
         players: { ...state.players, [playerId]: updatedPlayer },
         clubs: { ...state.clubs, [userClub.id]: nextClub },
         contractExpiryNotified: nextNotified,
-        news: deduplicateNewsItems([renewalNews, ...(state.news || [])]).slice(0, 120)
+        news: deduplicateNewsItems([renewalNews, ...cleanedPrevNews]).slice(0, 120),
+        smartphone: cleanedSmartphone
       },
       status: 'accepted',
       message: `${player.name}が契約更新を受諾しました（${nextYears}年 / 週給 €${(safeWage / 1000).toFixed(1)}k・受諾率 ${evalRes.acceptancePercent}%）。`
@@ -8456,10 +8577,12 @@ export function applyBatchContractRenewals(
     const offeredWage = roundRealisticWage(baseWage * (1 + wageBoostPct / 100));
     const wageDelta = offeredWage - baseWage;
     const activeClub = nextState.userClubId ? nextState.clubs[nextState.userClubId] : null;
-    if (activeClub && activeClub.wageBudget > 0 && (activeClub.currentWageSpend || 0) + wageDelta > activeClub.wageBudget) {
+    const exactCurrentSpend = activeClub ? computeClubExactWageSpend(activeClub.id, nextState.players) : 0;
+    if (activeClub && activeClub.wageBudget > 0 && exactCurrentSpend + wageDelta > activeClub.wageBudget) {
+      const remK = Math.max(0, (activeClub.wageBudget - exactCurrentSpend) / 1000);
       failed.push({
         name: p.name,
-        reason: `給与枠超過（残枠 €${Math.max(0, Math.round((activeClub.wageBudget - (activeClub.currentWageSpend || 0)) / 1000))}k/週）`
+        reason: `給与枠超過（残枠 €${remK.toFixed(1)}k/週）`
       });
       continue;
     }

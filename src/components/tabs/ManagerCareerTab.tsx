@@ -366,7 +366,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
         <div className="absolute bottom-4 left-5 right-5 sm:bottom-6 sm:left-6 sm:right-6">
           <div className="flex items-center gap-2 text-xs text-amber-400 font-semibold uppercase tracking-wider mb-1 font-mono">
             <Trophy className="w-3.5 h-3.5" />
-            <span>{tx('OFFICIAL CAREER PROFILE & CLUB OPERATIONS', 'OFFICIAL CAREER PROFILE & CLUB OPERATIONS', 'PERFIL OFICIAL DE CARRERA Y GESTIÓN')}</span>
+            <span>{tx('監督プロフィール・クラブ運営', 'OFFICIAL CAREER PROFILE & CLUB OPERATIONS', 'PERFIL OFICIAL DE CARRERA Y GESTIÓN')}</span>
           </div>
           <h2 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight font-display">
             {tx(`${state.manager.name} 監督`, `Manager ${state.manager.name}`, `DT ${state.manager.name}`)}

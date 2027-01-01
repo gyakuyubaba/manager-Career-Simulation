@@ -38,22 +38,22 @@ const DERBY_PAIRS: Array<{
   { clubs: ['barcelona', 'espanyol'], nameJa: 'バルセロナ・ダービー', nameEn: 'Derbi Barceloní', nameEs: 'Derbi Barceloní', intensity: 'city' },
   { clubs: ['sevilla', 'real_betis'], nameJa: 'セビージャ・ダービー', nameEn: 'El Gran Derbi', nameEs: 'El Gran Derbi', intensity: 'classic' },
   { clubs: ['arsenal', 'tottenham'], nameJa: 'ノースロンドン・ダービー', nameEn: 'North London Derby', nameEs: 'Derbi del Norte de Londres', intensity: 'classic' },
-  { clubs: ['manchester_united', 'manchester_city'], nameJa: 'マンチェスター・ダービー', nameEn: 'Manchester Derby', nameEs: 'Derbi de Mánchester', intensity: 'city' },
-  { clubs: ['manchester_united', 'liverpool'], nameJa: 'ナショナル・ダービー', nameEn: 'North West Derby', nameEs: 'Clásico Inglés', intensity: 'classic' },
+  { clubs: ['man_united', 'man_city'], nameJa: 'マンチェスター・ダービー', nameEn: 'Manchester Derby', nameEs: 'Derbi de Mánchester', intensity: 'city' },
+  { clubs: ['man_united', 'liverpool'], nameJa: 'ナショナル・ダービー', nameEn: 'North West Derby', nameEs: 'Clásico Inglés', intensity: 'classic' },
   { clubs: ['liverpool', 'everton'], nameJa: 'マージーサイド・ダービー', nameEn: 'Merseyside Derby', nameEs: 'Derbi de Merseyside', intensity: 'city' },
   { clubs: ['chelsea', 'arsenal'], nameJa: 'ビッグロンドン・ダービー', nameEn: 'London Derby', nameEs: 'Derbi de Londres', intensity: 'historic' },
-  { clubs: ['bayern_munich', 'borussia_dortmund'], nameJa: 'デア・クラシカー', nameEn: 'Der Klassiker', nameEs: 'Der Klassiker', intensity: 'classic' },
-  { clubs: ['ac_milan', 'inter_milan'], nameJa: 'ミラノ・ダービー', nameEn: 'Derby della Madonnina', nameEs: 'Derbi de Milán', intensity: 'classic' },
-  { clubs: ['juventus', 'inter_milan'], nameJa: 'イタリア・ダービー', nameEn: "Derby d'Italia", nameEs: 'Derbi de Italia', intensity: 'classic' },
-  { clubs: ['as_roma', 'lazio'], nameJa: 'ローマ・ダービー', nameEn: 'Derby della Capitale', nameEs: 'Derbi de Roma', intensity: 'classic' },
+  { clubs: ['bayern', 'dortmund'], nameJa: 'デア・クラシカー', nameEn: 'Der Klassiker', nameEs: 'Der Klassiker', intensity: 'classic' },
+  { clubs: ['milan', 'inter'], nameJa: 'ミラノ・ダービー', nameEn: 'Derby della Madonnina', nameEs: 'Derbi de Milán', intensity: 'classic' },
+  { clubs: ['juventus', 'inter'], nameJa: 'イタリア・ダービー', nameEn: "Derby d'Italia", nameEs: 'Derbi de Italia', intensity: 'classic' },
+  { clubs: ['roma', 'lazio'], nameJa: 'ローマ・ダービー', nameEn: 'Derby della Capitale', nameEs: 'Derbi de Roma', intensity: 'classic' },
   { clubs: ['psg', 'marseille'], nameJa: 'ル・クラスィク', nameEn: 'Le Classique', nameEs: 'Le Classique', intensity: 'classic' },
-  { clubs: ['gamba_osaka', 'cerezo_osaka'], nameJa: '大阪ダービー', nameEn: 'Osaka Derby', nameEs: 'Derbi de Osaka', intensity: 'city' },
-  { clubs: ['fc_tokyo', 'tokyo_verdy'], nameJa: '東京ダービー', nameEn: 'Tokyo Derby', nameEs: 'Derbi de Tokio', intensity: 'city' },
-  { clubs: ['kashima_antlers', 'urawa_reds'], nameJa: 'ナショナル・ダービー', nameEn: 'J.League Classic', nameEs: 'Clásico de la J.League', intensity: 'historic' },
-  { clubs: ['avispa_fukuoka', 'sagan_tosu'], nameJa: '九州ダービー', nameEn: 'Kyushu Derby', nameEs: 'Derbi de Kyushu', intensity: 'historic' },
+  { clubs: ['gamba-osaka', 'cerezo-osaka'], nameJa: '大阪ダービー', nameEn: 'Osaka Derby', nameEs: 'Derbi de Osaka', intensity: 'city' },
+  { clubs: ['fc-tokyo', 'tokyo-verdy'], nameJa: '東京ダービー', nameEn: 'Tokyo Derby', nameEs: 'Derbi de Tokio', intensity: 'city' },
+  { clubs: ['kashima-antlers', 'urawa-reds'], nameJa: 'ナショナル・ダービー', nameEn: 'J.League Classic', nameEs: 'Clásico de la J.League', intensity: 'historic' },
+  { clubs: ['avispa-fukuoka', 'sagan-tosu'], nameJa: '九州ダービー', nameEn: 'Kyushu Derby', nameEs: 'Derbi de Kyushu', intensity: 'historic' },
   { clubs: ['galatasaray', 'fenerbahce'], nameJa: 'イスタンブール・ダービー', nameEn: 'Intercontinental Derby', nameEs: 'Derbi Intercontinental', intensity: 'classic' },
-  { clubs: ['benfica', 'porto'], nameJa: 'オ・クラシコ', nameEn: 'O Clássico', nameEs: 'O Clássico', intensity: 'classic' },
-  { clubs: ['ajax', 'feyenoord'], nameJa: 'デ・クラシケル', nameEn: 'De Klassieker', nameEs: 'De Klassieker', intensity: 'classic' }
+  { clubs: ['sl_benfica', 'fc_porto'], nameJa: 'オ・クラシコ', nameEn: 'O Clássico', nameEs: 'O Clássico', intensity: 'classic' },
+  { clubs: ['afc_ajax', 'feyenoord'], nameJa: 'デ・クラシケル', nameEn: 'De Klassieker', nameEs: 'De Klassieker', intensity: 'classic' }
 ];
 
 export function detectDerbyMatch(homeClubId?: string, awayClubId?: string): DerbyInfo {
@@ -321,6 +321,9 @@ export function confirmPlayerRetirementEndOfSeason(
     importance: 'high' as const
   };
 
+  const dedupNews = (state.news || []).filter(
+    n => !(n.relatedPlayerId === playerId && (n.id?.startsWith('news_retire_confirm_') || n.id?.startsWith('news_ret_rec_') || /現役引退表明|引退勧告受諾/.test(n.headline || '')))
+  );
   const nextSmartphone = state.smartphone
     ? {
         ...state.smartphone,
@@ -351,7 +354,9 @@ export function confirmPlayerRetirementEndOfSeason(
             ],
             isRead: false
           },
-          ...(state.smartphone.newsFeed || [])
+          ...(state.smartphone.newsFeed || []).filter(
+            post => !(post.relatedPlayerId === playerId && post.id?.startsWith('sns_retire_confirm_'))
+          )
         ].slice(0, 60)
       }
     : state.smartphone;
@@ -365,7 +370,7 @@ export function confirmPlayerRetirementEndOfSeason(
         ...state.players,
         [playerId]: updatedPlayer
       },
-      news: [retirementNews, ...state.news].slice(0, 100),
+      news: [retirementNews, ...dedupNews].slice(0, 100),
       smartphone: nextSmartphone
     }
   };
@@ -391,6 +396,18 @@ export function cancelScheduledPlayerRetirement(
     retirementReason: undefined
   };
 
+  const cleanedNews = (state.news || []).filter(
+    n => !(n.relatedPlayerId === playerId && (n.id?.startsWith('news_retire_confirm_') || n.id?.startsWith('news_ret_rec_') || /現役引退表明|引退勧告受諾/.test(n.headline || '')))
+  );
+  const cleanedSmartphone = state.smartphone
+    ? {
+        ...state.smartphone,
+        newsFeed: (state.smartphone.newsFeed || []).filter(
+          post => !(post.relatedPlayerId === playerId && post.id?.startsWith('sns_retire_confirm_'))
+        )
+      }
+    : state.smartphone;
+
   return {
     ok: true,
     message: `${p.name}の今シーズン限りでの引退確定を取り消しました。通常の選手に戻ります。`,
@@ -399,7 +416,9 @@ export function cancelScheduledPlayerRetirement(
       players: {
         ...state.players,
         [playerId]: updatedPlayer
-      }
+      },
+      news: cleanedNews,
+      smartphone: cleanedSmartphone
     }
   };
 }
