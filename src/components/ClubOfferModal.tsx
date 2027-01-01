@@ -127,10 +127,10 @@ export const ClubOfferModal: React.FC<Props> = ({
   const isSelectedDismissed = selectedClub ? dismissedSet.has(selectedClub.id) : false;
 
   const difficultyTag = (club: Club) => {
-    if (club.tier === 'Elite') return tx('優勝要求', 'Title Required');
-    if (club.tier === 'Upper') return tx('上位挑戦', 'Upper Table');
-    if (club.tier === 'Mid') return tx('中堅再建', 'Mid-Table');
-    return tx('残留・育成', 'Rebuild');
+    if (club.tier === 'Elite') return tx('優勝要求', 'Title Required', 'Título exigido');
+    if (club.tier === 'Upper') return tx('上位挑戦', 'Upper Table', 'Zona alta');
+    if (club.tier === 'Mid') return tx('中堅再建', 'Mid-Table', 'Media tabla');
+    return tx('残留・育成', 'Rebuild', 'Reconstrucción');
   };
 
   return (
@@ -145,7 +145,7 @@ export const ClubOfferModal: React.FC<Props> = ({
               className="min-h-[40px] px-3.5 rounded-lg bg-[#121926] border border-white/[0.1] hover:bg-[#182234] text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>{tx('監督設定', 'Manager Setup')}</span>
+              <span>{tx('監督設定', 'Manager Setup', 'Mánager')}</span>
             </button>
           ) : (
             <div />
@@ -163,12 +163,13 @@ export const ClubOfferModal: React.FC<Props> = ({
         {/* Heading */}
         <div className="space-y-1.5">
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            {tx('指揮するクラブを選択', 'Select Your Club')}
+            {tx('指揮するクラブを選択', 'Select Your Club', 'Elige tu Club')}
           </h1>
           <p className="text-sm text-slate-400">
             {tx(
               `${manager.name}監督（${tr(manager.style)}）へのオファー一覧と、J1・J2・J3・欧州主要リーグの全クラブから就任先を選べます。`,
-              `Choose from recommended offers or browse J1, J2, J3 and major European leagues for ${manager.name}.`
+              `Choose from recommended offers or browse J1, J2, J3 and major European leagues for ${manager.name}.`,
+              `Elige entre ofertas recomendadas o explora J1, J2, J3 y las principales ligas europeas para ${manager.name}.`
             )}
           </p>
         </div>
@@ -246,7 +247,7 @@ export const ClubOfferModal: React.FC<Props> = ({
           <div className="lg:col-span-5 space-y-2.5 max-h-[580px] overflow-y-auto pr-1">
             {(viewMode === 'offers' ? calibratedOffers : filteredClubs).length === 0 ? (
               <div className="rounded-xl bg-[#121926] border border-white/[0.08] p-8 text-center text-sm text-slate-400">
-                {tx('該当するクラブがありません。', 'No matching clubs found.')}
+                {tx('該当するクラブがありません。', 'No matching clubs found.', 'No se encontraron clubes.')}
               </div>
             ) : (
               (viewMode === 'offers' ? calibratedOffers : filteredClubs).map(club => {
@@ -286,7 +287,7 @@ export const ClubOfferModal: React.FC<Props> = ({
                         {isDismissed ? (
                           <span className="flex items-center gap-1 text-[11px] font-semibold text-red-400 shrink-0">
                             <Lock className="w-3 h-3" />
-                            <span>{tx('今季再就任不可', 'Blocked')}</span>
+                            <span>{tx('今季再就任不可', 'Blocked', 'Bloqueado')}</span>
                           </span>
                         ) : isSelected ? (
                           <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0">
@@ -305,10 +306,10 @@ export const ClubOfferModal: React.FC<Props> = ({
                         </span>
                         {avgStrength !== null && (
                           <span className="text-slate-400">
-                            {tx('戦力', 'OVR')} <strong className="text-white">{avgStrength}</strong>
+                            {tx('戦力', 'OVR', 'MED')} <strong className="text-white">{avgStrength}</strong>
                           </span>
                         )}
-                        <span className="text-slate-500">{sqCount}{tx('名', '')}</span>
+                        <span className="text-slate-500">{sqCount}{tx('名', '', '')}</span>
                       </div>
                     </div>
                   </button>
@@ -347,7 +348,7 @@ export const ClubOfferModal: React.FC<Props> = ({
 
                 {clubAvgOvr !== null && (
                   <div className="shrink-0 text-left sm:text-right">
-                    <div className="text-[11px] font-semibold text-slate-400">{tx('主力平均OVR', 'Starting XI OVR')}</div>
+                    <div className="text-[11px] font-semibold text-slate-400">{tx('主力平均OVR', 'Starting XI OVR', 'MED Titulares')}</div>
                     <div className="text-4xl font-black text-white font-num leading-none mt-0.5">{clubAvgOvr}</div>
                   </div>
                 )}
@@ -356,25 +357,25 @@ export const ClubOfferModal: React.FC<Props> = ({
               {/* Key Numbers Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08] bg-[#0e1420] border-b border-white/[0.08]">
                 <div className="p-4">
-                  <div className="text-[11px] text-slate-400">{tx('補強予算', 'Transfer Budget')}</div>
+                  <div className="text-[11px] text-slate-400">{tx('補強予算', 'Transfer Budget', 'Presupuesto')}</div>
                   <div className="text-xl font-bold text-white font-num mt-0.5">
                     €{((selectedClub.transferBudget ?? 0) / 1_000_000).toFixed(1)}M
                   </div>
                 </div>
                 <div className="p-4">
-                  <div className="text-[11px] text-slate-400">{tx('週給予算', 'Wage Budget')}</div>
+                  <div className="text-[11px] text-slate-400">{tx('週給予算', 'Wage Budget', 'Límite Salarial')}</div>
                   <div className="text-xl font-bold text-white font-num mt-0.5">
                     €{((selectedClub.wageBudget ?? 0) / 1000).toFixed(0)}K
                   </div>
                 </div>
                 <div className="p-4">
-                  <div className="text-[11px] text-slate-400">{tx('基本布陣', 'Formation')}</div>
+                  <div className="text-[11px] text-slate-400">{tx('基本布陣', 'Formation', 'Formación')}</div>
                   <div className="text-xl font-bold text-white font-mono mt-0.5">
                     {selectedClub.currentFormation}
                   </div>
                 </div>
                 <div className="p-4">
-                  <div className="text-[11px] text-slate-400">{tx('クラブ評価', 'Reputation')}</div>
+                  <div className="text-[11px] text-slate-400">{tx('クラブ評価', 'Reputation', 'Reputación')}</div>
                   <div className="text-xl font-bold text-white font-num mt-0.5">
                     {selectedClub.reputation}
                   </div>
@@ -385,13 +386,13 @@ export const ClubOfferModal: React.FC<Props> = ({
                 {/* Target & Roadmap */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4 border-b border-white/[0.08]">
                   <div>
-                    <div className="text-xs text-slate-400 mb-1">{tx('今季リーグ目標', 'League Objective')}</div>
+                    <div className="text-xs text-slate-400 mb-1">{tx('今季リーグ目標', 'League Objective', 'Objetivo de Liga')}</div>
                     <div className="text-base font-bold text-white">{tr(selectedClub.target)}</div>
                     <div className="text-xs text-slate-400 mt-1">{tr(selectedClub.fanExpectation)}</div>
                   </div>
                   {roadmapPreview && (
                     <div>
-                      <div className="text-xs text-slate-400 mb-1">{tx('中長期ビジョン', 'Club Roadmap')}</div>
+                      <div className="text-xs text-slate-400 mb-1">{tx('中長期ビジョン', 'Club Roadmap', 'Hoja de Ruta')}</div>
                       <div className="text-xs text-slate-200 leading-relaxed">{tr(roadmapPreview.shortTermObjective)}</div>
                       <div className="text-[11px] text-slate-400 mt-1">{tr(roadmapPreview.boardPatienceLevel)}</div>
                     </div>
@@ -402,9 +403,9 @@ export const ClubOfferModal: React.FC<Props> = ({
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-white">
-                      {tx(`所属登録選手 (${clubPlayers.length}名)`, `Registered Squad (${clubPlayers.length})`)}
+                      {tx(`所属登録選手 (${clubPlayers.length}名)`, `Registered Squad (${clubPlayers.length})`, `Plantilla Registrada (${clubPlayers.length})`)}
                     </span>
-                    <span className="text-slate-400">{tx('上位順表示', 'Sorted by OVR')}</span>
+                    <span className="text-slate-400">{tx('上位順表示', 'Sorted by OVR', 'Orden por MED')}</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
@@ -454,7 +455,7 @@ export const ClubOfferModal: React.FC<Props> = ({
               onClick={() => onSelectClub(selectedClub.id)}
               className="min-h-[46px] px-6 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-500 active:scale-[0.99] text-white font-extrabold text-sm flex items-center gap-2 cursor-pointer shrink-0 whitespace-nowrap"
             >
-              <span>{tx('このクラブで始める', 'Proceed with Club')}</span>
+              <span>{tx('このクラブで始める', 'Proceed with Club', 'Empezar con este Club')}</span>
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>

@@ -69,6 +69,16 @@ export function createInitialStandings(clubs: Record<string, Club>): Record<Leag
     }
   });
 
+  (Object.keys(standings) as LeagueKey[]).forEach(lk => {
+    standings[lk].sort((a, b) => {
+      const ca = clubs[a.clubId];
+      const cb = clubs[b.clubId];
+      const repDiff = (cb?.reputation || 0) - (ca?.reputation || 0);
+      if (repDiff !== 0) return repDiff;
+      return (a.clubName || '').localeCompare(b.clubName || '');
+    });
+  });
+
   return standings;
 }
 

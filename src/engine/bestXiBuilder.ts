@@ -363,7 +363,9 @@ export function buildAllLeaguesBestXi(
             .map(c => c.id)
     );
 
-    const leaguePlayers = allPlayers.filter(p => leagueClubIds.has(p.clubId));
+    const leaguePlayers = allPlayers.filter(
+      p => !p.isRetired && leagueClubIds.has(p.clubId) && clubs[p.clubId]?.league === meta.key
+    );
     if (leaguePlayers.length === 0) continue;
 
     // Cap appearances at actual league matchdays (e.g., 38 for 20-team leagues, 34 for 18-team leagues)
@@ -371,9 +373,12 @@ export function buildAllLeaguesBestXi(
       ? Math.min(38, (rows.length - 1) * 2)
       : (['bundesliga', '2-bundesliga', 'ligue-1', 'ligue-2', 'super-lig', 'eredivisie', 'pro-league', 'j1-league', 'j2-league', 'j3-league'].includes(meta.key) ? 34 : 38);
 
-    const getLgStats = (p: Player) => getPlayerLeagueStats(p, meta.key, maxLeagueApps);
+    const getLgStats = (p: Player) => getPlayerLeagueStats(p, meta.key, maxLeagueApps, { allowOtherDomesticLeagues: false });
 
-    const activePlayers = leaguePlayers.filter(p => getLgStats(p).appearances > 0);
+    const strictMinApps = Math.max(10, Math.floor(maxLeagueApps * 0.35));
+    const qualStrict = leaguePlayers.filter(p => getLgStats(p).appearances >= strictMinApps);
+    const qualMid = qualStrict.length >= 11 ? qualStrict : leaguePlayers.filter(p => getLgStats(p).appearances >= 5);
+    const activePlayers = qualMid.length >= 11 ? qualMid : leaguePlayers.filter(p => getLgStats(p).appearances > 0);
     const activeIds = new Set(activePlayers.map(p => p.id));
     const pool = activePlayers.length >= 11
       ? activePlayers

@@ -1181,6 +1181,10 @@ export function generateDiverseSnsComments(
           : (streakType === 'win' ? `${streakCount}連勝` : streakType === 'loss' ? `${streakCount}連敗` : '引き分け');
 
     const derbyCheck = detectDerbyMatch(ctx.userClub.id, ctx.oppClub.id);
+    const isFriendlyMatch =
+      ctx.fixture.competition === 'pre-season' ||
+      ctx.fixture.competitionType === 'preseason' ||
+      /(親善|フレンドリー|プレシーズン|friendly|pre-season|preseason|amistoso)/i.test(ctx.fixture.competitionName || '');
     const facts: SnsMatchFacts = {
       outcome,
       club: ctx.userClub.shortName || ctx.userClub.name,
@@ -1197,15 +1201,16 @@ export function generateDiverseSnsComments(
       isComebackWin,
       isComebackLoss,
       isDerby: Boolean(derbyCheck?.isDerby),
+      isFriendly: isFriendlyMatch,
       hasRedCard: Boolean(redCardEv),
       redCardClub: redCardEv?.clubId,
       hasPenalty: Boolean(penaltyEv),
       hasInjury: Boolean(injuryEv),
       injuredName: injuryEv?.playerName,
-      rankStr: signals.leagueRankStr || '中位',
-      streakStr,
-      streakCount,
-      streakType,
+      rankStr: isFriendlyMatch ? '' : (signals.leagueRankStr || '中位'),
+      streakStr: isFriendlyMatch ? '' : streakStr,
+      streakCount: isFriendlyMatch ? 0 : streakCount,
+      streakType: isFriendlyMatch ? 'none' : streakType,
       managerName: ctx.managerName,
       youthName: signals.topU21Name || '若手選手',
       cleanSheet: oScore === 0
@@ -2511,7 +2516,27 @@ export function upsertTransferRumorAndPost(
   const rumorId = `rumor_${params.scenario}_${params.player?.id || 'club'}_${state.currentDate}${keyHash}`;
   const postId = `sp_news_rumor_${rumorId}`;
 
+  const curMs = Date.parse(state.currentDate || '');
+  const withinDays = (d: string | undefined, days: number) => {
+    const ms = d ? Date.parse(d) : NaN;
+    return Number.isFinite(curMs) && Number.isFinite(ms) && Math.abs(curMs - ms) <= days * 86400000;
+  };
   if (sp.newsFeed.some(n => n.id === postId)) return state;
+  if (params.scenario === 'reinforcement_policy') {
+    if (sp.newsFeed.some(n => n.rumorScenario === 'reinforcement_policy' && n.relatedClubId === userClub.id && withinDays(n.date, 30))) {
+      return state;
+    }
+  }
+  if (params.player?.id) {
+    const offerBucket = new Set<TransferRumorScenario>(['player_departure', 'negotiation_started', 'shortlist_target', 'linked_rumor', 'high_transfer_fee', 'competing_clubs']);
+    const doneBucket = new Set<TransferRumorScenario>(['official_signing', 'official_departure', 'loan_signing', 'loan_departure', 'contract_extended', 'contract_expired']);
+    if (offerBucket.has(params.scenario) && sp.newsFeed.some(n => n.relatedPlayerId === params.player!.id && n.rumorScenario === params.scenario && withinDays(n.date, 30))) {
+      return state;
+    }
+    if (doneBucket.has(params.scenario) && sp.newsFeed.some(n => n.relatedPlayerId === params.player!.id && n.rumorScenario && doneBucket.has(n.rumorScenario) && withinDays(n.date, 30))) {
+      return state;
+    }
+  }
 
   const comments = generateDiverseSnsComments(
     {

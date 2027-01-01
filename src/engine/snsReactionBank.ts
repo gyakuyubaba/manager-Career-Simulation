@@ -47,6 +47,7 @@ export interface SnsMatchFacts {
   isComebackWin: boolean;
   isComebackLoss: boolean;
   isDerby: boolean;
+  isFriendly?: boolean;
   isTitleClinched?: boolean;
   isRelegated?: boolean;
   isSacked?: boolean;
@@ -881,12 +882,48 @@ export function normalizeSnsDedupKey(text: string): string {
     .toLowerCase();
 }
 
+function isSnsTextFactContradictory(text: string, facts: SnsMatchFacts, cat: SnsCategory): boolean {
+  const isWin = facts.outcome === 'win' || facts.outcome === 'big_win' || facts.outcome === 'comeback_win';
+  if (facts.isFriendly) {
+    if (/(勝点|勝ち点|順位|連勝|連敗|残留|降格|タイトル争い|優勝争い|首位|勝ち点差|CL圏|昇格|\bpoints\b|\bpts\b|\bstandings\b|\btable\b|\brelegat|\btitle race\b|\bpuntos\b|\btabla\b|\bdescenso\b)/i.test(text)) {
+      return true;
+    }
+  }
+  if (isWin) {
+    if (cat === 'anger' || cat === 'disappointment' || cat === 'player_criticism') return true;
+    if (/(苦戦|結果が出ない|結果が伴わない|勝てない|勝てず|敗戦|大敗|取りこぼし|ガス欠|解任|怒り|最悪|崩れた|落とした|情けない|ショック|失点続き|反省材料だらけ|温存で勝点|struggling|poor result|embarrassing|dropped points|sacked|disaster|no results|sin resultados|desastre|despido|derrota)/i.test(text)) {
+      return true;
+    }
+    if (facts.outcome === 'big_win' && /(薄氷|辛勝|ギリギリ|ヒヤヒヤ|運が良かった|内容が伴わない|narrow win|lucky|por los pelos)/i.test(text)) {
+      return true;
+    }
+  }
+  if (facts.outcome === 'loss' || facts.outcome === 'big_loss' || facts.outcome === 'comeback_loss') {
+    if (cat === 'joy' && /(快勝|完勝|大勝|最高の一日|連勝街道|great win|dominant win|gran victoria)/i.test(text)) {
+      return true;
+    }
+  }
+  if (facts.cleanSheet && /(失点が多い|守備崩壊|守備がザル|conceded too many|leaky defense|defensa rota)/i.test(text)) {
+    return true;
+  }
+  return false;
+}
+
 function chooseCategoryWeights(facts: SnsMatchFacts): SnsCategory[] {
+  if (facts.isFriendly) {
+    if (facts.outcome === 'big_win' || facts.outcome === 'comeback_win' || facts.outcome === 'win') {
+      return ['joy', 'player_praise', 'youth_hope', 'manager_opinion', 'neutral_take', 'surprise', 'transfer_contract', 'player_praise', 'joy', 'youth_hope', 'neutral_take', 'manager_opinion'];
+    }
+    if (facts.outcome === 'draw') {
+      return ['neutral_take', 'youth_hope', 'manager_opinion', 'player_praise', 'transfer_contract', 'surprise', 'neutral_take', 'youth_hope', 'manager_opinion', 'player_praise'];
+    }
+    return ['manager_opinion', 'neutral_take', 'youth_hope', 'transfer_contract', 'surprise', 'player_criticism', 'disappointment', 'manager_opinion', 'neutral_take', 'youth_hope'];
+  }
   if (facts.outcome === 'big_win' || facts.outcome === 'comeback_win') {
     return ['joy', 'joy', 'player_praise', 'player_praise', 'surprise', 'manager_opinion', 'neutral_take', 'rival_banter', 'youth_hope', 'referee_var', 'transfer_contract', 'joy'];
   }
   if (facts.outcome === 'win') {
-    return ['joy', 'player_praise', 'manager_opinion', 'neutral_take', 'rival_banter', 'youth_hope', 'referee_var', 'transfer_contract', 'surprise', 'player_criticism', 'joy', 'player_praise'];
+    return ['joy', 'joy', 'player_praise', 'player_praise', 'manager_opinion', 'neutral_take', 'rival_banter', 'youth_hope', 'referee_var', 'transfer_contract', 'surprise', 'joy'];
   }
   if (facts.outcome === 'draw') {
     return ['disappointment', 'manager_opinion', 'referee_var', 'neutral_take', 'rival_banter', 'player_praise', 'player_criticism', 'youth_hope', 'transfer_contract', 'surprise', 'anger', 'disappointment'];
@@ -1081,6 +1118,7 @@ export function generateRichMatchSnsPosts(params: {
       for (const cand of candidates) {
         if (usedPatternIdsThisMatch.includes(cand.pid)) continue;
         const raw = cand.fn(facts);
+        if (isSnsTextFactContradictory(raw, facts, cat)) continue;
         const norm = normalizeSnsDedupKey(raw);
         if (!usedNorms.has(norm)) {
           patternId = cand.pid;
@@ -1088,19 +1126,25 @@ export function generateRichMatchSnsPosts(params: {
           break;
         }
       }
-      // Fallback across all other categories if a small pool (EN/ES 8) is exhausted for large threads
+      // Fallback across safe categories if current pool is exhausted
       if (!body) {
-        outer: for (const altCat of ALL_SNS_CATEGORIES) {
+        const isWin = facts.outcome === 'win' || facts.outcome === 'big_win' || facts.outcome === 'comeback_win';
+        const allowedCats = isWin
+          ? ALL_SNS_CATEGORIES.filter(c => c !== 'anger' && c !== 'disappointment' && c !== 'player_criticism')
+          : ALL_SNS_CATEGORIES;
+        outer: for (const altCat of allowedCats) {
           const altPool = patternBank[altCat];
           for (let pIdx = 0; pIdx < altPool.length; pIdx++) {
             const altId = `${lang}_${altCat}_${pIdx}`;
             if (usedPatternIdsThisMatch.includes(altId)) continue;
             if ((patternCounts.get(altId) || 0) >= 2) continue;
             const raw = altPool[pIdx](facts);
+            if (isSnsTextFactContradictory(raw, facts, altCat)) continue;
             const norm = normalizeSnsDedupKey(raw);
             if (!usedNorms.has(norm)) {
               patternId = altId;
               body = raw;
+              cat = altCat;
               break outer;
             }
           }

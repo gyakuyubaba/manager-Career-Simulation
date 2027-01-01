@@ -104,6 +104,7 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
       /(契約解除|契約満了.*退団|退団決定|現役引退・退団|現役引退)/.test(rawHead) ? 'depart' :
       /(現役引退表明)/.test(rawHead) ? 'ret_ann' :
       /(移籍市場閉幕|移籍市場終了|移籍ウィンドウがクローズ)/.test(rawHead) ? 'window_close' :
+      /(移籍市場特集|補強戦略|補強方針)/.test(rawHead) ? 'transfer_feature' :
       /(スカッド人数警告)/.test(rawHead) ? 'squad_min' :
       /(同時満了防止)/.test(rawHead) ? 'auto_ext' :
       /(解任警告|最後通告)/.test(rawHead) ? 'board_warn' :
@@ -134,7 +135,7 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
       if (dupWarn) continue;
       seenPlayerActionDates.push({ playerId: `club:${item.relatedClubId}`, action: 'board_warn', ms: itemMs });
     } else if (
-      ['window_close', 'monthly_finance', 'squad_min', 'auto_ext', 'youth_grad', 'board_sack', 'lp_finish'].includes(actionTag) &&
+      ['window_close', 'transfer_feature', 'monthly_finance', 'squad_min', 'auto_ext', 'youth_grad', 'board_sack', 'lp_finish'].includes(actionTag) &&
       Number.isFinite(itemMs)
     ) {
       const windowDays = actionTag === 'window_close' ? 14 : actionTag === 'monthly_finance' ? 20 : 30;
@@ -156,17 +157,20 @@ export function deduplicateNewsItems(items: NewsItem[]): NewsItem[] {
       if (dupPrefix) continue;
       seenClubCatHeads.push({ clubId: item.relatedClubId || '', category: item.category || '', prefix, ms: itemMs });
     }
-    // Also collapse repeated identical club+player+category news within 30 days
-    if (item.relatedPlayerId && item.category === 'transfer' && Number.isFinite(itemMs)) {
-      const isOffer = /(オファー|獲得関心|打診)/.test(rawHead);
-      const isDone = /(完全移籍|合意|獲得決定|フリー獲得)/.test(rawHead);
+    // Also collapse repeated identical club+player+category news within 60 days regardless of media outlet wording
+    if (item.category === 'transfer' && Number.isFinite(itemMs)) {
+      const isOffer = /(オファー|獲得関心|打診|正式アプローチ|移籍協議|クラブ間交渉)/.test(rawHead);
+      const isDone = /(完全移籍|合意|獲得決定|フリー獲得|移籍決定)/.test(rawHead);
       if (isOffer || isDone) {
         const subTag = isDone ? 'tx_done' : 'tx_offer';
-        const dupTx = seenPlayerActionDates.some(
-          x => x.playerId === item.relatedPlayerId && x.action === subTag && Math.abs(x.ms - itemMs) <= 60 * 86400000
-        );
-        if (dupTx) continue;
-        seenPlayerActionDates.push({ playerId: item.relatedPlayerId, action: subTag, ms: itemMs });
+        const entityKey = item.relatedPlayerId || normHead.replace(/(正式|獲得|移籍|オファー|到来|提示|提出|打診|協議|報道|独占|速報|関心|注目|合意|決定|完了|完全|フリー|が|へ|に|の|を|と)/g, '').slice(0, 12);
+        if (entityKey) {
+          const dupTx = seenPlayerActionDates.some(
+            x => x.playerId === entityKey && x.action === subTag && Math.abs(x.ms - itemMs) <= 60 * 86400000
+          );
+          if (dupTx) continue;
+          seenPlayerActionDates.push({ playerId: entityKey, action: subTag, ms: itemMs });
+        }
       }
     }
     if (item.id) seenIds.add(item.id);
@@ -6720,13 +6724,15 @@ export function buildSeasonSummaryData(
       ? `${userClub?.name || 'クラブ'}を見事リーグ制覇へと導き、クラブの歴史に新たな黄金時代を刻みました。`
       : wonUserCupCount > 0 && rankGapFromTarget <= 2
       ? `カップ戦タイトルを獲得し、勝負強さと確かなチームマネジメントを示した実りあるシーズンとなりました。`
-      : managerGrade === 'S' || managerGrade === 'A+' || managerGrade === 'A'
+      : finishPos > 0 && finishPos < expectedRankMax
       ? `目標「${targetText}」を上回る${finishPos}位でフィニッシュ。安定した戦術と選手起用が高く評価されました。`
-      : managerGrade === 'B+'
+      : finishPos > 0 && finishPos === expectedRankMax
       ? `目標「${targetText}」を達成（${finishPos}位）。来季はさらなる高みを目指します。`
-      : managerGrade === 'B'
-      ? `目標「${targetText}」にわずかに届かない${finishPos}位。内容面の改善と上積みが必要です。`
-      : `目標「${targetText}」を大きく下回る${finishPos}位（${expectedRankMax}位以内必達に対し${rankGapFromTarget}位差）に終わり、理事会・サポーターからは厳しい評価が下されました。`;
+      : wonUserCupCount > 0
+      ? `リーグは目標「${targetText}」に届かない${finishPos}位でしたが、カップ戦優勝で確かな勝負強さを示しました。`
+      : rankGapFromTarget <= 2
+      ? `目標「${targetText}」にわずかに届かない${finishPos}位（目標比${rankGapFromTarget}位差）。内容面の改善と上積みが必要です。`
+      : `目標「${targetText}」を下回る${finishPos}位（${expectedRankMax}位以内目標に対し${rankGapFromTarget}位差）に終わり、理事会・サポーターからは厳しい評価が下されました。`;
 
   return {
     season: endingSeason,
@@ -7350,12 +7356,31 @@ export function rebuildStandingsFromMatchResults(
       }
     }
 
-    // Points DESC -> GoalDiff DESC -> GoalsFor DESC -> Won DESC -> Alphabetical
+    // Preserve prior/pre-season order when tied with 0 matches played (never reshuffle to alphabetical on friendlies)
+    const prevOrder = new Map<string, number>();
+    const prevRows = currentStandings?.[leagueKey] || [];
+    prevRows.forEach((pr, idx) => {
+      if (pr?.clubId) prevOrder.set(pr.clubId, idx);
+    });
+    const leagueHasAnyPlayed = rows.some(r => r.played > 0);
     rows.sort((a, b) => {
+      if (!leagueHasAnyPlayed) {
+        const pa = prevOrder.get(a.clubId);
+        const pb = prevOrder.get(b.clubId);
+        if (pa !== undefined && pb !== undefined && pa !== pb) return pa - pb;
+        const repDiff = (clubs[b.clubId]?.reputation || 0) - (clubs[a.clubId]?.reputation || 0);
+        if (repDiff !== 0) return repDiff;
+        return a.clubName.localeCompare(b.clubName);
+      }
       if (b.points !== a.points) return b.points - a.points;
       if (b.goalDiff !== a.goalDiff) return b.goalDiff - a.goalDiff;
       if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
       if (b.won !== a.won) return b.won - a.won;
+      const pa = prevOrder.get(a.clubId);
+      const pb = prevOrder.get(b.clubId);
+      if (pa !== undefined && pb !== undefined && pa !== pb) return pa - pb;
+      const repDiff = (clubs[b.clubId]?.reputation || 0) - (clubs[a.clubId]?.reputation || 0);
+      if (repDiff !== 0) return repDiff;
       return a.clubName.localeCompare(b.clubName);
     });
 

@@ -1274,13 +1274,13 @@ export default function App() {
                   type="button"
                   onClick={() => setShowTitleSettings(false)}
                   className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
-                  aria-label={tx('閉じる', 'Close')}
+                  aria-label={tx('閉じる', 'Close', 'Cerrar')}
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-400">{tx('表示言語', 'Language')}</div>
+                <div className="text-xs font-semibold text-slate-400">{tx('表示言語', 'Language', 'Idioma')}</div>
                 <div className="grid grid-cols-3 gap-2 notranslate" translate="no">
                   {([
                     { code: 'ja', label: '日本語' },
@@ -1308,8 +1308,8 @@ export default function App() {
               </div>
               <div className="flex items-center justify-between gap-3 pt-1">
                 <div>
-                  <div className="text-sm font-semibold text-white">{tx('重要試合の前で自動停止', 'Pause before key matches')}</div>
-                  <div className="text-xs text-slate-400">{tx('早送り時にダービー・決勝等で止める', 'Stop fast-forward for derbies & finals')}</div>
+                  <div className="text-sm font-semibold text-white">{tx('重要試合の前で自動停止', 'Pause before key matches', 'Pausar antes de partidos clave')}</div>
+                  <div className="text-xs text-slate-400">{tx('早送り時にダービー・決勝等で止める', 'Stop fast-forward for derbies & finals', 'Detener avance rápido en derbis y finales')}</div>
                 </div>
                 <button
                   type="button"
@@ -1327,7 +1327,7 @@ export default function App() {
                   onClick={() => setShowTitleSettings(false)}
                   className="min-h-[42px] px-5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold cursor-pointer"
                 >
-                  {tx('完了', 'Done')}
+                  {tx('完了', 'Done', 'Listo')}
                 </button>
               </div>
             </div>

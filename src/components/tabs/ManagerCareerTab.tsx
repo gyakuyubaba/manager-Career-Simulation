@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { GameWorldState, YouthProspect, NewsItem } from '../../types/game';
+import { GameWorldState, YouthProspect, NewsItem, Player } from '../../types/game';
 import { 
   Trophy, 
   Award, 
@@ -38,7 +38,8 @@ import {
   getYouthRescoutCost,
   hireClubStaffMember,
   MAX_YOUTH_RESCOUTS_PER_SEASON,
-  recommendPlayerRetirement,
+  confirmPlayerRetirementEndOfSeason,
+  cancelScheduledPlayerRetirement,
   requestManagerContractRenewal
 } from '../../engine/realismSystemsEngine';
 import stadiumNightBackdrop from '../../assets/images/stadium_night_backdrop_1798029750299.jpg';
@@ -107,6 +108,7 @@ export const ManagerCareerTab: React.FC<Props> = ({
   const { t, tx, tr, localizeNat, localizeStyle, localizeComp, localizePlayer } = useI18n();
   const [subSection, setSubSection] = useState<'academy_training' | 'career_trophies' | 'finance_board' | 'settings'>(initialSubSection || 'academy_training');
   const [confirmResign, setConfirmResign] = useState(false);
+  const [confirmRetirePlayer, setConfirmRetirePlayer] = useState<Player | null>(null);
 
   useEffect(() => {
     if (initialSubSection) {
@@ -993,35 +995,48 @@ export const ManagerCareerTab: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Board Confidence Fluctuation Breakdown */}
-            {(state.boardConfidenceAuditLog || []).length > 0 && (
-              <div className="mt-4 pt-3.5 border-t border-white/[0.07] space-y-2">
-                <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
-                  {tx('理事会信頼度の変動内訳（直近6件）', 'Board Confidence Breakdown (Last 6)', 'Historial de Confianza')}
-                </h4>
-                <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
-                  {(state.boardConfidenceAuditLog || []).slice(0, 6).map((entry, idx) => (
-                    <div key={`${entry.date}_${entry.matchId || idx}`} className="flex items-start justify-between gap-3 rounded-xl bg-[#0b0f17] border border-white/[0.06] px-3 py-2 text-[11px]">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 font-mono text-[10px] text-slate-400">
-                          <span>{entry.date}</span>
-                          {entry.opponentName && <span className="text-slate-300 font-sans">vs {tr(entry.opponentName)}</span>}
-                          <span className="text-slate-500">→ {entry.newConfidence}% ({tr(entry.stage)})</span>
+            {/* Board Confidence Fluctuation Breakdown (current season only) */}
+            {(() => {
+              const seasonStartYear = parseInt((state.season || '2026').slice(0, 4), 10) || 2026;
+              const seasonStartDate = `${seasonStartYear}-07-01`;
+              const currentSeasonAudit = (state.boardConfidenceAuditLog || []).filter(
+                entry => !entry.date || entry.date >= seasonStartDate
+              );
+              return (
+                <div className="mt-4 pt-3.5 border-t border-white/[0.07] space-y-2">
+                  <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">
+                    {tx('理事会信頼度の変動内訳（今季・直近6件）', 'Board Confidence Breakdown (Season · Last 6)', 'Historial de Confianza (Temporada · Últ. 6)')}
+                  </h4>
+                  {currentSeasonAudit.length === 0 ? (
+                    <p className="text-[11px] text-slate-500">
+                      {tx('今季の公式戦評価はまだ記録されていません。', 'No board evaluations recorded yet this season.', 'Aún no hay evaluaciones de la directiva esta temporada.')}
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                      {currentSeasonAudit.slice(0, 6).map((entry, idx) => (
+                        <div key={`${entry.date}_${entry.matchId || idx}`} className="flex items-start justify-between gap-3 rounded-xl bg-[#0b0f17] border border-white/[0.06] px-3 py-2 text-[11px]">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 font-mono text-[10px] text-slate-400">
+                              <span>{entry.date}</span>
+                              {entry.opponentName && <span className="text-slate-300 font-sans">vs {tr(entry.opponentName)}</span>}
+                              <span className="text-slate-500">→ {entry.newConfidence}% ({tr(entry.stage)})</span>
+                            </div>
+                            <p className="text-slate-300 mt-0.5 leading-snug">
+                              {tr((entry.reason || '').replace(/\s*\(信頼度:.*?\)\s*$/, ''))}
+                            </p>
+                          </div>
+                          <span className={`font-mono font-bold shrink-0 tabular-nums ${
+                            entry.delta > 0 ? 'text-emerald-400' : entry.delta < 0 ? 'text-rose-400' : 'text-slate-400'
+                          }`}>
+                            {entry.delta > 0 ? `+${entry.delta}%` : `${entry.delta}%`}
+                          </span>
                         </div>
-                        <p className="text-slate-300 mt-0.5 leading-snug">
-                          {tr((entry.reason || '').replace(/\s*\(信頼度:.*?\)\s*$/, ''))}
-                        </p>
-                      </div>
-                      <span className={`font-mono font-bold shrink-0 tabular-nums ${
-                        entry.delta > 0 ? 'text-emerald-400' : entry.delta < 0 ? 'text-rose-400' : 'text-slate-400'
-                      }`}>
-                        {entry.delta > 0 ? `+${entry.delta}%` : `${entry.delta}%`}
-                      </span>
+                      ))}
                     </div>
-                  ))}
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Facility Investment (Budget Sink & Board Demands) */}
             <div className="mt-4 pt-4 border-t border-white/[0.07] space-y-3">
@@ -1219,17 +1234,28 @@ export const ManagerCareerTab: React.FC<Props> = ({
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/[0.06]">
                         <span className="text-[10px] text-slate-400">{tx('引退勧告・指導者候補化:', 'Retire to Coach:', 'Retirar a Técnico:')}</span>
                         {veteranPlayers.map(vp => (
-                          <button
-                            key={vp.id}
-                            type="button"
-                            onClick={() => {
-                              const res = recommendPlayerRetirement(state, vp.id);
-                              if (res.ok) onUpdateState(res.state);
-                            }}
-                            className="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 text-[10px] font-bold cursor-pointer"
-                          >
-                            {localizePlayer(vp.name)} ({vp.age})
-                          </button>
+                          vp.retirementAnnounced ? (
+                            <button
+                              key={vp.id}
+                              type="button"
+                              onClick={() => {
+                                const res = cancelScheduledPlayerRetirement(state, vp.id);
+                                if (res.ok) onUpdateState(res.state);
+                              }}
+                              className="px-2 py-1 rounded bg-slate-700/60 hover:bg-slate-600/70 border border-amber-400/40 text-amber-200 text-[10px] font-bold cursor-pointer"
+                            >
+                              {localizePlayer(vp.name)} ({tx('今シーズン限りで引退・取消', 'Retiring · Undo', 'Retiro · Deshacer')})
+                            </button>
+                          ) : (
+                            <button
+                              key={vp.id}
+                              type="button"
+                              onClick={() => setConfirmRetirePlayer(vp)}
+                              className="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 text-[10px] font-bold cursor-pointer"
+                            >
+                              {localizePlayer(vp.name)} ({vp.age})
+                            </button>
+                          )
                         ))}
                       </div>
                     )}
@@ -1746,6 +1772,45 @@ export const ManagerCareerTab: React.FC<Props> = ({
           onTriggerCareerReset={triggerResetModal}
           onReplayTutorial={onReplayTutorial}
         />
+      )}
+
+      {confirmRetirePlayer && (
+        <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-2xl bg-[#121926] border border-amber-500/35 p-5 space-y-4 shadow-2xl">
+            <h3 className="text-base font-bold text-white">
+              {tx('引退勧告の確認', 'Confirm Retirement Recommendation', 'Confirmar Recomendación de Retiro')}
+            </h3>
+            <p className="text-sm text-slate-200 leading-relaxed">
+              <strong className="text-amber-300">{localizePlayer(confirmRetirePlayer.name)}</strong>
+              <br />
+              {tx(
+                '今シーズン限りで引退します。シーズン終了までは通常どおり出場できます',
+                'Will retire at the end of this season. Remains available for selection until season end.',
+                'Se retirará al final de esta temporada. Seguirá disponible hasta que termine la temporada.'
+              )}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmRetirePlayer(null)}
+                className="min-h-[40px] px-4 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                {tx('キャンセル', 'Cancel', 'Cancelar')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const res = confirmPlayerRetirementEndOfSeason(state, confirmRetirePlayer.id, 'coach_path');
+                  setConfirmRetirePlayer(null);
+                  if (res.ok) onUpdateState(res.state);
+                }}
+                className="min-h-[40px] px-4 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer"
+              >
+                {tx('OK（確定する）', 'OK (Confirm)', 'OK (Confirmar)')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>

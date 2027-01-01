@@ -206,12 +206,28 @@ export function isDateInJLeagueWinterBreak(
   return isoDate >= win.start && isoDate <= win.end;
 }
 
-function distributeRoundDates(startIso: string, endIso: string, count: number): string[] {
+function distributeRoundDates(startIso: string, endIso: string, count: number, seasonYear?: number): string[] {
   if (count <= 0) return [];
   if (count === 1) return [startIso];
   const startMs = Date.parse(`${startIso}T12:00:00Z`);
   const endMs = Date.parse(`${endIso}T12:00:00Z`);
   const dayMs = 24 * 3600 * 1000;
+  const eligible: string[] = [];
+  for (let ms = startMs; ms <= endMs; ms += dayMs) {
+    const iso = new Date(ms).toISOString().split('T')[0];
+    if (seasonYear !== undefined && iso !== startIso && iso !== endIso && isClubFifaBreakDate(iso, seasonYear)) {
+      continue;
+    }
+    eligible.push(iso);
+  }
+  if (eligible.length >= count) {
+    const out: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const idx = Math.round((i * (eligible.length - 1)) / (count - 1));
+      out.push(eligible[idx]);
+    }
+    return out;
+  }
   const totalDays = Math.max(count - 1, Math.round((endMs - startMs) / dayMs));
   const out: string[] = [];
   for (let i = 0; i < count; i++) {
@@ -226,6 +242,7 @@ function distributeRoundDates(startIso: string, endIso: string, count: number): 
  * Generates strictly increasing round dates for J1/J2/J3 with exact 2026/27 winter break:
  * - J1: MD20 on 12/19 -> 0 league matches 12/20..02/12 -> MD21 resumes 02/13
  * - J2/J3: MD22 on 12/13 -> 0 league matches 12/14..02/19 -> MD23 resumes 02/20
+ * Also excludes all FIFA international windows (0 league matches during national breaks).
  */
 export function generateJLeagueRoundDates(
   leagueKey: 'j1-league' | 'j2-league' | 'j3-league',
@@ -235,8 +252,8 @@ export function generateJLeagueRoundDates(
   const win = getJLeagueWinterBreak(leagueKey, seasonYear)!;
   const firstHalfCount = Math.min(roundCount, win.lastBeforeRound);
   const secondHalfCount = Math.max(0, roundCount - firstHalfCount);
-  const firstHalf = distributeRoundDates(`${seasonYear}-08-08`, win.lastBeforeDate, firstHalfCount);
-  const secondHalf = distributeRoundDates(win.resumeDate, `${seasonYear + 1}-05-23`, secondHalfCount);
+  const firstHalf = distributeRoundDates(`${seasonYear}-08-08`, win.lastBeforeDate, firstHalfCount, seasonYear);
+  const secondHalf = distributeRoundDates(win.resumeDate, `${seasonYear + 1}-05-23`, secondHalfCount, seasonYear);
   return [...firstHalf, ...secondHalf];
 }
 
